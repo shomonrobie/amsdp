@@ -4919,7 +4919,9 @@ phone checklist 7,276 B / 112 lines -> **9,056 B / 133 lines** (§7.1); the regi
 
 **Boundaries.** Documentation only: no application code, database record, configuration, deployment or image was
 changed; no token was issued; no audit row was written; no test was run or claimed. **ACCEPTED: nothing** —
-acceptance remains the Product Owner's separate act. Published in one documentation commit on
-`hackathon-mvp`, whose SHA is written back by a follow-up documentation commit.
+acceptance remains the Product Owner's separate act. Published as **`2d65415`** ("docs: record the owner phone
+QR scan evidence for F-5"), pushed `fd59c4d..2d65415`, with `git ls-remote origin hackathon-mvp` equal to local
+`HEAD` at the time of writing; the SHA is written back by a follow-up documentation commit, which cannot record
+its own hash. The sizes quoted above were measured before that write-back.
 
 <!-- Revision 99 appended 2026-11-30; Revisions 1-98 untouched. -->

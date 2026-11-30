@@ -3338,9 +3338,10 @@ token, JWT or password appears in any edit; the demo password was not needed. Te
 claimed** — this section changes no code, so §7's TESTED grade is not applicable to it; the phone artefact is
 the only new evidence.
 
-**§49.9 Publication.** This section, the five document edits and Docs Index Revision 99 are published in one
-documentation commit on `hackathon-mvp`; its SHA is written back by a follow-up documentation commit, which
-cannot record its own hash. **ACCEPTED: nothing.**
+**§49.9 Publication.** This section, the five document edits and Docs Index Revision 99 were published as
+**`2d65415`** ("docs: record the owner phone QR scan evidence for F-5"), pushed `fd59c4d..2d65415`, with
+`git ls-remote origin hackathon-mvp` equal to local `HEAD` at the time of writing. This SHA is written back by a
+follow-up documentation commit, which cannot record its own hash. **ACCEPTED: nothing.**
 
 <!-- §49 appended 2026-11-30. §1–§48 preserved. -->
 
