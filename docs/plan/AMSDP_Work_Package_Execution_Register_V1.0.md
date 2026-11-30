@@ -3526,7 +3526,7 @@ The hypothesis is **narrowed, not proven** — the next measurement is one run o
 `TZ` pinned in the job. Recorded as an observation with its discriminator, in the shape `.clinerules` §7 asks
 for: measured, not assumed.
 
-<!-- §50 appended 2026-11-30 (complete; §50.13–§50.15 addenda). §1–§49 preserved. -->
+<!-- §50 appended 2026-11-30 (complete; §50.13–§50.16 addenda). §1–§49 preserved. -->
 
 
 

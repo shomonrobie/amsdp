@@ -5026,10 +5026,10 @@ here because they change two judgements above:
   (00:33 against 22:19). Hypothesis: an implicit "today" dependency. Raised as **O-MP33-4** with its
   measurement named. Nothing in this addendum is ACCEPTED.
 
-**Sizes re-measured for this addendum:** the MP-33 report **30,790 B / 435 lines**, the register
-**366,541 B / 3,536 lines** (§50.13–§50.16), this index **490,110 B / 5,006 lines before the addendum**. The
-`.md` count under `docs/` is unchanged at **220** — no file was added, moved, renamed or deleted by the
-addendum, so no migration-manifest entry arises.
+**Sizes re-measured for this addendum:** the MP-33 report **30,953 B / 436 lines** and the register
+**366,541 B / 3,536 lines** (§50.13–§50.16) at the closing commit; this index was **490,110 B / 5,006 lines
+before the addendum began**. The `.md` count under `docs/` is unchanged at **220** — no file was added, moved,
+renamed or deleted by the addendum, so no migration-manifest entry arises.
 
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 
