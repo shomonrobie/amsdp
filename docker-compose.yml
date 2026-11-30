@@ -126,7 +126,12 @@ services:
       dockerfile: appointment/Dockerfile
     restart: unless-stopped
     ports: ["8115:8005"]
-    environment: *backend-env
+    environment:
+      # F-5a: the absolute base URL encoded into every printed QR code. The
+      # slip draws a *relative* /api/v1/track/<token>/qr, so this is the only
+      # service that needs it; unset keeps the development default.
+      <<: *backend-env
+      AMSDP_PUBLIC_BASE_URL: ${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}
     depends_on: *db-gate
     healthcheck:
       <<: *healthcheck-defaults
