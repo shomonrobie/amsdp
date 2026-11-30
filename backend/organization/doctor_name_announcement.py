@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from typing import List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from common.audit import record_audit, record_platform_audit
 from common.auth import AuthContext, get_current_user, require_permission
@@ -77,11 +77,35 @@ class OrganizationPolicyUpdate(BaseModel):
 
     include_doctor_name: Optional[bool] = None
 
+    @field_validator("include_doctor_name", mode="before")
+    @classmethod
+    def _a_real_boolean(cls, value):
+        """Refuse what Pydantic would otherwise coerce.
+
+        Lax mode turns ``"true"``, ``"yes"``, ``"on"`` and ``1`` into ``True``,
+        which would let a malformed body enable a spoken doctor name. The
+        documented contract is *strictly* a boolean, ``422`` otherwise, and
+        ``_strict_flag`` cannot enforce it once the value is already a ``bool``.
+        """
+        if value is None or isinstance(value, bool):
+            return value
+        raise ValueError("include_doctor_name must be true or false")
+
 
 class BranchPolicyUpdate(BaseModel):
     """A branch's override: ``true``, ``false`` or ``"inherit"``."""
 
     include_doctor_name: Union[bool, Literal["inherit"], None] = None
+
+    @field_validator("include_doctor_name", mode="before")
+    @classmethod
+    def _a_real_decision(cls, value):
+        """As above: a coerced ``"on"`` or ``1`` is a malformed body, not a yes."""
+        if (value is None or isinstance(value, bool)
+                or value == DOCTOR_NAME_ANNOUNCEMENT_INHERIT):
+            return value
+        raise ValueError(
+            'include_doctor_name must be true, false or "inherit"')
 
 
 class PlatformPolicyUpdate(BaseModel):
@@ -89,6 +113,16 @@ class PlatformPolicyUpdate(BaseModel):
 
     include_doctor_name: Union[bool, Literal["inherit"], None] = None
     organization_ids: Optional[List[str]] = None
+
+    @field_validator("include_doctor_name", mode="before")
+    @classmethod
+    def _a_real_decision(cls, value):
+        """Same rule as the branch surface — this one governs every tenant."""
+        if (value is None or isinstance(value, bool)
+                or value == DOCTOR_NAME_ANNOUNCEMENT_INHERIT):
+            return value
+        raise ValueError(
+            'include_doctor_name must be true, false or "inherit"')
 
 
 def _now() -> str:

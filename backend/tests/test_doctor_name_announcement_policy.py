@@ -16,6 +16,7 @@ and the queue-entry payload in
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from common.config import (
     DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY,
@@ -28,6 +29,11 @@ from common.config import (
     merge_doctor_name_announcement_config,
 )
 from common.models import Branch, Organization
+from organization.doctor_name_announcement import (
+    BranchPolicyUpdate,
+    OrganizationPolicyUpdate,
+    PlatformPolicyUpdate,
+)
 from queuing.announcement_policy import announcement_fields, policies_for_entries
 
 
@@ -307,4 +313,47 @@ class TestQueueEntryPolicy:
         assert policies_for_entries(session, []) == {}
         assert policies_for_entries(session, None) == {}
         assert session.queries == 0
+
+
+class TestMalformedBodiesAreRefused:
+    """The contract is *strictly* a boolean; Pydantic would otherwise coerce it.
+
+    Found by CI (register §50). The API tests that assert these ``422``s live in
+    ``organization/tests/test_doctor_name_announcement_api.py``, but they need
+    PostgreSQL and had therefore never been executed — while Pydantic's lax mode
+    was turning ``"true"``, ``"yes"``, ``"on"`` and ``1`` into ``True`` before
+    the route's own ``_strict_flag`` could see them. These cases need no
+    database, so the guard is executable on any host.
+    """
+
+    @pytest.mark.parametrize("value", ["true", "false", "yes", "on", "1", 1, 0])
+    def test_the_organization_surface_refuses_a_coerced_value(self, value):
+        with pytest.raises(ValidationError):
+            OrganizationPolicyUpdate(include_doctor_name=value)
+
+    @pytest.mark.parametrize("value", ["on", "enabled", "TRUE", 1, 0])
+    def test_the_branch_surface_refuses_a_value_that_is_not_a_decision(
+            self, value):
+        with pytest.raises(ValidationError):
+            BranchPolicyUpdate(include_doctor_name=value)
+
+    @pytest.mark.parametrize("value", ["yes", "no", 1, 0])
+    def test_the_platform_surface_refuses_a_malformed_value(self, value):
+        with pytest.raises(ValidationError):
+            PlatformPolicyUpdate(include_doctor_name=value,
+                                 organization_ids=["o"])
+
+    def test_the_real_decisions_still_validate_on_every_surface(self):
+        assert OrganizationPolicyUpdate(
+            include_doctor_name=True).include_doctor_name is True
+        assert OrganizationPolicyUpdate(
+            include_doctor_name=False).include_doctor_name is False
+        assert OrganizationPolicyUpdate().include_doctor_name is None
+        for value, expected in ((True, True), (False, False),
+                                (DOCTOR_NAME_ANNOUNCEMENT_INHERIT, "inherit")):
+            assert BranchPolicyUpdate(
+                include_doctor_name=value).include_doctor_name == expected
+            assert PlatformPolicyUpdate(
+                include_doctor_name=value,
+                organization_ids=["o"]).include_doctor_name == expected
 
