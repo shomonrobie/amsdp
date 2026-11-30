@@ -4616,3 +4616,31 @@ and to name §15 in the same act. No file moved or renamed; no migration-manifes
 
 
 
+### Revision 94 - 2026-11-30 (Git publication: the wave 1-6 backlog committed and pushed under `.clinerules` §14)
+
+**Authority:** the Product Owner clarification of 2026-11-30, recorded as `.clinerules` **§14** — Cline on the Windows
+workstation is the sole contributor and may stage, commit and push completed, tested work without per-commit permission;
+publication only, with no database, migration or deployment authority. Executed act recorded as register **§44**.
+
+**Published (fast-forward, no force, no rewrite):** `4f1c18b` backend (51 files, +15,610/−151); `f0268e8` frontend (40
+files, +6,923/−39); `f5a5471` documentation and governance (83 files, +17,632/−13). `git push origin hackathon-mvp` →
+`32ae59a..f5a5471`; local `HEAD` = remote `f5a5471d9954ea97f9acf20541d13d4abd42d366`, `rev-list --count` = **0**.
+
+**Verified before committing:** **190 passed** across the seven database-free backend modules; frontend `npm test` → **712
+tests, 710 passed, 0 failed, 2 skipped**; import closure `IMPORT_OK` for `appointment.main`, `queuing.main`,
+`organization.main`, `queuing.slip` and the tracking modules (no connection attempted). Every PostgreSQL-backed module
+stays **unexecuted** (§13.5) and is reported as unexecuted.
+
+**Deviation, recorded:** per-package commits were not achievable — the packages share files (`queuing/main.py` carries the
+slip, priority and announcement routes; `common/models.py` carries the priority and overbooking columns), so a hunk-level
+split would have produced a tree that cannot import. The smallest **import-closed layers** were published instead, each
+commit message enumerating the packages it contains.
+
+**Excluded:** the eight `.tmp_*.txt` scratch files (untracked, **not** gitignored; `.tmp_pat.txt` was never read, never
+committed — flagged to the Owner as an open item), no `.env`, credential, key or swap file. **Unchanged by publishing:**
+O-F5a-9's deployment half and F-5 stay **OPEN** (the host image still runs `32ae59a`, and converging it needs a rebuild
+that §14.3 does not authorise); O-F5a-6 (host-only Compose change) is untouched. This register is now 319,398 B / 2,961
+lines; no document was added, moved or renamed — **217** documents, no migration manifest entry.
+
+<!-- Revision 94 appended 2026-11-30; Revisions 1-93 untouched. -->
+

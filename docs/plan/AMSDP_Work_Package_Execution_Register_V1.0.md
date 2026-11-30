@@ -2908,4 +2908,54 @@ VERIFIED (V1–V3)** and is **not ACCEPTED**; adding tests does not verify the p
 
 <!-- §43 appended 2026-11-30. §1–§42 preserved. -->
 
+## §44. Git publication — the wave 1–6 backlog committed and pushed (2026-11-30)
+
+**Task:** `AMSDP-GIT-PUBLICATION-2026-11-30`, under the owner clarification of 2026-11-30 now recorded as `.clinerules`
+**§14**: Cline on the Windows workstation is the sole contributor and may stage, commit and push completed, tested work
+without per-commit permission. **Publication only** — no database, no migration, no deployment, no configuration change.
+
+**§44.1 What the working tree actually held.** At `32ae59a` (2026-11-27) it carried **142** porcelain entries — the wave
+1–6 implementation (~1,840 added backend lines) plus its reports — all uncommitted. The blocker was never testability; it
+was push authority (MP-33).
+
+**§44.2 A per-package split was impossible, and why.** The packages do not occupy disjoint files. `queuing/main.py` carries
+the slip route (W3.2), the priority route (W5.1) **and** the doctor-name announcement wiring (2026-11-30) in one file;
+`common/models.py` carries the priority **and** overbooking columns together; `_entry_to_dict` takes the announcement
+policy in every caller. Any hunk-level split would have produced a commit whose tree cannot import — a fake boundary.
+Published instead as the **smallest import-closed layers**, each message enumerating every package it contains (`.clinerules`
+§14.2).
+
+**§44.3 The three commits, verified on the remote.** Fast-forward, no force, no rewrite:
+
+| # | SHA | Layer | Files | Diff |
+|---|---|---|---|---|
+| 1 | `4f1c18b` | backend: tokens, slip/QR, priority, overbooking, attendance/cancellation, report export, voice packs, announcements, seed, migrations, tests | 51 | +15,610 / −151 |
+| 2 | `f0268e8` | frontend: slip page, walk-in/queue settings, priority, refusals, schedule blocks, mobile policy, report export, voice packs, announcement control, i18n, tests | 40 | +6,923 / −39 |
+| 3 | `f5a5471` | docs + governance: `.clinerules` §13/§14, index Revisions 1–93, register §1–§43, wave 1–8 reports, plans, testing records, operations, assets, `_tools`, `docs/chatgpt` | 83 | +17,632 / −13 |
+
+`git push origin hackathon-mvp` → `32ae59a..f5a5471`. **Verified:** `git rev-parse HEAD` = `git ls-remote` =
+`f5a5471d9954ea97f9acf20541d13d4abd42d366`, `rev-list --count origin/hackathon-mvp..HEAD` = **0**.
+
+**§44.4 Verification actually run before committing.** Backend: **190 passed** across the seven database-free modules
+(`test_queue_slip`, `test_token_numbering`, `test_wave2_seat_allocation`, `test_wave3_queue_lifecycle`,
+`test_wave3_qr_workflow`, `test_synthetic_scenario_plan`, `test_synthetic_scenario_writer`). Frontend: **712 tests, 710
+passed, 0 failed, 2 skipped**. Import closure: `appointment.main`, `queuing.main`, `organization.main`, `queuing.slip`,
+`common.tracking_tokens/qr/pii/queue_view` → `IMPORT_OK`, no connection attempted. **Not verified:** every
+PostgreSQL-backed module stays **unexecuted** (no approved test database, §13.5) — reported unexecuted, never as passing.
+
+**§44.5 Exclusions and hazards.** The eight `.tmp_*.txt` scratch files at the repository root were **not** staged; they
+remain untracked and are **not** gitignored, and `.tmp_pat.txt` is a 2.4 KB file whose name suggests a personal access
+token — **never read, never committed**, and its removal (or a `.gitignore` entry) is recommended to the Product Owner as
+an open item. No `.env`, credential, key or swap file was staged. Deferred work (F-03, OA-8/B-2, O-4a, `docs/chatgpt`
+placement) was **published as documents only** — no deferral was closed.
+
+**§44.6 What publishing did not fix.** Committing closes MP-33's push blocker; it closes **nothing** in F-5a or O-F5a-9.
+The host still runs an image built at `32ae59a`, so the container's code is **older** than the branch tip
+(`common/tracking_tokens.public_base_url` exists in the repository but not in the image). Converging them needs a rebuild —
+a deployment act that `.clinerules` §14.3 does **not** authorise — so **O-F5a-9's deployment half stays OPEN** and F-5
+stays **OPEN**. `docker-compose.yml` on Windows is still deliberately unapplied (**O-F5a-6**): the change lives only on the
+host, so the host repository will keep showing `M docker-compose.yml` until that item is decided.
+
+<!-- §44 appended 2026-11-30. §1–§43 preserved. -->
+
 

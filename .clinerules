@@ -101,7 +101,7 @@ Every implementation report must contain a **Governance and Skill Compliance** s
 - **Task Triage Limitation:** When working via the local model context, limit edits to isolated tasks (e.g., writing individual functions, updating localized styles, creating unit test objects, or single-file refactors).
 - **Yield Protocol:** If a task requires modifying more than 2 files simultaneously, dealing with massive codebase refactor loops, or debugging long terminal stack traces, stop execution immediately and prompt the user to flip the profile to the Frontier LLM.
 - **Context Preservation:** Keep logs and terminal reads small. Avoid dump commands that flood the conversation history, as large contexts fill up the remaining 1.8 GB VRAM headroom and slow down execution speeds.
-- **No Git Disruptions:** Never run destructive Git adjustments (`git reset --hard`, `git clean -fd`, `git stash`, `git checkout .`) to tidy up the tree; roll back with `git revert`. Before staging an edited file, check it is not already carrying someone else's uncommitted work (`git diff <file>`).
+- **No Git Disruptions:** Never run destructive Git adjustments (`git reset --hard`, `git clean -fd`, `git stash`, `git checkout .`) to tidy up the tree; roll back with `git revert`. Before staging an edited file, check it is not already carrying someone else's uncommitted work (`git diff <file>`). Staging, committing and pushing completed work is authorised — see **§14** for the workflow and its limits.
 
 ## 10. Project Governance Document Index
 
