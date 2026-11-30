@@ -110,6 +110,11 @@ jobs:
       # suite failed, never changes the job's conclusion, and reports the same
       # FAILED/ERROR lines pytest already printed. Annotations are readable from
       # the public API, so the diagnosis does not depend on log access.
+      #
+      # One annotation cannot carry the whole list: GitHub truncated run 58's
+      # message at 4096 characters and silently dropped 10 of 31 ids (register
+      # section 50.13). The ids are therefore split across annotations inside a
+      # character budget, and each title states its part number and the total.
       - name: Report pytest failures as annotations
         if: failure()
         working-directory: backend
@@ -129,9 +134,30 @@ jobs:
                  if line.startswith(("FAILED ", "ERROR "))]
           tail = [line.strip() for line in lines
                   if " failed," in line or " passed," in line][-1:]
-          message = " | ".join(bad[:120] + tail).replace("%", "%25")[:8000]
-          print("::error title=pytest failures ({0})::{1}".format(
-              len(bad), message or "no FAILED/ERROR line was parsed"))
+
+          budget = 3600
+          chunks, current, size = [], [], 0
+          for line in bad:
+              if current and size + len(line) + 3 > budget:
+                  chunks.append(current)
+                  current, size = [], 0
+              current.append(line)
+              size += len(line) + 3
+          if current:
+              chunks.append(current)
+          if not chunks:
+              chunks = [[]]
+
+          total = len(bad)
+          for index, chunk in enumerate(chunks, start=1):
+              title = "pytest failures ({0}) part {1}/{2}".format(
+                  total, index, len(chunks))
+              message = " | ".join(chunk)
+              if index == len(chunks) and tail:
+                  message = " | ".join([message] + tail) if message else tail[0]
+              message = (message or "no FAILED/ERROR line was parsed")
+              print("::error title={0}::{1}".format(
+                  title, message.replace("%", "%25")[:4000]))
 
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
