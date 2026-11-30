@@ -3470,7 +3470,54 @@ browser, MP-31/MP-32 need people and a room, MP-21/MP-26/MP-27 are deferred by d
 is deferred by the owner. Its first act is covered in this window's method: let CI execute the suites and
 read the ids from the annotations.
 
-<!-- §50 appended 2026-11-30 (complete). §1–§49 preserved. -->
+**§50.13 The read-back that closed §50's two loose ends.** §50 was written while run 58 was still executing,
+so two questions were left open: what run 58's backend job concluded, and what its annotation list contained.
+Both were answered by the Actions API once the rate limit lifted.
+
+- **Run 58 (`719bd1c`)** — frontend **success**, backend **failure**, annotation step **success**. The
+  annotation title read **`pytest failures (31)`**; the message carried **21 ids**: 6
+  `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`, 3 `test_queue_priority.py`, 3
+  `test_report_export_api.py` (errors, not failures). **No `test_queue_slip.py` id.**
+- **So G5 is VERIFIED on Linux.** It failed in run 57, it is absent from run 58, and no other change touched
+  that file. This is the first of the five changes in this window to be confirmed by the runner rather than by
+  the workstation.
+- **So the annotation channel was under-reporting.** 31 failures, 21 ids, ten silently lost: GitHub truncates
+  an annotation message at **4 096 characters**, and run 58's id list is longer than that because each id
+  carries its module and test name. The workflow had sliced to 8 000 characters — the wrong budget — and the
+  `[:60]` id cap was never the binding limit. **O-MP33-2, corrected and measured.**
+- **Run 59 (`9e7222f`)** — the documentation commit — is **cancelled, not failed**: run 60 superseded it
+  within a minute, and `concurrency.cancel-in-progress` did what it is configured to do. §50's own rule holds:
+  cancelled runs are not counted as failures anywhere in this register.
+
+**§50.14 O-MP33-2 fixed and checked against a live run.** `67f8b6f` splits the ids across annotations inside
+a 3 600-character budget, each titled `pytest failures (N) part k/m`, with the pytest summary line appended to
+the last part and the step still gated on `if: failure()`. Local verification ran the workflow's own heredoc
+(extracted, dedented, compiled) against two synthetic logs: 31 short ids produced one annotation of 1 239
+characters with all 31 present, and 31 long ids produced two annotations of 3 497 and 407 characters with all
+31 present and both under the cap.
+
+**Run 60 (`67f8b6f`) is the live check, and it passed.** Frontend **success**; backend **failure**; the step
+published **two** annotations — `pytest failures (68) part 1/2` at 3 572 characters and `part 2/2` at 2 909 —
+and pytest's own closing line `55 failed, 1 658 passed, 3 753 warnings, 13 errors in 742.36s (0:12:22)` arrived
+intact at the end of part 2. **68 FAILED/ERROR lines, 54 unique ids, nothing truncated.** The channel that lost
+ten of 31 ids in run 58 now loses none of 68.
+
+**And the fuller list immediately raised a question of its own — recorded, not answered.** Run 60's ids are a
+superset of run 58's visible 21, plus **33 new ones** in `tests/test_dqds.py` (8), `tests/test_multidisplay.py`
+(12), `tests/test_report_export_api.py` (6 parametrised + 9 further), `tests/test_facility_doctor.py` (1) and
+one each in `tests/test_sequence3.py`/`test_sequence4.py`. **No backend file changed between the two runs** —
+only `ci.yml` and documentation. The one boundary that separates them is the facility's midnight: run 58 began
+**16:19 UTC = 22:19 Asia/Dhaka**, run 60 began **18:33 UTC = 00:33 Asia/Dhaka the next day**, and every new id
+sits where "today" is computed. Hypothesis, labelled as such: an implicit dependency on the facility calendar
+day. **O-MP33-4**, with its measurement named: one unchanged re-run of the same SHA, or `TZ` pinned in the job.
+
+**§50.15 Git state at the close of this window.** Local `HEAD` and `origin/hackathon-mvp` both at `67f8b6f`
+after `git ls-remote` verification; the documentation commit they follow is `9e7222f`. Both were pushed
+individually with `git ls-remote` re-checked afterwards. The SHA of the commit that carries §50.13–§50.15 cannot
+appear inside itself and is recorded by the next section, as §50.11 already states.
+
+<!-- §50 appended 2026-11-30 (complete; §50.13–§50.15 addenda). §1–§49 preserved. -->
+
 
 
 

@@ -215,7 +215,49 @@ All figures read from `https://api.github.com/repos/shomonrobie/amsdp/actions/ru
 | 55 | `4b3cf73` | **success** | failure | 3 ids visible before the 8 000-character cap cut the list — all `test_doctor_name_announcement_api.py` |
 | 56 | `972c9b8` | **success** | failure | 20 ids — 11 `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`; **no doctor-name id** |
 | 57 | `4a62990` | **success** | failure | 21 ids — 9 overbooking, 6 attendance (none with `Field required` / `'list' object`), 3 `test_queue_priority.py`, 2 `test_report_export_api.py` (errors), 1 `test_queue_slip.py` |
-| 58 | `719bd1c` | **success** | failure | the annotation step published its list (step success); the ids themselves were not readable here when this line was written — the write-back commit records them |
+| 58 | `719bd1c` | **success** | failure — **31 failures/errors in the title**, of which **21 ids were visible** | 6 `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`, 3 `test_queue_priority.py`, 3 `test_report_export_api.py` (errors); **no `test_queue_slip.py` id** |
+
+**What run 58 answered.** Two of this report's open questions closed with that single read:
+
+- **The `test_queue_slip.py` fix holds on Linux.** Its id is absent from run 58's list. It had failed in run
+  57, it passed here, and nothing else about the file changed — the `pathlib` substitution was the fix.
+- **The annotation channel under-reports, and by how much.** Run 58's annotation title said **31** failures
+  while its message carried **21** ids: GitHub truncates an annotation message at **4 096 characters**, not at
+  the 8 000 the workflow sliced to. The ten missing ids were the tail of the list — precisely the ones the
+  next fix would need. That is O-MP33-2, and it is now measured rather than suspected.
+
+**Runs 59 and 60 — publication, and the channel's live check.**
+
+| Run | SHA | Frontend job | Backend job | Named backend failures |
+|---:|---|---|---|---|
+| 59 | `9e7222f` | — | — | **cancelled** one minute after starting: run 60 superseded it (`concurrency.cancel-in-progress`). Not a failure and not counted as one |
+| 60 | `67f8b6f` | **success** | failure | **68 FAILED/ERROR lines, 54 unique ids, in two annotations of 3 572 and 2 909 characters — nothing truncated** (the pytest tail line `55 failed, 1 658 passed, 3 753 warnings, 13 errors in 742.36s` arrived intact at the end of part 2/2) |
+
+**So the chunked channel works, and it immediately showed something the old channel hid.** Run 60's ids are a
+**superset** of run 58's 21 (none of the earlier ids disappeared) plus 33 new ones:
+
+| Module | Run 58 (visible) | Run 60 |
+|---|---:|---:|
+| `queuing/tests/test_queue.py` | 0 visible (in the hidden 10) | included in part 1 |
+| `tests/test_attendance_cancellation_api.py` | 6 | 6 |
+| `tests/test_overbooking_api.py` | 9 | 9 |
+| `tests/test_queue_priority.py` | 3 | 3 |
+| `tests/test_report_export_api.py` | 3 errors | 13 errors + 6 parametrised failures |
+| `tests/test_multidisplay.py` | 0 | 12 |
+| `tests/test_dqds.py` | 0 | 8 |
+| `tests/test_facility_doctor.py` | 0 | 1 |
+| `tests/test_sequence3.py`, `tests/test_sequence4.py` | 0 | 1 each |
+
+**Between runs 58 and 60 no backend file changed** — only `ci.yml` and documentation did. So the 33 extra ids
+are either flakiness or an environmental boundary. The one boundary that separates the two runs is real and
+recorded: run 58 started **16:19 UTC = 22:19 Asia/Dhaka**, run 60 started **18:33 UTC = 00:33 Asia/Dhaka the
+next day**. Runs 54–58 all ran inside one Dhaka day; run 60 ran in the next one. The new ids sit exactly where
+"today" is computed — `test_dqds_timezone_today_only`, the export day counts, multidisplay's "today's
+completed consultations" estimate, and the walk-in "today's chamber". **Hypothesis, not diagnosis:** the suite
+carries an implicit dependency on the facility's calendar day, and the fixtures build instants in a zone that
+disagrees with `operational_now` (§8's G1 hypothesis, now with a second, independent observation). **The
+measurement that settles it:** re-run the same tree (`67f8b6f`) unchanged — if the id set moves again with no
+code change, it is time-dependent; if it is stable, it is residue order.
 
 Runs 47, 48, 50, 51, 53 were `cancelled`, not failed: the workflow sets
 `concurrency: {group: ci-${{ github.ref }}, cancel-in-progress: true}`, so a push that supersedes another
@@ -263,12 +305,22 @@ Hypothesis: the doctor-scope fixture grants the capability on a different branch
 ordering assertions depend on that first case. **Measurement:** print the entry's `branch_id` and the grant's
 scope in the failing test.
 
-**G4 — report export (2, errors not failures).** `sqlalchemy.exc.IntegrityError … appointments_patient_id_fkey`
-during teardown: the suite deletes patients while appointments still reference them. Hypothesis: cleanup
-order in the shared fixture. **Measurement:** the fixture's delete order, read from source.
+**G4 — report export (2 in run 57, 3 in run 58; errors, not failures).**
+`sqlalchemy.exc.IntegrityError … appointments_patient_id_fkey` during teardown: the suite deletes patients
+while appointments still reference them. Hypothesis: cleanup order in the shared fixture. **Measurement:** the
+fixture's delete order, read from source.
 
 **Fixed in this window:** G5 (`test_queue_slip.py`, the Linux path defect, §6) and the `422 body.status` class
 (§5), and the doctor-name coercion class (§4) — each confirmed by the disappearance of its ids between runs.
+G5's disappearance is the cleanest of the three: run 57 named it, run 58 did not, and no other change touched
+that file.
+
+**G6 — the day-boundary family (new in run 60, §7).** Eight `tests/test_dqds.py`, twelve
+`tests/test_multidisplay.py`, six parametrised and nine further `tests/test_report_export_api.py` ids, one
+`tests/test_facility_doctor.py`, one each in `tests/test_sequence3.py` and `tests/test_sequence4.py`, plus
+`queuing/tests/test_queue.py` ids that run 58 had hidden. They had **no** code change between runs 58 and 60;
+what changed is that run 60 started after **Asia/Dhaka midnight**. Hypothesis: implicit "today" dependence.
+**Measurement:** one unchanged re-run of `67f8b6f`; a stable id set means residue, a moving one means clock.
 
 ---
 
@@ -281,7 +333,7 @@ order in the shared fixture. **Measurement:** the fixture's delete order, read f
 | CI failure visibility | none: the log answers 403 anonymously | **annotations + job summary**, verified live in four runs | the `Report pytest failures` step in runs 55–58 |
 | Doctor-name policy validation | Pydantic coerced `"true"`, `"yes"`, `"on"`, `1` | **strict** — validation error, hence `422` | probe before/after, 42 module tests, run 56's list |
 | No-show / cancel request body | required `status`, which the handler ignores | **reason-only** (`AppointmentReasonRequest`) | 85 tests, run 57's list |
-| `test_queue_slip.py` tracking-source guard | read the wrong file on Linux | **reads `appointment/tracking.py` on both platforms** | 36 tests locally; the Linux verdict is in run 58's annotation list, recorded by the write-back commit |
+| `test_queue_slip.py` tracking-source guard | read the wrong file on Linux | **reads `appointment/tracking.py` on both platforms** | 36 tests locally, **and its id is gone from run 58's list** — the Linux verdict |
 
 **Frontend job = VERIFIED**: the GitHub run is a second, independent artefact, not this workstation.
 **Backend job = still red.** MP-33 as a whole is therefore **not** complete, and **ACCEPTED: nothing** — no
@@ -340,7 +392,8 @@ criterion is deferred, and deferral is not a pass.
 | ID | Item | Status |
 |---|---|---|
 | **O-MP33-1** | The backend job's remaining failures (G1–G4, §8) are the **first execution** of suites written across Waves 4–6; nothing had ever run them, so their expectations were never compared with the implemented routes. Fixing them needs a package that can execute database-backed tests — a disposable database, or CI runs used as the loop, as this window began to do | **NEW, OPEN — the next recommended work package** |
-| **O-MP33-2** | The annotation channel is capped (8 000 characters / 120 ids). A very red run is still truncated; only the job summary would carry the rest, and that needs an account to read | **NEW, OPEN** |
+| **O-MP33-2** | The annotation channel under-reported: GitHub caps an annotation message at **4 096 characters** (run 58: 31 failures, 21 ids visible). **Fixed in `67f8b6f`** — the ids are split across annotations inside a 3 600-character budget, each titled `part k/n`. Verified locally against synthetic logs (31 short ids → one 1 239-character annotation; 31 long ids → 3 497 + 407) and **live in run 60**: 68 lines / 54 unique ids in two annotations of 3 572 and 2 909 characters, pytest's own tail line intact | **FIXED — VERIFIED (run 60)** |
+| **O-MP33-4** | Run 60, whose tree differs from run 58 only in `ci.yml` and documentation, produced **33 ids run 58 did not** — and it started just after Asia/Dhaka midnight. Either the suite depends on the facility calendar day or on residue order. Settling it needs one unchanged re-run of the same SHA, or `TZ` pinned in the job | **NEW, OPEN** |
 | **O-MP33-3** | The frontend job pins Node 22 while this workstation runs 24.12.0 — the divergence that hid the `cancelledByParent` defects. Either pin the workstation or add a Node 24 job | **NEW, OPEN** |
 | **O-F5-1** | Redacted phone screenshot for F-5 | OPEN (unchanged) |
 | **O-F5a-5**, **O-F1-1**, **O-F1-2** | Demo overlay base URL; test-suite residue in `amsdp`; no GitHub credentials on the Ubuntu host | OPEN (unchanged) |
@@ -355,7 +408,8 @@ criterion is deferred, and deferral is not a pass.
 | `972c9b8` | `fix(organization): refuse a coerced doctor-name policy value` | 1 module + 1 test module |
 | `4a62990` | `fix(appointment): give the no-show and cancel routes the body they document` | 1 module + 1 test module |
 | `719bd1c` | `fix(tests): build the tracking-source path with pathlib, not a Windows string` | 1 test module |
-| *(this report)* | documentation: this report, register §50, roadmap Appendix J, Docs Index Revision 100, the F-5 deferral in four documents | documentation + `ci.yml` annotation format |
+| `9e7222f` | `docs: record F-5's deferred print half and MP-33's first measured CI state` | this report, register §50, roadmap Appendix J, Docs Index Revision 100, the F-5 deferral in four documents, `ci.yml` annotation format |
+| `67f8b6f` | `fix(ci): publish every pytest failure id, not the first 4 KB` | `ci.yml` annotation step |
 
 Each code commit was pushed to `origin/hackathon-mvp` with `git ls-remote origin hackathon-mvp` equal to the
 local `HEAD` at the time of writing. The documentation commit's own SHA cannot appear inside itself; it is

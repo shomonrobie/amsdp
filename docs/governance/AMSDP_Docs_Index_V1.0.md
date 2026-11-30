@@ -5002,5 +5002,32 @@ nothing** — the only new VERIFIED statement is that the frontend CI job is gre
 run confirms. Published by a documentation commit whose SHA is written back by a follow-up, which cannot
 record its own hash.
 
+**Addendum, 30 November 2026 — the read-back.** Revision 100 was written while run 58 was still executing, so
+its run table stopped at the row it had. The Actions API answered afterwards, and the answers are recorded
+here because they change two judgements above:
+
+- **Published SHAs.** `9e7222f` carries this revision and the documentation it lists; `67f8b6f` carries the
+  annotation-channel fix; both were pushed to `origin/hackathon-mvp` with `git ls-remote` equal to local `HEAD`
+  (`67f8b6f`). The commit carrying this addendum cannot record its own hash; register §50.15 states the same.
+- **Run 58** — frontend **success**, backend **failure**: annotation title **31**, message **21 ids**. The
+  `test_queue_slip.py` id is **absent**, so change 5 is confirmed on Linux. The gap between 31 and 21 is
+  GitHub's **4 096-character** annotation cap, not a workflow slice.
+- **Run 59** (`9e7222f`) is **cancelled**, superseded within a minute — not a failure.
+- **Run 60** (`67f8b6f`) — frontend **success**, backend **failure**: **68** lines, **54** unique ids, published
+  in **two** annotations (3 572 + 2 909 characters) with pytest's tail line intact. **O-MP33-2 is FIXED and
+  VERIFIED.**
+- **A new question, not an answer.** Run 60's tree differs from run 58's only in `ci.yml` and documentation,
+  yet it produced **33 ids run 58 did not** — in `test_dqds`, `test_multidisplay`, `test_report_export`,
+  `test_facility_doctor` and the two sequence modules. It also started after **Asia/Dhaka midnight**
+  (00:33 against 22:19). Hypothesis: an implicit "today" dependency. Raised as **O-MP33-4** with its
+  measurement named. Nothing in this addendum is ACCEPTED.
+
+**Sizes re-measured for this addendum:** the MP-33 report **29,465 B / 418 lines**, the register
+**365,631 B / 3,526 lines** (§50.13–§50.15), this index **490,110 B / 5,006 lines** before the addendum. The
+`.md` count under `docs/` is unchanged at **220** — no file was added, moved, renamed or deleted by the
+addendum, so no migration-manifest entry arises.
+
+<!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
+
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 
