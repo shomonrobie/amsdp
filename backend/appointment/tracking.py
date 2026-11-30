@@ -2,17 +2,21 @@
 
 Appointment-service endpoints: token issuance, revocation, tracking data, QR.
 """
-import hashlib, hmac, json, os, secrets, time
-from datetime import datetime, timezone
+import json, os, time
 
 from fastapi import APIRouter, HTTPException, Request, Depends
 from pydantic import BaseModel
 
 from common.database import SessionFactory
-from common.models import TrackingToken, Appointment, Patient, Doctor, Branch, QueueEntry
+from common.models import TrackingToken, Appointment, Doctor, Branch, QueueEntry
 from common.auth import AuthContext, require_permission
 from common.audit import record_audit
-from common.tracking_tokens import token_hash, generate_raw_token, revoke_for_appointment
+from common.pii import identity_leaks
+from common.queue_view import ACTIVE_QUEUE_STATUSES, serving_entry
+from common.tracking_tokens import (token_hash, revoke_for_appointment,
+                                   tracking_url, is_plausible_raw_token,
+                                   existing_token_status,
+                                   issue_tracking_token_row)
 from common.rate_limit import hit
 
 router = APIRouter(prefix="/api/v1", tags=["pqt"])
@@ -90,14 +94,96 @@ class TrackingCreateResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# The public payload - built by a pure function so it can be inspected
+# ---------------------------------------------------------------------------
+#: The only token status a public link answers for. A revoked or expired token is
+#: refused with the *same* 404 as an unknown one: the page must not confirm that a
+#: token once existed.
+SERVABLE_STATUS = "active"
+
+#: Queue statuses that participate in "who is being seen / how many are ahead".
+#: Shared with the waiting-room board so the two cannot publish different sets.
+PUBLIC_QUEUE_STATUSES = ACTIVE_QUEUE_STATUSES
+
+
+def token_is_servable(status) -> bool:
+    """Is a tracking-token row's status public?
+
+    W3.3 asks that invalid, expired, revoked and guessed tokens be
+    indistinguishable from the patient's side, and this one predicate is what
+    answers it for every public route.
+    """
+    return status == SERVABLE_STATUS
+
+
+def public_payload(*, appointment, doctor_name: str, branch_name: str,
+                   queue, average_minutes: int) -> dict:
+    """The public tracking page's data, assembled without touching a session.
+
+    ``queue`` is the day's active entries for that doctor and branch, ordered by
+    position. Everything the page shows is derived from those rows:
+
+    * ``currently_serving`` is whoever is in consultation, else the lowest-position
+      patient who has been called;
+    * ``my_token`` is that appointment's own queue-entry token;
+    * ``patients_ahead`` counts only entries ahead of it that are still waiting or
+      called;
+    * the estimate is ``patients_ahead * average_minutes`` and carries an explicit
+      ``estimate`` flag so no consumer can present it as a promise (R-13).
+
+    No patient field is reachable from here: the function is given the appointment,
+    two names and queue rows, never a ``Patient``.
+    """
+    target = next((e for e in queue if e.appointment_id == appointment.id), None)
+    # W3.1: the board and this page answer "currently serving" from one rule
+    # (`common.queue_view`), so the token on the wall and the token on the phone
+    # are the same one.
+    serving = serving_entry(queue)
+
+    patients_ahead = 0
+    if target is not None:
+        patients_ahead = sum(
+            1 for e in queue
+            if e.position < target.position and e.status in ("waiting", "called"))
+
+    estimated_wait_min = patients_ahead * average_minutes if target else None
+
+    return {
+        "appointment": {
+            "id": appointment.id,
+            "date": str(appointment.appointment_date),
+            "start_time": appointment.start_time or "",
+            "status": appointment.status,
+            "token_number": appointment.token_number or "",
+        },
+        "doctor": {"name": doctor_name},
+        "branch": {"name": branch_name},
+        "queue": {
+            "currently_serving": serving.token if serving else None,
+            "my_token": target.token if target else None,
+            "my_position": target.position if target else None,
+            "patients_ahead": patients_ahead,
+            "estimated_wait_min": estimated_wait_min,
+            # MP-25 / R-13: the flag makes the estimate machine-readable as well
+            # as labelled in the page, so no consumer can present the number as a
+            # promise.
+            "estimate": estimated_wait_min is not None,
+        },
+        "privacy": "This page shows only your appointment.",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
 
 def _tracking_url(raw_token: str) -> str:
-    base = os.environ.get("AMSDP_PUBLIC_BASE_URL", "").rstrip("/")
-    if not base:
-        base = "http://localhost:3100"
-    return f"{base}/track/{raw_token}"
+    """Delegates to the one builder in ``common.tracking_tokens``.
+
+    W3.2: the staff token slip draws the same QR, so the URL that a printed card
+    encodes and the URL the PQT page is served from are now built by one function.
+    """
+    return tracking_url(raw_token)
 
 
 @router.post("/appointments/{appointment_id}/tracking-token", status_code=201)
@@ -120,23 +206,15 @@ def issue_tracking_token(
         if not appt:
             raise HTTPException(404, "appointment not found")
 
-        existing = session.query(TrackingToken).filter(
-            TrackingToken.appointment_id == appointment_id).first()
-        if existing and existing.status == "active":
+        existing = existing_token_status(session, appointment_id)
+        if existing == "active":
             raise HTTPException(409, "tracking token already issued")
 
-        raw, thash, prefix = generate_raw_token()
-        row = TrackingToken(
-            id=str(secrets.token_hex(16)),
-            appointment_id=appointment_id,
-            token_hash=thash,
-            token_prefix=prefix,
-            status="active",
-            eligible_at=datetime.now(timezone.utc),
-        )
-        if existing:  # replace revoked/expired
-            session.delete(existing)
-        session.add(row)
+        # W3.2: issuance lives in ``common.tracking_tokens`` so the staff token
+        # slip issues the same kind of token through the same code.  A
+        # revoked/expired row is replaced; nothing about the contract changed.
+        raw = issue_tracking_token_row(session, appointment_id)
+        prefix = raw[:8]
         record_audit(session, service="appointment", org_id=appt.organization_id,
             action="pqt.token_issued", target_type="appointment", target_id=appt.id,
             actor_id=auth.user_id, actor_role=auth.role, branch_id=appt.branch_id or "",
@@ -190,13 +268,15 @@ def revoke_tracking_token(
 @router.get("/track/{token}", dependencies=[Depends(_rate_limited)])
 def get_tracking(token: str):
     """Public PQT page data. 404 for unknown AND revoked tokens (indistinguishable)."""
-    if not token or len(token) < 32:
+    if not is_plausible_raw_token(token):
         raise HTTPException(404, "not found")
     session = SessionFactory()
     try:
         row = session.query(TrackingToken).filter(
             TrackingToken.token_hash == token_hash(token)).first()
-        if not row or row.status != "active":
+        # W3.3: unknown, revoked and expired all answer the same 404 - one
+        # predicate, so no route can drift into confirming a token once existed.
+        if not row or not token_is_servable(row.status):
             raise HTTPException(404, "not found")
 
         appt = session.query(Appointment).filter(Appointment.id == row.appointment_id).first()
@@ -211,46 +291,25 @@ def get_tracking(token: str):
             QueueEntry.doctor_id == appt.doctor_id,
             QueueEntry.branch_id == appt.branch_id,
             QueueEntry.date == appt.appointment_date,
-            QueueEntry.status.in_(["waiting", "called", "in_consultation", "skipped"]),
+            QueueEntry.status.in_(PUBLIC_QUEUE_STATUSES),
         ).order_by(QueueEntry.position).all()
 
-        target = next((e for e in q if e.appointment_id == appt.id), None)
-        serving = next((e for e in q if e.status in ("in_consultation", "called")), None) \
-            or (q[0] if q else None)
-        patients_ahead = 0
-        my_position = target.position if target else None
-        if target:
-            patients_ahead = sum(
-                1 for e in q
-                if e.position < target.position and e.status in ("waiting", "called"))
-
-        avg_mins = int(os.environ.get("AMSDP_AVG_SERVICE_MINUTES", "10"))
-        estimated_wait_min = patients_ahead * avg_mins if target else None
+        payload = public_payload(
+            appointment=appt,
+            doctor_name=doctor.name if doctor else appt.doctor_id,
+            branch_name=branch.name if branch else appt.branch_id,
+            queue=q,
+            average_minutes=int(os.environ.get("AMSDP_AVG_SERVICE_MINUTES", "10")),
+        )
+        # W3.3: the public page is one of two surfaces handed to a stranger. The
+        # builder cannot name a patient, and this refuses to serve it if it ever
+        # could - a backstop, not the control.
+        leaks = identity_leaks(payload)
+        if leaks:                       # pragma: no cover - a programming error
+            raise HTTPException(500, "tracking payload refused")
 
         from fastapi.responses import Response
-        body = json.dumps({
-            "appointment": {
-                "id": appt.id,
-                "date": str(appt.appointment_date),
-                "start_time": appt.start_time or "",
-                "status": appt.status,
-                "token_number": appt.token_number or "",
-            },
-            "doctor": {"name": doctor.name if doctor else appt.doctor_id},
-            "branch": {"name": branch.name if branch else appt.branch_id},
-            "queue": {
-                "currently_serving": serving.token if serving else None,
-                "my_token": target.token if target else None,
-                "my_position": my_position,
-                "patients_ahead": patients_ahead,
-                "estimated_wait_min": estimated_wait_min,
-                # MP-25 / R-13: the flag makes the estimate machine-readable as
-                # well as labelled in the page, so no consumer can present the
-                # number as a promise.
-                "estimate": estimated_wait_min is not None,
-            },
-            "privacy": "This page shows only your appointment.",
-        })
+        body = json.dumps(payload)
         return Response(content=body, media_type="application/json",
                         headers=dict(_NO_CACHE_HEADERS))
     except HTTPException:
@@ -262,25 +321,21 @@ def get_tracking(token: str):
 @router.get("/track/{token}/qr")
 def tracking_qr(token: str):
     """QR code image of the tracking URL (public, token-gated)."""
-    if not token or len(token) < 32:
+    if not is_plausible_raw_token(token):
         raise HTTPException(404, "not found")
     session = SessionFactory()
     try:
         row = session.query(TrackingToken).filter(
             TrackingToken.token_hash == token_hash(token)).first()
-        if not row or row.status != "active":
+        # The same predicate as the data route: a revoked or expired card cannot
+        # fetch a QR for a page it could no longer read.
+        if not row or not token_is_servable(row.status):
             raise HTTPException(404, "not found")
         from fastapi.responses import Response
-        from qrcode import QRCode
-        from qrcode.constants import ERROR_CORRECT_M
-        import io
-        qr = QRCode(version=1, error_correction=ERROR_CORRECT_M, box_size=8, border=2)
-        qr.add_data(_tracking_url(token))
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        return Response(content=buf.getvalue(), media_type="image/png",
+        from common.qr import qr_png
+        # W3.3: the QR encodes the tracking URL and nothing else - the same string
+        # the slip draws, produced by the one URL builder.
+        return Response(content=qr_png(tracking_url(token)), media_type="image/png",
                         headers=dict(_NO_CACHE_HEADERS))
     except HTTPException:
         raise

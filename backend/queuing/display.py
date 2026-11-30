@@ -44,6 +44,7 @@ from sqlalchemy import or_
 
 from common.audit import record_audit
 from common.database import SessionFactory
+from common.queue_view import ACTIVE_QUEUE_STATUSES, WAITING_QUEUE_STATUSES
 from common.models import (Organization, Branch, QueueEntry, Doctor,
                            DoctorBranch, FacilityRoom, QueueDisplay,
                            QueueDisplayDoctor)
@@ -123,10 +124,13 @@ def _dqds_rate_limit(request: Request) -> dict:
 
 # Queue statuses that are "active" for the display board.
 # completed / cancelled / no_show are terminal and never counted.
-_ACTIVE = ("waiting", "called", "in_consultation", "skipped")
+#
+# W3.1: the sets come from ``common/queue_view`` so the board and the patient's
+# tracking page cannot drift apart about what "today's live queue" means.
+_ACTIVE = ACTIVE_QUEUE_STATUSES
 
 # Statuses that represent a patient still awaiting (or being called into) service.
-_WAITING = ("waiting", "called", "skipped")
+_WAITING = WAITING_QUEUE_STATUSES
 
 
 def _active(col):

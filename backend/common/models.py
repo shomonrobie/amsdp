@@ -697,6 +697,16 @@ class Appointment(Base):
     # ``override_reason`` is required — and audited — for an ``unscheduled``
     # appointment, so the trail says why the published hours were bypassed.
     override_reason       = Column(String(200))
+    # --- Controlled overbooking (BR §22, MP-13) -----------------------------
+    # BR §22.6 requires normal capacity to be *distinguishable* from additional
+    # capacity.  The seat number already runs past the published capacity when an
+    # allowance was used, but a seat number alone cannot tell a reader whether
+    # that was authorised — so the fact and the reason are stored on the row that
+    # used them.  Both are additive: an appointment booked under normal capacity
+    # keeps ``False``/``None`` and behaves exactly as it did before.
+    is_overbook           = Column(Boolean, nullable=False, default=False,
+                                   server_default=text("false"))
+    overbook_reason       = Column(String(200))
     # --- Symptom onset, optional and recorded at booking (AMSDP-SYMPTOM-01) --
     # A closed vocabulary (``appointment/symptoms.ONSET_CODES``) instead of a
     # date: a patient at a reception desk routinely cannot name a day, and
@@ -932,6 +942,31 @@ class QueueEntry(Base):
     notes           = Column(Text)
     added_by        = Column(String)
     created_at      = Column(DateTime(timezone=True), default=_utcnow)
+
+    # MP-09 / BR §28 — facility-authorised priority, never clinical triage.
+    #
+    # ``priority_level`` is 0 (none) or 1 (priority).  It is deliberately **not**
+    # a scale: BR §28.5 says AMSDP does not assess or triage clinical urgency, and
+    # a numeric ladder would be an invitation to do exactly that.  A facility
+    # either marks a patient as priority or it does not, and says why.
+    #
+    # The flag is *not* a second ordering authority.  Position stays the only
+    # thing the queue is ordered by; assigning priority either leaves position
+    # alone (`flag_only` policy) or moves the row with the same
+    # ``position_history`` + ``queue.reposition`` trail a manual move writes
+    # (`front_of_queue` policy).  Two orderings cannot disagree because there is
+    # only one.
+    #
+    # ``priority_history`` is append-only like ``status_history``: an assignment
+    # and its removal are both kept, with actor, reason and the position the row
+    # held at the time, so the trail can answer "who jumped this patient, when,
+    # and why" long after the flag has been cleared.
+    priority_level   = Column(Integer, nullable=False, default=0,
+                              server_default="0")
+    priority_reason  = Column(String(200), default="")
+    priority_set_at  = Column(DateTime(timezone=True))
+    priority_set_by  = Column(String)
+    priority_history = Column(JSON, default=list)
 
     organization    = relationship("Organization")
     branch          = relationship("Branch")

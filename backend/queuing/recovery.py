@@ -71,13 +71,17 @@ def _entry_payload(session, entry):
 
     The room is resolved from the entry's appointment snapshot inside the queue
     service's helper, so a recovered entry announces exactly the same room it
-    would have announced before the recovery (QUE-006 F4).
+    would have announced before the recovery (QUE-006 F4). The doctor-name
+    announcement policy is resolved the same way (2026-11-30), so a recovered
+    entry also announces — or omits — the doctor's name exactly as the live
+    entry would.
     """
     try:
-        from .main import _entry_to_dict, _room_for_entry
+        from .main import _entry_to_dict, _room_for_entry, policy_for_entry
     except ImportError:  # service launched as ``main:app`` in its container
-        from main import _entry_to_dict, _room_for_entry
-    return _entry_to_dict(entry, _room_for_entry(session, entry))
+        from main import _entry_to_dict, _room_for_entry, policy_for_entry
+    return _entry_to_dict(entry, _room_for_entry(session, entry),
+                          policy_for_entry(session, entry))
 
 
 def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:

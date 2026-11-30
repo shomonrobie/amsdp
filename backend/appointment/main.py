@@ -19,7 +19,9 @@ from common.permissions import check as permission_check
 
 from common.auth import (AuthContext, branch_accessible, get_current_user,
                          require_permission)
-from common.config import get_appointment_config, reserved_for_capacity
+from common.config import (get_appointment_config, get_attendance_config,
+                           get_cancellation_config, get_overbooking_config,
+                           reserved_for_capacity)
 from common.audit import record_audit
 from common.locations import location_label
 from common.capacity import SlotFull, claim_seat, release_seat
@@ -44,6 +46,42 @@ except ImportError:  # pragma: no cover — top-level module execution
     from appt_filters import (SEARCH_MAX_LENGTH, apply_branch_scope,  # type: ignore
                               apply_filters, appointment_rows, match_index,
                               parse_day, row_context)
+
+try:
+    from .overbooking import (AUDIT_ACTION as OVERBOOK_AUDIT_ACTION,
+                              OVERBOOKING_CAPABILITY,
+                              effective_capacity as overbook_effective_capacity,
+                              limit_message as overbook_limit_message,
+                              overbook_decision,
+                              refusal_message as overbook_refusal,
+                              resolve_allowance as overbook_allowance_for,
+                              scope_label as overbook_scope_label)
+except ImportError:  # pragma: no cover — top-level module execution
+    from overbooking import (AUDIT_ACTION as OVERBOOK_AUDIT_ACTION,  # type: ignore
+                             OVERBOOKING_CAPABILITY,
+                             effective_capacity as overbook_effective_capacity,
+                             limit_message as overbook_limit_message,
+                             overbook_decision,
+                             refusal_message as overbook_refusal,
+                             resolve_allowance as overbook_allowance_for,
+                             scope_label as overbook_scope_label)
+
+try:
+    from .attendance import (evaluate as attendance_state,
+                             inapplicable_reason as attendance_inapplicable,
+                             not_applicable_message as attendance_not_applicable,
+                             too_early_message as attendance_too_early)
+    from .cancellation import (LATE_CANCELLATION_CAPABILITY,
+                               evaluate as cancellation_state,
+                               late_message as cancellation_late_message)
+except ImportError:  # pragma: no cover — top-level module execution
+    from attendance import (evaluate as attendance_state,  # type: ignore
+                            inapplicable_reason as attendance_inapplicable,
+                            not_applicable_message as attendance_not_applicable,
+                            too_early_message as attendance_too_early)
+    from cancellation import (LATE_CANCELLATION_CAPABILITY,  # type: ignore
+                              evaluate as cancellation_state,
+                              late_message as cancellation_late_message)
 
 try:
     from .dashboard import router as dashboard_router
@@ -199,6 +237,12 @@ class AppointmentCreate(BaseModel):
     #: unless the caller holds ``schedule.manage`` (the authority that creates a
     #: block), and then requires ``override_reason`` — audited, never silent.
     override_block: bool = False
+    #: BR §22 / MP-13: accept this patient even though the slot is at capacity.
+    #: Refused with 403 unless the caller holds ``appointment.overbook``, refused
+    #: with 422 when the organization has not enabled overbooking or the booking
+    #: falls outside the configured scope, and then requires ``override_reason``.
+    #: The allowance itself is the organization's number, never the request's.
+    override_overbook: bool = False
     booking_source: str = "reception"
     notes: str = ""
     # --- AMSDP-SYMPTOM-01 — all optional, nothing is ever pre-filled ---------
@@ -225,6 +269,9 @@ class AppointmentReschedule(BaseModel):
     #: MP-16: the destination may be inside a blocked period; same gate and
     #: same mandatory reason as a first booking (``schedule.manage``).
     override_block: bool = False
+    #: BR §22: the destination slot may be at capacity.  Same gate, same bounded
+    #: allowance and same mandatory reason as a first booking (MP-13).
+    override_overbook: bool = False
 
 class AppointmentTransfer(BaseModel):
     new_doctor_id: str
@@ -234,6 +281,9 @@ class AppointmentTransfer(BaseModel):
     reason: str = ""
     #: MP-16: a transfer is a booking at the destination.
     override_block: bool = False
+    #: BR §22: so is the destination slot's capacity (MP-13).  A transfer must not
+    #: be a way around an allowance the booking path also refuses.
+    override_overbook: bool = False
 
 class WalkInCreate(BaseModel):
     patient_id: str
@@ -279,6 +329,10 @@ def _appt_to_dict(a, symptoms):
         # Q1: why an outside-session appointment was accepted.  Empty for the
         # scheduled and in-session walk-in types, which never needed an override.
         "override_reason": a.override_reason or "",
+        # BR §22.6 / MP-13: was this appointment seated beyond the published
+        # capacity, and why.  ``False`` means it took a normal seat.
+        "is_overbook": bool(getattr(a, "is_overbook", False)),
+        "overbook_reason": getattr(a, "overbook_reason", None) or "",
         "booking_source": a.booking_source or "reception",
         "status": a.status or "BOOKED",
         "status_history": a.status_history or [],
@@ -548,7 +602,8 @@ def _unscheduled_policy(session, organization_id: str) -> dict:
 
 def _guard_slot(session, *, auth, doctor_id, appointment_date, start_time,
                 schedule, clinic, exclude_id=None,
-                appointment_type="scheduled") -> Optional[dict]:
+                appointment_type="scheduled",
+                overbook: Optional[dict] = None) -> Optional[dict]:
     """Which slot does this booking consume, and may it?  (F-02/F-03/F-04 + Q1)
 
     Three behaviours, in the order the gap analysis asks for them:
@@ -568,6 +623,21 @@ def _guard_slot(session, *, auth, doctor_id, appointment_date, start_time,
     draws on the organization's per-doctor daily override pool, whose size is
     configuration (``appointment_config.unscheduled_daily_limit``) rather than an
     invented unlimited allowance.
+
+    ``overbook`` (BR §22, MP-13) is how an authorised user exceeds a **published
+    slot's** capacity.  It is a dict prepared by the caller — never a client
+    boolean, and never a number the request supplies:
+
+        {"requested": bool, "allowance": int, "refusal": str, "scope": str}
+
+    Three outcomes, and the default (``None``) is the first:
+
+    * no allowance → the unchanged ``slot_full`` refusal, byte for byte, so every
+      pre-existing capacity test still asserts exactly what it asserted before;
+    * an allowance → the ceiling becomes capacity + allowance, and the seat claim
+      is told the same number, so the database constraint still enforces it;
+    * requested but not permitted (disabled, or outside the doctor/branch/date
+      scope) → the §22.8 refusal that names *why*, well before a row is written.
     """
     if appointment_type == "unscheduled":
         policy = _unscheduled_policy(session, auth.organization_id)
@@ -625,12 +695,40 @@ def _guard_slot(session, *, auth, doctor_id, appointment_date, start_time,
         Organization.id == auth.organization_id).first()
     reserved = reserved_for_capacity(capacity,
                                      org_row.config if org_row else None)
-    effective = max(capacity - reserved, 1)
+    effective = overbook_effective_capacity(capacity, reserved)
     if booked >= effective:
-        raise HTTPException(
-            422, f"slot_full: capacity {effective} reached for the "
-                 f"{slot['start_time']}–{slot['end_time']} slot "
-                 f"({booked} booked, 0 free) — choose another slot")
+        plan = overbook or {}
+        if plan.get("requested") and not plan.get("allowance"):
+            # BR §22.8 — the allowance was asked for and the policy says no.
+            # Refused here, before any row exists, with the reason quoted.
+            raise HTTPException(
+                422, overbook_refusal(reason=plan.get("refusal") or "",
+                                      capacity=effective))
+        decision = overbook_decision(normal_capacity=effective, booked=booked,
+                                     allowance=int(plan.get("allowance") or 0))
+        if not decision["allowed"]:
+            if plan.get("allowance"):
+                raise HTTPException(422, overbook_limit_message(
+                    normal_capacity=effective,
+                    allowance=int(plan["allowance"]), booked=booked))
+            raise HTTPException(
+                422, f"slot_full: capacity {effective} reached for the "
+                     f"{slot['start_time']}–{slot['end_time']} slot "
+                     f"({booked} booked, 0 free) — choose another slot")
+        # BR §22.6: the cell is now at *additional* capacity.  The guard returns
+        # the raised ceiling with the slot, and the seat claim below uses it —
+        # so the unique-seat constraint enforces exactly this number.
+        slot = dict(slot)
+        slot["claim_capacity"] = decision["limit"]
+        slot["overbooking"] = {
+            "normal_capacity": effective,
+            "allowance": int(plan["allowance"]),
+            "booked": booked,
+            "limit": decision["limit"],
+            "extra_used": decision["extra_used"],
+            "allowance_remaining": decision["extra_remaining"],
+            "scope": plan.get("scope") or "",
+        }
     return slot
 
 
@@ -689,6 +787,81 @@ def _guard_blocked(session, *, auth, doctor_id, appointment_date, start_time,
     return block
 
 
+def _overbook_gate(auth, *, requested: bool, reason: str, action: str) -> bool:
+    """BR §22.4/§22.5 — may this caller exceed capacity, and did they say why?
+
+    Checked before any database work, so an unauthorised request never reaches a
+    lookup and cannot become an existence oracle.  The capability is elevated by
+    construction: the booking roles (receptionist, doctor, assistant) hold only
+    explicit ``appointment.*`` capabilities and therefore do **not** hold
+    ``appointment.overbook``.
+    """
+    if not requested:
+        return False
+    _require_capability(
+        auth, OVERBOOKING_CAPABILITY,
+        f"{OVERBOOKING_CAPABILITY} is required to {action} beyond the slot's "
+        "capacity")
+    if len(reason or "") < 3:
+        raise HTTPException(
+            422, f"reason required: {action} beyond the slot's capacity must "
+                 "record why the patient was accepted")
+    return True
+
+
+def _overbook_plan(session, auth, *, requested: bool, doctor_id: str,
+                   branch_id: str, appointment_date) -> Optional[dict]:
+    """The bounded allowance this booking may use, or ``None`` if none was asked.
+
+    The number comes from the **organization's** configuration, resolved for this
+    doctor, branch and date (BR §22.3) — never from the request.  When the policy
+    does not cover the booking the plan says so, and
+    :func:`_guard_slot` refuses with that reason (BR §22.8) instead of quietly
+    treating the request as an ordinary capacity refusal.
+    """
+    if not requested:
+        return None
+    cfg = get_overbooking_config(_org_config(session, auth.organization_id))
+    allowance, why = overbook_allowance_for(
+        cfg, doctor_id=doctor_id, branch_id=branch_id or "",
+        appointment_date=appointment_date)
+    return {"requested": True, "allowance": allowance, "refusal": why,
+            "scope": overbook_scope_label(cfg)}
+
+
+def _apply_overbooking(session, *, auth, appt, slot, seat: int, reason: str,
+                       path: str) -> bool:
+    """Record that *appt* took additional capacity (BR §22.5, §22.6).
+
+    Writes the row markers and **one** audit event whose ``before`` is the normal
+    capacity that was full and whose ``after`` is the seat that was used against
+    the allowance — actor, reason and remaining allowance included, in the same
+    transaction as the booking.  Returns ``False`` (and writes nothing) when the
+    appointment took a normal seat.
+    """
+    over = (slot or {}).get("overbooking")
+    if not over:
+        return False
+    appt.is_overbook = True
+    appt.overbook_reason = (reason or "").strip()[:200] or None
+    record_audit(session, service="appointment", org_id=auth.organization_id,
+        action=OVERBOOK_AUDIT_ACTION, target_type="appointment",
+        target_id=appt.id, actor_id=auth.user_id, actor_role=auth.role,
+        branch_id=appt.branch_id or auth.branch_id or "",
+        before={"normal_capacity": over["normal_capacity"],
+                "booked": over["booked"],
+                "allowance": over["allowance"],
+                "scope": over["scope"]},
+        after={"appointment_id": appt.id, "doctor_id": appt.doctor_id,
+               "appointment_date": str(appt.appointment_date),
+               "start_time": appt.start_time or "", "seat": seat,
+               "limit": over["limit"], "extra_used": over["extra_used"],
+               "allowance_remaining": over["allowance_remaining"],
+               "path": path},
+        reason=reason or "")
+    return True
+
+
 def _claim_seat(session, *, auth, doctor_id, appointment_date, slot,
                 appointment_id, appointment_type="scheduled") -> int:
     """Take the appointment's seat through the Q2 database guarantee.
@@ -703,7 +876,13 @@ def _claim_seat(session, *, auth, doctor_id, appointment_date, slot,
             session, auth.organization_id)["unscheduled_daily_limit"]
         slot_key, slot_end = UNSCHEDULED_SLOT_KEY, None
     else:
-        capacity = (slot or {}).get("max_patients") or 1
+        # BR §22.6/§23.7: when an authorised allowance was used, the guard's
+        # raised ceiling is the number the database constraint must enforce.  The
+        # ``claim_capacity`` key is present *only* on an overbooked slot, so an
+        # ordinary booking keeps claiming against the published capacity exactly
+        # as before (readable in one place, not spread over two rules).
+        capacity = ((slot or {}).get("claim_capacity")
+                    or (slot or {}).get("max_patients") or 1)
         slot_key = (slot or {}).get("start_time") or "00:00"
         slot_end = (slot or {}).get("end_time")
     try:
@@ -735,7 +914,7 @@ def _scoped_write_appointment(session, auth, appointment_id: str):
 
 
 def _apply_status_transition(session, appt, *, new_status: str, auth,
-                             reason: str = "", actor: str = ""):
+                             reason: str = "", actor: str = "", detail=None):
     """The one status write (F-07).
 
     Hoisted out of the route so no route can reach a transition without having
@@ -743,6 +922,12 @@ def _apply_status_transition(session, appt, *, new_status: str, auth,
     route function directly, which is how it skipped ``appointment.modify``.
     Validates the lifecycle, appends history, audits, and revokes tracking
     access for the statuses that end a visit.
+
+    ``detail`` is **server-computed** context for the audit event (BR §20.6: the
+    grace that applied and the minutes overdue; BR §19.4: the cutoff and whether
+    the cancellation was late).  It is never read from a request body — the route
+    that has the policy numbers is the route that passes them — so an append-only
+    trail cannot be written to by a client.
     """
     previous = appt.status
     _validate_transition(previous, new_status)
@@ -752,11 +937,14 @@ def _apply_status_transition(session, appt, *, new_status: str, auth,
                     "at": str(datetime.now(timezone.utc))})
     appt.status_history = history
     appt.status = new_status
+    after = {"status": new_status}
+    if detail:
+        after.update({str(key): value for key, value in dict(detail).items()})
     record_audit(session, service="appointment", org_id=appt.organization_id,
         action="appointment.status_change", target_type="appointment",
         target_id=appt.id, actor_id=auth.user_id, actor_role=auth.role,
         branch_id=appt.branch_id or "",
-        before={"status": previous}, after={"status": new_status},
+        before={"status": previous}, after=after,
         reason=reason or "")
     if new_status in ("IN_CONSULTATION", "CANCELLED", "RESCHEDULED"):
         from common.tracking_tokens import revoke_for_appointment
@@ -767,6 +955,32 @@ def _apply_status_transition(session, appt, *, new_status: str, auth,
     if new_status not in APPOINTMENT_ACTIVE_STATUSES:
         release_seat(session, appt.id)
     return appt
+
+
+def _write_status(session, auth, appointment_id: str, *, status: str,
+                  reason: str = "", actor: str = "", detail=None):
+    """Scope + lock + the one transition, for a route that checked its own gates.
+
+    F-07's contract is that *no* transition happens without the route having
+    declared its permission dependency; every caller of this helper declares one
+    (``appointment.modify``) and adds its own policy gate before calling.  Putting
+    the scope-and-write pair here is what lets the cancel and no-show routes carry
+    their policy numbers into the audit event **without** reading anything from the
+    request body.
+    """
+    appt = _scoped_write_appointment(session, auth, appointment_id)
+    _apply_status_transition(session, appt, new_status=status, auth=auth,
+                             reason=reason, actor=actor, detail=detail)
+    return appt
+
+
+def _finish_status_change(session, appt, status: str):
+    """Commit, notify, and render the canonical payload for a status change."""
+    session.commit()
+    if status in CLOSING_STATUSES:
+        _notify("on_appointment_closed", appt.id, f"status -> {status}")
+    recorded = symptoms_by_appointment([appt.id], session=session).get(appt.id, [])
+    return _appt_to_dict(appt, recorded)
 
 
 
@@ -828,6 +1042,21 @@ def create_appointment(
             raise HTTPException(
                 422, "reason required: an outside-session appointment must "
                      "record why the patient was accepted")
+    # BR §22 / MP-13: exceeding a published slot's capacity is its own explicit,
+    # bounded, audited act.  Gated on ``appointment.overbook`` plus a reason
+    # before any database work; the *number* is read from the organization's
+    # policy below, never from this request.
+    overbook_requested = _overbook_gate(
+        auth, requested=bool(data.override_overbook),
+        reason=override_reason, action="booking")
+    if overbook_requested and data.appointment_type == "unscheduled":
+        # Two different overrides, two different pools.  An outside-session
+        # appointment is already bounded by ``unscheduled_daily_limit``; asking
+        # for slot overbooking on top of it would be asking for one number twice.
+        raise HTTPException(
+            422, "overbooking applies to a published slot's capacity; an "
+                 "outside-session appointment already draws on the "
+                 "organization's unscheduled limit")
 
     session = SessionFactory()
     try:
@@ -869,11 +1098,20 @@ def create_appointment(
 
         # F-02/F-03/F-04 + Q1: capacity is charged to the slot window (or to the
         # unscheduled pool), against the same templates the availability read
-        # publishes.
+        # publishes.  BR §22: with an authorised allowance the guard's ceiling is
+        # capacity + allowance; without one it is exactly what it always was.
+        overbook = _overbook_plan(
+            session, auth, requested=overbook_requested,
+            doctor_id=data.doctor_id,
+            branch_id=(clinic.branch_id if clinic is not None
+                       else (schedule.branch_id if schedule is not None
+                             else (auth.branch_id or ""))),
+            appointment_date=apt_date)
         slot = _guard_slot(session, auth=auth, doctor_id=data.doctor_id,
                            appointment_date=apt_date, start_time=data.start_time,
                            schedule=schedule, clinic=clinic,
-                           appointment_type=data.appointment_type)
+                           appointment_type=data.appointment_type,
+                           overbook=overbook)
 
         # MP-16 / BR §15: the blocked period is checked against the *slot the
         # booking takes*, not the minute string, so a 09:07 booking into a
@@ -933,6 +1171,11 @@ def create_appointment(
                            appointment_date=apt_date, slot=slot,
                            appointment_id=appt.id,
                            appointment_type=data.appointment_type)
+        # BR §22.5/§22.6: if this booking used additional capacity, say so on the
+        # row and in its own audit event, inside this transaction.
+        overbooked = _apply_overbooking(
+            session, auth=auth, appt=appt, slot=slot, seat=seat,
+            reason=override_reason, path="create")
         symptom_rows = persist_symptoms(session, appointment=appt,
                                         plan=symptom_plan,
                                         recorded_by=auth.user_id)
@@ -960,6 +1203,7 @@ def create_appointment(
                    "symptom_onset": appt.symptom_onset_code or "",
                    # Q4/Q1: which override, if any, this booking needed.
                    "override_reason": override_reason,
+                   "is_overbook": overbooked,
                    "cross_branch": cross_branch})
 
         # An outside-session acceptance gets its own event as well as the
@@ -1313,18 +1557,11 @@ def update_appointment_status(appointment_id: str, data: AppointmentStatusUpdate
                                auth: AuthContext = Depends(require_permission("appointment.modify"))):
     session = SessionFactory()
     try:
-        # F-08: branch scope + row lock in one place.
-        a = _scoped_write_appointment(session, auth, appointment_id)
-        # F-07: the status write lives in one helper so check-in cannot skip
-        # the permission dependency the route declares.
-        _apply_status_transition(session, a, new_status=data.status, auth=auth,
-                                 reason=data.reason, actor=data.actor)
-        session.commit()
-        # Sequence 3: cancel any pending confirmation/reminder for this visit.
-        if data.status in CLOSING_STATUSES:
-            _notify("on_appointment_closed", a.id, f"status -> {data.status}")
-        recorded = symptoms_by_appointment([a.id], session=session).get(a.id, [])
-        return _appt_to_dict(a, recorded)
+        # F-08: branch scope + row lock in one place; F-07: the status write lives
+        # in one helper so check-in cannot skip the permission dependency.
+        a = _write_status(session, auth, appointment_id, status=data.status,
+                          reason=data.reason, actor=data.actor)
+        return _finish_status_change(session, a, data.status)
     except HTTPException:
         raise
     except Exception:
@@ -1340,10 +1577,54 @@ def update_appointment_status(appointment_id: str, data: AppointmentStatusUpdate
 @app.post("/api/v1/appointments/{appointment_id}/cancel")
 def cancel_appointment(appointment_id: str, data: AppointmentStatusUpdate,
                         auth: AuthContext = Depends(require_permission("appointment.modify"))):
-    data.status = "CANCELLED"
+    """Cancel a visit — BR §19, including the configurable deadline (§19.1–§19.4).
+
+    Two gates before the write, and neither can be reached by a client body:
+
+    * a reason is required (§19.5) — unchanged from before this release;
+    * when the facility has configured a deadline **and** this cancellation falls
+      inside it, the caller must also hold ``appointment.cancel_late`` (§19.4).
+      With no deadline configured, BR §19.8 applies: an authorised staff member may
+      cancel at any time, which is exactly the behaviour that existed before.
+
+    The cancellation itself is the existing audited transition, so §19.6–§19.7
+    hold by reuse: the record is preserved and neither token nor queue history is
+    touched.  What is *added* to the audit event is the policy's own numbers — the
+    cutoff, the minutes to the appointment and whether it counted as late — so the
+    trail says which rule applied rather than leaving it to be reconstructed.
+    """
     if not data.reason:
         raise HTTPException(422, "cancellation reason is required")
-    return update_appointment_status(appointment_id, data, auth)
+    session = SessionFactory()
+    try:
+        appt = _scoped_write_appointment(session, auth, appointment_id)
+        policy = get_cancellation_config(_org_config(session, auth.organization_id))
+        now = operational_now(session, auth.organization_id)
+        state = cancellation_state(appointment_date=appt.appointment_date,
+                                   start_time=appt.start_time, now=now,
+                                   cutoff_minutes=policy["cutoff_minutes"])
+        if state["late"] and not auth.has_capability(
+                LATE_CANCELLATION_CAPABILITY):
+            raise HTTPException(403, cancellation_late_message(
+                cutoff_minutes=state["cutoff_minutes"],
+                minutes_to_start=state["minutes_to_start"]))
+        _apply_status_transition(session, appt, new_status="CANCELLED",
+                                 auth=auth, reason=data.reason,
+                                 detail={
+                                     "cancellation_cutoff_minutes":
+                                         state["cutoff_minutes"],
+                                     "minutes_to_start": state["minutes_to_start"],
+                                     "late_cancellation": state["late"],
+                                     "late_capability": (LATE_CANCELLATION_CAPABILITY
+                                                         if state["late"] else ""),
+                                 })
+        return _finish_status_change(session, appt, "CANCELLED")
+    except HTTPException:
+        raise
+    except Exception:
+        session.rollback(); raise
+    finally:
+        session.close()
 # ---------------------------------------------------------------------------
 # Reschedule
 # ---------------------------------------------------------------------------
@@ -1364,6 +1645,13 @@ def reschedule_appointment(appointment_id: str, data: AppointmentReschedule,
             raise HTTPException(
                 422, "reason required: rescheduling into a blocked period must "
                      "record why the doctor accepted the patient")
+    # BR §22 / MP-13: a reschedule into a full destination slot is the same act
+    # as a booking beyond capacity — same elevated capability, same reason, same
+    # bounded allowance (it used to be impossible; F-04 exists to stop exactly
+    # this path becoming an overbooking route).
+    overbook_requested = _overbook_gate(
+        auth, requested=bool(data.override_overbook),
+        reason=override_reason, action="rescheduling")
     session = SessionFactory()
     try:
         # F-08: tenant + branch scope, and the row locked for the move.
@@ -1405,11 +1693,23 @@ def reschedule_appointment(appointment_id: str, data: AppointmentReschedule,
         session.flush()
 
         # F-04: the destination slot is capacity-checked exactly like a first
-        # booking — a reschedule used to be a way to overbook a full slot.
+        # booking — a reschedule used to be a way to overbook a full slot.  BR §22
+        # keeps that default and adds the authorised exception: the *same*
+        # bounded allowance the booking path uses, resolved for this doctor,
+        # destination branch and date.
+        reschedule_branch = (new_clinic.branch_id if new_clinic is not None
+                             else (new_schedule.branch_id
+                                   if new_schedule is not None
+                                   else orig.branch_id))
+        overbook = _overbook_plan(
+            session, auth, requested=overbook_requested,
+            doctor_id=orig.doctor_id, branch_id=reschedule_branch,
+            appointment_date=nd)
         new_slot = _guard_slot(session, auth=auth, doctor_id=orig.doctor_id,
                     appointment_date=nd, start_time=new_time,
                     schedule=new_schedule, clinic=new_clinic,
-                    exclude_id=orig.id, appointment_type=new_type)
+                    exclude_id=orig.id, appointment_type=new_type,
+                    overbook=overbook)
 
         # MP-16 / BR §15: the destination hour must not be inside a blocked
         # period.  The original is only marked RESCHEDULED inside this same
@@ -1424,9 +1724,7 @@ def reschedule_appointment(appointment_id: str, data: AppointmentReschedule,
         serial = session.query(Appointment).filter(
             Appointment.doctor_id == orig.doctor_id,
             Appointment.appointment_date == nd).count() + 1
-        new_branch = (new_clinic.branch_id if new_clinic is not None
-                      else (new_schedule.branch_id if new_schedule is not None
-                            else orig.branch_id))
+        new_branch = reschedule_branch
         new_a = Appointment(id=str(uuid.uuid4()),
             organization_id=orig.organization_id, branch_id=new_branch,
             patient_id=orig.patient_id, doctor_id=orig.doctor_id,
@@ -1445,6 +1743,10 @@ def reschedule_appointment(appointment_id: str, data: AppointmentReschedule,
         seat = _claim_seat(session, auth=auth, doctor_id=orig.doctor_id,
                            appointment_date=nd, slot=new_slot,
                            appointment_id=new_a.id, appointment_type=new_type)
+        # BR §22.5: the new visit is the row that took the additional seat.
+        overbooked = _apply_overbooking(
+            session, auth=auth, appt=new_a, slot=new_slot, seat=seat,
+            reason=override_reason, path="reschedule")
         # The complaint does not change because the day did: the recorded
         # symptoms are carried to the new visit, and the original rows stay on
         # the original (now RESCHEDULED) appointment as history.
@@ -1460,7 +1762,8 @@ def reschedule_appointment(appointment_id: str, data: AppointmentReschedule,
             branch_id=orig.branch_id or "",
             before={"status": "RESCHEDULED", "date": str(orig.appointment_date)},
             after={"new_appointment_id": new_a.id, "new_date": data.new_date,
-                   "new_start_time": new_time, "seat": seat},
+                   "new_start_time": new_time, "seat": seat,
+                   "is_overbook": overbooked},
             reason=data.reason or "")
         session.commit()
         # Sequence 3: the old visit is gone, the new booking gets its own plan.
@@ -1569,9 +1872,105 @@ def check_in_appointment(appointment_id: str, data: AppointmentStatusUpdate,
 @app.post("/api/v1/appointments/{appointment_id}/no-show")
 def mark_no_show(appointment_id: str, data: AppointmentStatusUpdate,
                   auth=Depends(require_permission("appointment.modify"))):
-    if not data.reason: raise HTTPException(422, "no-show reason required")
-    data.status = "NO_SHOW"
-    return update_appointment_status(appointment_id, data, auth)
+    """Confirm a no-show — BR §20.4, and only after the grace period (§20.2).
+
+    This is the **only** path that writes ``NO_SHOW``, and it is a human action:
+    nothing else in the service sets that status, and no scheduled job exists that
+    could (BR §20.3 — the system may flag a *potential* no-show, never assert one).
+
+    The gate refuses three cases with a sentence that says why: the question does
+    not apply (closed record, patient already present, no scheduled time), or the
+    grace has not elapsed (§20.2/§20.4).  The confirmation itself is the existing
+    audited transition, which already records the actor and the timestamp (§20.6)
+    and leaves the appointment and its queue history in place (§20.7); the grace
+    that applied and the minutes overdue are added to that same audit event.
+    """
+    if not data.reason:
+        raise HTTPException(422, "no-show reason required")
+    session = SessionFactory()
+    try:
+        appt = _scoped_write_appointment(session, auth, appointment_id)
+        policy = get_attendance_config(_org_config(session, auth.organization_id))
+        now = operational_now(session, auth.organization_id)
+        state = attendance_state(status=appt.status,
+                                 appointment_date=appt.appointment_date,
+                                 start_time=appt.start_time, now=now,
+                                 no_show_grace_minutes=policy[
+                                     "no_show_grace_minutes"],
+                                 late_grace_minutes=policy["late_grace_minutes"])
+        if not state["applicable"]:
+            raise HTTPException(422, attendance_not_applicable(
+                attendance_inapplicable(status=appt.status,
+                                        appointment_date=appt.appointment_date,
+                                        start_time=appt.start_time)))
+        if not state["potential_no_show"]:
+            raise HTTPException(422, attendance_too_early(
+                policy["no_show_grace_minutes"], state["minutes_overdue"]))
+        _apply_status_transition(session, appt, new_status="NO_SHOW",
+                                 auth=auth, reason=data.reason,
+                                 detail={"no_show_grace_minutes":
+                                             policy["no_show_grace_minutes"],
+                                         "late_grace_minutes":
+                                             policy["late_grace_minutes"],
+                                         "minutes_overdue": state["minutes_overdue"],
+                                         "scheduled_at": state["scheduled_at"],
+                                         "potential_no_show": True})
+        return _finish_status_change(session, appt, "NO_SHOW")
+    except HTTPException:
+        raise
+    except Exception:
+        session.rollback(); raise
+    finally:
+        session.close()
+
+
+@app.get("/api/v1/appointments/{appointment_id}/attendance")
+def appointment_attendance(appointment_id: str,
+                            auth=Depends(require_permission("appointment.read"))):
+    """The late / potential-no-show indication for one visit (BR §20.2, §21.2).
+
+    A **read**: it computes and returns the indication with the graces that
+    produced it, so a screen and the no-show route cannot disagree about whether
+    the threshold has been reached.  It is a read of one appointment behind the
+    same tenant and branch scope as every other read (a foreign id is a
+    non-disclosing 404), and it discloses nothing about the patient beyond a
+    timing fact about their own appointment.
+
+    BR §20.6's "who confirmed, when, why" is returned from the appointment's own
+    ``status_history`` — the record the transition wrote — rather than from a
+    second stored field that could drift from it.
+    """
+    session = SessionFactory()
+    try:
+        appt = session.query(Appointment).filter(
+            Appointment.id == appointment_id,
+            Appointment.organization_id == auth.organization_id).first()
+        if appt is None or not branch_accessible(auth, appt.branch_id):
+            raise HTTPException(404, "appointment not found")
+        policy = get_attendance_config(_org_config(session, auth.organization_id))
+        now = operational_now(session, auth.organization_id)
+        state = attendance_state(status=appt.status,
+                                 appointment_date=appt.appointment_date,
+                                 start_time=appt.start_time, now=now,
+                                 no_show_grace_minutes=policy[
+                                     "no_show_grace_minutes"],
+                                 late_grace_minutes=policy["late_grace_minutes"])
+        confirmation = next((entry for entry in (appt.status_history or [])
+                             if entry.get("to") == "NO_SHOW"), None)
+        return {"appointment_id": appt.id, "status": appt.status,
+                "appointment_date": str(appt.appointment_date or ""),
+                "start_time": appt.start_time or "",
+                "now": now.strftime("%Y-%m-%d %H:%M"), **state,
+                "inapplicable_reason": ("" if state["applicable"]
+                                        else attendance_inapplicable(
+                                            status=appt.status,
+                                            appointment_date=appt.appointment_date,
+                                            start_time=appt.start_time)),
+                "no_show_confirmation": ({k: confirmation.get(k, "")
+                                          for k in ("actor", "at", "reason")}
+                                         if confirmation else None)}
+    finally:
+        session.close()
 
 
 # ---------------------------------------------------------------------------
@@ -1729,6 +2128,12 @@ def transfer_appointment(appointment_id: str, data: AppointmentTransfer,
             raise HTTPException(
                 422, "reason required: transferring into a blocked period must "
                      "record why the doctor accepted the patient")
+    # BR §22 / MP-13, and BR §17.4 in so many words: the transfer destination
+    # needs "permitted availability/capacity **unless authorized overbooking
+    # applies**".  Same capability, same reason, same bounded allowance.
+    overbook_requested = _overbook_gate(
+        auth, requested=bool(data.override_overbook),
+        reason=override_reason, action="transferring")
     session = SessionFactory()
     try:
         # F-08: tenant + branch scope, and the original row locked for the move.
@@ -1770,11 +2175,19 @@ def transfer_appointment(appointment_id: str, data: AppointmentTransfer,
         session.flush()
 
         # F-04: the destination slot obeys the same capacity rule as any other
-        # booking; a transfer used to ignore capacity entirely.
+        # booking; a transfer used to ignore capacity entirely.  BR §17.4/§22:
+        # with an authorised allowance the receiving slot's ceiling is raised by
+        # the same bounded number the booking path would use.
+        transfer_branch = (t_clinic.branch_id if t_clinic is not None
+                           else (data.new_branch_id or ""))
+        overbook = _overbook_plan(
+            session, auth, requested=overbook_requested,
+            doctor_id=data.new_doctor_id, branch_id=transfer_branch,
+            appointment_date=nd)
         t_slot = _guard_slot(session, auth=auth, doctor_id=data.new_doctor_id,
                     appointment_date=nd, start_time=t_time,
                     schedule=t_schedule, clinic=t_clinic,
-                    exclude_id=orig.id)
+                    exclude_id=orig.id, overbook=overbook)
 
         # MP-16 / BR §15: the destination hour must not be inside a blocked
         # period of the receiving doctor.  The move is uncommitted at this point,
@@ -1806,6 +2219,10 @@ def transfer_appointment(appointment_id: str, data: AppointmentTransfer,
         seat = _claim_seat(session, auth=auth, doctor_id=data.new_doctor_id,
                            appointment_date=nd, slot=t_slot,
                            appointment_id=new_a.id, appointment_type="scheduled")
+        # BR §22.5: the receiving visit is the row that took the additional seat.
+        overbooked = _apply_overbooking(
+            session, auth=auth, appt=new_a, slot=t_slot, seat=seat,
+            reason=override_reason, path="transfer")
         # Same reasoning as reschedule: a transfer moves the visit, not the
         # complaint, so the recorded symptoms and onset go with it.
         copy_symptoms(session, source=orig, target=new_a, recorded_by=auth.user_id)
@@ -1821,7 +2238,8 @@ def transfer_appointment(appointment_id: str, data: AppointmentTransfer,
                     "branch_id": orig.branch_id, "date": str(orig.appointment_date)},
             after={"new_appointment_id": new_a.id, "new_doctor_id": data.new_doctor_id,
                    "new_branch_id": data.new_branch_id, "new_date": data.new_date,
-                   "new_start_time": t_time, "seat": seat},
+                   "new_start_time": t_time, "seat": seat,
+                   "is_overbook": overbooked},
             reason=data.reason or "")
         session.commit()
         # Sequence 3: cancel the original visit's messages, plan the new one.

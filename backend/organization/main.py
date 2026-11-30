@@ -86,6 +86,28 @@ except ImportError:
     from walk_in_config import router as walk_in_config_router
 app.include_router(walk_in_config_router)
 
+# 2026-11-30 — Include Doctor's Name in Queue Announcements (supersedes
+# OD-3 / ANN-007). Three surfaces, three authorities: the platform policy
+# (``platform.admin``), the organization-wide decision (``org.manage``) and the
+# per-branch override. Reading is open to the organization's own members; writing
+# needs the capability the authority holds; a foreign org/branch is a 404.
+try:
+    from .doctor_name_announcement import (
+        router as doctor_name_router,
+        branch_router as doctor_name_branch_router,
+        platform_router as doctor_name_platform_router,
+    )
+except ImportError:
+    from doctor_name_announcement import (  # type: ignore
+        router as doctor_name_router,
+        branch_router as doctor_name_branch_router,
+        platform_router as doctor_name_platform_router,
+    )
+app.include_router(doctor_name_router)
+app.include_router(doctor_name_branch_router)
+app.include_router(doctor_name_platform_router)
+
+
 
 
 # ---------------------------------------------------------------------------

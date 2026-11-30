@@ -32,6 +32,32 @@ DEFAULT_WALK_IN_POLICY = "end_of_queue"
 MAX_WALK_IN_RESERVE_PERCENT = 100
 MAX_WALK_IN_RESERVE_COUNT = 100
 
+# ---------------------------------------------------------------------------
+# Priority policy (BR §28, MP-09)
+# ---------------------------------------------------------------------------
+# BR §28.6 — *"Priority affects queue ordering only according to facility policy
+# and authorized action."*  The two approved behaviours are:
+#
+# ``front_of_queue``
+#     assigning priority moves the entry ahead of every entry that is not
+#     prioritised, at the end of the existing priority block.  The move is an
+#     ordinary position change: it appends to ``position_history`` and writes one
+#     ``queue.reposition`` audit event per row that shifts, exactly like a manual
+#     reorder (BR §27.2, §40).
+# ``flag_only``
+#     assigning priority records the flag and the reason and moves nobody.  A
+#     facility that wants priority to be visible but not to reorder uses this.
+#
+# Neither behaviour invents a second ordering authority: the queue is ordered by
+# ``position`` and by nothing else, so the staff list, the public display and the
+# patient tracking view cannot disagree about who is next.
+PRIORITY_POLICIES = ("front_of_queue", "flag_only")
+
+#: The default is the behaviour staff expect from the word "priority" (BR §26
+#: lists "authorized priority entries" as a queue content type).  A facility that
+#: wants flag-only says so; nothing is reordered by a configuration default.
+DEFAULT_PRIORITY_POLICY = "front_of_queue"
+
 
 def allowed_walk_in_policies(org_config=None) -> list:
     """The placement policies this organization may select.
@@ -79,7 +105,27 @@ def get_queue_config(org_config=None) -> dict:
     return {"walk_in_reserve_mode": mode,
             "walk_in_reserve_value": max(value, 0),
             "walk_in_policy": policy,
-            "allowed_walk_in_policies": allowed}
+            "allowed_walk_in_policies": allowed,
+            # BR §28.6 / MP-09.  Read through this one function so the priority
+            # route, the settings view and the audit trail cannot disagree about
+            # which behaviour is in force.
+            "priority_policy": get_priority_policy(org_config)}
+
+
+def get_priority_policy(org_config=None) -> str:
+    """The facility's priority-ordering policy (BR §28.6, MP-09).
+
+    Returns one of :data:`PRIORITY_POLICIES`.  An unset, unknown or malformed
+    value falls back to :data:`DEFAULT_PRIORITY_POLICY` **without raising**: a
+    corrupt ``queue_config`` block must never make assigning priority answer a
+    500, and — the important half — it must never silently promote a facility to
+    the behaviour nobody chose.
+    """
+    cfg = (org_config or {}).get("queue_config") or {}
+    value = cfg.get("priority_policy")
+    if isinstance(value, str) and value in PRIORITY_POLICIES:
+        return value
+    return DEFAULT_PRIORITY_POLICY
 
 
 def reserved_for_capacity(capacity: int, org_config=None) -> int:
@@ -163,6 +209,189 @@ def merge_appointment_config(org_config, updates: dict) -> dict:
     merged = dict(org_config or {})
     merged["appointment_config"] = current
     return merged
+
+
+
+# ---------------------------------------------------------------------------
+# Attendance policy — no-show grace and late arrival (BR §20, §21; MP-14)
+# ---------------------------------------------------------------------------
+# BR §20.1 — a facility configures a **no-show grace period**; §20.2 — after the
+# scheduled time plus that grace the system *may flag a potential no-show*;
+# §20.3 — it must never assert that the patient failed to attend; §20.4 — staff
+# confirms ``NO_SHOW``.  BR §21.1–§21.2 — a late arrival is *indicated* according
+# to a configured rule; §21.6 — with no grace configured the indicator uses zero
+# minutes and nothing is cancelled or marked automatically.
+#
+# Two numbers, both minutes, both deliberately small: a grace period is a
+# reception-desk tolerance, not a policy about the patient.
+DEFAULT_NO_SHOW_GRACE_MINUTES = 15
+MAX_NO_SHOW_GRACE_MINUTES = 240
+#: BR §21.6's literal rule: unconfigured late grace is **zero**, not "no
+#: indicator".  With zero the lateness line appears at the scheduled minute.
+DEFAULT_LATE_GRACE_MINUTES = 0
+MAX_LATE_GRACE_MINUTES = 240
+
+# ---------------------------------------------------------------------------
+# Cancellation policy — a configured deadline (BR §19; MP-15)
+# ---------------------------------------------------------------------------
+# BR §19.1 — the policy is configurable; §19.2 — support configurable deadlines
+# and exceptional cancellation permissions; §19.4 — a late/exceptional
+# cancellation *may* require higher permission; §19.8 — **if no deadline is
+# configured, an authorised staff member may cancel at any time**, with reason
+# and audit.  Hence ``0`` means "no deadline" and is the default: adding this
+# feature must not suddenly refuse cancellations that used to be allowed.
+DEFAULT_CANCELLATION_CUTOFF_MINUTES = 0
+#: One week.  A longer cutoff would make ordinary cancellation impossible for a
+#: booking made close to the day; the ceiling is the platform's outer limit.
+MAX_CANCELLATION_CUTOFF_MINUTES = 10080
+
+
+def _bounded_int(value, default: int, low: int, high: int) -> int:
+    """A stored number, clamped into ``low..high``; never raises."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return min(max(number, low), high)
+
+
+def get_attendance_config(org_config=None) -> dict:
+    """The facility's no-show and late-arrival graces (BR §20.1, §21.1, §21.6).
+
+    Read from the same ``appointment_config`` block as the rest of the policy, so
+    a facility has one appointment policy to read and one to audit.  Every
+    malformed value falls back rather than raising, and **zero is preserved** for
+    the late grace, because BR §21.6 makes zero a meaningful configuration rather
+    than a missing one.
+    """
+    cfg = (org_config or {}).get("appointment_config") or {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    return {
+        "no_show_grace_minutes": _bounded_int(
+            cfg.get("no_show_grace_minutes"), DEFAULT_NO_SHOW_GRACE_MINUTES,
+            0, MAX_NO_SHOW_GRACE_MINUTES),
+        "late_grace_minutes": _bounded_int(
+            cfg.get("late_grace_minutes"), DEFAULT_LATE_GRACE_MINUTES,
+            0, MAX_LATE_GRACE_MINUTES),
+        "max_no_show_grace_minutes": MAX_NO_SHOW_GRACE_MINUTES,
+        "max_late_grace_minutes": MAX_LATE_GRACE_MINUTES,
+    }
+
+
+def get_cancellation_config(org_config=None) -> dict:
+    """The facility's cancellation deadline (BR §19.1, §19.2, §19.8).
+
+    ``cutoff_minutes = 0`` means **no deadline configured**, which BR §19.8 turns
+    into "an authorised staff member may cancel at any time, with reason and
+    audit entry" — so zero is the default and the pre-existing behaviour.
+    """
+    cfg = (org_config or {}).get("appointment_config") or {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    return {
+        "cutoff_minutes": _bounded_int(
+            cfg.get("cancellation_cutoff_minutes"),
+            DEFAULT_CANCELLATION_CUTOFF_MINUTES, 0,
+            MAX_CANCELLATION_CUTOFF_MINUTES),
+        "max_cutoff_minutes": MAX_CANCELLATION_CUTOFF_MINUTES,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Overbooking policy (BR §22, MP-13)
+# ---------------------------------------------------------------------------
+# BR §22.1 — *"Overbooking is configurable and disabled by default."*  The keys
+# live in the same ``appointment_config`` block as the unscheduled override, so a
+# facility has one appointment policy to read and one to audit.
+#
+#   {
+#     "appointment_config": {
+#       "overbooking_enabled":   bool,          # default False
+#       "overbooking_allowance": int,           # extra seats per slot, 1..5
+#       "overbooking_doctor_ids": [str],        # empty = every doctor
+#       "overbooking_branch_id": str,           # "" or absent = every branch
+#       "overbooking_date_from": "YYYY-MM-DD",  # absent = no lower bound
+#       "overbooking_date_to":   "YYYY-MM-DD"   # absent = no upper bound
+#     }
+#   }
+#
+# BR §22.2 makes the platform the outer limit ("within Super Admin limits"), so
+# the ceiling is a code constant rather than a per-tenant value: a Facility Admin
+# may choose 1..``MAX_OVERBOOKING_ALLOWANCE`` and no more.  Every malformed value
+# falls back to the default **without raising** — a corrupt block must never make
+# booking answer a 500, and it must never widen an allowance either.
+DEFAULT_OVERBOOKING_ENABLED = False
+DEFAULT_OVERBOOKING_ALLOWANCE = 1
+MAX_OVERBOOKING_ALLOWANCE = 5
+
+
+def _iso_day(value):
+    """``YYYY-MM-DD`` for a date, datetime or ISO string; ``None`` if unreadable.
+
+    A bound that cannot be read is **not** silently treated as "no bound": the
+    caller marks the whole policy invalid instead, because dropping a lower bound
+    would *widen* the scope (see :func:`get_overbooking_config`).
+    """
+    from datetime import datetime as _datetime
+    if value is None:
+        return None
+    try:
+        return value.strftime("%Y-%m-%d")
+    except AttributeError:
+        pass
+    text = str(value).strip()
+    try:
+        return _datetime.strptime(text[:10], "%Y-%m-%d").strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+
+
+def get_overbooking_config(org_config=None) -> dict:
+    """The organization's overbooking policy, with safe, bounded fallbacks.
+
+    Reads the flat ``overbooking_*`` keys of ``appointment_config``.  Scope
+    dimensions are returned exactly as configured so the caller can apply them
+    (BR §22.3); the *allowance* is always clamped to
+    :data:`MAX_OVERBOOKING_ALLOWANCE`, and ``enabled`` is only ever ``True`` when
+    the stored value is the boolean ``True`` — a truthy string cannot switch
+    overbooking on (''yes'' and 1 are the classic configuration accidents).
+    """
+    cfg = (org_config or {}).get("appointment_config") or {}
+    if not isinstance(cfg, dict):
+        # A corrupt block is *disabled*, never an exception: a booking must not
+        # answer 500 because an administrator's config went bad (BR §22.1).
+        cfg = {}
+    enabled = cfg.get("overbooking_enabled", DEFAULT_OVERBOOKING_ENABLED)
+    if not isinstance(enabled, bool):
+        enabled = DEFAULT_OVERBOOKING_ENABLED
+    try:
+        allowance = int(cfg.get("overbooking_allowance",
+                                DEFAULT_OVERBOOKING_ALLOWANCE))
+    except (TypeError, ValueError):
+        allowance = DEFAULT_OVERBOOKING_ALLOWANCE
+    allowance = min(max(allowance, 1), MAX_OVERBOOKING_ALLOWANCE)
+    raw_doctors = cfg.get("overbooking_doctor_ids")
+    doctors = ([d for d in raw_doctors if isinstance(d, str) and d.strip()]
+               if isinstance(raw_doctors, (list, tuple)) else [])
+    branch = cfg.get("overbooking_branch_id")
+    branch = branch.strip() if isinstance(branch, str) else ""
+    raw_from = cfg.get("overbooking_date_from")
+    raw_to = cfg.get("overbooking_date_to")
+    date_from, date_to = _iso_day(raw_from), _iso_day(raw_to)
+    # A configured but unreadable bound makes the policy invalid rather than
+    # open-ended: silently dropping a bound would hand out a wider allowance than
+    # an administrator configured, which is the one direction this must never go.
+    invalid = bool((raw_from not in (None, "") and date_from is None)
+                   or (raw_to not in (None, "") and date_to is None))
+    return {"enabled": enabled,
+            "allowance": allowance,
+            "doctor_ids": sorted(doctors),
+            "branch_id": branch,
+            "date_from": date_from,
+            "date_to": date_to,
+            "invalid": invalid,
+            "max_allowance": MAX_OVERBOOKING_ALLOWANCE}
 
 #:
 #: ``bmdc_required`` — a doctor cannot be **activated** (created as active, or
@@ -366,3 +595,200 @@ def merge_queue_calling_config(org_config, updates: dict) -> dict:
     block.update({k: v for k, v in (updates or {}).items() if v is not None})
     merged["queue_calling_config"] = block
     return merged
+
+
+# ---------------------------------------------------------------------------
+# Doctor name in queue announcements (product owner decision, 2026-11-30)
+# ---------------------------------------------------------------------------
+#
+# The owner-approved feature **Include Doctor's Name in Queue Announcements**
+# supersedes the earlier restriction that deliberately kept doctors' names out of
+# the announcement (recorded as OD-3 / ANN-007 in the QUE-006 document set; the
+# supersession record is appended to
+# ``docs/architecture/AMSDP_QUE-006_Local_Audio_Announcement_Architecture_and_Implementation_Plan_V1.0.md``).
+#
+# Two storage scopes, one resolver, no new table:
+#
+# ``organizations.config``
+#
+#     {
+#       "doctor_name_announcement_config": {
+#         "organization": true,                 # Organization Admin's value
+#         "organization_updated_at": "...", "organization_updated_by": "...",
+#         "platform": false,                    # AMSDP Admin's org-level policy
+#         "platform_updated_at": "...", "platform_updated_by": "..."
+#       }
+#     }
+#
+# ``branches.config``
+#
+#     {"doctor_name_announcement_config": {"include_doctor_name": true,
+#                                          "updated_at": "...", "updated_by": "..."}}
+#
+# **Why two slots and not one field.** The requirement is that an Organization
+# Admin's explicit decision "must not be silently overwritten by an AMSDP Admin
+# configuration". One field would make the last writer win, which is exactly the
+# silent overwrite the requirement forbids. Each authority therefore owns its own
+# slot, the Organization Admin's slot is consulted first, and both are kept so the
+# administration screen can say which one is in force and who set it.
+#
+# **Why an absent branch value means "inherit".** A branch block *without*
+# ``include_doctor_name`` is an inherited branch, which is a different state from
+# an explicit ``false``. Storing ``None``/``"inherit"`` in the same field collapses
+# those two states, so absence is the only inherited representation and a stored
+# value is always a real boolean.
+#
+# A value that is not a boolean is ignored rather than coerced: a malformed block
+# must never switch a spoken identity on. The safe default is **disabled**, so an
+# existing installation never starts announcing doctors' names because of an
+# upgrade (requirement 7).
+
+#: Organization ``config`` key for the two organization-scope slots.
+DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY = "doctor_name_announcement_config"
+
+#: The safe default: an organization that configured nothing does not speak names.
+DOCTOR_NAME_ANNOUNCEMENT_DEFAULT = False
+
+#: Branch value meaning "no explicit override — follow the organization".
+DOCTOR_NAME_ANNOUNCEMENT_INHERIT = "inherit"
+
+#: The authority that set an organization-scope value.
+DOCTOR_NAME_ANNOUNCEMENT_ORGANIZATION = "organization"   # Organization Admin
+DOCTOR_NAME_ANNOUNCEMENT_PLATFORM = "platform"           # AMSDP Admin
+
+
+def _bool_or_none(value):
+    """A stored value, but only when it really is a boolean."""
+    return value if isinstance(value, bool) else None
+
+
+def _text_or_empty(value):
+    return value if isinstance(value, str) else ""
+
+
+def _config_block(config) -> dict:
+    """The doctor-name block of an organization or branch ``config`` JSON."""
+    block = (config or {}).get(DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY)
+    return block if isinstance(block, dict) else {}
+
+
+def doctor_name_announcement_org_effective(org_config=None):
+    """The organization-scope value in force, ignoring branches.
+
+    Returns ``(value, source)`` where *source* is ``"organization"`` (the
+    Organization Admin's own setting), ``"platform"`` (the AMSDP Admin's policy
+    for this organization) or ``"default"`` (nothing configured → disabled).
+    """
+    block = _config_block(org_config)
+    organization = _bool_or_none(block.get(DOCTOR_NAME_ANNOUNCEMENT_ORGANIZATION))
+    if organization is not None:
+        return organization, DOCTOR_NAME_ANNOUNCEMENT_ORGANIZATION
+    platform = _bool_or_none(block.get(DOCTOR_NAME_ANNOUNCEMENT_PLATFORM))
+    if platform is not None:
+        return platform, DOCTOR_NAME_ANNOUNCEMENT_PLATFORM
+    return DOCTOR_NAME_ANNOUNCEMENT_DEFAULT, "default"
+
+
+def get_doctor_name_announcement_config(org_config=None,
+                                        branch_config=None) -> dict:
+    """Resolve the effective doctor-name announcement policy.
+
+    Precedence (requirement 2.3), highest first:
+
+    1. an explicit branch value — it stays effective when the organization value
+       later changes;
+    2. the Organization Admin's organization-wide value;
+    3. the AMSDP Admin's organization-level policy;
+    4. the safe default, **disabled**.
+
+    ``include_doctor_name`` is the value announcement generation uses. The rest of
+    the mapping is explanatory, so an administrator can see *why* the current value
+    is what it is — and, for an inherited branch, that it follows the organization
+    when the organization value changes.
+    """
+    org_value, org_source = doctor_name_announcement_org_effective(org_config)
+    block = _config_block(branch_config)
+    branch_value = _bool_or_none(block.get("include_doctor_name"))
+
+    if branch_value is not None:
+        effective, source = branch_value, "branch"
+    else:
+        effective, source = org_value, org_source
+
+    org_block = _config_block(org_config)
+    return {
+        "include_doctor_name": bool(effective),
+        "source": source,
+        "default_include_doctor_name": DOCTOR_NAME_ANNOUNCEMENT_DEFAULT,
+        # The organization-scope value a branch without an override inherits.
+        "organization_include_doctor_name": bool(org_value),
+        "organization_source": org_source,
+        "organization": {
+            "value": _bool_or_none(
+                org_block.get(DOCTOR_NAME_ANNOUNCEMENT_ORGANIZATION)),
+            "updated_at": _text_or_empty(
+                org_block.get("organization_updated_at")),
+            "updated_by": _text_or_empty(
+                org_block.get("organization_updated_by")),
+        },
+        "platform": {
+            "value": _bool_or_none(
+                org_block.get(DOCTOR_NAME_ANNOUNCEMENT_PLATFORM)),
+            "updated_at": _text_or_empty(
+                org_block.get("platform_updated_at")),
+            "updated_by": _text_or_empty(
+                org_block.get("platform_updated_by")),
+        },
+        # ``inherit`` is its own state — never collapsed into ``disabled``.
+        "branch_value": (DOCTOR_NAME_ANNOUNCEMENT_INHERIT
+                         if branch_value is None
+                         else ("enabled" if branch_value else "disabled")),
+        "branch_overrides_organization": branch_value is not None,
+    }
+
+
+def merge_doctor_name_announcement_config(config, value, *, scope, actor=None,
+                                          at=None) -> dict:
+    """Return a copy of a ``config`` JSON with one doctor-name slot written.
+
+    *scope* is ``"organization"`` or ``"platform"`` for an organization config, or
+    ``"branch"`` for a branch config.  ``value=None`` clears that scope — the
+    explicit "no decision" state, which is what an Organization Admin returns to
+    when they hand the decision back to the AMSDP Admin's policy (organization
+    scope), and what a branch returns to when it inherits again (branch scope).
+
+    Nothing outside the named scope is touched, which is what makes an
+    Organization Admin's decision survive a later AMSDP Admin write.
+    """
+    merged = dict(config or {})
+    block = dict(merged.get(DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY) or {})
+
+    if scope == "branch":
+        if value is None:
+            block.pop("include_doctor_name", None)
+        else:
+            block["include_doctor_name"] = bool(value)
+        block["updated_at"] = at or ""
+        block["updated_by"] = actor or ""
+    elif scope in (DOCTOR_NAME_ANNOUNCEMENT_ORGANIZATION,
+                   DOCTOR_NAME_ANNOUNCEMENT_PLATFORM):
+        if value is None:
+            block.pop(scope, None)
+            block.pop(f"{scope}_updated_at", None)
+            block.pop(f"{scope}_updated_by", None)
+        else:
+            block[scope] = bool(value)
+            block[f"{scope}_updated_at"] = at or ""
+            block[f"{scope}_updated_by"] = actor or ""
+    else:
+        raise ValueError(f"unknown doctor-name announcement scope {scope!r}")
+
+    if block:
+        merged[DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY] = block
+    else:
+        merged.pop(DOCTOR_NAME_ANNOUNCEMENT_CONFIG_KEY, None)
+    return merged
+
+
+
+

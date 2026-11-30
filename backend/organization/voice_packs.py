@@ -379,6 +379,66 @@ def get_pack_manifest(pack_id: str,
         session.close()
 
 
+@router.get("/{pack_id}/versions")
+def list_pack_versions(pack_id: str,
+                       auth: AuthContext = Depends(require_permission("org.read"))):
+    """Every version of this pack's family, newest first (MP-47 / W6.2).
+
+    ``pack_id`` names one *version*.  A family is the tuple the unique constraint
+    already uses — ``(organization_id, language, voice_name)`` — so the history is
+    exactly the set of rows a new upload would be numbered against, and
+    ``next_version`` is the number the next upload will receive.
+
+    This is a **history**, not a list of drafts: a published version is never
+    overwritten, so the older rows are the rollback targets
+    ``policy.versions_of`` was written for and nothing else consumed.  Read-only,
+    so it writes no audit event — the same contract as ``/preview``.
+    """
+    session = SessionFactory()
+    try:
+        pack = _visible_or_404(_pack_or_404(session, pack_id), auth)
+        rows = session.query(VoicePack).filter(
+            VoicePack.organization_id == pack.organization_id,
+            VoicePack.language == pack.language,
+            VoicePack.voice_name == pack.voice_name).all()
+        history = policy.versions_of([_row(row) for row in rows],
+                                     language=pack.language,
+                                     family=pack.voice_name)
+        versions = []
+        for item in history:
+            try:
+                selectable, _reason = policy.check_selectable(
+                    item, pack.language, auth.organization_id)
+            except policy.PolicyError:      # a malformed row is not selectable
+                selectable = False
+            versions.append({
+                "id": item["id"],
+                "version": item["version"],
+                "status": item["status"],
+                "validation_status": item["validation_status"],
+                "review_status": item["review_status"],
+                "published_at": item["published_at"],
+                "retired_at": item["retired_at"],
+                "available_to_organizations": item["available_to_organizations"],
+                "selectable": bool(selectable),
+                "current": item["id"] == pack.id,
+            })
+        numbers = [entry["version"] for entry in versions]
+        return {
+            "pack_id": pack.id,
+            "language": pack.language,
+            "voice_name": pack.voice_name,
+            "scope": "organization" if pack.organization_id else "platform",
+            "versions": versions,
+            "latest_version": max(numbers, default=0),
+            "next_version": policy.next_version(numbers),
+            "published_count": sum(1 for entry in versions
+                                   if entry["status"] == policy.SELECTABLE_STATUS),
+        }
+    finally:
+        session.close()
+
+
 @router.get("/{pack_id}/preview")
 def preview_pack(pack_id: str,
                  auth: AuthContext = Depends(require_permission("org.read"))):

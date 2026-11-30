@@ -26,6 +26,16 @@ from common.log_redaction import install_token_redaction
 from common.health import install_health
 from common.denial_audit import install_denial_audit
 
+# 2026-11-30 — Include Doctor's Name in Queue Announcements (supersedes
+# OD-3 / ANN-007). The resolver lives in its own module so the queuing service
+# reads the organization/branch policy in exactly one place.
+try:
+    from .announcement_policy import (
+        policies_for_entries, policy_for_entry, announcement_fields)
+except ImportError:
+    from announcement_policy import (  # type: ignore
+        policies_for_entries, policy_for_entry, announcement_fields)
+
 app = FastAPI(title="AMSDP Queue Management Service")
 install_health(app, "queuing")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
@@ -67,6 +77,17 @@ except ImportError:
     from announcements import router as announcements_router
 app.include_router(announcements_router)
 
+# MP-12 / W3.2 - the staff token slip. The slip is *derived* from a queue entry
+# and never allocates a token (`queuing/slip.py`), so mounting it here adds a
+# printer, not a second numbering authority. The QR it draws is the existing PQT
+# tracking token, issued by `common.tracking_tokens` - the same code the
+# standalone issuance route uses.
+try:
+    from .slip import router as slip_router
+except ImportError:
+    from slip import router as slip_router
+app.include_router(slip_router)
+
 # MP-10 / BR §25 — walk-in placement.  The policy is a facility setting now, so
 # the four behaviours live in one audited module (``placement``) instead of
 # being re-derived from a per-request parameter on each write path.
@@ -74,6 +95,15 @@ try:
     from .placement import place as place_entry
 except ImportError:
     from placement import place as place_entry
+
+# MP-09 / BR §28 — priority management.  The flag, the ordering decision and the
+# audit trail live in ``priority`` so "priority" cannot mean two different things
+# in one service; the queue is still ordered by ``position`` and nothing else.
+try:
+    from .priority import priority_fields, router as priority_router
+except ImportError:
+    from priority import priority_fields, router as priority_router
+app.include_router(priority_router)
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +145,7 @@ def _now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _entry_to_dict(e, room=None):
+def _entry_to_dict(e, room=None, announcement=None):
     """Serialize a queue entry.
 
     ``room`` is the entry's **appointment location snapshot**, resolved by the
@@ -123,6 +153,12 @@ def _entry_to_dict(e, room=None):
     a page of entries costs one query instead of one per row, and so no code path
     can accidentally read the doctor's *current* chamber instead of the room the
     patient was told at booking.
+
+    ``announcement`` is the resolved doctor-name announcement policy for this
+    entry's organization/branch (2026-11-30, supersedes OD-3 / ANN-007). It is
+    resolved by the caller for the same reason ``room`` is: one batched query per
+    page, never one per row, and the service decides the policy — a request body
+    never can.
 
     The four room fields are additive and backward compatible. ``room_source``
     is ``'appointment_snapshot'`` only when the snapshot carries an announceable
@@ -148,6 +184,11 @@ def _entry_to_dict(e, room=None):
         "entry_source": e.entry_source, "status": e.status,
         "status_history": e.status_history or [],
         "position_history": e.position_history or [],
+        # MP-09 / BR §28 — additive priority fields (flag, bounded reason, actor,
+        # and the append-only assignment/removal trail).  The queue's ordering is
+        # ``position`` — unchanged — so a reader that ignores these fields still
+        # sees the correct order.
+        **priority_fields(e),
         # Empty for an entry that has never been called.
         "call_event_id": (event or {}).get("call_event_id", ""),
         "call_event_at": (event or {}).get("call_event_at", ""),
@@ -157,6 +198,11 @@ def _entry_to_dict(e, room=None):
         "room_name": room.get("room_name") or "",
         "location_label": room.get("label") or "",
         "room_source": room.get("source") or "",
+        # 2026-11-30 — Include Doctor's Name in Queue Announcements: always
+        # published, so the browser announces the name only where this facility
+        # (or this branch, or the platform) allows it. Additive: a reader that
+        # ignores these two fields behaves exactly as before.
+        **announcement_fields(announcement),
         "created_at": str(e.created_at) if e.created_at else ""}
 
 
@@ -242,7 +288,10 @@ def get_queue(doctor_id: str = Query(...), date: str = Query(...),
             q = q.filter(QueueEntry.branch_id == auth.branch_id)
         entries = q.order_by(QueueEntry.position).all()
         rooms = _rooms_for(session, entries)
-        result = [_entry_to_dict(e, rooms.get(e.appointment_id)) for e in entries]
+        policies = policies_for_entries(session, entries)
+        result = [_entry_to_dict(e, rooms.get(e.appointment_id),
+                                 policies.get((e.organization_id, e.branch_id)))
+                  for e in entries]
         pnames = {p.id: p.name for p in session.query(Patient).filter(
             Patient.id.in_({e.patient_id for e in entries})).all()}
         dnames = {d.id: d.name for d in session.query(Doctor).filter(
@@ -372,7 +421,8 @@ def check_in_appointment(data: CheckInRequest,
                      after={"status": "waiting", "position": pos, "token": token},
                      reason="check-in from appointment")
         session.commit()
-        result = _entry_to_dict(entry, room_payload(appt))
+        result = _entry_to_dict(entry, room_payload(appt),
+                                policy_for_entry(session, entry))
         result["patient_name"] = ""
         # Sequence 3: the patient is physically here — cancel the pending
         # reminder and re-plan the reminders of everybody still waiting.
@@ -485,7 +535,8 @@ def enqueue_patient(data: QueueEnqueueRequest,
         # Sequence 3: a new patient changes everyone's expected time.
         _notify("on_queue_changed", entry.organization_id, entry.doctor_id,
                 entry.date, f"patient enqueued ({data.entry_source})")
-        result = _entry_to_dict(entry)
+        result = _entry_to_dict(entry,
+                                announcement=policy_for_entry(session, entry))
         result["patient_name"] = patient.name; result["doctor_name"] = doctor.name
         return result
     except HTTPException:
@@ -630,7 +681,8 @@ def queue_action(entry_id: str, data: QueueAction,
                     f"queue {data.action}")
         _notify("on_queue_changed", entry.organization_id, entry.doctor_id,
                 entry.date, f"queue {data.action}")
-        return _entry_to_dict(entry, _room_for_entry(session, entry))
+        return _entry_to_dict(entry, _room_for_entry(session, entry),
+                              policy_for_entry(session, entry))
     except HTTPException:
         session.rollback(); raise
     except Exception:
@@ -758,7 +810,10 @@ def queue_history(doctor_id: str = Query(...), date: str = Query(...),
             q = q.filter(QueueEntry.branch_id == auth.branch_id)
         entries = q.order_by(QueueEntry.position).all()
         rooms = _rooms_for(session, entries)
-        return [_entry_to_dict(e, rooms.get(e.appointment_id)) for e in entries]
+        policies = policies_for_entries(session, entries)
+        return [_entry_to_dict(e, rooms.get(e.appointment_id),
+                               policies.get((e.organization_id, e.branch_id)))
+                for e in entries]
     finally:
         session.close()
         session.close()

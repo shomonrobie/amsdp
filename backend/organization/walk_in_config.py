@@ -35,8 +35,9 @@ from pydantic import BaseModel
 from common.audit import record_audit
 from common.auth import AuthContext, get_current_user, require_permission
 from common.config import (MAX_WALK_IN_RESERVE_COUNT, MAX_WALK_IN_RESERVE_PERCENT,
-                           WALK_IN_POLICIES, allowed_walk_in_policies,
-                           get_walk_in_config, merge_walk_in_config)
+                           PRIORITY_POLICIES, WALK_IN_POLICIES,
+                           allowed_walk_in_policies, get_walk_in_config,
+                           merge_walk_in_config)
 from common.database import SessionFactory
 from common.models import Organization
 
@@ -51,6 +52,10 @@ class WalkInConfigUpdate(BaseModel):
     # Platform-level narrowing (BR §25: "Super Admin defines available
     # options"). Only a platform administrator may set it.
     allowed_walk_in_policies: Optional[List[str]] = None
+    # MP-09 / BR §28.6: does a priority flag reorder the queue, or only mark it?
+    # The facility administrator decides, through `org.manage` — the same
+    # authority BR §28.2 names for priority permissions.
+    priority_policy: Optional[str] = None
 
 
 def _scoped_org(auth: AuthContext, org_id: str) -> str:
@@ -134,6 +139,16 @@ def _validate(data: WalkInConfigUpdate, org: Organization,
                 422, f"walk_in_reserve_value must be between 0 and {limit} "
                      f"for '{mode}' mode")
         updates["walk_in_reserve_value"] = data.walk_in_reserve_value
+
+    # MP-09 / BR §28.6. The platform set is closed (like the walk-in policies);
+    # an unknown value is refused rather than stored and silently defaulted, so
+    # an operator can never believe they enabled something they did not.
+    if data.priority_policy is not None:
+        if data.priority_policy not in PRIORITY_POLICIES:
+            raise HTTPException(
+                422, f"unknown priority policy: {data.priority_policy}; "
+                     f"allowed: {', '.join(PRIORITY_POLICIES)}")
+        updates["priority_policy"] = data.priority_policy
 
     if not updates:
         raise HTTPException(422, "no changes supplied")

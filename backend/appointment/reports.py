@@ -53,13 +53,24 @@ outside the organisation is also a 404.  The capability is the existing
 ``appointment.read`` — reports read appointments, so they add no new privilege to
 the matrix; ``org_admin``/``branch_admin`` reach it through their
 ``appointment.*`` namespace.
+
+**The CSV export (W4.4).**  ``GET /operational.csv`` is the *same* report, served
+as a download.  It takes the same parameters, is gated by the same
+``require_permission("appointment.read")`` dependency, and calls the same
+``_build_report`` — one computation, two renderings, so an exported total cannot
+disagree with the number on the screen for the same filters.  The rows and the
+formula-injection guard live in ``report_export.py``; this module only attaches
+the download headers.  An export grants **no data** a reader could not already
+see: it is a rendering of the payload, not a wider query.  No separate
+``report.export`` capability was invented, because inventing one would change the
+matrix by hand rather than by decision.
 """
 
 from collections import OrderedDict
 from datetime import date as date_cls, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
 
 from common.auth import (AuthContext, get_current_user, require_branch_access,
@@ -68,6 +79,15 @@ from common.models import (Appointment, Doctor, QueueEntry, ScheduleSession,
                            SlotAllocation, UNSCHEDULED_SLOT_KEY)
 from common.database import SessionFactory
 from common.timeutil import operational_today
+
+try:
+    from .report_export import (MEDIA_TYPE as REPORT_CSV_MEDIA_TYPE,
+                                content_disposition, download_filename,
+                                render_report_csv)
+except ImportError:  # pragma: no cover — top-level module execution
+    from report_export import (MEDIA_TYPE as REPORT_CSV_MEDIA_TYPE,  # type: ignore
+                               content_disposition, download_filename,
+                               render_report_csv)
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
 
@@ -200,18 +220,17 @@ def _buckets(rows: Dict[str, int], order) -> Dict[str, int]:
 
 
 # ---------------------------------------------------------------------------
-# The report
+# The report — one computation, two renderings (JSON screen, CSV download)
 # ---------------------------------------------------------------------------
 
-@router.get("/operational")
-def operational_report(
-        date: Optional[str] = Query(None, description="YYYY-MM-DD; facility today when omitted"),
-        from_date: Optional[str] = Query(None),
-        to_date: Optional[str] = Query(None),
-        branch_id: Optional[str] = Query(None),
-        doctor_id: Optional[str] = Query(None),
-        auth: AuthContext = Depends(require_permission("appointment.read"))):
-    """The BR §43 operational report for one day or one date range.
+def _build_report(date: Optional[str], from_date: Optional[str], to_date: Optional[str],
+                  branch_id: Optional[str], doctor_id: Optional[str],
+                  auth: AuthContext) -> Dict[str, Any]:
+    """Validate the request and compute the report — the only place figures are made.
+
+    Both public routes call this and nothing else, so ``/operational`` and
+    ``/operational.csv`` answer identical filters with identical numbers: there is
+    no second implementation for them to drift apart.
 
     One request answers all five permitted dimensions, because they are five
     readings of the same scoped rows: splitting them into five endpoints would
@@ -360,6 +379,49 @@ def operational_report(
         }
     finally:
         session.close()
+
+
+@router.get("/operational")
+def operational_report(
+        date: Optional[str] = Query(None, description="YYYY-MM-DD; facility today when omitted"),
+        from_date: Optional[str] = Query(None),
+        to_date: Optional[str] = Query(None),
+        branch_id: Optional[str] = Query(None),
+        doctor_id: Optional[str] = Query(None),
+        auth: AuthContext = Depends(require_permission("appointment.read"))):
+    """The BR §43 operational report for one day or one date range (JSON)."""
+    return _build_report(date, from_date, to_date, branch_id, doctor_id, auth)
+
+
+@router.get("/operational.csv")
+def operational_report_csv(
+        date: Optional[str] = Query(None, description="YYYY-MM-DD; facility today when omitted"),
+        from_date: Optional[str] = Query(None),
+        to_date: Optional[str] = Query(None),
+        branch_id: Optional[str] = Query(None),
+        doctor_id: Optional[str] = Query(None),
+        auth: AuthContext = Depends(require_permission("appointment.read"))):
+    """The same BR §43 report as a CSV download (W4.4).
+
+    Same parameters, same capability, same ``_build_report``.  The route adds the
+    download headers and nothing else, which is exactly why the exported totals
+    match the screen: they are the same numbers, rendered twice.
+
+    ``Cache-Control: no-store`` keeps an operational extract out of any shared
+    cache, and ``nosniff`` stops a browser from second-guessing a declared type
+    that is already correct.
+    """
+    payload = _build_report(date, from_date, to_date, branch_id, doctor_id, auth)
+    return Response(
+        content=render_report_csv(payload),
+        media_type=REPORT_CSV_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": content_disposition(
+                download_filename(payload.get("from"), payload.get("to"))),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
