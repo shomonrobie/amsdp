@@ -3516,6 +3516,16 @@ after `git ls-remote` verification; the documentation commit they follow is `9e7
 individually with `git ls-remote` re-checked afterwards. The SHA of the commit that carries §50.13–§50.15 cannot
 appear inside itself and is recorded by the next section, as §50.11 already states.
 
+**§50.16 O-MP33-4 measured, and narrowed.** Run 61 (`ac4adb7`, documentation only — so a re-run of the same
+backend tree, begun 18:51 UTC = 00:51 Asia/Dhaka, eighteen minutes after run 60 on the same Dhaka day) closed
+with the **same 54 unique ids** and the same frontend-success/backend-failure split. Run 60 and run 61 are
+therefore identical in outcome despite being separate runs, which excludes residue order and ordinary
+flakiness as the reason run 60 had 33 ids run 58 did not. The only difference left between run 58 and runs
+60–61 is the facility's calendar day: 22:19 Asia/Dhaka on 30 November against 00:33 and 00:51 on 1 December.
+The hypothesis is **narrowed, not proven** — the next measurement is one run of the same SHA mid-Dhaka-day or
+`TZ` pinned in the job. Recorded as an observation with its discriminator, in the shape `.clinerules` §7 asks
+for: measured, not assumed.
+
 <!-- §50 appended 2026-11-30 (complete; §50.13–§50.15 addenda). §1–§49 preserved. -->
 
 

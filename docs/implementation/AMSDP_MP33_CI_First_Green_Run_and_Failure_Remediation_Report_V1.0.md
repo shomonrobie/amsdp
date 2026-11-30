@@ -212,7 +212,7 @@ All figures read from `https://api.github.com/repos/shomonrobie/amsdp/actions/ru
 | Run | SHA | Frontend job | Backend job | Named backend failures |
 |---:|---|---|---|---|
 | 54 | `af27a68` | **failure** (step 6 `Run frontend tests`) | cancelled — superseded | log unreadable (403) |
-| 55 | `4b3cf73` | **success** | failure | 3 ids visible before the 8 000-character cap cut the list — all `test_doctor_name_announcement_api.py` |
+| 55 | `4b3cf73` | **success** | failure | 3 ids — all `test_doctor_name_announcement_api.py`. The rest of the list was lost to the annotation cap (4 096 characters, measured below) and could not be recovered |
 | 56 | `972c9b8` | **success** | failure | 20 ids — 11 `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`; **no doctor-name id** |
 | 57 | `4a62990` | **success** | failure | 21 ids — 9 overbooking, 6 attendance (none with `Field required` / `'list' object`), 3 `test_queue_priority.py`, 2 `test_report_export_api.py` (errors), 1 `test_queue_slip.py` |
 | 58 | `719bd1c` | **success** | failure — **31 failures/errors in the title**, of which **21 ids were visible** | 6 `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`, 3 `test_queue_priority.py`, 3 `test_report_export_api.py` (errors); **no `test_queue_slip.py` id** |
@@ -258,6 +258,23 @@ carries an implicit dependency on the facility's calendar day, and the fixtures 
 disagrees with `operational_now` (§8's G1 hypothesis, now with a second, independent observation). **The
 measurement that settles it:** re-run the same tree (`67f8b6f`) unchanged — if the id set moves again with no
 code change, it is time-dependent; if it is stable, it is residue order.
+
+**Run 61 answered that measurement.** The documentation commit `ac4adb7` changed no backend file, so its run
+was the unchanged re-run. It began **18:51 UTC = 00:51 Asia/Dhaka** — eighteen minutes after run 60, on the
+same Dhaka day — and produced the **same 54 unique ids** (68 lines; the messages differ only in ordering and
+pytest's timing tail), frontend **success**, backend **failure**, completed 19:04:26 UTC.
+
+| Run | Started (UTC / Dhaka) | Lines | Unique ids | Id set |
+|---:|---|---:|---:|---|
+| 58 | 16:19 / **22:19, 30 Nov** | 31 | ≥21 (10 truncated) | smaller |
+| 60 | 18:33 / **00:33, 1 Dec** | 68 | 54 | superset of 58's |
+| 61 | 18:51 / **00:51, 1 Dec** | 68 | 54 | **identical to 60** |
+
+So the suite is **stable across an unchanged re-run**: residue order and run-to-run flakiness are excluded as
+the explanation for the 33 extra ids. The only remaining difference between run 58 and runs 60–61 is the
+facility's calendar day. That is still correlation, not diagnosis — the day has not been proven to be the
+cause, and one run of the same SHA in the middle of the Dhaka day (or `TZ` pinned in the job) is the next
+measurement. **O-MP33-4 narrows from "flaky or clock" to "clock, or state that changes once a day".**
 
 Runs 47, 48, 50, 51, 53 were `cancelled`, not failed: the workflow sets
 `concurrency: {group: ci-${{ github.ref }}, cancel-in-progress: true}`, so a push that supersedes another
@@ -410,6 +427,7 @@ criterion is deferred, and deferral is not a pass.
 | `719bd1c` | `fix(tests): build the tracking-source path with pathlib, not a Windows string` | 1 test module |
 | `9e7222f` | `docs: record F-5's deferred print half and MP-33's first measured CI state` | this report, register §50, roadmap Appendix J, Docs Index Revision 100, the F-5 deferral in four documents, `ci.yml` annotation format |
 | `67f8b6f` | `fix(ci): publish every pytest failure id, not the first 4 KB` | `ci.yml` annotation step |
+| `ac4adb7` | `docs: read back runs 58-60 and record what the fixed channel showed` | this report, register §50.13–§50.15, Docs Index Revision 100 addendum |
 
 Each code commit was pushed to `origin/hackathon-mvp` with `git ls-remote origin hackathon-mvp` equal to the
 local `HEAD` at the time of writing. The documentation commit's own SHA cannot appear inside itself; it is
