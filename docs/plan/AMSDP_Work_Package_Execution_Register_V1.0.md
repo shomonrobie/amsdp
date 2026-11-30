@@ -3180,5 +3180,13 @@ installed** (§5), none claimed. Secrets (demo password, JWT) stayed in host-sid
 and 0600 files and were never printed, logged or committed; every SQL statement was a
 `SELECT`. No file moved or renamed, so no migration-manifest entry arises.
 
+**§47.9 Publication.** Committed as **`56cd311`** ("docs(implementation): A-6b attempted and
+refused by the deployment, zero writes") and pushed to `origin/hackathon-mvp`
+(`fa9b6df..56cd311`); `git ls-remote origin hackathon-mvp` returns
+`56cd3114c3c7d0e810ac14200a5aba1cd7bb822d`, equal to local `HEAD`. Four files, `+444/-2`: this
+register, the F-5a preparation record (§18), the Docs Index (Revision 97 and two table rows) and
+the new report. Eight pre-existing untracked `.tmp_*.txt` scratch files at the repository root
+were deliberately **not** staged (§14.2); they are not part of this work package.
+
 <!-- §47 appended 2026-11-30. §1–§46 preserved. -->
 

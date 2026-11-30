@@ -4796,7 +4796,8 @@ gate: a deployment is not complete until `alembic heads` equals the database's `
 **Counts.** **218** `.md` files under `docs/` (217 at Revision 96, plus this report), counted with
 `Get-ChildItem docs -Recurse -Filter *.md`. Sizes after this revision: the new report **16,259 B /
 265 lines**; the F-5a preparation record 86,931 B / 1,178 lines → **89,701 B / 1,219 lines**; the
-register 331,175 B / 3,110 lines → **336,513 B / 3,184 lines**. The F-5a row above was updated to
+register 331,175 B / 3,110 lines → **337,132 B / 3,192 lines** (the figure includes the §47.9
+publication line appended after this revision's first commit, `56cd311`). The F-5a row above was updated to
 the new size in this same act and the new report's row inserted in the `implementation/` table. No
 file moved or renamed — no migration-manifest entry arises.
 
