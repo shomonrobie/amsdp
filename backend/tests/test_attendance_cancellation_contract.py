@@ -351,3 +351,25 @@ def test_the_attendance_read_route_is_scoped_and_read_only():
     assert "branch_accessible(" in window
     assert "404" in window
     assert "session.commit()" not in window
+
+
+def test_the_two_fixed_status_routes_take_a_reason_and_never_a_status():
+    """The documented body is ``{"reason": ...}`` (implementation report §4).
+
+    Both routes fix the status themselves, so a ``status`` field would be
+    ignored. Declaring the general status payload here made the documented body
+    answer ``422 body.status Field required`` — the two API suites that assert
+    this had never been executed until CI ran them (register §50).
+    """
+    from appointment.main import AppointmentReasonRequest
+
+    assert set(AppointmentReasonRequest.model_fields) == {"reason", "actor"}
+    assert AppointmentReasonRequest(reason="no answer").reason == "no answer"
+    assert AppointmentReasonRequest().reason == ""
+
+    source = _source()
+    for route in ("def cancel_appointment(", "def mark_no_show("):
+        start = source.index(route)
+        signature = source[start:source.index("):", start)]
+        assert "data: AppointmentReasonRequest" in signature, route
+        assert "AppointmentStatusUpdate" not in signature, route

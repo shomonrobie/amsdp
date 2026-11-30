@@ -260,6 +260,20 @@ class AppointmentStatusUpdate(BaseModel):
     reason: str = ""
     actor: str = ""
 
+class AppointmentReasonRequest(BaseModel):
+    """The body of ``POST …/no-show`` and ``POST …/cancel``.
+
+    Both routes fix the status themselves (``NO_SHOW`` and ``CANCELLED``); the
+    caller supplies a *reason*, and a ``status`` in the body would be ignored.
+    Declaring ``AppointmentStatusUpdate`` here demanded a field the handler never
+    read, so the documented ``{reason}`` contract answered ``422 body.status
+    Field required`` — found by CI, which is the first environment to execute
+    the two suites that assert it (register §50).
+    """
+
+    reason: str = ""
+    actor: str = ""
+
 class AppointmentReschedule(BaseModel):
     new_date: str
     # F-02/F-04: a reschedule writes a time into a slot, so it is validated and
@@ -1575,7 +1589,7 @@ def update_appointment_status(appointment_id: str, data: AppointmentStatusUpdate
 # ---------------------------------------------------------------------------
 
 @app.post("/api/v1/appointments/{appointment_id}/cancel")
-def cancel_appointment(appointment_id: str, data: AppointmentStatusUpdate,
+def cancel_appointment(appointment_id: str, data: AppointmentReasonRequest,
                         auth: AuthContext = Depends(require_permission("appointment.modify"))):
     """Cancel a visit — BR §19, including the configurable deadline (§19.1–§19.4).
 
@@ -1870,7 +1884,7 @@ def check_in_appointment(appointment_id: str, data: AppointmentStatusUpdate,
 # ---------------------------------------------------------------------------
 
 @app.post("/api/v1/appointments/{appointment_id}/no-show")
-def mark_no_show(appointment_id: str, data: AppointmentStatusUpdate,
+def mark_no_show(appointment_id: str, data: AppointmentReasonRequest,
                   auth=Depends(require_permission("appointment.modify"))):
     """Confirm a no-show — BR §20.4, and only after the grace period (§20.2).
 
