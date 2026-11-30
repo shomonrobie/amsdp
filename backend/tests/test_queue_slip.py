@@ -473,3 +473,27 @@ def test_issuance_replaces_a_revoked_row_and_returns_the_raw_token(session):
     assert len(rows) == 1 and rows[0].status == "active"
     assert len(raw) >= 32 and rows[0].token_hash != raw   # only the hash is stored
 
+# ---------------------------------------------------------------------------
+# 10. The module imports in the container's launch mode (regression, A-6b)
+# ---------------------------------------------------------------------------
+
+def test_the_queue_scope_helper_imports_when_slip_is_a_top_level_module():
+    """The image runs ``uvicorn main:app``, so in the container ``slip`` is a
+    *top-level* module and ``.main`` has no package sibling to resolve against.
+
+    A bare ``from .main import _scoped_entry_or_404`` therefore raised
+    ``ImportError`` inside the request: every slip route answered **500** while
+    every test in this file passed, because they import ``queuing.slip``, where
+    the relative form works. The guarded fallback is what makes the two launch
+    modes agree - exactly the shape ``queuing/recovery.py`` already uses.
+    """
+    with open(slip_module.__file__, encoding="utf-8") as handle:
+        source = handle.read()
+
+    assert "from main import _scoped_entry_or_404" in source, (
+        "slip must fall back to the top-level import for the container's "
+        "``uvicorn main:app`` launch mode")
+    index = source.index("from .main import _scoped_entry_or_404")
+    assert "try:" in source[max(0, index - 160):index], (
+        "the relative import must be guarded by try/except, not unconditional")
+

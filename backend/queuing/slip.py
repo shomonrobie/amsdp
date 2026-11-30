@@ -230,8 +230,10 @@ def _entry_or_404(session, auth: AuthContext, entry_id: str):
     queue list itself would not show. A doctor or assistant is further limited to
     their assigned doctor(s), failing closed with the same non-disclosing 404.
     """
-    from .main import _scoped_entry_or_404      # local: main imports this module
-
+    try:
+        from .main import _scoped_entry_or_404  # local: main imports this module
+    except ImportError:  # service launched as ``main:app`` in its container
+        from main import _scoped_entry_or_404
     entry = _scoped_entry_or_404(session, auth, entry_id)
     if auth.role in ("doctor", "assistant") and not auth.can_access_doctor(entry.doctor_id):
         raise HTTPException(404, "queue entry not found")
