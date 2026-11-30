@@ -2936,6 +2936,9 @@ Published instead as the **smallest import-closed layers**, each message enumera
 `git push origin hackathon-mvp` → `32ae59a..f5a5471`. **Verified:** `git rev-parse HEAD` = `git ls-remote` =
 `f5a5471d9954ea97f9acf20541d13d4abd42d366`, `rev-list --count origin/hackathon-mvp..HEAD` = **0**.
 
+The registry update that first carried this section was itself published as `97097e9` (`f5a5471..97097e9`) — a
+documentation commit only. Later documentation commits do not change what §44 records.
+
 **§44.4 Verification actually run before committing.** Backend: **190 passed** across the seven database-free modules
 (`test_queue_slip`, `test_token_numbering`, `test_wave2_seat_allocation`, `test_wave3_queue_lifecycle`,
 `test_wave3_qr_workflow`, `test_synthetic_scenario_plan`, `test_synthetic_scenario_writer`). Frontend: **712 tests, 710
