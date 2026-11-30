@@ -17,18 +17,21 @@
 import React from 'react';
 import AppShell from '../components/AppShell';
 import {
-  RequireLogin, PermissionDenied, ErrorAlert, LoadingState,
+  RequireLogin, PermissionDenied, ErrorAlert, LoadingState, SuccessAlert,
 } from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
-import { getUser, apiFetch, can } from '../lib/auth';
+import { getUser, apiFetch, can, getToken } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
   HEADLINE_KEYS, HEADLINE_ORDER, QUEUE_METRICS, isEmptyReport, isoDay,
   minutesText, percentText, periodInverted, periodTooLong, queueStateRows,
   reconciles, reportQuery, scopeOf, statusRows, utilisationRows,
 } from '../lib/operational-report';
+import {
+  exportErrorKey, exportUrl, fallbackFilename, fetchExport, saveFile,
+} from '../lib/report-export';
 
 function failure(e) {
   const status = e && e.status;
@@ -91,6 +94,9 @@ export default function Reports() {
   const [data, setData] = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [err, setErr] = React.useState('');
+  const [exporting, setExporting] = React.useState(false);
+  const [exported, setExported] = React.useState('');
+  const [exportErr, setExportErr] = React.useState('');
 
   React.useEffect(() => {
     if (!mayRead || !user.organization_id) return;
@@ -121,6 +127,34 @@ export default function Reports() {
   }, [mayRead, badRange, mode, day, from, to, branchId, doctorId]);
 
   React.useEffect(() => { load(); }, [load]);
+
+  /* W4.4 — download the very report on screen.
+   *
+   * The browser builds no file here: it asks `/reports/operational.csv` with the
+   * same filters the body is showing and saves the server's answer, so every
+   * figure in the CSV is the figure that was rendered, and the route's
+   * `appointment.read` check — not this button — is what authorizes it.  The
+   * button is disabled while the screen is loading or the range is invalid,
+   * because a file the screen refuses to draw should not be downloadable either.
+   */
+  async function onExport() {
+    if (!mayRead || exporting || loading || badRange) return;
+    if (mode === 'day' && !day) return;
+    const filters = { mode, day, from, to, branchId, doctorId };
+    setExporting(true);
+    setExportErr('');
+    setExported('');
+    try {
+      const { blob, filename } = await fetchExport(fetch, exportUrl(filters), getToken());
+      const name = filename || fallbackFilename(filters);
+      if (saveFile(blob, name)) setExported(name);
+      else setExportErr(t('repExportFailed'));
+    } catch (e) {
+      setExportErr(t(exportErrorKey(e && e.status)));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   if (!user.id) return null;
 
@@ -180,7 +214,16 @@ export default function Reports() {
                     {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </Select>
                 </Field>
+                <Button variant="outline" size="sm" data-testid="rep-export"
+                  loading={exporting}
+                  disabled={loading || badRange || (mode === 'day' && !day)}
+                  onClick={onExport}>
+                  {exporting ? t('repExporting') : t('repExport')}
+                </Button>
               </div>
+              <p className="text-xs text-muted-foreground" data-testid="rep-export-hint">
+                {t('repExportHint')}
+              </p>
 
               {badRange
                 ? (
@@ -190,6 +233,16 @@ export default function Reports() {
                 )
                 : null}
               {err ? <ErrorAlert>{err}</ErrorAlert> : null}
+              {exported
+                ? (
+                  <SuccessAlert>
+                    <span data-testid="rep-export-done">
+                      {t('repExportDone') + ': ' + exported}
+                    </span>
+                  </SuccessAlert>
+                )
+                : null}
+              {exportErr ? <ErrorAlert>{exportErr}</ErrorAlert> : null}
               {loading ? <LoadingState msg={t('loading')} /> : null}
               {!loading && !badRange && data ? <ReportBody data={data} /> : null}
             </div>

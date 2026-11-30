@@ -18,6 +18,23 @@
  *   - a required asset the manifest does not list fails the whole announcement
  *     *before* any audio element is created (roadmap §8.1 AC-3).
  *
+ * Doctor's name — 2026-11-30 supersession of OD-3 / ANN-007.
+ *
+ * The recorded catalogue has no clips for a doctor's name: its phrase roles are
+ * the token, the room and the two room-less phrases (`en.phrase.*`,
+ * `bn.phrase.*` — see `public/audio/manifest.json`), and the approved bilingual
+ * samples must not be regenerated, renamed or replaced. A recorded announcement
+ * therefore cannot speak an arbitrary name, and this module does not pretend it
+ * can: when the entry's policy asks for the name (`includeDoctorName`), the
+ * approved name-less sentence is played and the omission is reported as
+ * `nameSkipped: 'no_recorded_name'` (`fields.nameSpoken === false`). The
+ * synthesis transport (`speech-synthesis.js` via `content.js`) does speak the
+ * name, because it composes text instead of replaying clips.
+ *
+ * This is additive on purpose: enabling the policy must never turn a working
+ * queue display silent. Recording name-sized clips for every doctor is a
+ * catalogue change, not a code change.
+ *
  * The one non-speech segment is the catalogue's own `intentional-pause` asset
  * (300 ms of silence, `en.phrase.room-suffix`). The manifest's note says an
  * engine must insert a pause there, not speak it, so it becomes a timed gap
@@ -159,7 +176,16 @@ export function resolveSegments(input, pack) {
 
   // The wording contract is content.js's, not this module's: if it refuses the
   // payload, playback refuses it for the same reason.
-  const content = buildAnnouncement(input, language);
+  //
+  // A requested doctor name is deliberately *not* passed to the wording contract
+  // here: the catalogue has no name clips (module header), so the approved
+  // name-less sentence is what the clips can actually say. The omission is
+  // reported instead of being hidden.
+  const source = input && typeof input === 'object' ? input : {};
+  const nameRequested = source.includeDoctorName === true;
+  const content = buildAnnouncement(
+    nameRequested ? { ...source, includeDoctorName: false } : source,
+    language);
   if (!content.ok) return { ok: false, reason: content.reason };
 
   const tokenDigits = digitsOf(content.fields.tokenNumber);
@@ -198,6 +224,18 @@ export function resolveSegments(input, pack) {
     // clips are "one" + "zero", never the word "onezero".
     spokenText: segments.map((segment) => segment.spokenText).join(' '),
     approvedText: content.text,
-    fields: content.fields,
+    /** `true` when the entry's policy asked for the doctor's name. */
+    nameRequested,
+    /** Recorded playback never speaks a name (no name clips in the catalogue). */
+    nameSpoken: false,
+    nameSkipped: nameRequested ? 'no_recorded_name' : null,
+    fields: {
+      ...content.fields,
+      nameRequested,
+      name: null,
+      named: false,
+      nameSpoken: false,
+      nameReason: nameRequested ? 'no_recorded_name' : 'not_requested',
+    },
   };
 }

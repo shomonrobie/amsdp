@@ -79,6 +79,41 @@ tr:hover { background:#f8faff; }
   .menu-btn { display:inline-block; }
   .content { padding:0.6rem; }
 }
+/* MP-12 / W3.2 — the staff token slip.
+
+   Two papers, one sheet: `.slip-sheet` is 74 mm wide so it fills an 80 mm thermal
+   roll (a 58 mm roll still prints — the browser scales the page), and the same
+   markup centred on A4 reads as a receipt stub. The page box itself is set by the
+   page (`pageSizeCss`), never here: `@page` cannot be class-scoped.
+
+   The QR block deliberately reuses `.pqt-print-block` / `.pqt-qr` from the patient
+   card below, so there is one definition of "the part that must survive printing". */
+.slip-root { min-height:100vh; background:#f0f4f8; display:flex; align-items:flex-start; justify-content:center; padding:1rem; }
+.slip-sheet { background:#fff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.08); width:74mm; max-width:100%; padding:3mm 4mm; font-family:system-ui,sans-serif; font-size:0.82rem; }
+.slip-head { display:flex; flex-direction:column; gap:0.15rem; border-bottom:1px dashed #bbb; padding-bottom:2mm; margin-bottom:2mm; }
+.slip-title { font-size:0.9rem; }
+.slip-branch { font-size:0.75rem; color:#555; }
+.slip-token { font-size:2.1rem; font-weight:800; line-height:1.1; letter-spacing:0.02em; text-align:center; padding:2mm 0 1mm; }
+.slip-fields { display:grid; grid-template-columns:auto 1fr; gap:0.15rem 0.6rem; margin:0 0 2mm; }
+.slip-fields dt { color:#555; font-size:0.72rem; }
+.slip-fields dd { margin:0; font-weight:600; font-size:0.8rem; }
+.slip-qr-block { margin-top:1mm; padding-top:2mm; }
+.slip-qr-placeholder { width:96px; height:96px; display:flex; align-items:center; justify-content:center; border:1px dashed #bbb; font-size:0.65rem; color:#777; text-align:center; padding:0.25rem; }
+.slip-privacy { font-size:0.68rem; color:#777; margin:2mm 0 0; }
+.slip-hint { font-size:0.7rem; color:#777; margin:0.15rem 0; }
+.slip-error { font-size:0.75rem; color:#c62828; margin:0.5rem 0 0; }
+.slip-controls { display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center; margin-top:3mm; padding-top:2mm; border-top:1px solid #eee; }
+.slip-layout-label { display:flex; align-items:center; gap:0.35rem; font-size:0.75rem; color:#555; }
+
+@media print {
+  .slip-root { background:#fff; padding:0; display:block; }
+  .slip-sheet { box-shadow:none; border:none; border-radius:0; width:auto; max-width:none; padding:0; }
+  /* Screen furniture never reaches the paper. */
+  .slip-controls { display:none !important; }
+  .slip-qr-block { page-break-inside:avoid; }
+  .slip-qr-placeholder { border:1px solid #000; }
+}
+
 /* PQT tracking page — account-free, mobile-first */
 .pqt-root { min-height:100vh; background:#f0f4f8; display:flex; align-items:flex-start; justify-content:center; padding:1rem; }
 .pqt-card { background:#fff; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.08); max-width:420px; width:100%; padding:1.25rem; }

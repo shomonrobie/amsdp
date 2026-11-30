@@ -26,6 +26,7 @@ import {
 import Button from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
+import PackAudition from '../components/voice-packs/PackAudition';
 import { getUser, apiFetch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
@@ -33,7 +34,7 @@ import {
   PLATFORM_ROLES, ROLLBACK_LANGUAGES, actionsFor, configPayload,
   configPayloadIsEmpty, groupPacks, hasOrgOverride, isManageable, isPlatformPack,
   mayReadLibrary, packLabel, refusalKey, roleOf, rollbackBody, selectablePacks,
-  statusLabelKey,
+  statusLabelKey, versionRows,
 } from '../lib/voice-pack-admin';
 
 /** Turn a fetch failure into something an operator can act on. */
@@ -89,6 +90,7 @@ export default function VoicePacks() {
   const [status, setStatus] = React.useState('');
   const [selectedId, setSelectedId] = React.useState('');
   const [preview, setPreview] = React.useState(null);
+  const [history, setHistory] = React.useState(null);
   const [note, setNote] = React.useState('');
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState('');
@@ -122,6 +124,7 @@ export default function VoicePacks() {
   const openPreview = async (pack) => {
     setSelectedId(pack.id);
     setPreview(null);
+    setHistory(null);
     setErr('');
     setBusy('preview');
     try {
@@ -131,6 +134,15 @@ export default function VoicePacks() {
       setErr(failure(e));
     } finally {
       setBusy('');
+    }
+    /* MP-47: the family history is a second, independent read. A failure here
+       must not hide the pack itself, so it is fetched after the preview and its
+       error is not written over the page's error line. */
+    try {
+      setHistory(await apiFetch('/api/v1/voice-packs/'
+        + encodeURIComponent(pack.id) + '/versions'));
+    } catch (e) {
+      setHistory(null);
     }
   };
 
@@ -199,7 +211,8 @@ export default function VoicePacks() {
                       setLanguage={setLanguage} setStatus={setStatus}
                       user={user} onPreview={openPreview} />
                     <PackDetail selected={selected} preview={preview} note={note}
-                      setNote={setNote} user={user} busy={busy} onRun={runAction} />
+                      history={history} setNote={setNote} user={user} busy={busy}
+                      onRun={runAction} />
                   </div>
                 )
                 : <ConfigPanel user={user} orgId={user.organization_id || ''}
@@ -296,7 +309,43 @@ function LibraryPanel(props) {
 }
 
 
-function PackDetail({ selected, preview, note, setNote, user, busy, onRun }) {
+/* MP-47 / W6.2 — the version history of the pack on screen.
+ *
+ * Every version is its own row, so this is the only place an operator can see
+ * that v2 sits in draft on top of a published v1 — the fact a rollback depends
+ * on. It renders the server's rows and adds no verdict of its own: `current` and
+ * `selectable` are the server's flags, not the browser's guesses.
+ */
+function VersionList({ history, selectedId }) {
+  const summary = versionRows(history, selectedId);
+  if (!summary.rows.length) return null;
+  return (
+    <div className="mt-3 rounded border border-input bg-card p-3" data-testid="vp-versions">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="text-sm text-foreground">{t('vpVersionsTitle')}</strong>
+        <span className="text-xs text-muted-foreground">
+          {t('vpVersionsNext')} v{summary.next}
+        </span>
+      </div>
+      <ul className="mt-1 flex flex-col gap-1 text-xs">
+        {summary.rows.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-center gap-2">
+            <code>v{row.version}</code>
+            <span>{t(statusLabelKey(row.status))}</span>
+            {row.current ? (
+              <span className="text-muted-foreground">{t('vpVersionsCurrent')}</span>
+            ) : null}
+            {row.selectable ? (
+              <span className="text-muted-foreground">{t('vpVersionsSelectable')}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PackDetail({ selected, preview, note, history, setNote, user, busy, onRun }) {
   if (!selected) return null;
   const noteAction = actionsFor(selected, user).find((a) => a.note);
   const noteKey = noteAction ? noteAction.note : '';
@@ -340,6 +389,14 @@ function PackDetail({ selected, preview, note, setNote, user, busy, onRun }) {
           ) : null}
         </div>
       ) : (busy === 'preview' ? <LoadingState msg={t('loading')} /> : null)}
+
+      {/* W6.1: an audition is audio. The button above said "Audition" while the
+          panel could only describe the pack; this renders the clips it owns. */}
+      {preview && preview.descriptor ? (
+        <PackAudition descriptor={preview.descriptor} />
+      ) : null}
+
+      <VersionList history={history} selectedId={selected.id} />
 
       {noteKey ? (
         <Field label={t(noteKey)} hint={t('vpNoteHint')}>

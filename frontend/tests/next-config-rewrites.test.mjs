@@ -7,13 +7,17 @@
  * acceptance-readiness report). No shipped UI called them, which is why no test
  * caught it.
  *
- * This file therefore does two things, and the second is the one that keeps
+ * This file therefore does three things, and the third is the one that keeps
  * working:
  *   1. pins the routes the merge had to add (voice packs, platform defaults, the
  *      organization setting surfaces);
- *   2. **derives** the set of `/api/v1/<prefix>` paths the frontend actually
- *      calls from its own source and asserts that each one is proxied — so the
- *      next feature that forgets a rewrite fails here instead of in a browser.
+ *   2. pins the tracking pair — the page at `/track/<token>` and the API at
+ *      `/api/v1/track/<token>` — which F-2 showed can silently swap roles;
+ *   3. **derives** both sets from the frontend's own source — the
+ *      `/api/v1/<prefix>` paths it calls, and the page routes it serves — and
+ *      asserts that every call is proxied and that no page route is. So the next
+ *      feature that forgets a rewrite, or adds one too broad, fails here instead
+ *      of in a browser.
  *
  * Nothing here starts Next: `rewrites()` is a pure configuration function.
  *
@@ -136,13 +140,66 @@ test('the more specific scheduling rule still wins over the generic one', () => 
 });
 
 test('the tracking page can read the token it displays', () => {
-  // `pages/track/[token].js` fetches `/api/v1/track/<token>`. It was unproxied:
+  // `pages/track/[token].js` fetches `/api/v1/track/<token>` and draws its QR
+  // from `/api/v1/track/<token>/qr`. Both were unproxied at different times:
   // the same class of defect as INT-4, found by the derived scan below.
-  const hits = proxyFor(rewrites, '/api/v1/track/' + 'a'.repeat(12));
-  assert.equal(hits.length, 1);
-  assert.equal(hits[0].destination.split('/api/')[0], 'http://appointment:8005');
-  // The public route keeps working unchanged.
-  assert.equal(proxyFor(rewrites, '/track/abc123').length, 1);
+  for (const target of ['/api/v1/track/' + 'a'.repeat(43),
+                        '/api/v1/track/' + 'a'.repeat(43) + '/qr']) {
+    const hits = proxyFor(rewrites, target);
+    assert.equal(hits.length, 1, target);
+    assert.equal(hits[0].destination.split('/api/')[0],
+                 'http://appointment:8005', target);
+  }
+});
+
+test('F-2: /track/<token> is the page, so no rewrite may capture it', () => {
+  // The URL printed on every slip and encoded into its QR is
+  // `{public base}/track/{token}` — `common/tracking_tokens.tracking_url` —
+  // which is the page `pages/track/[token].js`. A `/track/:path*` rewrite used
+  // to send exactly that path to the appointment service, so a scanned QR
+  // answered `404 {"detail":"not found"}` with `server: uvicorn` instead of
+  // rendering the page (Wave 7 record §7 F-2; owner decision O-3, 2026-11-30).
+  // Deleting that one rule is the whole fix; this pins the deletion.
+  assert.ok(fs.existsSync(path.join(FE, 'pages', 'track', '[token].js')),
+            'the tracking page must still exist for this test to mean anything');
+  for (const target of ['/track/abc123', '/track/' + 'a'.repeat(43)]) {
+    assert.deepEqual(proxyFor(rewrites, target), [],
+                     target + ' must reach the page, never a proxy');
+  }
+});
+
+/** Every route the frontend serves as a page, dynamic segments sampled.
+ *
+ * `pages/track/[token].js` becomes `/track/sample`. `_app`, `_document` and
+ * `_error` are not routes and are skipped.
+ */
+function pageRoutes(dir) {
+  const out = [];
+  (function walk(current, prefix) {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const rel = prefix ? prefix + '/' + entry.name : entry.name;
+      if (entry.isDirectory()) { walk(path.join(current, entry.name), rel); continue; }
+      if (!entry.name.endsWith('.js') || entry.name.startsWith('_')) continue;
+      const stem = entry.name.slice(0, -3);
+      if (stem === 'index') out.push('/' + prefix);
+      else if (/^\[.+\]$/.test(stem)) out.push('/' + (prefix ? prefix + '/' : '') + 'sample');
+      else out.push('/' + (prefix ? prefix + '/' : '') + stem);
+    }
+  })(dir, '');
+  return out.map((route) => route.replace(/\/$/, '') || '/');
+}
+
+test('no rewrite captures a page route (a proxy must never shadow a screen)', () => {
+  // The general form of F-2: a rewrite that matches a *page* path hands the
+  // browser a service response where a screen should have been, and no test
+  // notices because the service answers something. Derived from `pages/`, so a
+  // new screen is covered the day it is added.
+  const routes = pageRoutes(path.join(FE, 'pages'));
+  assert.ok(routes.length >= 15, 'the page walk must find the screens: ' + routes.join(', '));
+  assert.ok(routes.includes('/track/sample'), routes.join(', '));
+  const shadowed = routes.filter((route) => proxyFor(rewrites, route).length > 0);
+  assert.deepEqual(shadowed, [],
+                   'page routes answered by a proxy instead of a page: ' + shadowed.join(', '));
 });
 
 test('every /api/v1 prefix the frontend calls has a rewrite', () => {

@@ -62,7 +62,18 @@ export function seatsWord(slot) {
  * confidently wrong translation.
  */
 const REFUSAL_MARKERS = Object.freeze([
+  // BR §22 (MP-13): the overbooking refusals are separate from a plain full
+  // slot, because the next step differs — one says "another slot", the other
+  // says "ask an administrator to enable/raise the allowance".
+  ['overbooking_disabled', 'overbookDisabled'],
+  ['overbooking_not_in_scope', 'overbookScope'],
+  ['overbook_limit', 'overbookLimit'],
   ['slot_full', 'slotFull'],
+  // BR §20/§19 (MP-14, MP-15): a no-show that is too early and a late
+  // cancellation are refusals with their own next step, not capacity answers.
+  ['no_show_too_early', 'noShowTooEarly'],
+  ['no_show_not_applicable', 'noShowNotApplicable'],
+  ['late_cancellation_requires_capability', 'lateCancellation'],
   ['no_slot_covers_time', 'noSlot'],
   ['no clinic session covers', 'outsideSession'],
   ['unscheduled_requires_override', 'needsOverride'],
@@ -82,6 +93,7 @@ const REFUSAL_MARKERS = Object.freeze([
   ['reason is required', 'needReason'],
   ['reason required', 'needReason'],
   ['create_unscheduled is required', 'forbidden'],
+  ['overbook is required', 'forbidden'],
 ]);
 
 /**
@@ -95,6 +107,12 @@ const REFUSAL_MARKERS = Object.freeze([
  */
 export const REFUSAL_KEYS = Object.freeze({
   slotFull: 'errSlotFull',
+  overbookLimit: 'errOverbookLimit',
+  overbookDisabled: 'errOverbookDisabled',
+  overbookScope: 'errOverbookScope',
+  noShowTooEarly: 'errNoShowTooEarly',
+  noShowNotApplicable: 'errNoShowNotApplicable',
+  lateCancellation: 'errLateCancellation',
   noSlot: 'errNoSlot',
   outsideSession: 'errOutsideSession',
   needsOverride: 'errNeedsOverride',

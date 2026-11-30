@@ -346,3 +346,53 @@ export function rollbackBody(language) {
 
 /** Languages an operator may roll back — the policy's two, nothing invented. */
 export const ROLLBACK_LANGUAGES = PACK_LANGUAGES;
+
+/**
+ * MP-47 / W6.2 — one pack family's version history, as the screen shows it.
+ *
+ * `GET /api/v1/voice-packs/{id}/versions` is the server's answer: versions are
+ * individual rows, never overwritten, and `next_version` is the number the next
+ * upload will take.  This helper only *orders and labels* that answer; it never
+ * recomputes a status, a selectability verdict or a next number, because those
+ * are the server's decisions.
+ *
+ * A version is "current" when the server says so for the pack on screen, and
+ * falling back to the id the page selected keeps an older server (which has no
+ * `current` key) from rendering every row as current.
+ *
+ * @param {object|null} history the route's payload
+ * @param {string} [selectedId] the pack the page currently shows
+ * @returns {{rows: Array<object>, latest: number, next: number, published: number}}
+ */
+export function versionRows(history, selectedId = '') {
+  const source = history && typeof history === 'object' ? history : {};
+  const list = Array.isArray(source.versions) ? source.versions : [];
+  const rows = list
+    .filter((entry) => entry && typeof entry === 'object' && Number.isFinite(entry.version))
+    .slice()
+    .sort((a, b) => b.version - a.version)
+    .map((entry) => {
+      const id = typeof entry.id === 'string' ? entry.id : '';
+      const current = entry.current === true
+        || (entry.current === undefined && id !== '' && id === selectedId);
+      return {
+        id,
+        version: entry.version,
+        status: typeof entry.status === 'string' ? entry.status : '',
+        published: entry.status === SELECTABLE_STATUS,
+        selectable: entry.selectable === true,
+        retired: Boolean(entry.retired_at),
+        current,
+      };
+    });
+
+  const latest = rows.length ? rows[0].version : 0;
+  const declaredNext = Number.isFinite(source.next_version) ? source.next_version : 0;
+  return {
+    rows,
+    latest,
+    next: declaredNext > 0 ? declaredNext : latest + 1,
+    published: rows.filter((row) => row.published).length,
+  };
+}
+

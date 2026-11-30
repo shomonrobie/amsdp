@@ -53,8 +53,14 @@ const nextConfig = {
       // service alongside the per-organization override, which is already
       // covered by the `/orgs` rule (INT-4).
       { source: '/api/v1/platform/:path*', destination: 'http://organization:8001/api/v1/platform/:path*' },
-      // PQT (tracking) — public, no auth
-      { source: '/track/:path*', destination: 'http://appointment:8005/api/v1/track/:path*' },
+      // PQT (tracking) — NO rewrite may cover `/track/:path*`. That path is the
+      // **page** (`pages/track/[token].js`) and the URL printed on every slip
+      // and encoded into its QR (`common/tracking_tokens.tracking_url`). A rule
+      // sending it to the appointment service used to sit here and shadowed the
+      // page: a scanned QR answered `404 {"detail":"not found"}` with
+      // `server: uvicorn` instead of rendering the page (F-2, Wave 7 §7,
+      // owner decision O-3, 2026-11-30). The API has the `/api/v1/track` prefix
+      // on the next rule; keep it that way.
       // PQT (tracking) — the path the tracking page itself requests
       // (`pages/track/[token].js` fetches `/api/v1/track/<token>`). Without this
       // rule that fetch answered Next's own 404 page, so the public tracking

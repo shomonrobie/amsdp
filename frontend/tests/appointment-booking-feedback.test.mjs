@@ -116,8 +116,12 @@ test('each code has a caption, and every caption exists in both languages', () =
   }
   // One code, one caption: the count is the guard against a new refusal code
   // shipping without words.  Q1 added four outside-hours codes
-  // (`needsOverride`, `overrideLimit`, `overrideDisabled`, `useWalkIn`).
-  assert.equal(Object.keys(REFUSAL_KEYS).length, 17, 'no code is left captionless');
+  // (`needsOverride`, `overrideLimit`, `overrideDisabled`, `useWalkIn`);
+  // MP-13 / BR §22 added the three overbooking codes (`overbookDisabled`,
+  // `overbookScope`, `overbookLimit`), each with its own next step, and
+  // MP-14/MP-15 / BR §20–§21 + §19 added three more (`noShowTooEarly`,
+  // `noShowNotApplicable`, `lateCancellation`).
+  assert.equal(Object.keys(REFUSAL_KEYS).length, 23, 'no code is left captionless');
 });
 
 test('the booking dialog translates refusals instead of pasting the server sentence', () => {

@@ -150,6 +150,12 @@ export function createCallAnnouncer(options = {}) {
         // without an announceable room degrades to the approved room-less
         // sentence inside `buildAnnouncement` rather than inventing one.
         room: entry.room_name,
+        // Doctor's name — 2026-11-30 supersession of OD-3 / ANN-007. The flag is
+        // the entry's server-resolved policy (`include_doctor_name`), never a
+        // client preference: the automatic path and the operator's own
+        // "Announce" button must agree, so both read the same two fields.
+        includeDoctorName: entry.include_doctor_name === true,
+        doctorName: entry.doctor_name,
       }, {
         source: opts.source === 'operator' ? 'operator' : 'event',
         userGesture: opts.userGesture === true,

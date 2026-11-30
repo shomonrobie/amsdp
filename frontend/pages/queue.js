@@ -12,6 +12,12 @@ import { createCallAnnouncer } from '../lib/announcements/call-announcer';
 import { createQueueRefresher } from '../lib/queue/queue-refresh';
 import { createCallGate, isCallable, isRecallable, performCall, RECALL_ACTION } from '../lib/queue/queue-call';
 import { buildEnqueueBody, effectivePolicy, needsPosition, policyLabelKey } from '../lib/queue/walk-in';
+import { slipHref } from '../lib/queue/slip';
+import {
+  isPrioritised, priorityActionFor, priorityBody, priorityMessageKey,
+  priorityPath, priorityReason, priorityTitleKey, priorityToggleKey,
+} from '../lib/queue/priority';
+
 import { moveWithin, positionLabel, reorderRowProps } from '../lib/a11y';
 import { getUser, apiFetch, can, getActiveBranch } from '../lib/auth';
 import { t } from '../lib/i18n';
@@ -43,6 +49,9 @@ export default function Queue(){
   const [placement, setPlacement] = React.useState(null);
   const [wiPosition, setWiPosition] = React.useState('');
   const [cancelTarget, setCancelTarget] = React.useState(null);
+  // MP-09 / BR §28 — the row whose priority toggle is open.  The dialog carries
+  // the reason; the server validates it again and writes the audit row.
+  const [priorityTarget, setPriorityTarget] = React.useState(null);
   // Sequence 3 / BR §27A — missed-turn + recovery state
   const [missedTarget, setMissedTarget] = React.useState(null);
   const [recoverTarget, setRecoverTarget] = React.useState(null);
@@ -63,12 +72,23 @@ export default function Queue(){
   // doctors call their own patients. Read from the server; the UI only mirrors
   // it, because the backend enforces the same policy on the `call` action.
   const [doctorCallingEnabled, setDoctorCallingEnabled] = React.useState(false);
+  // MP-12 / W3.2 — the entry just checked in or registered, so the operator can
+  // print its slip without hunting for the row.
+  const [slipEntry, setSlipEntry] = React.useState(null);
   const callGate = React.useRef(createCallGate());
 
   const canManage = can('queue.manage');
   const canConsult = can('queue.consult');
   const canRecover = can('queue.recover');
   const canReposition = can('queue.reposition');
+  // MP-09 / BR §28 — priority is authorised by the capability that already
+  // governs changing the order of a queue.  The server decides; this only hides
+  // a button that would be refused.
+  const canPrioritise = can('queue.reorder');
+  // MP-12 / W3.2 — who may print a slip. Mirrors the server's capability set
+  // (`queuing/slip.py: SLIP_CAPABILITIES`); the server decides, this only hides a
+  // button that would be refused.
+  const canPrintSlip = canManage || canConsult || can('appointment.check_in');
 
   // The Call control: `queue.manage` holders always have it; a doctor (or any
   // caller holding queue.consult without queue.manage) has it only where the
@@ -92,7 +112,14 @@ export default function Queue(){
         // not a second delivery.
         eventId: entry.call_event_id,
         token: entry.token,
-        // Doctor name removed from announcements (QUE-006 doctor-name removal).
+        // Doctor's name — 2026-11-30 supersession of OD-3 / ANN-007.
+        // The name is spoken only when the *server* says so on this entry:
+        // `include_doctor_name` is resolved from the platform/organization/branch
+        // policy (`backend/queuing/announcement_policy.py`) and passed straight
+        // through. This page never decides it — a missing field reads as `false`,
+        // so an older backend keeps today's approved name-less sentence.
+        includeDoctorName: entry.include_doctor_name === true,
+        doctorName: entry.doctor_name,
         // TRIAL MERGE (F4 retained): the queue payload carries the appointment's
         // *booking snapshot* as `room_name` (backend `_entry_to_dict`), not the
         // `entry.room` placeholder neither lineage's backend ever sent. Reading
@@ -291,8 +318,15 @@ export default function Queue(){
   };
 
   const checkIn = async () => {
-    try { await apiFetch('/api/v1/queue/check-in', { method: 'POST', body: JSON.stringify({ appointment_id: ciAppt }) });
-      setShowCi(false); setCiAppt(''); loadQueue(); }
+    try {
+      // W3.2 — the check-in answer is the queue entry the slip prints from, so it
+      // is kept rather than discarded: the token on the paper is the token the
+      // server has just allocated, not one this page reconstructed.
+      const entry = await apiFetch('/api/v1/queue/check-in', { method: 'POST', body: JSON.stringify({ appointment_id: ciAppt }) });
+      setShowCi(false); setCiAppt('');
+      setSlipEntry(entry && entry.id ? entry : null);
+      loadQueue();
+    }
     catch (e) { setError('Check-in failed: ' + e.message); }
   };
 
@@ -306,9 +340,13 @@ export default function Queue(){
       setError(built.error === 'position_required' ? t('positionRequired') : t('select'));
       return;
     }
-    try { await apiFetch('/api/v1/queue/enqueue', { method: 'POST',
-      body: JSON.stringify(built.body) });
-      setShowWi(false); setWiPat(''); setWiPosition(''); loadQueue(); }
+    try {
+      const entry = await apiFetch('/api/v1/queue/enqueue', { method: 'POST',
+        body: JSON.stringify(built.body) });
+      setShowWi(false); setWiPat(''); setWiPosition('');
+      setSlipEntry(entry && entry.id ? entry : null);
+      loadQueue();
+    }
     catch (e) { setError('Walk-in failed: ' + e.message); }
   };
 
@@ -380,6 +418,27 @@ export default function Queue(){
     catch (e) { setError('Reorder failed: ' + e.message); }
   };
 
+  // MP-09 / BR §28 — assign or remove priority.  The reason is validated by the
+  // shared rule first (so a typo never costs a round trip) and by the server
+  // again (which is the authority); the row is reloaded afterwards because the
+  // policy may have moved it.
+  const setPriority = async (row, reason) => {
+    const built = priorityBody(row, reason);
+    if (!built.ok) { setError(t(built.error)); return; }
+    setBusy(row.id); setError(''); setNotice('');
+    try {
+      await apiFetch(priorityPath(row.id), {
+        method: 'POST', body: JSON.stringify(built.body),
+      });
+      setNotice(t(built.body.action === 'assign' ? 'prioritySaved'
+        : 'priorityCleared'));
+      setPriorityTarget(null);
+      loadQueue();
+    } catch (e) {
+      setError('Priority failed: ' + e.message);
+    } finally { setBusy(''); }
+  };
+
   const bookable = appointments.filter((a) => ['CONFIRMED'].includes(a.status));
 
 return (
@@ -404,6 +463,15 @@ return (
         </div>
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {notice && <SuccessAlert>{notice}</SuccessAlert>}
+        {slipEntry && canPrintSlip && (
+          <SuccessAlert>
+            <span data-testid="slip-ready">{t('slipReady')} </span>
+            <a href={slipHref(slipEntry.id, { auto: true })} target="_blank"
+              rel="noreferrer" data-testid="slip-open">
+              {t('slipPrint')} · {slipEntry.token}
+            </a>
+          </SuccessAlert>
+        )}
         <QueueAnnouncements controller={announcements} canAnnounce={canAnnounce} delivery={delivery} />
         <p className="sr-only" role="status" aria-live="polite">{announce}</p>
         {loading ? <LoadingState /> : entries.length === 0 ? <EmptyState msg={t('empty')} /> : (
@@ -421,8 +489,20 @@ return (
                 { key: 'entry_source', label: t('source') },
                 { render: (r) => (<span><StatusBadge status={r.status} label={t(ST_LABELS[r.status] || r.status) || r.status} />
                   {r.status === 'skipped' && <span className="org-ctx"> {t('awaitingRecovery')}</span>}</span>), label: t('status') },
+                { render: (r) => (isPrioritised(r) ? (
+                    <span className="badge badge-warn" data-testid="priority-badge"
+                      title={canPrioritise ? (priorityReason(r) || t('priorityHint')) : t('priorityBadge')}>
+                      {t('priorityBadge')}
+                    </span>
+                  ) : null), label: t('priority') },
                 { render: (r, i) => (
                   <div className="flex flex-wrap">
+                    {canPrintSlip && (
+                      <a className="btn btn-sm btn-outline" href={slipHref(r.id)}
+                        target="_blank" rel="noreferrer"
+                        aria-label={t('slipPrint') + ' ' + r.token}
+                        data-testid="slip-row">{t('slip')}</a>
+                    )}
                     {canManage && <><button className="btn btn-sm btn-outline"
                       aria-label={t('moveUp') + ' ' + r.token}
                       disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
@@ -456,6 +536,11 @@ return (
                       <button className="btn btn-sm btn-outline" disabled={!!busy}
                         onClick={() => { setError(''); setNotice(''); setRecoverTarget(r); }}>
                         {t('recover')}</button>)}
+                    {canPrioritise && (
+                      <button className="btn btn-sm btn-outline" disabled={!!busy}
+                        data-testid="priority-row"
+                        onClick={() => { setError(''); setNotice(''); setPriorityTarget(r); }}>
+                        {t(priorityToggleKey(r))}</button>)}
                   </div>
                 ), label: t('actions') },
               ]}
@@ -529,6 +614,14 @@ return (
             </div>
             {recoverTarget.token && <p className="org-ctx">{t('token')}: {recoverTarget.token}</p>}
           </Modal>
+        )}
+
+        {priorityTarget && (
+          <ConfirmDialog title={t(priorityTitleKey(priorityTarget))}
+            message={t(priorityMessageKey(priorityTarget))} requireReason
+            busy={busy === priorityTarget.id}
+            onClose={() => setPriorityTarget(null)}
+            onConfirm={(reason) => setPriority(priorityTarget, reason)} />
         )}
 
         {cancelTarget && (

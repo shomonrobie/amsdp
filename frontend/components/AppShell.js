@@ -13,8 +13,23 @@ const NAV = [
   { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors' },
   { href: '/staff', perms: ['staff.manage'], key: 'staff' },
   { href: '/schedules', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'schedules' },
+  // MP-16 / W4.2 — a schedule's blocked periods. Readable by anyone who can read
+  // the schedule; creating and cancelling need `schedule.manage`, which the screen
+  // states and the API enforces.
+  { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'blockedPeriods' },
   { href: '/appointments', perms: ['appointment.read', 'appointment.create'], key: 'appointments' },
   { href: '/queue', perms: ['queue.view'], key: 'queue' },
+  // MP-24 / W3.1 — queue history had a page but no way in. Same capability as the
+  // live queue: a history read is a queue read.
+  { href: '/queue-history', perms: ['queue.view'], key: 'queueHistory' },
+  // MP-10 / W4.1 — the facility's walk-in placement policy. Readable by anyone who
+  // may see the queue (the queue form has to know whether to ask for a position);
+  // the screen itself disables the controls without `org.manage`.
+  { href: '/queue-settings', perms: ['queue.view', 'org.manage'], key: 'queueSettings' },
+  // MP-17 / W4.3 — the doctor mobile-number duplicate policy. Readable by whoever
+  // registers doctors (`doctor.manage`, which the GET requires); only a platform
+  // administrator may change it, which the screen states and the PATCH enforces.
+  { href: '/doctor-mobile-policy', perms: ['doctor.manage', 'org.manage'], key: 'doctorMobilePolicy' },
   { href: '/reports', perms: ['appointment.read'], key: 'reports' },
   { href: '/queue-displays', perms: ['queue.display.manage'], key: 'queueDisplays' },
   { href: '/voice-packs', perms: ['org.read'], key: 'voicePacks' },
