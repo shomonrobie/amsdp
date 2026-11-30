@@ -3274,5 +3274,75 @@ This SHA is written back by a follow-up documentation commit, which cannot recor
 
 <!-- §48 appended 2026-11-30. §1–§47 preserved. -->
 
+## §49 — The owner's phone scan recorded for F-5: V6's rendering half VERIFIED, the print half still open (2026-11-30)
+
+**§49.1 Task and authority.** Task `AMSDP-F5-OWNER-PHONE-SCAN-EVIDENCE-RECORD-2026-11-30`, executed on the
+Product Owner's instruction to record the phone evidence they had obtained. Scope: **documentation only** — no
+application code, database record, configuration, deployment or image. This section records; it does not
+verify by agent action, and it accepts nothing.
+
+**§49.2 The artefact, and the grade it can carry.** The Product Owner supplied a **phone screenshot** of the
+public tracking page that a **scan of the generated QR** opened. The phone is a second, independent artefact
+(`.clinerules` §7), so it settles V6's **rendering** half. Two limits are recorded with the grade, not after
+it:
+
+1. **The binary is not in this workspace.** `E:\amsdp`, `E:\Temp` and every user folder existing for this
+   account were searched; no such image was written during the session window. The fields below are
+   **owner-transcribed**; the agent has **not** opened the image, and no part of this section claims it did.
+   → **O-F5-1** (§49.6).
+2. **The scan medium is not asserted.** The QR existed both as the deployment's served PNG and as
+   `E:\Temp\amsdp-a6b\qr-large.html` on the workstation screen. Paper was **not** stated, so the thermal print
+   stays unverified.
+
+**§49.3 What the screenshot shows (owner-transcribed).** Host `192.168.68.108`; queue token `T-DEMO-D-001`;
+doctor **Dr. Rezaul Karim**; branch **Main Branch**; appointment **2026-11-30 10:30** Bangladesh local (UTC+6);
+status **Waiting (কিউতে)**; **0** people ahead; estimate **≈ 0 minutes**.
+
+**§49.4 Corroboration available to the agent.** The slip HTML the deployment rendered for entry
+`6a2773a0-a32c-4c23-b886-3c4ebfdd0bc0` (`E:\Temp\amsdp-a6b\a6b_slip_….html`) contains `T-DEMO-D-001` twice,
+`Main Branch`, `Rezaul` and `10:30` — so the token on the phone identifies **the same queue entry §48 created**,
+not a stale demo slip. That corroborates the *linkage*; it is not an inspection of the screenshot.
+
+**§49.5 Statuses after this section — the three levels kept apart, as instructed.**
+
+| Level | Status | Why |
+|---|---|---|
+| **1. QR scan → public tracking page renders** | **VERIFIED** (owner-supplied screenshot, owner-transcribed) | V5 and V6's rendering half: the page opened at the LAN host and rendered doctor, branch, date, time, status, ahead-count and the `≈` estimate |
+| **2. Physical thermal printing** | **NOT VERIFIED** | no product of the printer was reported; `slip/print` **200** is a job accepted, never paper. VERIFIED only on the owner's separate confirmation that the slip was physically printed |
+| **3. F-5 overall** | **still OPEN — narrowed to the print half** | F-5's claim is a phone opening a slip **printed after** the F-5a change (§41.6, §45.7; F-5a §14.7). One of its two owner steps now stands on evidence; the other does not |
+
+Also recorded open rather than assumed: V6's `now serving` line and its "no patient identity anywhere" rule
+(**not reported**), and V8 (an older slip still encodes `localhost`) — expected, untested. **O-F5a-5** remains
+open and untouched (`docker-compose.demo.yml` still resolves to `localhost`), as do **O-F1-1** and **O-F1-2**
+from §48.
+
+**§49.6 Evidence handling, redaction, and the new open item.** A phone screenshot of this page almost certainly
+shows the **raw tracking token** in its address bar; that token is a one-appointment bearer-style credential.
+Only a **redacted** copy may be committed, at
+`docs/images/f5-tracking-scan/f5-phone-tracking-scan-2026-11-30-redacted.png`, with its SHA-256 recorded in
+F-5a §20.5. **No placeholder or reconstructed image is committed.** Documents cite the queue token by name
+(`T-DEMO-D-001` — printed on the slip, not the secret) and never the raw tracking token, which is not
+recoverable from the server anyway (only `token_hash`/`token_prefix` are stored). **O-F5-1 (new, open):** the
+redacted copy is awaited from the Product Owner; until it arrives this evidence rests on transcription, and is
+labelled that way everywhere it appears.
+
+**§49.7 Where it is written.** F-5a preparation record **§20** (the full record); A-6b execution report
+**Appendix A addendum**; the F-1 remediation report **§10.2**;
+`docs/operations/AMSDP_QR_Phone_Camera_Verification_Checklist_V1.0.md` **§7.1**; this **§49**; Docs Index
+**Revision 99**. All appends to existing documents in their ratified folders — nothing moved, renamed or
+deleted, so no migration-manifest entry arises.
+
+**§49.8 Compliance.** `.clinerules` §§2, 3, 6, 7, 11, 12, 14 applied; §13 not engaged (no database or host
+access was needed or taken); **no skill package is installed** (§5), none claimed. Secrets: no raw tracking
+token, JWT or password appears in any edit; the demo password was not needed. Tests: **none run and none
+claimed** — this section changes no code, so §7's TESTED grade is not applicable to it; the phone artefact is
+the only new evidence.
+
+**§49.9 Publication.** This section, the five document edits and Docs Index Revision 99 are published in one
+documentation commit on `hackathon-mvp`; its SHA is written back by a follow-up documentation commit, which
+cannot record its own hash. **ACCEPTED: nothing.**
+
+<!-- §49 appended 2026-11-30. §1–§48 preserved. -->
+
 
 

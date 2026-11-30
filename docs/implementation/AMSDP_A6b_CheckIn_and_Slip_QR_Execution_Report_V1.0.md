@@ -283,5 +283,15 @@ Owner's acts**, so **F-5 is still OPEN** and **nothing is ACCEPTED**. Full evide
 `docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md`; register §48;
 F-5a preparation record §19; Docs Index Revision 98.
 
+**Addendum, 30 November 2026 — the phone scan arrived.** The Product Owner supplied a phone screenshot of
+the **public tracking page opened by scanning the generated QR**: host `192.168.68.108`, token
+`T-DEMO-D-001`, Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, status `Waiting (কিউতে)`, 0 ahead, `≈ 0
+minutes`. That closes A-6b's **scan** step and V6's rendering half. A-6b's **physical thermal print** step is
+still unconfirmed — the scan medium (paper or screen) was not stated — so **F-5 remains OPEN, narrowed to the
+print half**, and **ACCEPTED: nothing**. Recorded in F-5a §20, register §49, the remediation report §10.2,
+the phone checklist §7.1 and Docs Index Revision 99. The screenshot binary itself is **not** in this
+workspace (open item **O-F5-1**): only a redacted copy may be committed, and the raw tracking token must
+never be transcribed (§20.5).
+
 
 

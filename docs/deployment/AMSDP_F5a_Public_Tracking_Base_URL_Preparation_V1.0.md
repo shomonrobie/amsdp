@@ -1257,7 +1257,85 @@ are built from the host's local commit, or from files delivered by `scp` with bl
 §18's statuses are superseded here only where §19 says so — its narrative of the refused run is
 preserved unchanged.
 
-<!-- §17 appended 2026-11-30; §19 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §19. -->
+## 20. The owner's phone scan — V6's rendering half VERIFIED from an owner-supplied screenshot (2026-11-30)
+
+**§20.1 The artefact, and the grade it carries.** On 30 November 2026 the Product Owner supplied a
+**screenshot taken on a phone** showing the public tracking page that a **scan of the generated QR** opened.
+The phone is a second, independent artefact — not the workstation that produced the QR — so under
+`.clinerules` §7 it is the grade that settles V6's rendering half. Two limits are stated plainly rather than
+glossed:
+
+- **The binary did not reach this workstation.** Searches of `E:\amsdp`, `E:\Temp` and every user folder that
+  exists for this account found no image written during the session window; the fields in §20.2 are
+  **transcribed by the owner**, and the agent has **not** opened the image. Nothing below is presented as
+  agent-side image inspection. **O-F5-1** carries the pending copy (§20.5).
+- **The scan medium is not asserted.** The QR existed in two places at that moment: the PNG the deployment
+  served, and `E:\Temp\amsdp-a6b\qr-large.html` on the workstation screen. **Whether the phone scanned paper
+  or a screen is the owner's to state, and was not stated**, so the *thermal print* stays exactly where §19.5
+  left it — unverified.
+
+**§20.2 What the screenshot shows (owner-transcribed).**
+
+| Field | Value on the phone | Cross-check |
+|---|---|---|
+| Host | `192.168.68.108` | the `AMSDP_PUBLIC_BASE_URL` value — **not** `localhost` |
+| Queue token | `T-DEMO-D-001` | the token A-6b issued for entry `6a2773a0-…` (§19.4) |
+| Doctor | **Dr. Rezaul Karim** | the appointment's doctor |
+| Branch | **Main Branch** | the appointment's branch |
+| Appointment | **2026-11-30 10:30**, Bangladesh local (UTC+6) | the unchanged 10:30 (§19.4) |
+| Status | **Waiting (কিউতে)** | `waiting` |
+| People ahead | **0** | position 1 |
+| Estimated wait | **≈ 0 minutes**, `≈` marker present | 0 ahead |
+
+**Corroboration the agent could make without the image.** The slip HTML the deployment rendered for
+`6a2773a0-a32c-4c23-b886-3c4ebfdd0bc0` (saved at `E:\Temp\amsdp-a6b\a6b_slip_….html`) contains
+`T-DEMO-D-001` twice, `Main Branch`, `Rezaul` and `10:30`. The token on the phone therefore identifies the
+**same queue entry A-6b created**, not an older demo slip. That corroborates the *linkage* between the
+screenshot and this record; it is not an inspection of the screenshot itself.
+
+**§20.3 The ladder after this evidence.**
+
+| Item | Level now | Basis |
+|---|---|---|
+| V4 — a token issued | **VERIFIED** | A-6b: `201`, `tracking_url` on the LAN host; active tokens 9 -> 10 |
+| V5 — the QR payload is the LAN base URL + token | **VERIFIED** | the page opened at `192.168.68.108` on a phone; a `localhost` payload could not open on a phone at all |
+| V6 — a phone opens the page, and it renders | **VERIFIED — rendering half** | owner-supplied screenshot: doctor, branch, date, time, status, patients ahead and the `≈` estimate all present |
+| V6 — `now serving`, and the absence of any patient identity | **NOT REPORTED** | neither appears in the owner's description; recorded as open, claimed neither way |
+| V7 — the page's data call reaches the service | **VERIFIED** | the page renders live queue data, which only that call supplies (previously probe-only) |
+| V8 — an older slip still encodes `localhost` | **expected, untested** | F-5a fixes **new** slips only (§11 R1) |
+| The **physical thermal print** of the slip | **NOT VERIFIED** | §20.1: medium unasserted; `slip/print` **200** is a job accepted, never paper |
+| **F-5 overall** | **still OPEN — narrowed to the print half** | the register's claim is a phone opening a **slip printed after the change** (§45.7); the print is unconfirmed |
+| Owner acceptance | **ACCEPTED: nothing** | acceptance is the Product Owner's separate act |
+
+**§20.4 What this evidence does not establish.** That thermal paper exists; that the code is readable by a
+camera at 58 mm density; the refresh without reload and the rotation/zoom checks (checklist 3.5, 3.6); the
+negative cases (checklist §5); the three-surface consistency checks (checklist §4). V6's two missing items
+are cheap to confirm on the next scan and are recorded as open, not assumed.
+
+**§20.5 Evidence handling — redaction, storage, hash.** A phone screenshot of this page almost certainly
+carries the **raw tracking token** in its address bar, and that token is a bearer-style credential for one
+appointment. `.clinerules` §3 and §12 ("secrets never travel") govern the artefact:
+
+- Only a **redacted** copy may be committed — the token masked in the address bar and wherever else it appears.
+- Intended path, inside the existing `docs/images/` tree:
+  `docs/images/f5-tracking-scan/f5-phone-tracking-scan-2026-11-30-redacted.png`, its SHA-256 to be recorded
+  here when it is received.
+- **No placeholder, mock or reconstructed image is committed** — inventing evidence is worse than lacking it.
+- Documents cite the queue token by name only (`T-DEMO-D-001`, which is printed on the slip and is not the
+  secret). The raw tracking token is never transcribed: only `token_hash`/`token_prefix` exist server-side
+  (register §45.7), so it is not recoverable here and must not be copied out of the screenshot into any
+  document, report, log or commit message.
+
+**O-F5-1 (new, open).** The screenshot binary is **not in this workspace**. The owner is asked to save the
+redacted copy at the path in §20.5, after which the agent will hash it, record the SHA-256 here and commit it
+alongside this evidence row. Until that happens the artefact's grade rests on the owner's transcription, and
+is labelled as such.
+
+**§20.6 Boundaries of this recording act.** Documentation only: no application code, no database record, no
+configuration and no deployment changed; no image rebuilt; no token issued; no audit row written by this
+task. `AMSDP_PUBLIC_BASE_URL` was read, not modified. **F-5 stays OPEN**, **nothing is ACCEPTED**.
+
+<!-- §17 appended 2026-11-30; §19 appended 2026-11-30; §20 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §20. -->
 
 **End of the F-5a deployment record.**
 

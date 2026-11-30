@@ -343,6 +343,29 @@ QR encodes `http://192.168.68.108:3100/track/<token>` — the **public** page. T
 printed QR (or of the QR on screen, `qr-large.html`), never a visit to `/slip/<entry>`; the slip page is only
 how the paper is produced.
 
+**§10.2 Outcome — the owner's scan, 30 November 2026.** The Product Owner scanned the QR and supplied a phone
+screenshot of the **public tracking page**. Owner-transcribed fields: host `192.168.68.108`, token
+`T-DEMO-D-001`, **Dr. Rezaul Karim**, **Main Branch**, appointment **2026-11-30 10:30** (Bangladesh local),
+status **Waiting (কিউতে)**, **0 people ahead**, estimate **≈ 0 minutes**. Recorded at the grade `.clinerules`
+§7 allows and no higher:
+
+| Item | Level | Note |
+|---|---|---|
+| V5 — the QR payload is the LAN base URL, not `localhost` | **VERIFIED** | a phone cannot open a `localhost` URL at all |
+| V6 — a phone opens the page and it renders | **VERIFIED (rendering half)** | owner-supplied screenshot; doctor, branch, date, time, status, ahead-count and `≈` estimate all present |
+| V6 — `now serving` and "no patient identity anywhere" | **not reported** | recorded open, not assumed |
+| **Physical thermal print** (`slip/print` produced paper) | **NOT VERIFIED** | `slip/print` **200** is a job accepted; the scan medium (paper or on-screen QR) was not stated |
+| **F-5 overall** | **still OPEN — narrowed to the print half** | the claim is a phone opening a **printed** slip |
+| Owner acceptance | **ACCEPTED: nothing** | separate act |
+
+The screenshot binary is **not** in this workspace — `E:\amsdp`, `E:\Temp` and every user folder for this
+account were searched and hold no such image — so the grade rests on the owner's transcription, labelled as
+such (**O-F5-1**). Only a **redacted** copy may be committed, at
+`docs/images/f5-tracking-scan/f5-phone-tracking-scan-2026-11-30-redacted.png`, because the address bar almost
+certainly carries the raw tracking token (§3, §12 "secrets never travel"); no placeholder image is committed
+and the token is never transcribed. The full record is **§20 of the F-5a preparation record**; the register
+entry is **§49**; Docs Index **Revision 99**.
+
 ---
 
 ## 11. Open items raised or carried

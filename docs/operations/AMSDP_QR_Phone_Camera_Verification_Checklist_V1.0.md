@@ -110,3 +110,24 @@ Record: phone model, OS version, camera app, and whether the link opened directl
 VERIFIED.** The implementation report's §8 states the same limit from the code side.
 
 Record: printer model, roll width, browser and version, and whether margins needed adjusting.
+
+---
+
+## 7.1 First partial execution — 30 November 2026 (owner-supplied, step 3 only)
+
+| Field | Value |
+|---|---|
+| Executed by | **Product Owner** (not an agent run) |
+| Date and time (local, with zone) | 30 November 2026; exact time not reported. Bracketed by the A-6b print at **13:52 UTC** and the recording of this evidence |
+| Environment / base URL | `http://192.168.68.108:3100` — confirmed **on the phone**, so the QR carried the LAN host, not `localhost` |
+| Printer(s) and roll width | **not stated** — the scan medium (paper or on-screen QR) was not reported, so §2 and the 58 mm density check stay unexercised |
+| Phone model / OS / camera app | **not reported** |
+| Steps passed | **3.2** (page loaded at the LAN base URL) and **3.3** (queue token `T-DEMO-D-001`, doctor Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, status `Waiting (কিউতে)`, 0 ahead, `≈ 0 minutes`) |
+| Steps not exercised | 1.x (preconditions), 2.x (slip print), **3.1** (which medium was scanned), **3.4** (no patient identity), **3.5** (15 s refresh), **3.6** (rotate/zoom), **3.7** (refused reprint), all of §4 and §5 |
+| Evidence | phone screenshot held by the Product Owner; **binary not in this workspace**, redacted copy awaited at `docs/images/f5-tracking-scan/` (**O-F5-1**) |
+| Verdict | ☐ pass · **☒ pass with gaps** · ☐ fail |
+
+**3.4 must not be read as passed.** "No patient name or number anywhere" was not part of the reported
+description. The code-level rule and the Wave 3 tests still say the page carries no identity, but this
+checklist is about what a real phone showed, and it was not reported — so it is open. Full record:
+§20 of `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`; register §49.
