@@ -1348,6 +1348,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_Doctor_Name_In_Queue_Announcement_Implementation_Report_V1.0.md` | 21,191 | **Before touching the doctor-name announcement path** (`common/config.py` resolver, `queuing/announcement_policy.py`, `organization/doctor_name_announcement.py`, `lib/announcements/content.js` / `segments.js`) **or before quoting this feature as verified** — the owner's 2026-11-30 reversal of **OD-3 / ANN-007**: three stored slots resolved most-specific-wins (branch → organization → platform → constant `false`), `inherit` / follow / `withdraw` kept distinct from `false`, provenance on every payload (`include_doctor_name`, `doctor_name_policy_source`), strict `=== true` gating on both audible paths, the three-slot admin screen and its ordered weakest-first save plan (`follow` → `DELETE .../organization`). Evidence: frontend suite **710 tests / 708 pass / 0 fail / 2 skipped**, the **29** targeted tests, `npm run build` exit 0, **25/25** policy tests; the **two DB-backed modules were not executed** (PostgreSQL refused on `127.0.0.1:5433` — environmental, an unrelated DB module fails identically), and there is **no browser run, no live API call and no listening test**, so **VERIFIED is not claimed**. | — |
 | `implementation/AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md` | 18,487 B / 297 lines | **Before re-attempting A-6b, or before trusting any claim that the printed-slip QR was verified against the deployment** — the owner-approved run on `demo-appt-2026-11-30-05`: the login correction (the 401 was my `.env` extraction, the credentials are sound), check-in refusing **503** with `column appointments.is_overbook does not exist`, an authenticated appointment read returning **500**, the slip preview answering **404** (route absent, not scope), the deployed `queuing` image with **no `/slip` route and no `slip.py`**, and the measured before/after proving **zero writes** (642 appointments / 11 queue entries / 12 tokens / 9 active / 20,497 audit rows / 0 `queue.slip_printed`; appointment still `CONFIRMED` at 10:30 Dhaka). Root cause §5.1 (database at `e1b7c4a9d236`, two revisions unapplied, appointment image newer than the schema) and §5.2 (queuing image built 2026-11-26 22:03 +06); what is **not** claimed (slip payload, printed QR, phone scan, `queue.slip_printed`); the unblocking set (backup + apply `f2c8d1a4b907` -> `b8e4c1a7d930`, rebuild `queuing`, re-run A-6b unchanged) and the deployment-parity gate (`alembic heads` = `alembic_version` **and** every changed service rebuilt). Also records that F-5a §16's "verified in the image" claim holds per image, not for the stack, and that its "section 13 of the Wave 7 record" cross-reference does not resolve. **Appendix A (30 November 2026) records the outcome of the re-run this report requested: every step up to the printed QR passed; the physical print and phone scan remain the owner's acts.** **Appendix A addendum (30 November 2026): the owner's phone screenshot of the public tracking page closes A-6b's scan step and V6's rendering half; the physical thermal print stays unconfirmed, so F-5 is still OPEN — narrowed to the print half — with ACCEPTED: nothing** | — |
 | `implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md` | 26,038 B / 397 lines | **Before re-attempting A-6b, touching the `queuing` image, or quoting F-1 as still open** — the owner-approved remediation of 2026-11-30: the backup (`backups/amsdp_amsdp_20261130-194254.sql.gz`, SHA-256 `9e897491…`, `gzip -t` OK) **restored into a throwaway database** (34 tables, counts equal to live, `alembic_version` `e1b7c4a9d236`), the two additive revisions applied (`e1b7c4a9d236` -> `f2c8d1a4b907` -> `b8e4c1a7d930`; a second `upgrade head` a **no-op**; `current` = `heads` = `b8e4c1a7d930`), the seven new columns, the `queuing` rebuild chain `8bbaf0c2d7d8` -> `744402976267` -> `6f19657f93ac` with rollback tag `amsdp-queuing:pre-a6b`, the **third defect the rebuild exposed** (`slip.py`'s unguarded `from .main import …` failing under `uvicorn main:app`; fixed in `2392b20`; `test_queue_slip` **36 passed** with a mutation proof; why the 35 earlier green tests could not see it), the container diff (only `queuing` recreated, `StartedAt 13:50:15Z` against nine at `06:25:43Z`), A-6b executed unchanged on `demo-appt-2026-11-30-05` (check-in **201**, preview **200**, print **200** with `queue.slip_printed`, QR **677 B**, tracking **200** through `AMSDP_PUBLIC_BASE_URL`; entries 11 -> 12, active tokens 9 -> 10, audit rows 20,499 -> 20,503, with the explanation of why the baseline was 20,499 and not §47's 20,497), and the **ownership boundary**: physical print and phone scan were not performed, **F-5 OPEN**, **ACCEPTED: nothing**. Raises **O-F1-1** (test-suite residue organisations in `amsdp`, not cleaned) and **O-F1-2** (no GitHub credentials on the Ubuntu host). **§10.2 (30 November 2026) records the owner's phone scan** — host `192.168.68.108`, token `T-DEMO-D-001`, Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, `Waiting (কিউতে)`, 0 ahead, `≈ 0 minutes`: the **scan and V6's rendering half are VERIFIED**, the **physical thermal print is NOT VERIFIED**, so **F-5 is OPEN, narrowed to the print half**, and the screenshot binary is absent from this workspace (**O-F5-1**) | — |
+| `implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` | 24,376 B / 364 lines | **Before quoting CI as green, red, unobservable or "believed fixed", and before touching `.github/workflows/ci.yml`** — MP-33 measured instead of asserted: the Actions API and check-run **annotations** are readable anonymously while the **job log answers 403**, so the workflow now republishes pytest's `FAILED`/`ERROR` ids as public annotations on failure only; the frontend job's three `cancelledByParent` failures were **missing `});`** in three test files (Node 22 fails, Node 24 silently finished the children), fixed without touching an assertion (**712 / 710 / 0 fail / 0 cancelled / 2 skipped** on both runtimes, first green frontend job in the programme); two product defects the first readable runs named — a doctor-name policy flag Pydantic was coercing (`"true"`, `"yes"`, `"on"`, `1`) and two routes demanding a `status` field their handlers ignore — plus a Windows-only path in a source guard that read the wrong file on Linux; and **four still-red families** (attendance/cancellation, overbooking, queue priority, report-export teardown) grouped with one hypothesis and one measurement each. **MP-33 stays OPEN; ACCEPTED: nothing** | — |
+
 
 
 
@@ -4924,4 +4926,81 @@ QR scan evidence for F-5"), pushed `fd59c4d..2d65415`, with `git ls-remote origi
 `HEAD` at the time of writing; the SHA is written back by a follow-up documentation commit, which cannot record
 its own hash. The sizes quoted above were measured before that write-back.
 
+
 <!-- Revision 99 appended 2026-11-30; Revisions 1-98 untouched. -->
+
+### Revision 100 - 2026-11-30 (F-5's print half DEFERRED by owner decision; MP-33 measured — the frontend CI job green for the first time, the backend job's failures finally named)
+
+**What this revision registers.** Two Product Owner instructions of 30 November 2026, carried out in one
+window: (a) record the **physical thermal print** as **DEFERRED** rather than awaited, because the printer is
+not available, and stop asking for it; (b) resume the approved, unblocked roadmap. The second became **MP-33**
+— *"CI first green run, or an explicit statement that it cannot be executed"* — which had been stuck at "no
+observable run" since Wave 7.
+
+**Documents written or appended.**
+
+| Document | Change |
+|---|---|
+| `implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` | **new** (24,575 B / 364 lines) — the full MP-33 record: why the log was unreadable, the annotation channel, the five changes, the runs, the four still-red families, statuses, boundaries, compliance |
+| `deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | **§21** — the deferral: scan/rendering stay VERIFIED, print **DEFERRED**, F-5 **OPEN — partially verified**, not ACCEPTED, and no further request while the printer is absent |
+| `implementation/AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md` | **second addendum** — the print half deferred; A-6b's scan step stands |
+| `implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md` | **§10.2** — row 2 of the status table becomes DEFERRED, row 1 stays VERIFIED |
+| `operations/AMSDP_QR_Phone_Camera_Verification_Checklist_V1.0.md` | **§7.1** — §2 and step 3.1 deferred; the verdict stays *pass with gaps*; deferral does not close the checklist |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§50** — this window, twelve sub-sections |
+| `plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md` | **Appendix J / Amendment A-7** — F-5 deferred; MP-33 narrowed from unobservable to measured |
+| this index | Revision 100 and the new report's row |
+
+**The three F-5 levels, after the owner's decision.**
+
+| Level | Status |
+|---|---|
+| QR scan → the public tracking page renders | **VERIFIED** (unchanged; owner screenshot, Revision 99) |
+| Physical thermal print of the slip | **DEFERRED** — hardware unavailable. Not a pass, not a failure, and the criterion is not withdrawn |
+| F-5 overall | **OPEN — partially verified**; not VERIFIED, not ACCEPTED |
+
+**What CI measured, and what it did not.** The Actions API, job conclusions and check-run **annotations** are
+readable anonymously; the **job log is 403**, which is why every earlier window could only say "red at
+step 6". The workflow now republishes pytest's `FAILED`/`ERROR` ids as public annotations on failure only.
+Runs 55–58: the **frontend job green in all four** (the first green frontend job in the programme), the
+**backend job red in all four with named ids** — 3 → 20 → 21 ids as each family was fixed and the next became
+visible.
+
+**Four defects the first readable runs named, and the fixes.**
+
+| Defect | Why it had survived | Fix |
+|---|---|---|
+| Three frontend test files never closed their first test, so Node 22 **cancelled** 22 children (`cancelledByParent`) while Node 24 happened to finish them | the workstation runs Node 24, the CI runtime 22 | the missing `});` restored; **no assertion changed**; 712 / 710 / 0 fail / 0 cancelled on both |
+| A doctor-name policy flag accepted `"true"`, `"yes"`, `"on"`, `1` as `true` — Pydantic coerced it before the route's strict guard could refuse it | the API tests need PostgreSQL and had produced **32 errors** when written, so nothing executed them | `mode="before"` validator on all three request models; 24 → 42 module tests |
+| `no-show` and `cancel` demanded a `status` field their handlers never read, so the documented `{reason}` body answered `422 body.status Field required` | same: those API suites had never run | a dedicated `AppointmentReasonRequest`; contract test added |
+| A source guard built its path with a Windows separator, so on Linux it read `slip.py` while asserting about `tracking.py` | it passed on the workstation | `pathlib`; 36 tests locally, Linux verdict from run 58's annotation list |
+
+**What is still red, recorded as such.** Four families in the **backend** job — attendance/cancellation (6),
+overbooking (9), queue priority (3), report-export teardown (2 errors) — each with one hypothesis and the
+measurement that would settle it. They are the **first execution** of suites written across Waves 4–6, so
+their expectations were never compared with the implemented routes. Raised as **O-MP33-1**, the next
+recommended work package; also **O-MP33-2** (the annotation channel's 8 000-character cap) and **O-MP33-3**
+(Node 22 on CI vs Node 24 locally).
+
+**Counts.** **220** `.md` files under `docs/` — **one more than Revision 99** (the MP-33 report). No file was
+moved, renamed or deleted, so no migration-manifest entry arises. Sizes after this window: F-5a preparation
+record 99,672 B / 1,345 lines -> **101,544 B / 1,368** (§21); A-6b execution report 18,487 B / 297 ->
+**19,004 B / 303** (second addendum); F-1 remediation report 26,038 B / 397 -> **26,468 B / 402** (§10.2);
+phone checklist 9,056 B / 133 -> **9,486 B / 138** (§7.1); the register 349,516 B / 3,349 -> **361,561 B /
+3,479** (§50); the master roadmap 1,039 -> **1,105 lines** (Appendix J); the new report **24,575 B / 364
+lines**.
+
+**Index rows.** The A-6b, F-1, F-5a and phone-checklist rows above were annotated where their wording would
+otherwise still read "pending the print"; where an older revision note says the print was awaited it stays as
+written, because this revision supersedes its *current-status* wording, not its record of what was true then.
+The MP-33 report's row is new.
+
+**Boundaries.** Documentation and `.github/workflows/ci.yml` only, plus the four code/test fixes above. No
+database was opened, created, migrated, seeded, reset or read; the CI database is GitHub's ephemeral service
+container. No deployment, container restart or image rebuild. No secret read, quoted or committed. No
+destructive git command; the one `--amend` was on an unpublished commit, to strip a BOM. **ACCEPTED:
+nothing** — the only new VERIFIED statement is that the frontend CI job is green, which an independent GitHub
+run confirms. Published by a documentation commit whose SHA is written back by a follow-up, which cannot
+record its own hash.
+
+<!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
+

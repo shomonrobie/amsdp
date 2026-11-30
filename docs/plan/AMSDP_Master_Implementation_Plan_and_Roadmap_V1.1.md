@@ -1035,5 +1035,71 @@ Revisions 95 and 97).
 
 *End of Amendment A-6.*
 
+---
+
+## Appendix J — Amendment A-7: F-5's print half deferred, and CI's first green frontend job (30 November 2026)
+
+### J.1 Trigger
+
+The Product Owner's instruction of 30 November 2026: the thermal printer is not available, so the physical
+print is to be recorded as **DEFERRED** rather than awaited, and implementation is to resume on the approved
+roadmap without waiting for it (`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§50**).
+
+### J.2 F-5 and F-5a — one criterion deferred, nothing promoted
+
+| Item | Was | Now |
+|---|---|---|
+| QR scan → public tracking page renders | VERIFIED (owner screenshot, §49) | **VERIFIED — unchanged** |
+| Physical thermal print of the slip | NOT VERIFIED, awaiting the owner | **DEFERRED** — the hardware is absent. Not a pass, not a failure, and not a withdrawal of the criterion |
+| **F-5 overall** | OPEN, narrowed to the print half | **OPEN — partially verified.** The criterion (§14.7 of the F-5a record) is unchanged and unmet on present evidence |
+
+No further print confirmation is requested while the printer is absent; the item reopens when someone can
+print. **Nothing is ACCEPTED.** Full wording: F-5a preparation record **§21**.
+
+### J.3 MP-33 — from "no observable run" to a measured frontend green
+
+MP-33's acceptance is *"a green run URL/log, or a recorded BLOCKED"*. The blocker was that no run had ever
+been readable: the Actions **job log** answers **403** anonymously, so every earlier window could only report
+"red at step 6".
+
+Amendment A-7 records the measured change, not a claim:
+
+| Fact | Evidence |
+|---|---|
+| The Actions API, check-run annotations and step conclusions are readable anonymously | runs 55–58 read in this window |
+| The **frontend job is green** for the first time in the programme | `Build` + `Run frontend tests` success in runs 55, 56, 57 (and the run opened by `719bd1c`) |
+| The frontend suite was failing only on the CI runtime | Node 22.23.5: 712 tests, 3 failed, 22 cancelled → after the fix 712 / 710 / 0 fail / 2 skipped; Node 24 unchanged at 712 / 710 / 0 / 2 |
+| The **backend job is still red**, now with named ids | 20–21 ids per run, grouped into four families in the MP-33 report §8 |
+| CI failures are now public | a workflow step republishes pytest's `FAILED`/`ERROR` ids as check-run annotations on failure only |
+| Two product defects were found and fixed by the first readable runs | a policy flag Pydantic was coercing (`"true"`, `"yes"`, `"on"`, `1` → `true`), and two routes demanding a `status` field their handlers never read |
+
+**MP-33 stays OPEN.** Its deliverable is a green run, and the backend job is not green. What changed is that
+it is now **measured, named and reproducible** rather than unobservable — which is what the plan's own
+evidence vocabulary calls progress, not completion.
+
+### J.4 What this amendment does not claim
+
+1. **No task moves to VERIFIED or ACCEPTED** except the statement *"the frontend CI job is green"*, which a
+   second independent artefact (the GitHub run) confirms.
+2. **No database, deployment, migration, container or host was touched.** The CI database is GitHub's
+   ephemeral service container.
+3. **The backend failures are grouped, not diagnosed.** Four families with one hypothesis each; each needs a
+   database-backed execution loop (register §50, open item **O-MP33-1**).
+4. **F-5 is not VERIFIED.** A deferred criterion is not a satisfied one.
+
+### J.5 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-7, 30 November 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-7**; append-only |
+| Effect | Records F-5's print criterion deferred, MP-33 narrowed to a green frontend job plus named backend failures, and three defects fixed. **No task renumbered, renamed, re-estimated or re-prioritised** |
+| Authority | `.clinerules` §1 level 2 (explicit owner instruction), §11 (append-only), §14 (publication) |
+| Report | `docs/implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §50 |
+
+*End of Amendment A-7.*
+
+
 
 

@@ -3343,7 +3343,137 @@ the only new evidence.
 `git ls-remote origin hackathon-mvp` equal to local `HEAD` at the time of writing. This SHA is written back by a
 follow-up documentation commit, which cannot record its own hash. **ACCEPTED: nothing.**
 
+
 <!-- §49 appended 2026-11-30. §1–§48 preserved. -->
+
+## §50 — 2026-11-30, F-5's print half deferred, and MP-33 turned from unobservable into measured
+
+**§50.1 Task and authority.** `AMSDP-MP33-CI-AND-F5-DEFERRAL-2026-11-30`, on the Product Owner's
+instruction of 30 November 2026: record the physical thermal print as **DEFERRED** (hardware unavailable)
+without waiting for it, then resume the approved, unblocked roadmap — one coherent work package, tests run,
+work published under `.clinerules` §§13–14, register and documentation updated with evidence-based statuses.
+§1–§49 are preserved; nothing settled was reopened.
+
+**§50.2 The F-5 deferral, and where it is written.** The owner's three levels are kept apart exactly as §49
+left them, with level 2 reclassified by owner decision:
+
+| Level | §49 | §50 |
+|---|---|---|
+| 1. QR scan → public tracking page renders | VERIFIED | **VERIFIED — unchanged** |
+| 2. Physical thermal print of the slip | NOT VERIFIED, awaiting the owner | **DEFERRED** — the hardware is not available. Not a pass, not a failure, not a withdrawn criterion |
+| 3. F-5 overall | OPEN, narrowed to the print half | **OPEN — partially verified** |
+
+The criterion itself (§14.7 of the F-5a record: a phone opening a slip **printed after** the F-5a change) is
+unchanged and unmet on present evidence, so **F-5 is not VERIFIED and not ACCEPTED**. The owner is not asked
+again for a print confirmation while the printer is absent; the deferral replaces the repeated request.
+Written in F-5a preparation record **§21** (the full statement), the A-6b report (**second addendum**), the
+F-1 remediation report **§10.2**, the phone checklist **§7.1**, this section, and master roadmap
+**Appendix J / Amendment A-7**. **O-F5-1** (redacted screenshot) is untouched and still open.
+
+**§50.3 Why MP-33 was stuck, measured rather than assumed.** The plan's acceptance is *"a green run URL/log,
+or a recorded BLOCKED"*. Two readings settled what was possible from this workstation:
+
+| Channel | Anonymous result |
+|---|---|
+| `GET /repos/{owner}/{repo}/actions/runs`, `/jobs`, check-run `/annotations` | **readable** — run numbering, conclusions, step conclusions, annotations |
+| `GET …/actions/runs/{id}/logs` | **403** — the job log needs an account |
+| job page HTML | no log text (checked for `test session starts`, `short test summary`, `platform linux`: all absent) |
+| check-run `output.title/summary/text` | `null` for Actions runs |
+
+So a red pytest run had always been **unreadable here**, which is why every earlier window could only say
+"red at step 6". The repository is public; nothing used or needed a credential.
+
+"red at step 6". The repository is public; nothing used or needed a credential.
+
+**§50.4 The five changes, each with the evidence that it worked.**
+
+| # | Commit | Defect found | Fix | Evidence it worked |
+|---|---|---|---|---|
+| 1 | `4b3cf73` | CI failures were unreadable (§50.3) | `Run backend tests` tees pytest to a file; an `if: failure()` step republishes `FAILED`/`ERROR` ids as **public check-run annotations** plus a job summary. It cannot change a conclusion | the step ran in runs 55–58; a synthetic-log dry run produced the expected annotation and summary |
+| 2 | `4b3cf73` | **Frontend job red on the CI runtime only.** Node 22.23.5: 712 tests, **3 failed, 22 cancelled**, every failure `cancelledByParent` — three test files had a **missing `});`**, so the rest of each file became un-awaited children. Node 24 finished them, which is why the local suite was green | insert the missing closer and remove the stray closer at EOF — **no assertion changed** | Node 22 after: 712 / **710 pass / 0 fail / 0 cancelled** / 2 skipped; Node 24 identical. Frontend job **success** in runs 55, 56, 57 — the first green frontend job in the programme |
+| 3 | `972c9b8` | **Doctor-name policy accepted a coerced value.** Pydantic lax mode turned `"true"`, `"false"`, `"yes"`, `"on"`, `1` into `True` *before* the route's `_strict_flag` could refuse it, contradicting the documented "strictly a boolean, `422` otherwise" | `mode="before"` `field_validator` on all three request models (organization / branch / platform) | probe before → after: five coerced values REFUSED, `True`/`False`/`None`/`"inherit"` still accepted; module **24 → 42 passed**; run 56 lists **no** doctor-name id |
+| 4 | `4a62990` | **Two routes demanded a field they ignore.** `no-show` and `cancel` declared `AppointmentStatusUpdate` (`status: str` required) but only read `reason`; the documented `{"reason": …}` body answered `422 body.status Field required` | a dedicated `AppointmentReasonRequest(reason, actor)` for both routes | attendance and doctor-name contract modules **85 passed**; run 57's attendance ids no longer carry that class |
+| 5 | `719bd1c` | **A guard checked the wrong file on Linux.** `test_queue_slip.py` built its path with `__file__.replace("queuing\\slip.py", …)` — a Windows-only separator, so on Linux it read `slip.py` while asserting a property of `tracking.py` | `pathlib` path construction plus `read_text` | `tests/test_queue_slip.py` **36 passed**; the asserted string is at `appointment/tracking.py:186` |
+
+Changes 3–5 are **behavioural corrections, not test relaxations**, and are recorded that way in the MP-33
+report. The API suites that assert changes 3 and 4 had **never executed** before this window: the
+doctor-name module produced 32 errors when its feature was written, because it needs PostgreSQL.
+
+**§50.5 The runs, as measured (anonymous Actions API).**
+
+| Run | SHA | Frontend | Backend | Named backend failures |
+|---:|---|---|---|---|
+| 54 | `af27a68` | failure (step 6) | cancelled (superseded) | unreadable |
+| 55 | `4b3cf73` | **success** | failure | 3 ids visible before the 8 000-character cap — all doctor-name |
+| 56 | `972c9b8` | **success** | failure | 20 ids — 11 attendance/cancellation, 9 overbooking; no doctor-name id |
+| 57 | `4a62990` | **success** | failure | 21 ids — 9 overbooking, 6 attendance, 3 queue priority, 2 report export (errors), 1 queue slip |
+| 58 | `719bd1c` | **success** | in flight when this section was written — its conclusion is recorded in the write-back commit | — |
+
+Runs 47, 48, 50, 51 and 53 are `cancelled` by the workflow's own `concurrency: cancel-in-progress` when a
+newer push supersedes them: design, not failure, and not counted anywhere.
+
+**§50.6 What is still red, and what each family looks like.** Four families remain, all in the **backend**
+job. They are **observations plus one hypothesis each, not diagnoses** — every one needs a database the suite
+may write to, which §13.5 forbids here.
+
+| Group | Ids (run 57) | Shape | Hypothesis, and the measurement that settles it |
+|---|---|---|---|
+| **G1 attendance / cancellation** | 6, all `tests/test_attendance_cancellation_api.py` | A visit 60 minutes in the future reported as a potential no-show; a no-show *before* the grace accepted (`200 == 422`); the configured grace not read back (`120 == 15`); `403 == 200` outside the deadline | Fixtures build instants in one zone while the service reads the facility clock (`Asia/Dhaka`); separately, the policy written through the endpoint is not the one the gate reads. Measure: one run with `TZ=Asia/Dhaka`, and one read-back of the policy after the PUT |
+| **G2 overbooking** | 9, all `tests/test_overbooking_api.py` | Every id `overbooking_not_in_scope …` although an allowance was configured | The policy the booking path reads is not the one the endpoint wrote (same shape as G1's `120 == 15`), or scope keys do not match the guard's resolution. Measure: read the organisation's policy block back and compare with `_overbooking_allowance(...)` |
+| **G3 queue priority** | 3, `tests/test_queue_priority.py` | A granted doctor refused `404`; ordering unchanged | The doctor grant is scoped to a different branch than the entry's. Measure: print `branch_id` and the grant's scope in the failing case |
+| **G4 report export** | 2 **errors**, `tests/test_report_export_api.py` | `IntegrityError … appointments_patient_id_fkey` during teardown | Cleanup order in the shared fixture. Measure: the fixture's delete order, read from source |
+
+**Fixed and confirmed by disappearance:** the doctor-name coercion family (run 55 → 56), the `422 body.status`
+family (run 56 → 57), and the Linux path guard (change 5). G5 is closed; G1–G4 are the next package.
+
+**§50.7 Statuses after this section.**
+
+| Item | Before | After |
+|---|---|---|
+| **MP-33** | BLOCKED — *no observable run* | **OPEN**, narrowed twice: the **frontend job is green** (VERIFIED — an independent GitHub run confirms it); the **backend job is red with named, grouped ids** |
+| Frontend CI job | red at step 6 since the feature waves | **green** in runs 55, 56, 57 (and the run opened by `719bd1c`) |
+| CI failure visibility | none (403 on the log) | annotations + job summary, live in four runs |
+| F-5 | OPEN — print half pending | **OPEN — print half DEFERRED**; scan/rendering VERIFIED |
+| Everything else | — | unchanged; **ACCEPTED: nothing** |
+
+**No item becomes ACCEPTED.** The only *VERIFIED* statement this section adds is the frontend job's green
+status, which a second independent artefact — the GitHub run — confirms.
+
+**§50.8 Tests actually run, and what was not.** Node 22.23.5 (via `npx node@22`, the CI runtime) and Node
+24.12.0 (`npm test`): `frontend` **712 tests / 710 passed / 0 failed / 2 skipped**, before and after the fix,
+with `cancelled` 22 → 0. Backend, database-free: `tests/test_doctor_name_announcement_policy.py` **42 passed**
+(24 before), `tests/test_attendance_cancellation_contract.py` + the policy module **85 passed** (43 + 42),
+`tests/test_queue_slip.py` **36 passed**. `ci.yml` parsed with `js-yaml` (rc=0) and the annotation script was
+dry-run against a synthetic pytest log in both formats. **Not run:** every PostgreSQL-backed suite, reported
+as **unexecuted** — the one run that could have connected was pointed at a deliberately unreachable DSN and
+produced **11 connection errors**, which is a non-result, not a pass.
+
+**§50.9 Boundaries.** No database was opened, created, migrated, seeded, reset or read here; the CI database
+is GitHub's ephemeral `postgres:16-alpine` service container. No migration, deployment, container restart or
+image rebuild. No secret read, quoted or committed. No destructive git command; `--amend` was used once on an
+**unpublished** commit to strip a UTF-8 BOM from its subject, and every published commit is append-only.
+
+**§50.10 Compliance.** `.clinerules` §§2, 3, 6, 7, 9, 11, 12, 13, 14 applied; §5 — **no skill package is
+installed**, none claimed. Tests were executed because the owner's instruction asks for them (item 3).
+Documentation written to its subject folders (`docs/implementation/`, `docs/plan/`, `docs/governance/`,
+and the F-5a/A-6b/F-1/checklist appends); no file moved, renamed or deleted, so no migration-manifest entry
+arises.
+
+**§50.11 Publication.** Code and test commits `4b3cf73`, `972c9b8`, `4a62990`, `719bd1c`, each pushed to
+`origin/hackathon-mvp` with `git ls-remote origin hackathon-mvp` verified equal to local `HEAD`. This
+section, the MP-33 report, roadmap Appendix J, Docs Index Revision 100 and the F-5 deferral were published by
+a documentation commit that cannot record its own hash; the write-back commit records both.
+
+**§50.12 Next approved work package.** **O-MP33-1** — diagnose and fix G1–G4 of §50.6. It is the only
+remaining approved item that is neither owner-gated nor blocked on hardware: MP-40/MP-38 still need a
+browser, MP-31/MP-32 need people and a room, MP-21/MP-26/MP-27 are deferred by decision, and F-5's print half
+is deferred by the owner. Its first act is covered in this window's method: let CI execute the suites and
+read the ids from the annotations.
+
+<!-- §50 appended 2026-11-30 (complete). §1–§49 preserved. -->
+
+
+
 
 
 

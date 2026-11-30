@@ -366,6 +366,11 @@ certainly carries the raw tracking token (§3, §12 "secrets never travel"); no 
 and the token is never transcribed. The full record is **§20 of the F-5a preparation record**; the register
 entry is **§49**; Docs Index **Revision 99**.
 
+**Print half — DEFERRED (30 November 2026, owner decision).** No thermal printer is available, so the Product
+Owner recorded the physical print as **DEFERRED** rather than pending and instructed that implementation not
+wait for it. In the table above, row 2 becomes **DEFERRED** (not a pass), row 1 stays **VERIFIED**, and
+**F-5 stays OPEN — partially verified**. Nothing is ACCEPTED. Wording: F-5a §21; register §50.
+
 ---
 
 ## 11. Open items raised or carried

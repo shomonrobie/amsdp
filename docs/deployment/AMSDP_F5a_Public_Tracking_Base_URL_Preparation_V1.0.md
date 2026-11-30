@@ -1335,7 +1335,30 @@ is labelled as such.
 configuration and no deployment changed; no image rebuilt; no token issued; no audit row written by this
 task. `AMSDP_PUBLIC_BASE_URL` was read, not modified. **F-5 stays OPEN**, **nothing is ACCEPTED**.
 
-<!-- §17 appended 2026-11-30; §19 appended 2026-11-30; §20 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §20. -->
+## 21. The physical print half: DEFERRED by owner decision (30 November 2026)
+
+**Authority.** The Product Owner's instruction of 30 November 2026: the thermal printer is not available, so
+implementation must not wait for it; the physical print is to be recorded as **DEFERRED** rather than pending,
+the successful scan and rendering stay **VERIFIED**, **F-5 stays OPEN**, and **nothing becomes ACCEPTED**.
+
+| Level | Status before §21 | Status after §21 |
+|---|---|---|
+| 1. QR scan → public tracking page renders | VERIFIED (§20.3) | **VERIFIED — unchanged** |
+| 2. Physical thermal print of the slip | NOT VERIFIED, awaiting the owner | **DEFERRED** — the required hardware is not available. Not a pass, not a failure, and not a withdrawal of the requirement |
+| 3. F-5 overall | OPEN, narrowed to the print half | **OPEN — partially verified**: criterion 2 is deferred, so the claim cannot close on present evidence |
+
+**What "DEFERRED" means here, precisely.** The acceptance criterion in §14.7 is unchanged: F-5's claim is a
+phone opening a slip **printed after** the F-5a change. Deferral records *why its evidence cannot be produced
+now* (no thermal printer); it does not state that the criterion was met, relaxed or dropped. It follows that:
+
+- F-5 is **not VERIFIED** and **not ACCEPTED**, and neither word may be used of it while criterion 2 stands deferred;
+- the owner is **not asked again** for a print confirmation while the hardware is unavailable — this deferral
+  replaces the repeated request. Whoever can print later reopens the item by supplying that confirmation;
+- nothing else in §20 changes: the scan evidence, the `now serving` / no-identity gaps and V8 stay as recorded.
+
+**Open items.** **O-F5-1** (the redacted screenshot binary) remains open and is unaffected by this deferral.
+
+<!-- §17 appended 2026-11-30; §19 appended 2026-11-30; §20 appended 2026-11-30; §21 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §21. -->
 
 **End of the F-5a deployment record.**
 

@@ -293,5 +293,11 @@ the phone checklist §7.1 and Docs Index Revision 99. The screenshot binary itse
 workspace (open item **O-F5-1**): only a redacted copy may be committed, and the raw tracking token must
 never be transcribed (§20.5).
 
+**Second addendum, 30 November 2026 — the physical print is DEFERRED.** With no thermal printer available, the
+Product Owner recorded A-6b's last step as **DEFERRED** rather than pending, and instructed that work not wait
+for it: the **scan and rendering stay VERIFIED**, **F-5 stays OPEN — partially verified**, and **ACCEPTED:
+nothing**. Deferral is not a pass — the criterion (a phone opening a slip printed after the F-5a change) is
+unchanged and unmet on present evidence. F-5a §21; register §50.
+
 
 

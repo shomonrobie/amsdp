@@ -131,3 +131,8 @@ Record: printer model, roll width, browser and version, and whether margins need
 description. The code-level rule and the Wave 3 tests still say the page carries no identity, but this
 checklist is about what a real phone showed, and it was not reported — so it is open. Full record:
 §20 of `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`; register §49.
+
+**Print half deferred (30 November 2026).** No thermal printer is available, so the Product Owner recorded
+§2 and step 3.1 (the print/scan medium) as **DEFERRED** rather than pending. The verdict for this partial run
+stays **pass with gaps**: the printer model and roll width remain unreported, and **3.4–3.7, §4 and §5 remain
+unexercised**. Deferring the print does not close this checklist. F-5a §21; register §50.
