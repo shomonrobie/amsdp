@@ -5016,22 +5016,21 @@ here because they change two judgements above:
 - **Run 60** (`67f8b6f`) — frontend **success**, backend **failure**: **68** lines, **54** unique ids, published
   in **two** annotations (3 572 + 2 909 characters) with pytest's tail line intact. **O-MP33-2 is FIXED and
   VERIFIED.**
-- **Run 61** (`ac4adb7`) — the same backend tree as run 60, re-run eighteen minutes later on the same Dhaka day
-  (00:51): frontend **success**, backend **failure**, the **same 54 unique ids**. The suite is stable across an
-  unchanged re-run, so the 33 extra ids in run 60 are not flakiness or residue order — the day boundary remains
-  the only difference from run 58. **O-MP33-4 narrowed, not closed** (register §50.16).
 - **A new question, not an answer.** Run 60's tree differs from run 58's only in `ci.yml` and documentation,
   yet it produced **33 ids run 58 did not** — in `test_dqds`, `test_multidisplay`, `test_report_export`,
   `test_facility_doctor` and the two sequence modules. It also started after **Asia/Dhaka midnight**
-  (00:33 against 22:19). Hypothesis: an implicit "today" dependency. Raised as **O-MP33-4** with its
-  measurement named. Nothing in this addendum is ACCEPTED.
+  (00:33 against 22:19). Hypothesis: an implicit "today" dependency. Raised as **O-MP33-4**, with its
+  measurement named: one unchanged re-run of the same SHA.
+- **Run 61** (`ac4adb7`) was that unchanged re-run, eighteen minutes later on the same Dhaka day (00:51):
+  frontend **success**, backend **failure**, the **same 54 unique ids**. The suite is stable across an
+  unchanged re-run, so the 33 extra ids are not flakiness or residue order — the day boundary remains the only
+  difference from run 58. **O-MP33-4 narrowed, not closed** (register §50.16). Nothing in this addendum is
+  ACCEPTED.
 
 **Sizes re-measured for this addendum:** the MP-33 report **30,953 B / 436 lines** and the register
 **366,541 B / 3,536 lines** (§50.13–§50.16) at the closing commit; this index was **490,110 B / 5,006 lines
 before the addendum began**. The `.md` count under `docs/` is unchanged at **220** — no file was added, moved,
 renamed or deleted by the addendum, so no migration-manifest entry arises.
-
-<!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 
