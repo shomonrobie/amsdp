@@ -870,7 +870,213 @@ Docs Index, the Work Package Execution Register, `.clinerules` §13.
 **Revision 93** of `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§43** of
 `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
 
-**End of the O-F5a-9 record.**
+---
+
+## 16. Deployment execution, 2026-11-30 — configuration converged, O-F5a-9 closed, O-3 verified in the image
+
+**§16.1 What was authorised.** The Product Owner's execution order of 2026-11-30 ("Deploy AMSDP Tracking
+Journey — F-5a + O-3") authorises: rebuild and recreate **`appointment` and `frontend` only**; the confirmed
+public base URL `http://192.168.68.108:3100`; image convergence for O-F5a-9; the O-3 routing correction; and
+nothing else — no other service recreated or restarted, no database act of any kind. This section records what
+was done under that authorisation. §1–§15 are unchanged.
+
+### §16.2 Source state, and how it reached the host
+
+| Commit | Content | Published |
+|---|---|---|
+| `7f1eaf0` | the host-only Compose edit reconciled into `docker-compose.yml` (+6/−1) plus `backend/tests/test_deploy_config.py` (181 lines, 5 tests) | `d14d10a..7f1eaf0` |
+| `37b4dba` | `backend/appointment/cancellation.py` dual-mode import (incident I-1, §16.5) plus `backend/tests/test_service_import_modes.py` (85 lines, 2 tests) | `7f1eaf0..37b4dba` |
+
+**Transport deviation — recorded, not hidden.** The host has working SSH keys but **no agent**, so a batch
+`git fetch` from the host fails with `git@github.com: Permission denied (publickey)`. Rather than change the
+host's remote, credentials or key handling, the **identical published objects** were transported as a
+`git bundle` created from `refs/heads/hackathon-mvp` on the Windows workstation (`git bundle verify`:
+"The bundle records a complete history"), copied with `scp`, and fetched into
+`refs/remotes/origin/hackathon-mvp`. Because the bundle carries the same objects, every SHA is unchanged and
+the host update remains a **fast-forward**: `32ae59a → 7f1eaf0 → 37b4dba`, `git merge-base --is-ancestor`
+holds for each step, and no history was rewritten.
+
+**The host's uncommitted Compose edit was not lost.** Before touching it, both sides were hashed:
+host working file `7ff039b51757573b8c86fb4c740340cbf3893c67`, Windows working file the same, and the incoming
+commit's blob (`origin/hackathon-mvp:docker-compose.yml`) the same again. The working-tree copy was therefore
+redundant with the commit, `git checkout -- docker-compose.yml` removed only that redundancy, and the commit
+restores byte-identical content. No host work was discarded, reset, cleaned or stashed.
+
+**Pre-existing host files.** The host carried **two** untracked documents (the earlier record said three; the
+tree is the truth) — `docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md` and
+`docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`. Neither path exists in the
+incoming commits (checked with `git ls-tree`), so the fast-forward could not overwrite them; both survive
+untracked and untouched.
+
+**Repository/host parity, proven.** After the fast-forward the host `docker-compose.yml` contains the §14
+block, the host tree is clean apart from those two untracked files, and the authoritative parse
+`docker compose config` resolves the variable **exactly once**:
+
+```
+AMSDP_PUBLIC_BASE_URL: http://192.168.68.108:3100     (grep -c over docker compose config → 1)
+```
+
+The host `.env` is unchanged and still carries the approved value — line 12,
+`AMSDP_PUBLIC_BASE_URL=http://192.168.68.108:3100`. No other `.env` value was read, printed or changed.
+
+### §16.3 The Compose change, in full
+
+```diff
+@@ -126,7 +126,12 @@ services:
+       dockerfile: appointment/Dockerfile
+     restart: unless-stopped
+     ports: ["8115:8005"]
+-    environment: *backend-env
++    environment:
++      # F-5a: the absolute base URL encoded into every printed QR code. The
++      # slip draws a *relative* /api/v1/track/<token>/qr, so this is the only
++      # service that needs it; unset keeps the development default.
++      <<: *backend-env
++      AMSDP_PUBLIC_BASE_URL: ${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}
+     depends_on: *db-gate
+```
+
+Nine services and `x-backend-env` are unchanged. `backend/tests/test_deploy_config.py` pins the contract
+without PyYAML (not a dependency of this repository): appointment merges `*backend-env` instead of replacing
+it, the injected value and its development default, **one** injection across all ten services and the shared
+anchor, and — deliberately — the still-open O-F5a-5 gap in `docker-compose.demo.yml`, which is untouched by
+this deployment.
+
+### §16.4 Build contexts: the O-4 hazard, measured
+
+No `.dockerignore` exists anywhere in the repository, and both Dockerfiles copy their whole context
+(`COPY appointment/ ./`, `COPY . .`). Measured in the host's working tree at build time:
+`frontend/node_modules` **312 MB**, `frontend/.next` **60 MB**, and at least five `__pycache__` directories
+under `backend/`. Building from that tree would have baked all of it into the images.
+
+Both images were therefore built from a **clean git worktree at the exact commit** —
+`git worktree add /tmp/amsdp-f5a-build <sha> --detach` — verified clean (`git status --porcelain` = 0,
+`__pycache__` count = 0, `node_modules` absent). The frontend build context that reached the daemon was
+**6.688 MB** instead of hundreds.
+
+| Image | Built from | Image ID |
+|---|---|---|
+| `amsdp-appointment:latest` | worktree at `37b4dba` | `sha256:6c367fc68367c78196b81ea8db3395a4de26c5d95512f86f3d018fd1fb89680a` |
+| `amsdp-frontend:latest` | worktree at `7f1eaf0` | `sha256:342bdbc461fd382a2d090014a1de688cc8bf98a0f8c3fe0a36ff65a3a2c7ced6` |
+
+The frontend was built first, at `7f1eaf0`; the only later commit (`37b4dba`) touches
+`backend/appointment/cancellation.py` and adds a backend test, so **no frontend file differs** between the
+two commits. Both images are reproducible from the published branch with `docker build -f <svc>/Dockerfile`
+against the worktree — not from an arbitrary dirty tree.
+
+### §16.5 Incident I-1 — the first appointment image could not start, and why no test saw it
+
+The appointment image built from `7f1eaf0` passed every pre-serving check **except the one that mattered**, and
+crashed on first start:
+
+```
+File "/app/main.py", line 82, in <module>
+    from cancellation import (LATE_CANCELLATION_CAPABILITY, ...
+File "/app/cancellation.py", line 35, in <module>
+    from .attendance import parse_hhmm
+ImportError: attempted relative import with no known parent package
+```
+
+**Root cause — two import modes, one file missing the fallback.** `appointment/Dockerfile` copies `appointment/`
+into `/app` and runs `uvicorn main:app`, so in the image every module is **top-level**; the suite imports the
+same files as the **`appointment` package**. `main.py:40` documents the consequence in its own comment ("copied
+into its image and run as both a package and a top-level module") and carries try-relative/except-absolute
+pairs; `reports.py:84` does the same. `cancellation.py` carried **only** the relative form — the single
+deviation. Every test imports the package, so the suite was green while the image could not start: a genuine
+regression, caught by deployment rather than by any test.
+
+**Fix, and its proof.** `cancellation.py` now carries the same pair as its siblings (`from .attendance` with
+`from attendance` as the `ImportError` fallback); `parse_hhmm` resolves to the same function either way, so no
+behaviour changed. `backend/tests/test_service_import_modes.py` imports the service **the way the image does**,
+in a subprocess (the two modes must never share an interpreter) and pins the package mode as well. The test is
+discriminating, not decorative: run against the pre-fix file from `HEAD` it fails with exactly the
+`ImportError` above; after the fix it passes. Published as `37b4dba`, image rebuilt (`6c367fc…`), container
+healthy on the **third** health poll.
+
+**Impact and rollback.** `appointment` was unhealthy from `12:21:18Z` (first recreate) until
+`12:24:49Z` (the fixed container's start). `frontend` was unaffected and healthy throughout. The recorded
+rollback images (`amsdp-appointment:pre-f5a` = `9638b1215dc5`, `amsdp-frontend:pre-f5a` = `b00a1aaadf6a`, plus
+the previous container IDs `ff0c6e86fce3` and `612e51c98687`) were **not** needed and remain available.
+
+### §16.6 Pre-serving image checks
+
+**Appointment (`6c367fc…`).** `public_base_url` and `tracking_url` are present in `common.tracking_tokens`; the
+variable has **exactly one reader**, `/app/common/tracking_tokens.py:55`; the service's seam is
+`/app/tracking.py:180-186` → `return tracking_url(raw_token)`; runtime default is `http://localhost:3100` with
+the variable unset and `http://192.168.68.108:3100` with it set; the image imports flat (`import main` →
+"AMSDP Appointment Service").
+
+**Frontend (`342bdbc…`).** `/app/next.config.js` carries **22** rewrite rules — the same count as the tested
+`frontend/next.config.js` — with **no** `/track` source and `/api/v1/track/:path*` present; the compiled page
+`/app/.next/server/pages/track/[token].html` exists. Correction to an earlier assumption, recorded honestly:
+`.next/routes-manifest.json` in this build carries **no** rewrite arrays, because `next start` resolves config
+rewrites at runtime — so the shipped `next.config.js`, not the manifest, is the artefact to check.
+
+### §16.7 Live verification
+
+| # | Check | Result |
+|---|---|---|
+| 1 | container health | appointment `healthy`, frontend `healthy` |
+| 2 | effective `AMSDP_PUBLIC_BASE_URL` in the container | `http://192.168.68.108:3100` |
+| 3 | `tracking_url()` on a synthetic 43-character token, in the running container | `http://192.168.68.108:3100/track/aaa…` (43 `a`s) |
+| 4 | localhost in that URL | `False` |
+| 5 | `GET /` | `200 text/html` |
+| 6 | `GET /track/x` | `200 text/html`, Next.js page (`_next/static/css/…`), no `uvicorn`/`not found` text |
+| 7 | `GET /track/<synthetic token>` | `200 text/html` |
+| 8 | `GET /api/v1/track/<synthetic token>` | `404 {"detail":"not found"}` with `server: uvicorn` — reaches the appointment service |
+| 9 | `GET /api/v1/track/<synthetic token>/qr` | `404 {"detail":"not found"}` with `server: uvicorn` — the QR route is reached |
+| 10 | `alembic_version` before / after | `e1b7c4a9d236` / `e1b7c4a9d236` — **unchanged** |
+| 11 | other eight services recreated? | **no** — `StartedAt` for `identity, organization, patient, doctor, scheduling, queuing, audit, db` is identical before and after (`diff` empty) |
+
+A `404` on 8 and 9 is the correct answer for a synthetic token, and is the proof that routing reaches the
+service rather than the Next 404 page. The live read-only probe (`_tools/amsdp_live_readonly_check.py`) now
+reports `/track/x` as **served** by `track/[token].js` — F-2 closed — with its single remaining finding the
+deliberate F-1 schema drift; see §13 of the Wave 7 record.
+
+**Human QR verification is not done.** Nine tracking tokens are `active` in `tracking_tokens`, but the table
+stores only `token_hash` and `token_prefix`, so **no raw token can be recovered from the database** and no
+existing slip could be reconstructed from it. A printed slip must be scanned by a phone on the demo network, and
+issuing a fresh token is a business write that remains unapproved (**A-6** not granted). The journey is
+therefore verified **to the routing and URL boundary**, not end to end.
+
+### §16.8 What this closes, and what it does not
+
+| Item | Status after deployment |
+|---|---|
+| **F-5a** (public tracking URL in the config) | configured, applied, **image-verified**: the container generates `http://192.168.68.108:3100/track/<token>` |
+| **O-F5a-9** deployment half (image from the tested tree) | **CLOSED** — image `6c367fc…` built from `37b4dba`, one reader verified inside it |
+| **O-3** (frontend routing) | **VERIFIED in the deployed image** — `/track/x` serves the page, `/api/v1/track` proxies to `uvicorn` |
+| **O-F5a-6** (Compose change lived only on the host) | **CLOSED** — committed as `7f1eaf0`; repository and host at parity |
+| **O-F5a-7** (host configuration uncommitted) | **CLOSED** — host tree clean, `HEAD` = remote = `37b4dba` |
+| **O-F5a-5** (demo project falls back to `localhost`) | **OPEN** — `docker-compose.demo.yml` deliberately untouched; pinned by a test |
+| **O-F5a-8** (stale `..env.swp`) | **not found** at this deployment's read; **not** removed by this task, so the observation is recorded without claiming the file's history |
+| **F-1** (deployed schema predates the tree) | **OPEN, expected** — `e1b7c4a9d236` vs `b8e4c1a7d930`; the two pending migrations stay unapplied (no database act is authorised) |
+| **F-5** (the printed-QR phone journey) | **OPEN** — needs a printed slip and a physical phone scan |
+| **ACCEPTED** | **nothing** — acceptance remains the Product Owner's act |
+
+**Governance and skill compliance.** `.clinerules` §14 (explicit paths staged, staged diff reviewed, no secrets,
+no force-push, fast-forward only, deviations recorded rather than package boundaries faked), §13 (host access
+over SSH; ports and `.env` discovered not assumed; no database creation, migration, reset, seed or drop;
+read-only `SELECT`s only; PostgreSQL-backed modules reported **unexecuted**), §3 (no secret, token or `.env`
+value echoed — the synthetic token is `a`×43 and no real token appears in this record), §7 (IMPLEMENTED, TESTED
+and VERIFIED kept distinct; the phone journey is not called verified), §9 (no destructive git verb; the one
+discarded file was proven byte-identical to the commit that replaces it), §11/§12 (append to an existing
+document in its ratified folder; index and register updated in the same act). Skills: **none installed** (§5),
+none claimed.
+
+**Tests actually run in this task.** `backend/tests/test_deploy_config.py` **5 passed**;
+`backend/tests/test_service_import_modes.py` **2 passed** (plus the pre-fix discriminating run that fails);
+`frontend/tests/next-config-rewrites.test.mjs` **12 pass / 0 fail**; a DB-free backend subset across
+`test_deploy_config`, `test_service_import_modes`, `test_attendance_cancellation_contract`,
+`test_wave3_qr_workflow`, `test_collection_purity` → **88 passed**, with `test_tracking_tokens.py`'s 17
+database-backed tests **not run** (no approved test database, §13.5).
+
+**Where this record lives.** Appended as §16 of this document — no new file, no collision, nothing moved.
+Registered as **Revision 95** of `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§45** of
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
+
+**End of the F-5a deployment record.**
+
 
 
 

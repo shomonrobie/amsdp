@@ -2961,4 +2961,91 @@ host, so the host repository will keep showing `M docker-compose.yml` until that
 
 <!-- §44 appended 2026-11-30. §1–§43 preserved. -->
 
+---
+
+## §45 — F-5a / O-F5a-9 / O-3 deployment executed, 2026-11-30
+
+**§45.1 Authority.** Product Owner execution order of 2026-11-30, "Deploy AMSDP Tracking Journey — F-5a + O-3":
+rebuild and recreate **`appointment` and `frontend` only**, converge the appointment image (O-F5a-9), verify the
+O-3 routing, run the live read-only probe, and touch nothing else. `.clinerules` §14 publishes the code,
+§13 governs host access. No database act, no migration, no business write.
+
+**§45.2 Published.**
+
+| # | SHA | Package | Files | Range |
+|---|---|---|---|---|
+| 1 | `7f1eaf0` | Compose reconcile of the host-only F-5a edit + `backend/tests/test_deploy_config.py` | 2 (+187/−1) | `d14d10a..7f1eaf0` |
+| 2 | `37b4dba` | `backend/appointment/cancellation.py` dual-mode import (I-1) + `backend/tests/test_service_import_modes.py` | 2 (+96/−1) | `7f1eaf0..37b4dba` |
+
+Both pushed to `origin/hackathon-mvp`; `git rev-parse HEAD` = `git ls-remote` = `37b4dbab9a2573f2a58b2b64b3f4f4d04e2622ba` at
+publication. Fast-forward only; no force, no amend, no rewrite. Staged by explicit path; staged diff reviewed; the
+only `TOKEN` matches in the diff were the word in prose.
+
+**§45.3 Host convergence — a recorded transport deviation.** The host's GitHub SSH auth is unavailable in a batch
+session (`Permission denied (publickey)`; keys present, no agent), so the published objects were carried as a
+`git bundle` (verified complete) and fetched into `refs/remotes/origin/hackathon-mvp`. Identical objects ⇒ identical
+SHAs ⇒ a genuine fast-forward: `32ae59a → 7f1eaf0 → 37b4dba`, both steps proven with `git merge-base --is-ancestor`.
+The host's `M docker-compose.yml` was discarded only after proving **blob equality** (`7ff039b5…` on host, on
+Windows, and in the incoming commit) — the content survives in the commit, so nothing was lost. The host's **two**
+pre-existing untracked documents (earlier recorded as three) were checked against the incoming tree — no path
+collision — and left untouched. Host tree after: clean apart from those two files; `HEAD` = `37b4dba`.
+
+**§45.4 Images.** Built from a clean `git worktree` at the exact commit (no `.dockerignore` exists, and the working
+tree held 312 MB `node_modules`, 60 MB `.next` and ≥5 `__pycache__` directories; the frontend context that reached
+the daemon was 6.688 MB):
+
+| Image | Source | ID |
+|---|---|---|
+| `amsdp-appointment:latest` | `37b4dba` | `sha256:6c367fc68367c78196b81ea8db3395a4de26c5d95512f86f3d018fd1fb89680a` |
+| `amsdp-frontend:latest` | `7f1eaf0` (frontend files identical at `37b4dba`) | `sha256:342bdbc461fd382a2d090014a1de688cc8bf98a0f8c3fe0a36ff65a3a2c7ced6` |
+
+Rollback recorded before touching anything: `amsdp-appointment:pre-f5a` = `9638b1215dc5`,
+`amsdp-frontend:pre-f5a` = `b00a1aaadf6a`, containers `ff0c6e86fce3` / `612e51c98687`, both healthy.
+
+**§45.5 Incident I-1 — the first image could not start; fixed, published, redeployed.** The appointment image from
+`7f1eaf0` crash-looped: `ImportError: attempted relative import with no known parent package` at
+`/app/cancellation.py:35` (`from .attendance import parse_hhmm`). The image flattens the service into `/app`, so
+modules are top-level; the suite imports them as the `appointment` package. `main.py:40` and `reports.py:84`
+already carry try-relative/except-absolute pairs — `cancellation.py` was the only deviation, so tests stayed green
+while the image could not boot. Fixed in the convention already in use (no behaviour change), pinned by
+`test_service_import_modes.py`, which imports the service flat in a subprocess; **proven discriminating** — run
+against the pre-fix file it reproduces the exact `ImportError`. Redeployed from `37b4dba` → healthy.
+`appointment` was unhealthy `12:21:18Z → 12:24:49Z`; `frontend` was unaffected; rollback images were not needed.
+
+**§45.6 Verification actually run.** Pre-serving: appointment imports flat (`import main`); `public_base_url`/
+`tracking_url` present; **one** reader (`/app/common/tracking_tokens.py:55`); seam `/app/tracking.py:180-186`;
+default `http://localhost:3100`, configured `http://192.168.68.108:3100`. Frontend: **22** rewrite rules in the
+image = 22 in the tested config, no `/track` source, `/api/v1/track/:path*` present, `pages/track/[token].html`
+compiled. Live: `tracking_url('a'×43)` = `http://192.168.68.108:3100/track/aaa…`, no `localhost`; `/` 200;
+`/track/x` 200 Next.js HTML; `/api/v1/track/<token>` and `…/qr` answer `server: uvicorn` JSON (404 for a synthetic
+token = routing proven); `alembic_version` `e1b7c4a9d236` before **and** after; the other eight services'
+`StartedAt` byte-identical (`diff` empty). Probe `_tools/amsdp_live_readonly_check.py`: exit `1`, **one** finding
+(F-1 schema drift, expected), `/track/x` **served** → **F-2 closed**. Tests: `test_deploy_config` 5 passed,
+`test_service_import_modes` 2 passed, `next-config-rewrites` 12 pass/0 fail, DB-free backend subset **88 passed**;
+`test_tracking_tokens.py`'s 17 database-backed tests **unexecuted** (§13.5).
+
+**§45.7 What this closes — and what it does not.** **CLOSED:** O-F5a-9 deployment half (image from the tested tree),
+O-F5a-6 (Compose change no longer host-only), O-F5a-7 (host configuration now committed, tree clean), F-2.
+**VERIFIED:** O-3 in the deployed image; F-5a's URL generation inside the container. **STILL OPEN:** F-5 (printed
+slip + physical phone scan — nine tokens are `active` but only `token_hash`/`token_prefix` are stored, so no raw
+token can be recovered, and a fresh one is an unapproved business write under **A-6**); F-1 (two pending migrations,
+deliberately unapplied); O-F5a-5 (demo project still `localhost`). **O-F5a-8** (`..env.swp`) was **not found** at
+this read and was **not** removed by this task. **ACCEPTED:** nothing.
+
+**§45.8 Boundaries.** No `.env` edit; no `docker-compose.demo.yml` edit; no migration, seed, reset, truncate, drop
+or business write; read-only `SELECT`s only (`alembic_version`, `tracking_tokens` counts and column names); no
+force-push, no rewrite, no destructive git verb; only `appointment` and `frontend` recreated. Scratch: bundles
+`.tmp_f5a.bundle` / `.tmp_f5a2.bundle` at the Windows repository root and `/tmp/*.sh` + bundle copies on the host —
+all disposable, none staged; the pre-existing `.tmp_*.txt` files remain untracked and unread.
+
+**§45.9 Compliance.** Governance documents applied: `.clinerules` §§3, 7, 9, 11, 12, 13, 14; the Docs Index; this
+register; the F-5a preparation record; the Wave 7 verification record. **No skill package is installed** (§5), none
+claimed. Evidence written to: §16 of `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`,
+§13 of `docs/testing/AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md`, this §45, and Revision 95 of the Docs
+Index — all appends to existing documents in their ratified folders; nothing moved or renamed, so no
+migration-manifest entry arises.
+
+<!-- §45 appended 2026-11-30. §1–§44 preserved. -->
+
+
 

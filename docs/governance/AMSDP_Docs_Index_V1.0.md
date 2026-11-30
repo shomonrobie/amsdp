@@ -1361,7 +1361,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` | 21,344 | **Before quoting any figure from the 27 November 2026 backend execution** — the 23 preserved artefacts with sizes, timestamps and SHA-256 digests, the two run summary lines bound to their databases by retained command history, the independent collection count, the migration chain, a claim-by-claim grading (CONFIRMED / REPORT-ONLY / NOT SUPPORTED), the evidence limitations (including that the engine under test is **PostgreSQL 16.4, not 17**) and the custody rules | — |
-| `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 21,941 B / 311 lines | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
+| `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 24,973 B / 350 lines | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
 
 ---
 
@@ -1400,7 +1400,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
 | `AMSDP_Auto_Start_and_Demo_Data_Recovery_V1.0.md` | 16,196 | **Before restarting, reseeding, rebooting or re-diagnosing the local stack** — why two containers could not reach each other across the Docker bridge and the network-recreate fix (no `sudo`, no `ufw` change); the two auto-restart layers (`restart: unless-stopped` ×10 and the systemd user unit `amsdp-autostart.service`) and how they supersede the earlier deferral; the `/orgs` SSR fix; the new `_tools/` scripts (`amsdp_autostart.sh`, `install_autostart.sh`, `verify_demo_login.sh`); the live evidence (10/10 healthy, **6/6 demo logins**, 10/10 pages 200, `restarts=7`, data counts identical); and the open items **O-J**/**O-K**/**O-L**, plus carried **O-H**/**O-I** and new **O-M** | — |
 | `AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` | 14,427 | **After any code change, before claiming a change is live** — why code is baked into the images and `docker compose restart` therefore redeploys nothing; the minimum action per changed path (`backend/common/` ⇒ all eight backends); `_tools/amsdp_rebuild.sh` (`--check` / `--verify` / `--all`, rebuilds only what changed, waits for `/health/ready`); the full-platform commands via `_tools/amsdp_stack.sh` and in raw compose; what a restart never does (no migrations, no re-seed, no `.env` change); the L0–L5 verification ladder; a symptom→fix table; open items **O-W** (untracked `_tools/`) and **O-X** (readiness ≠ behaviour) | — |
-| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 64,798 | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stays **OPEN** | — |
+| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 79,511 B / 1,083 lines | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
 
 ---
 
@@ -4644,4 +4644,50 @@ measured 319,398 B / 2,961 lines, before the three-line provenance note added in
 renamed — **217** documents, no migration manifest entry.
 
 <!-- Revision 94 appended 2026-11-30; Revisions 1-93 untouched. -->
+
+### Revision 95 - 2026-11-30 (F-5a / O-F5a-9 / O-3 deployed: the appointment and frontend images rebuilt from published source)
+
+**Authority:** Product Owner execution order of 2026-11-30, "Deploy AMSDP Tracking Journey — F-5a + O-3" —
+`appointment` and `frontend` only, no other service, no database act. Executed act recorded as register **§45**;
+deployment evidence in **§16** of the F-5a preparation record; probe re-run in **§13** of the Wave 7 record.
+
+**Published:** `7f1eaf0` (the host-only Compose edit reconciled into `docker-compose.yml`, +6/−1, plus
+`backend/tests/test_deploy_config.py` — 5 DB-free tests pinning the single-consumer contract without PyYAML) and
+`37b4dba` (`backend/appointment/cancellation.py` dual-mode import plus
+`backend/tests/test_service_import_modes.py`). Both pushed fast-forward; remote = local = `37b4dba`.
+
+**Host convergence, with one recorded transport deviation.** The host's GitHub SSH auth is unavailable in batch
+(`Permission denied (publickey)`; keys present, no agent), so the published **objects** travelled as a verified
+`git bundle` and were fetched into `refs/remotes/origin/hackathon-mvp`; SHAs unchanged, `git merge-base
+--is-ancestor` proven at each step, `32ae59a → 7f1eaf0 → 37b4dba`. The host's `M docker-compose.yml` was dropped
+only after blob equality `7ff039b5…` was shown on host, workstation and incoming commit — nothing was lost. The
+host carried **two** untracked documents, not three; both preserved.
+
+**Incident I-1, recorded.** The image from `7f1eaf0` crash-looped: `ImportError: attempted relative import with no
+known parent package` at `/app/cancellation.py:35` — the container runs flat modules, the suite imports the package,
+and this file lacked the try/except pair its siblings already carry (`main.py:40`, `reports.py:84`). Fixed,
+published as `37b4dba`, pinned by an import-mode test **proven discriminating** against the pre-fix file. The
+service was unhealthy `12:21:18Z → 12:24:49Z`; `frontend` unaffected; rollback images not needed.
+
+**Deployed and verified:** appointment `sha256:6c367fc…` (from `37b4dba`), frontend `sha256:342bdbc…` (from
+`7f1eaf0`; no frontend file differs at `37b4dba`), both built from a clean worktree because the working tree held
+312 MB `node_modules`, 60 MB `.next` and ≥5 `__pycache__` directories and no `.dockerignore` exists. Container
+generates `http://192.168.68.108:3100/track/<token>` (no `localhost`); `/track/x` returns the Next page
+(`200 text/html`); `/api/v1/track/…` and `…/qr` answer `server: uvicorn`; one reader of the variable in the image
+(`common/tracking_tokens.py:55`); image rewrite rules **22** = the tested config, with no `/track` source; the other
+eight services' `StartedAt` unchanged; `alembic_version` `e1b7c4a9d236` before **and** after. Live probe exit `1`,
+one finding (F-1, expected), `/track/x` **served** → **F-2 closed**.
+
+**Status:** F-5a configuration **VERIFIED in the image**; **O-F5a-9 CLOSED**; **O-3 VERIFIED**; **O-F5a-6 and
+O-F5a-7 CLOSED**; **F-1** still open and expected (the two pending migrations stay unapplied); **O-F5a-5** still
+open (demo project); **O-F5a-8** (`..env.swp`) **not found** at this read and **not** removed by this task; **F-5**
+remains **OPEN** — nine tokens are `active` but only `token_hash`/`token_prefix` are stored, so no raw token can be
+recovered for a printed slip, and issuing one is an unapproved business write (**A-6**). **ACCEPTED:** nothing.
+
+**Counts.** **217** `.md` files under `docs/` — unchanged: this revision adds no document, only appends. The F-5a
+preparation record grew 64,798 B / 877 lines → **79,511 B / 1,083 lines**; the Wave 7 record 21,941 B / 311 lines →
+**24,973 B / 350 lines**; the register now measures **326,702 B / 3,051 lines**. Both document rows above were
+updated to the new sizes in this same act. No file moved or renamed — no migration-manifest entry arises.
+
+<!-- Revision 95 appended 2026-11-30; Revisions 1-94 untouched. -->
 

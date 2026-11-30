@@ -306,6 +306,45 @@ Written to `docs/testing/` per `.clinerules` §11 (subject: executed test eviden
 `docs/governance/AMSDP_Docs_Index_V1.0.md` (row + revision entry) and cross-referenced from the work-package
 execution register. No file was moved or renamed, so no migration-manifest entry arises (§11).
 
+---
+
+## 13. Re-run after the F-5a / O-3 deployment, 2026-11-30
+
+The probe of §11 was re-run from the Windows workstation against the same host after `appointment` and
+`frontend` were rebuilt and recreated from published source (`7f1eaf0`, `37b4dba`):
+
+```
+python _tools\amsdp_live_readonly_check.py --host 192.168.68.108 --ssh shomonrobie@192.168.68.108 --json <temp>.json
+```
+
+**Result: exit `1`, exactly one finding** — precisely the behaviour §11 predicted for the state in which F-2 has
+been fixed and rebuilt and F-1 is untouched.
+
+| Assertion | Result |
+|---|---|
+| route probes (24 routes) | **all `served`** — `/`, `/appointments`, `/audit`, `/branches`, `/dashboard`, `/doctor-mobile-policy`, `/doctors`, `/facilities`, `/notifications`, `/orgs`, `/patients`, `/queue`, `/queue-display/x/x`, `/queue-displays`, `/queue-history`, `/queue-settings`, `/reports`, `/schedule-blocks`, `/schedules`, `/slip/x`, `/staff`, `/track/x`, `/voice-packs` → HTTP 200 |
+| **`/track/x`** | **`served` by `track/[token].js`, HTTP 200 — F-2 is closed.** The page is no longer shadowed by a rewrite |
+| deployed schema head | `e1b7c4a9d236` (read-only `SELECT` from `alembic_version`) |
+| schema the tree expects | `b8e4c1a7d930` |
+| findings raised | **F-1 only** — "deployed schema is at `e1b7c4a9d236`, the tree expects `b8e4c1a7d930` — the running stack predates the migrations this tree carries" |
+
+**F-1 is expected and deliberately not closed here.** The two pending Alembic migrations (queue priority,
+overbooking) are outside the deployment's authorisation: the tracking journey needs neither, and no migration,
+seed, reset or schema change was performed. The deployed revision is therefore **unchanged before and after**
+this deployment, as the order requires.
+
+**What this section does not claim.** The probe measures routes and the schema revision; it does not scan a QR
+code. The printed-slip, physical-phone verification (F-5) stays **OPEN** — nine tokens are `active`, but the
+table stores only `token_hash`/`token_prefix`, so no raw token can be recovered to regenerate a slip, and
+issuing a new one is an unapproved business write (**A-6**). Full deployment evidence is §16 of
+`docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`. Nothing here is ACCEPTED.
+
+**Boundaries honoured.** Read-only HTTP requests and one `SELECT` from the host's `alembic_version`; no database
+write, no migration, no service started or restarted by the probe; JSON evidence written under `%TEMP%`, outside
+the repository; no secret or real token read, echoed or stored. Skills: none installed (§5).
+
+<!-- §13 appended 2026-11-30; §1-§12 untouched. -->
+
 
 
 
