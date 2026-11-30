@@ -108,6 +108,7 @@ test('rows without a numeric version are ignored rather than rendered blank', ()
   const { rows } = versionRows(noisy);
   assert.deepEqual(rows.map((r) => r.id), ['z']);
   assert.equal(rows[0].retired, true);
+});
 
 /* --------------------------------------------------------- route contract */
 
@@ -160,6 +161,4 @@ test('the history sentences exist in both languages', () => {
       assert.ok(DICT.en[key], 'missing English ' + key);
       assert.ok(DICT.bn[key], 'missing Bangla ' + key);
     });
-});
-
 });

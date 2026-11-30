@@ -96,9 +96,50 @@ jobs:
         working-directory: backend
         run: alembic upgrade head
 
+      # The log of a job needs a GitHub account to read; this workflow's owner does
+      # not have one on the deployment host, so a red run was previously opaque
+      # (register MP-33). The step keeps pytest's own output *and* writes it to a
+      # file the next step can turn into public check-run annotations.
       - name: Run backend tests
         working-directory: backend
-        run: python -m pytest -q
+        run: |
+          set -o pipefail
+          python -m pytest -q 2>&1 | tee "$RUNNER_TEMP/pytest.log"
+
+      # Failure visibility, not failure masking: the step below runs only when the
+      # suite failed, never changes the job's conclusion, and reports the same
+      # FAILED/ERROR lines pytest already printed. Annotations are readable from
+      # the public API, so the diagnosis does not depend on log access.
+      - name: Report pytest failures as annotations
+        if: failure()
+        working-directory: backend
+        run: |
+          python - "$RUNNER_TEMP/pytest.log" <<'PY'
+          import os
+          import sys
+
+          try:
+              with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+                  lines = fh.read().splitlines()
+          except OSError:
+              print("::error title=pytest log absent::the suite wrote no log")
+              raise SystemExit(0)
+
+          bad = [line.strip() for line in lines
+                 if line.startswith(("FAILED ", "ERROR "))]
+          tail = [line.strip() for line in lines
+                  if " failed," in line or " passed," in line][-1:]
+          message = " | ".join(bad[:60] + tail).replace("%", "%25")[:8000]
+          print("::error title=pytest failures ({0})::{1}".format(
+              len(bad), message or "no FAILED/ERROR line was parsed"))
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write("### Backend pytest failures ({0})\n\n".format(len(bad)))
+                  fh.write("".join("- `{0}`\n".format(line[:300]) for line in bad)
+                           or "- none parsed\n")
+          PY
 
   frontend:
     name: Frontend — build and unit tests

@@ -155,6 +155,7 @@ test('the paths are the queue service paths', () => {
   assert.equal(entryIdFromPath('/slip/qe-1'), 'qe-1');
   assert.equal(entryIdFromPath('/slip/q%2F1'), 'q/1');
   assert.equal(entryIdFromPath('/queue'), '');
+});
 
 test('thermal and A4 are real page boxes', () => {
   assert.deepEqual(SLIP_LAYOUTS, ['thermal', 'a4']);
@@ -271,6 +272,4 @@ test('queue history is reachable from the staff navigation', () => {
   assert.match(SHELL, /\{ href: '\/queue-history', perms: \['queue\.view'\], key: 'queueHistory' \}/);
   assert.ok('queueHistory' in DICT.bn && 'queueHistory' in DICT.en);
   assert.ok(fs.existsSync(path.join(FE, 'pages', 'queue-history.js')));
-});
-
 });

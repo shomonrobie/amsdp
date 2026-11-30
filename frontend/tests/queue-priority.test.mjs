@@ -96,7 +96,7 @@ test('the staff-facing reason is trimmed and safe when absent', () => {
   assert.equal(priorityReason(FLAGGED), 'chest pain');
   assert.equal(priorityReason(PLAIN), '');
   assert.equal(priorityReason(undefined), '');
-
+});
 
 test('the control is guarded by the existing queue.reorder capability', () => {
   assert.ok(PAGE.includes("const canPrioritise = can('queue.reorder')"),
@@ -162,6 +162,4 @@ test('an invented policy is refused before it is sent', () => {
   const result = buildUpdate(view, { ...draftFrom(view), priorityPolicy: 'free_for_all' });
   assert.deepEqual(result, { ok: false, error: 'priorityPolicyUnknown' });
   assert.ok('priorityPolicyUnknown' in DICT.bn && 'priorityPolicyUnknown' in DICT.en);
-});
-
 });
