@@ -34,6 +34,7 @@ What it does **not** prove
 """
 
 from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine
@@ -302,8 +303,8 @@ def test_the_standalone_route_delegates_to_the_one_url_builder():
     raw, _, _ = tracking_tokens.generate_raw_token()
     assert tracking_tokens.tracking_url(raw, "https://demo.example") == \
         f"https://demo.example/track/{raw}"
-    tracking_source = open(slip_module.__file__.replace(
-        "queuing\\slip.py", "appointment\\tracking.py"), encoding="utf-8").read()
+    tracking_source = (Path(slip_module.__file__).resolve().parent.parent
+                       / "appointment" / "tracking.py").read_text(encoding="utf-8")
     assert "return tracking_url(raw_token)" in tracking_source
     # ...and one length rule, so a short probe never reaches a hash lookup.
     assert "is_plausible_raw_token(token)" in tracking_source
