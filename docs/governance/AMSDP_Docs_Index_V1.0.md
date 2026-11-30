@@ -1388,6 +1388,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Phase_0_MVP_Scope_and_Phase_1_Operational_RBAC_Implementation_Report_V1.0.md` | 41,767 | MVP scope lock (25 KEEP / 1 DEFER) and Operational RBAC authorization hardening; six P0 defects fixed and regression-tested | — |
 | `AMSDP_Appointment_and_Calendar_Reliability_Gap_Analysis_V1.0.md` | 113,662 | **Before planning appointment/calendar capacity, slot, booking or scheduling-configuration work** — the 19 `CODE-READ` findings (WP-2.1…WP-2.7) with `file:line` evidence, the four-stage roadmap and decisions Q1–Q5; its remediation is `implementation/AMSDP_Appointment_and_Calendar_Reliability_Remediation_Report_V1.0.md`, and **Appendix D** records the closure status of all 19 findings after the Q1–Q5 work order | — |
 | `AMSDP_Backend_Execution_Audit_27Nov2026_V1.0.md` | 46,968 → **49,655** | **Before quoting, relying, or accepting anything from the 27 November 2026 backend execution** — the independent audit of register §15 and Docs Index Revision 54: verdict **INDEPENDENT AUDIT PASSED WITH CONDITIONS**, the five test corrections assessed (four JUSTIFIED, one JUSTIFIED WITH CONCERNS), the execution evidence and its binding, the migration and work-package audit, the **MP-46 / MD-19 capability discrepancy**, findings **F-01…F-12** with a resolution-status column, **F-13** (the engine is PostgreSQL 16.4, not 17) reported separately, recommended actions A-1…A-7 and the safety declaration | — |
+| `AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md` | 16,259 | **Before re-attempting A-6b, or before trusting any claim that the printed-slip QR was verified against the deployment** — the owner-approved run on `demo-appt-2026-11-30-05`: the login correction (the 401 was my `.env` extraction, the credentials are sound), check-in refusing **503** with `column appointments.is_overbook does not exist`, an authenticated appointment read returning **500**, the slip preview answering **404** (route absent, not scope), the deployed `queuing` image with **no `/slip` route and no `slip.py`**, and the measured before/after proving **zero writes** (642 appointments / 11 queue entries / 12 tokens / 9 active / 20,497 audit rows / 0 `queue.slip_printed`; appointment still `CONFIRMED` at 10:30 Dhaka). Root cause §5.1 (database at `e1b7c4a9d236`, two revisions unapplied, appointment image newer than the schema) and §5.2 (queuing image built 2026-11-26 22:03 +06); what is **not** claimed (slip payload, printed QR, phone scan, `queue.slip_printed`); the unblocking set (backup + apply `f2c8d1a4b907` -> `b8e4c1a7d930`, rebuild `queuing`, re-run A-6b unchanged) and the deployment-parity gate (`alembic heads` = `alembic_version` **and** every changed service rebuilt). Also records that F-5a §16's "verified in the image" claim holds per image, not for the stack, and that its "section 13 of the Wave 7 record" cross-reference does not resolve | — |
 
 ---
 
@@ -1400,7 +1401,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
 | `AMSDP_Auto_Start_and_Demo_Data_Recovery_V1.0.md` | 16,196 | **Before restarting, reseeding, rebooting or re-diagnosing the local stack** — why two containers could not reach each other across the Docker bridge and the network-recreate fix (no `sudo`, no `ufw` change); the two auto-restart layers (`restart: unless-stopped` ×10 and the systemd user unit `amsdp-autostart.service`) and how they supersede the earlier deferral; the `/orgs` SSR fix; the new `_tools/` scripts (`amsdp_autostart.sh`, `install_autostart.sh`, `verify_demo_login.sh`); the live evidence (10/10 healthy, **6/6 demo logins**, 10/10 pages 200, `restarts=7`, data counts identical); and the open items **O-J**/**O-K**/**O-L**, plus carried **O-H**/**O-I** and new **O-M** | — |
 | `AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` | 14,427 | **After any code change, before claiming a change is live** — why code is baked into the images and `docker compose restart` therefore redeploys nothing; the minimum action per changed path (`backend/common/` ⇒ all eight backends); `_tools/amsdp_rebuild.sh` (`--check` / `--verify` / `--all`, rebuilds only what changed, waits for `/health/ready`); the full-platform commands via `_tools/amsdp_stack.sh` and in raw compose; what a restart never does (no migrations, no re-seed, no `.env` change); the L0–L5 verification ladder; a symptom→fix table; open items **O-W** (untracked `_tools/`) and **O-X** (readiness ≠ behaviour) | — |
-| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 86,931 B / 1,178 lines — **§17** records the 2026-11-30 **A-6 attempt**: the slip-QR journey has no eligible candidate, **zero writes**, and the three minimum approvals (A-6b/A-6c/A-6d) that would unblock it | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
+| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 89,701 B / 1,219 lines — **§18** records the 2026-11-30 **A-6b attempt**: the approved check-in was refused by the deployment (unapplied migrations, no `/slip` route in the stale queuing image) with **zero writes**; **§17** records the 2026-11-30 **A-6 attempt**: the slip-QR journey has no eligible candidate, **zero writes**, and the three minimum approvals (A-6b/A-6c/A-6d) that would unblock it | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
 
 ---
 
@@ -4739,4 +4740,65 @@ preparation record grew 79,511 B / 1,083 lines → **86,931 B / 1,178 lines**; t
 were updated to the new sizes in this same act. No file moved or renamed — no migration-manifest entry arises.
 
 <!-- Revision 96 appended 2026-11-30; Revisions 1-95 untouched. -->
+
+### Revision 97 - 2026-11-30 (A-6b attempted: the deployment refused the approved check-in — zero writes, two parity defects named)
+
+**Authority:** Product Owner approval of **A-6b** (2026-11-30) — check in `demo-appt-2026-11-30-05`
+only, treat its 10:30 as Bangladesh local time, follow the normal workflow, make only the listed
+synthetic writes, print the slip and scan it on a phone, and **stop if the workflow refuses it,
+without trying an alternative write**.
+
+**Outcome: refused by the deployment at the first writing call; nothing written; A-6b
+unconsumed.** Login as `receptionist` returned **200** (the earlier **401** was my own `.env`
+extraction — the stored hashes verify the configured values, proven by a bcrypt comparison inside
+the `identity` container that printed only variable names). `POST
+/api/v1/appointments/demo-appt-2026-11-30-05/check-in` returned **503**; the service log shows
+`psycopg2.errors.UndefinedColumn: column appointments.is_overbook does not exist`, raised at
+`/app/main.py:1807 check_in_appointment` -> `:910 _scoped_write_appointment`. A read-only
+authenticated `GET /api/v1/appointments?date=2026-11-30` also returns **500**. A read-only slip
+preview returned **404 `{"detail":"Not Found"}`** — FastAPI's route-not-found, not
+`_scoped_entry_or_404`'s `"queue entry not found"` — and introspection of the deployed `queuing`
+image confirms **13 routes, no `/slip`, no `priority`, no `slip.py`**.
+
+**No-write proof, measured.** Post-check equals pre-check: **642** appointments, **11** queue
+entries (**0** for the approved appointment), **12** tokens / **9** `active` (**0** for it),
+**20,497** audit rows, **0** `queue.slip_printed`, **68** `queue_sequences`; the appointment is
+still `CONFIRMED` at `10:30`, `demo-br-001`, `demo-dr-008`. No migration, seed, reset, drop,
+deployment, restart, password reset, `.env` or Compose change; the only side effects were four
+authentication requests and two read-only `GET`s.
+
+**Two independent parity defects.** (1) The database is at `alembic_version = e1b7c4a9d236`,
+so `f2c8d1a4b907` and `b8e4c1a7d930` (published in `4f1c18b`) are unapplied, while the
+`appointment` image was rebuilt *after* that commit — and because SQLAlchemy selects every mapped
+column, **every** authenticated appointment read and write fails, not just overbooking. **F-1 is
+escalated from "expected" to BLOCKING.** (2) The `queuing` image was built **2026-11-26 22:03 +06**,
+before the slip feature existed, so the printed slip and its QR **do not exist** on this
+deployment — the order's last two steps would have failed even if check-in had succeeded.
+
+**Correction to Revision 95 / F-5a §16.** The statement that O-3 was verified "in the image" holds
+for the `AMSDP_PUBLIC_BASE_URL` propagation and for the `appointment` image; it does **not** hold
+for the stack, because a second image in the same stack is four days stale with respect to the
+routing the journey needs. Per-image verification was mistaken for whole-stack verification. Also
+noted and **not** silently repaired: F-5a §16's "section 13 of the Wave 7 record" cross-reference
+does not resolve (that document ends at §11).
+
+**Tests actually run: none new.** This was an operational execution against the live deployment;
+PostgreSQL-backed suites stay **unexecuted** (§13.5) and are not claimed. Previously recorded
+`backend/tests/test_queue_slip.py` 35 passed is unchanged and does not cover this defect.
+
+**Status:** **A-6b attempted, zero writes, unconsumed, directly re-runnable**; **F-5 OPEN**;
+**F-1 OPEN and BLOCKING**; **O-F5a-5 OPEN**; deployment parity **FAILED**; **ACCEPTED: nothing.**
+Unblocking set, needing separate approval (§13.5, §14.3): back up `amsdp` and apply
+`f2c8d1a4b907` -> `b8e4c1a7d930`; rebuild and recreate `queuing`; re-run A-6b unchanged. Proposed
+gate: a deployment is not complete until `alembic heads` equals the database's `alembic_version`
+**and** every service whose code changed in the deployed commit has been rebuilt afterwards.
+
+**Counts.** **218** `.md` files under `docs/` (217 at Revision 96, plus this report), counted with
+`Get-ChildItem docs -Recurse -Filter *.md`. Sizes after this revision: the new report **16,259 B /
+265 lines**; the F-5a preparation record 86,931 B / 1,178 lines → **89,701 B / 1,219 lines**; the
+register 331,175 B / 3,110 lines → **336,513 B / 3,184 lines**. The F-5a row above was updated to
+the new size in this same act and the new report's row inserted in the `implementation/` table. No
+file moved or renamed — no migration-manifest entry arises.
+
+<!-- Revision 97 appended 2026-11-30; Revisions 1-96 untouched. -->
 

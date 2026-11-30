@@ -3106,5 +3106,79 @@ appended to three existing documents in their ratified folders (§11) plus the D
 
 <!-- §46 appended 2026-11-30. §1–§45 preserved. -->
 
+## §47 - A-6b executed and refused by the deployment: check-in 503, slip route absent, zero writes (2026-11-30)
 
+**§47.1 Authorisation.** Product Owner approval of **A-6b** (2026-11-30): use only
+`demo-appt-2026-11-30-05`; treat its scheduled time as Bangladesh local time; follow the
+normal check-in and slip-print workflow without bypassing business rules or altering the
+time; make only the listed synthetic-data writes; print the slip and have the owner scan it
+on a phone; **stop if the normal workflow refuses the operation and report the reason
+without trying an alternative write**.
+
+**§47.2 What was executed.** Authenticated as `receptionist` (`demo-org-001` /
+`demo-br-001`, holds `appointment.check_in`, `appointment.modify`, `queue.view`). The first
+login was **401** because my `.env` extraction produced the wrong byte string; a bcrypt
+comparison inside the `identity` container (values by stdin, only variable names printed)
+identified the correct value, and the corrected login returned **200**. Then
+`POST /api/v1/appointments/demo-appt-2026-11-30-05/check-in` with
+`{"status":"CHECKED_IN"}` returned **503**
+`{"detail":"check-in could not be completed ... the appointment and the queue were left
+unchanged"}`. The service log gives the cause:
+`psycopg2.errors.UndefinedColumn: column appointments.is_overbook does not exist`, raised at
+`/app/main.py:1807 check_in_appointment` -> `/app/main.py:910 _scoped_write_appointment`.
+A read-only `GET /api/v1/appointments?date=2026-11-30` by the same actor also returns
+**500**, so this is not specific to check-in. A read-only slip preview for an in-scope entry
+returned **404 `{"detail":"Not Found"}`** - FastAPI's route-not-found, not
+`_scoped_entry_or_404`'s `"queue entry not found"` - and introspection of the deployed
+queuing image confirms it: **13 routes, no `/slip` route, no `priority` route, no `slip.py`
+in `/app`**.
+
+**§47.3 Writes: none.** Post-check identical to pre-check: **642** appointments, **11**
+queue entries (**0** for the approved appointment), **12** tokens / **9** `active` (**0** for
+it), **20,497** audit rows, **0** `queue.slip_printed`, **68** `queue_sequences`; the
+appointment remains **`CONFIRMED`** at `10:30`, `demo-br-001`, `demo-dr-008`. No migration,
+seed, reset, drop, deployment, restart, password reset, `.env` or Compose change. The only
+side effects were four authentication requests (one 401 from my own extraction error, three
+200s) and two read-only `GET`s. A-6b therefore remains **unconsumed** and directly
+re-runnable.
+
+**§47.4 Root cause - two independent deployment-parity defects.** (a) The live database is
+at `alembic_version = e1b7c4a9d236`, so the revisions published in commit `4f1c18b` are
+unapplied: `appointments.is_overbook` and the five `queue_entries.priority_*` columns do not
+exist. The appointment image was **rebuilt after** that commit (about an hour before the
+run), so its models select a column the schema lacks - and because SQLAlchemy selects every
+mapped column, **every** authenticated appointment read and write fails, not just the
+overbooking feature. (b) The queuing image is from **2026-11-26 22:03 +06** and predates the
+slip feature entirely, so the printed slip and its QR **do not exist** on this deployment;
+the order's final two steps would have failed even if check-in had succeeded.
+**F-1 is escalated from "expected" to BLOCKING**: the unapplied migrations were treated as
+inert, and they are not.
+
+**§47.5 Not claimed.** The slip payload, the printed QR, the phone scan, the
+`queue.slip_printed` audit row and the tracking page are **not** verified. **F-5 stays
+OPEN.** No test module was executed in this task; the PostgreSQL-backed suites stay
+unexecuted (§13.5). **ACCEPTED: nothing.**
+
+**§47.6 The unblocking set (owner approval required, §13.5 / §14.3).** (1) Back up `amsdp`
+and apply `f2c8d1a4b907` -> `b8e4c1a7d930` so `alembic_version` equals `alembic heads`;
+note that `f2c8d1a4b907`'s docstring records a deliberate decision not to apply it to any
+deployment database, and reversing that decision is a Product Owner act. (2) Rebuild and
+recreate `queuing` - a rebuild, not a restart, because code is baked into the images.
+(3) Re-run A-6b unchanged. **Recommended gate:** a deployment is not done until
+`alembic heads` equals the database's `alembic_version` and every service whose code changed
+in the deployed commit has been rebuilt after it. Both halves failed here.
+
+**§47.7 Statuses.** **A-6b: attempted, zero writes, unconsumed.** **F-5: OPEN.** **F-1:
+OPEN and BLOCKING.** **O-F5a-5: OPEN.** Deployment parity: **FAILED**. **ACCEPTED:
+nothing.**
+
+**§47.8 Records and compliance.** Full record:
+`docs/implementation/AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md`; cross-reference
+§18 of `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`; Docs Index
+**Revision 97**. `.clinerules` §§2, 3, 7, 9, 11, 12, 13, 14 applied; **no skill package
+installed** (§5), none claimed. Secrets (demo password, JWT) stayed in host-side variables
+and 0600 files and were never printed, logged or committed; every SQL statement was a
+`SELECT`. No file moved or renamed, so no migration-manifest entry arises.
+
+<!-- §47 appended 2026-11-30. §1–§46 preserved. -->
 

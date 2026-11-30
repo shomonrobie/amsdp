@@ -1168,6 +1168,47 @@ register updated in the same act). Skills: **none installed** (§5), none claime
 `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§46** of
 `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
 
+## 18. A-6b execution attempt - 2026-11-30: refused by the deployment, zero writes
+
+The owner-approved A-6b run was attempted through the normal workflow and **stopped at the
+check-in call**, as the approval required. Full record:
+`docs/implementation/AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md`; register
+summary: §47 of `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`.
+
+**§18.1 What happened.** Authenticated as `receptionist` (200).
+`POST /api/v1/appointments/demo-appt-2026-11-30-05/check-in` -> **503**; the appointment
+service log shows `psycopg2.errors.UndefinedColumn: column appointments.is_overbook does not
+exist`. An ordinary authenticated appointment **read** also returns **500**. A read-only slip
+preview returns **404 `{"detail":"Not Found"}`** (route absent), and the deployed queuing
+image has **no `/slip` route and no `slip.py`**. Post-state is byte-for-byte identical to
+pre-state: 642 appointments, 11 queue entries (0 for this appointment), 12 tokens (9 active),
+20,497 audit rows, **0** `queue.slip_printed`, appointment still `CONFIRMED` at 10:30 Dhaka.
+**A-6b is unconsumed and directly re-runnable.**
+
+**§18.2 A correction to §16 of this document.** §16 states that O-3 was verified **in the
+image**. That statement holds for the `AMSDP_PUBLIC_BASE_URL` propagation and for the
+`appointment` image. It does **not** hold for the stack as a whole: the `queuing` image in
+the same deployment was built **2026-11-26 22:03 +06**, four days before the slip routing
+landed, so the deployment carries no slip route at all, and the `appointment` image was
+rebuilt after commit `4f1c18b` while the database remained at `e1b7c4a9d236`. Per-image
+verification was mistaken for whole-stack verification.
+
+**§18.3 Cross-reference defect noted, not repaired.** §16 cites "section 13 of the Wave 7
+record" for the F-1 schema drift, but
+`docs/implementation/AMSDP_Wave7_Blocker_Resolution_and_Verification_Readiness_Plan_V1.0.md`
+ends at section 11. That document is a historical record, so the defect is recorded here
+rather than silently edited.
+
+**§18.4 What this does not change.** `AMSDP_PUBLIC_BASE_URL` is still correctly propagated
+(verified read-only from the containers' own environment), and no `.env`, Compose or
+credential change was made. The remaining acts - applying `f2c8d1a4b907` ->
+`b8e4c1a7d930` to `amsdp` and rebuilding `queuing` - are deployment actions that need
+separate Product Owner authorisation (`.clinerules` 13.5, 14.3) and are requested, not
+performed. Recommended gate: a deployment is not complete until `alembic heads` equals the
+database's `alembic_version` **and** every service whose code changed in the deployed commit
+has been rebuilt afterwards.
+
+
 <!-- §17 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §17. -->
 
 **End of the F-5a deployment record.**
