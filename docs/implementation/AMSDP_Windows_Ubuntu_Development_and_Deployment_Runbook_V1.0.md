@@ -41,7 +41,7 @@ observed in this session; every Windows-side step is **NOT VERIFIED** (§1.2).
 | Item | Why it is not verified |
 |---|---|
 | Any Windows-side step in §5 | No Windows machine, shell or agent session was observed while writing this. The steps are derived from what the repository actually contains (npm scripts, pytest layout, compose files) and must be executed once, by a human, on the Windows workstation, before they are treated as fact |
-| SSH access from Windows to this host | `ss -ltn` shows **no listener on port 22**. There is no SSH server reachable on this host today; see §6.1 |
+| SSH access from Windows to this host | ~~`ss -ltn` shows **no listener on port 22**. There is no SSH server reachable on this host today; see §6.1~~ **SUPERSEDED 2026-11-30** — SSH from Windows to `192.168.68.108` is configured and working (owner-confirmed). See **Amendment A-1 (§13)** and `.clinerules` §13. The 2026-11-23 reading is preserved as history |
 | Human audibility of an announcement in the room | No audio device is attached to the host; QUE-006 keeps this open (B-8) |
 | Windows-side Docker Desktop / WSL2 behaviour | Never observed here |
 
@@ -116,6 +116,11 @@ Three rules follow from that picture, and they are the whole point of the docume
 3. **Code travels through Git, not through a network share.** There is no SSH server
    on this host (§1.2); the supported transport is a push to `origin/hackathon-mvp`
    and a fast-forward pull on the other side (§7).
+
+   > **Amended 2026-11-30.** SSH from Windows to this host is now established (Amendment
+   > A-1, §13). Code still travels through **Git**: SSH is the administrative path for
+   > reads, inspection and development commands run on the host, not a second code
+   > transport, and it does not make the host's working tree a shared folder.
 
 ---
 
@@ -298,6 +303,11 @@ docker run -d --name amsdp-test-pg \
 
 This is exactly the ritual this session used to prove the migration graph (§1.1),
 with the container on host port **55460** so it cannot collide with the host's 5433.
+
+The **rule** this section implements is `.clinerules` §13.5: `amsdp` is not a disposable
+test database, destructive database-backed modules must not run against `amsdp` or
+`amsdp_demo`, and creating a database or a role needs an approved plan. See
+**Amendment A-1 (§13)** for the access route that replaced "Windows talks to the database".
 Then give the suite that DSN, and migrate it once:
 
 ```
@@ -367,7 +377,12 @@ call must be same-origin (`/api/v1/...`) and answer `2xx`; anything answering
 
 ## 6. Access paths and the two exposures to decide about
 
-### 6.1 There is no SSH server on the host today
+### 6.1 ~~There is no SSH server on the host today~~ — **SUPERSEDED 2026-11-30: SSH is established**
+
+> **Status 2026-11-30.** SSH from the Windows workstation to `192.168.68.108` is configured
+> and working (owner-confirmed). The supported administrative path is now **SSH → commands run
+> on the host**; see **Amendment A-1 (§13)** and `.clinerules` §13. The paragraphs below are
+> preserved as the record of the 2026-11-23 reading, not as current fact.
 
 `ss -ltn` was checked in this session and **no process is listening on port 22**.
 Nothing in the repository documents SSH access, so this is not a regression — it is a
@@ -625,7 +640,7 @@ Do these in order, once, when the Windows workstation takes over development.
 | **RBAC-R3** doctor assignment in the demo seed | **NOT VERIFIED** — the seed and the RBAC tests are green, but the specific "demo doctor is assigned to the branch that owns the queue" assertion has not been confirmed against the *seeded* demo data | run `_tools/verify_demo_login.sh` + inspect one doctor's assignments on the demo stack |
 | PostgreSQL published on `0.0.0.0:5433` | **OPEN — owner decision** (§6.3); the change is one line and was not applied | owner approves, then `docker compose up -d db` + `ss -ltn` |
 | ~~**Live DB two revisions behind** (`a9c4e1f7b2d8` vs head `c4d8e2a91f60`)~~ **CLOSED 23 November 2026** | **RESOLVED — no longer a blocker.** The migration was applied on 2026-11-23, rehearsed against a disposable restored database first and with a pre-migration backup, taking the live DB to head `c4d8e2a91f60` and creating `voice_packs`, `queue_announcement_deliveries` and `announcement_platform_config`. The original finding — found by the full-suite run, confirmed by SQL, and explained by re-running the 109 erroring tests against a migrated database (`109 passed`) — is preserved as history in §1.4 | **No action.** Verify with `select version_num from alembic_version;` — expect `c4d8e2a91f60`; only if it differs, `_tools/pg_backup.sh` then `alembic upgrade head` (§4.3) |
-| No SSH server on the host | **OPEN — owner decision** (§6.1); today's transport is Git | owner |
+| ~~No SSH server on the host~~ **CLOSED 2026-11-30** | **RESOLVED — SSH from Windows to `192.168.68.108` is configured and working** (owner-confirmed); see **Amendment A-1 (§13)** and `.clinerules` §13. Git remains the code transport (§7); the host's PostgreSQL is reached **through SSH**, not from Windows loopback | no action |
 | Windows workstation steps (§5) | **NOT VERIFIED** — written from the repository and the host's toolchain, never executed on Windows | the Windows developer, once, following §5–§10 |
 
 Nothing in this list is a defect in the merged code. Each one is either an owner
@@ -667,4 +682,92 @@ are ephemeral; the durable record is this section plus
 | Business rules the merge had to satisfy | `docs/product/AMSDP_Business_Rules_V1.0.md` |
 | The merge itself, and the decisions it took | `docs/implementation/AMSDP_Final_Merge_Publication_Report_V1.0.md` |
 | Navigation for all of the above | `docs/governance/AMSDP_Docs_Index_V1.0.md` |
+
+---
+
+## 13. Amendment A-1 (2026-11-30) — owner-confirmed environment and the database access route
+
+**Status:** this amendment **supersedes** §1.2's SSH row, the "no SSH server" clause of §2 rule 3,
+§6.1 and the matching row of §11. Nothing was deleted: each superseded statement carries a dated
+marker and stays readable as the record of the 2026-11-23 reading.
+
+**Authority:** Product Owner instruction of **2026-11-30**, which also established the *rules* in
+`.clinerules` **§13**. Read them together: §13 is normative, this amendment is the procedure. Where
+they appear to differ, `.clinerules` §13 governs and this amendment is the document to correct.
+
+### 13.1 The confirmed environment (owner-stated, 2026-11-30)
+
+| Fact | Value |
+|---|---|
+| Windows PC | primary development workstation: Cline edits the repository and manages local Git work |
+| Ubuntu PC | `192.168.68.108`; owner-operated AMSDP development/demo host |
+| SSH Windows → Ubuntu | **configured and working** |
+| Repository of record | `/home/shomonrobie/amsdp` on the Ubuntu host |
+| Application and database host | the Ubuntu host's Docker stack (compose project `amsdp`) |
+| PostgreSQL published host port | **5433** → container **5432** |
+| The running application's database | **`amsdp`**, reached by the services as `db:5432` over the compose network |
+| Data | synthetic development/demo data; no real patient database and no real patient data |
+| Agent permissions | Cline may use SSH to run database **inspection** and development commands on the host |
+
+**Corroboration on the Windows side (a read, not a connection).** `%USERPROFILE%\.ssh\known_hosts`
+contains host keys for `192.168.68.108`, i.e. SSH to that host has been used from this workstation.
+There is no `~/.ssh/config`, so the call is `ssh <account>@192.168.68.108`.
+
+**NOT verified in this session:** no SSH session was opened, no command was run on the host and no
+database was read. The environment above is owner-reported and is recorded as stated, not as
+re-measured — the §1.2 discipline applies to this section too.
+
+### 13.2 The route that works, and the one that does not
+
+| From | Address | Meaning |
+|---|---|---|
+| a container | `db:5432` | the database. Always correct; no published port needed |
+| the Ubuntu host | `127.0.0.1:5433` | the published port → the same database. Correct **on the host** |
+| the Ubuntu host | `docker compose exec db psql -U amsdp -d amsdp` | preferred: no port, no password in an argument |
+| **Windows** | `127.0.0.1:5433` | **the Windows machine**, not Ubuntu — never a statement about the host's database |
+
+So the procedure is:
+
+```bash
+# on the Ubuntu host
+cd /home/shomonrobie/amsdp
+docker compose ps                                   # what is running
+docker compose exec db psql -U amsdp -d amsdp       # the database: read and inspect
+```
+
+and from Windows it is `ssh <account>@192.168.68.108` first, then the commands above. The
+Windows-local `127.0.0.1:5433` refusal recorded in the test reports of 2026-11-29/30 is exactly this
+mix-up; it was never evidence that the host's database was down.
+
+**Least exposure.** Because the route is SSH, nothing above requires the LAN-published `:5433`.
+Binding it to loopback (PO-10, Option A+ in
+`docs/deployment/AMSDP_PostgreSQL_Exposure_and_Host_Access_Plan_V1.0.md`) **stays an open owner
+decision** and is still **unexecuted**; this amendment neither performs nor pre-empts it.
+
+### 13.3 Before you operate
+
+Read, then act: `docker compose ps`; `docker compose port db 5432`;
+`select current_database(), inet_server_port();`; `select version_num from alembic_version;`.
+Never assume a container name, a database name or a revision. On Windows, the DSN the test suite
+would use is printed by `python -c "import common.database as d; print(d.DATABASE_URL)"` from
+`backend/` — redact the password before quoting it anywhere.
+
+### 13.4 Safeguards — the rules live in `.clinerules` §13.5
+
+Synthetic data is **not** permission to destroy the database of record. Stated once here so the two
+documents cannot drift, and stated normatively there: never treat `amsdp` as disposable; never run
+destructive tests against `amsdp` or `amsdp_demo`; use a dedicated test database for destructive
+database-backed tests; and create no database or role, change no credential and run no
+migrate/reset/seed/drop without an approved plan and owner approval. §5.3 above is the local-database
+recipe that satisfies the same rule, and §9.1's *"never run tests against a database whose loss
+would matter"* is unchanged.
+
+### 13.5 What this amendment does not change
+
+The Windows workstation still holds no database and still never calls a backend port directly (§5.5,
+§5.6); code still travels through Git (§7); the ten containers, the volumes, the boot unit and the
+port map of §3.1 are untouched; no service was restarted, no compose file and no `.env` was changed,
+and **no database operation of any kind** was performed to write this section.
+
+*End of Amendment A-1.*
 

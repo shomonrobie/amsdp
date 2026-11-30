@@ -43,8 +43,42 @@ access this host does not have.
 | **MP-28** | **Unified internationalization** (GAP-23 / F-59; the audit's "three i18n mechanisms" was accurate). The five screens that still translated through their own tables (`index`, `orgs`, `branches`, `patients`, `appointments`) each carried `const L = { bn: {...}, en: {...} }` plus a local `T()` and its own copy of the locale read. All **173** keys (8 / 7 / 9 / 15 / **134**) were moved **verbatim** into `frontend/lib/i18n.js` under per-screen namespaces (`home*`, `org*`, `brn*`, `pat*`, `apt*`); **206** literal call sites became `t('…')` and the **9** runtime-built keys in `appointments.js` (`REFUSAL_KEYS`, `typeLabelKey`, `typeBadgeKey`, the list view, the match banner) go through a six-line `aptKey` namespace helper so they cannot silently fall back. Five hard-coded English strings became keys (`createFailed`, `searchFailed`, `registerFailed`, `male`, `female`), `Cancel`/`Save`/`Loading...` now use the shared keys, the login toggle calls `setLocale`, and two duplicated `active`/`inactive` declarations were removed. **No page-local dictionary remains**; the dictionary holds **505 keys in each language**; **no schema change, no migration, no dependency** | **TESTED (frontend)** | New coverage suite `tests/i18n-coverage.test.mjs` — **7 tests, all green**: key parity (505 = 505, with a floor assertion so an emptied dictionary cannot pass), no empty/silent values, no duplicate declaration in either block, no page-local dictionary or translator anywhere in `pages/` + `components/`, every literal page key present in **both** languages (>250 references scanned), every runtime-built refusal/type key resolvable, unknown key returns itself. Negative control (one Bangla declaration renamed) → **2 tests red** with the exact missing key named, `lib/i18n.js` restored **byte-identically** (`E19FED20…4453`). Full suite `434/430/2/2` → **`441/437/2/2`** (+7, all pass; the two reds remain the Q-3 pair). `npm run build` **✓ Compiled successfully**, exit 0. Eight existing source-contract tests were re-pointed at the new mechanism, none deleted or loosened — report §6 lists each | `implementation/AMSDP_MP-28_Unified_Internationalization_Implementation_Report_V1.0.md` |
 | **MP-01** (dependency verification) | **Prove the runtime — never re-apply an applied migration.** Read-only reconciliation from this host: live deployment **reachable** (`:8110`/`:3100` HTTP 200, `:5433` open, `:22` refused); **no live DB credential** (`POSTGRES_PASSWORD`/`AMSDP_DATABASE_URL` unset, `.env.local` holds API keys only; a connect attempt fails `fe_sendauth: no password supplied`), so the live `alembic_version` **cannot be read** and nothing was run against it. Static graph: **17 revisions, single head `b2e5c7d91a04`** — the plan's recorded live revision `c4d8e2a91f60` is **no longer head**, and this host cannot tell whether the live DB is one revision behind the tree or was migrated again. Also found the real PostgreSQL blocker: the database lives on **127.0.0.1:55432**, not 5432/5433/5434 | **BLOCKED (B-4)** — HTTP runtime proven, schema revision unproven | Commands and outputs quoted in the reconciliation report §1–§2; a **new isolated database** `amsdp_verify_2829` was created and the whole chain applied from empty to `b2e5c7d91a04 (head)`, exit 0 | `implementation/AMSDP_PostgreSQL_Verification_and_MP-01_Reconciliation_Report_V1.0.md` |
 | **MP-22** | **Dashboard completion** (Blueprint §2; MP-07 successor). The screen was six figures and nothing else. It now carries a **branch selector** (fed by `GET /orgs/{id}/branches`, filtered through the new `lib/dashboard.js::selectableBranches` so a branch-scoped user is offered **only their own branch** — and an empty list, never "all", when it is absent), a **date selector** that is a real server question (`GET /api/v1/dashboard/today` gained a validated `date=YYYY-MM-DD`, **422** on anything else, defaulting to the facility's `operational_today` per BR §8), the six MP-07 tiles untouched, a **today's queue panel** (`queue_length`, `walk_ins`, per-doctor breakdown), **quick actions** (role-shaped navigation, not authority) and a **recent activity** panel reading `/api/v1/dashboard/audit` (unknown actions render as their own slug rather than disappearing). Response also reports `facility_today` so the screen can state which calendar the day belongs to. 13 i18n keys added in `bn` **and** `en` | **TESTED (frontend) — endpoint tests UNRUN here** | 15 new rule tests (`tests/dashboard-policy.test.mjs`) + 10 new source-contract tests (`tests/dashboard-page.test.mjs`) + MP-07's 3 tile guards still green → **`tests 28 · pass 28 · fail 0`**; frontend suite `409/405/2/2` → **`434/430/2/2`** (+25 tests, +25 passes; the two reds remain the Q-3 pair — dataset hash `6f69a0ef…7779` vs recorded `ac037c24…e51e`, and `calendar-render.test.mjs` failing to load); negative control (`selectableBranches` widened to every branch) → policy module **red** on the roster-mismatch case (expected `[]`, received both branches), `lib/dashboard.js` restored **byte-identically** (`9C20CF10…F335`) and re-ran **28/28**; `npm run build` **✓ Compiled successfully**, `/dashboard` prerendered, **6.6 kB / 99.8 kB**, exit 0 — after a first build that **failed** (`ReferenceError: user is not defined`, a declaration stranded outside the component by my own edit; disclosed in report §4.4). **Not run here:** the 6 new cases in `backend/tests/test_dashboard.py` (explicit day, `facility_today`, four unparseable inputs) — the module connects at import, so collection stops without PostgreSQL. **Blueprint §2 was not read line by line** (report O-2) | `implementation/AMSDP_MP-22_…_V1.0.md` |
+| **WP-01** (Master Programme **W1.1 + W1.2**) | **90-day synthetic demo dataset** — specification, deterministic planner, CLI/writer and runbook. Three tenants, six branches, 15 rooms, 14 doctors, 48 weekday sessions including a **19:00–23:00** evening shift, 90 days of appointments at an exact **25 % per-organisation-day cancellation quota**, and queue entries covering all six anchor-day states. Tokens come only from `allocate_daily_token`, and a serial mismatch aborts the write. `--plan` opens no database; `--apply` demands `--confirm-write` and a scratch target; `--validate` is read-only; there is **no destructive path at all**, and a source-scanning test enforces that. | **W1.1 / W1.2 IMPLEMENTED + TESTED (SQLite scratch); no PostgreSQL apply; W1.3 not started** | 33 database-free plan tests + 15 SQLite-scratch writer tests = **50 passed in 19.61 s** (with the collection-purity guard); `--plan --anchor 2026-11-28` → 5 800 appointments, 1 450 cancelled = 25.0 %, 306 queue entries | `docs/implementation/AMSDP_Wave1_Synthetic_90_Day_Dataset_Implementation_Report_V1.0.md`; runbook `docs/operations/AMSDP_Synthetic_Scenario_Runbook_V1.0.md` |
+| **WP-03** (Master Programme **W2.1 + W2.2**) | **Wave 2 verification where the code is verifiable without a server.** The evening shift is now tested rather than described: 19:00–23:00 publishes slots ending exactly at 23:00 for 15/20/30/45/60-minute durations, a 23:00 booking is outside the window, a Monday-only evening shift stays off Wednesday, a booking at 19:07 folds into 19:00, the shift recurs on ≥60 distinct days across the anchor, and local-vs-UTC date rollover is demonstrated for a western facility while the planner converts to UTC exactly once. The appointment lifecycle is asserted as a graph (every state reachable from `BOOKED`, four terminal states with no exits, nothing returns to `BOOKED`, cancellation refused after completion). Capacity release is tested against the real `common.capacity` on a scratch database: seats fill lowest-first, a full slot refuses, **a released seat is the only one that becomes re-sellable**, and a losing claim does not poison the caller's transaction. | **TESTED (database-free + SQLite scratch); service-level paths BLOCKED (B-5)** | **`24`** new tests in `tests/test_wave2_scheduling_window.py` + **`7`** in `tests/test_wave2_seat_allocation.py`; whole runnable set **`170 passed in 32.73 s`**; finding **F-W2-01** recorded (a window ending at `00:00` publishes nothing — pinned, not changed, because no approved rule needs one) | `docs/implementation/AMSDP_Wave2_and_W3.4_Token_Numbering_Implementation_Report_V1.0.md` §3 |
+| **WP-04** (Master Programme **W3.4 / MP-11**) | **Configurable token numbering — findings F-W1-01 and F-W1-03.** The prefix stopped being a derivation and became *configuration*: `resolve_numbering` validates `mode` / `scope` / `prefix` / per-doctor `doctor_prefixes` / `serial_width` and raises rather than falling back; `numbering_prefix` applies doctor → organization → historic derivation; `prefix_collisions` detects the F-W1-01 case and can check a *proposed* configuration; `token_for` gains an optional prefix and width whose defaults are **byte-identical**, so no issued token moves. `duplicate_tokens` is the read-only pre-check MP-11 demands before any UNIQUE index. The canonical allocator's SQL is untouched — one counter, one authority, no `COUNT(*)`. **Refused by name, never downgraded:** continuous mode (needs a migration) and room scope (deferred by DQD-002 / D-08). | **ADDRESSED + TESTED (F-W1-01); PRE-CHECK TESTED (F-W1-03); index and continuous mode DESIGNED, NOT IMPLEMENTED** | **`20`** new tests in `tests/test_token_numbering.py` — including all 14 synthetic doctors colliding on `SCN-DR` and a per-doctor map removing the collision, the allocator still issuing `(1, T-SCN-DR-001)` / `(2, T-SCN-DR-002)`, `queue_sequences.last_value` unaffected by configuration, a planted duplicate found, and the same string under two doctors *not* flagged. Whole runnable set **`170 passed in 32.73 s`** | `docs/architecture/AMSDP_MP-11_Token_Numbering_Design_V1.0.md`; report §5 |
+| **WP-07** (Master Programme **W4.2 / MP-16 screen**) | **Blocked-period settings screen.** The API already implemented BR §15 in full (`POST`/`GET`/`DELETE /api/v1/schedules/{id}/blocks`, `schedule.manage` on the two writes, `get_current_user` on the read, `MAX_BLOCK_DAYS = 366`, reason 3–200 chars, `doctor_id` copied from the schedule row, audit `schedule.blocked` / `schedule.block_cancelled` with before/after), so the screen is a mirror and not a second authority: the rules live in a React-free `frontend/lib/scheduling/blocks.js` (URL builders, date/window/reason validators, `readBlocks`, `schedulesFromSessions`, `pendingBlock`, `overlappingBlocks`, `pendingCancel`), and `frontend/pages/schedule-blocks.js` is branch → schedule → blocks, with a cancelled-history toggle, a create modal that **warns about overlap and still saves** (the service accepts overlaps as a union), and a cancel modal with an optional reason. **Three deliberate non-inventions, named not skipped:** no *edit* (there is no update route; a block is cancelled and re-created), *remove* means cancel (the row and its audit stay), and overlap is warned rather than refused because refusing would be a stricter rule than the server's. The body never carries `doctor_id` / `organization_id` / `branch_id`, and schedule ids come only from the branch's own `/sessions`, so neither a foreign doctor nor a foreign schedule can be named from the UI. Nav entry `/schedule-blocks` added; ~35 `blk*` keys added to the one i18n dictionary in **both** languages. **Found and repaired on the way:** `frontend/pages/queue-settings.js` was structurally broken on disk (mis-nested `setValue`, unclosed component, stray `};`) and the same brace/`return (` class of defect then hit the new page (`'import', and 'export' cannot be used outside of module code`) — a **closure regression guard** was added to the suite so a page that builds but renders nothing now fails a test | **IMPLEMENTED + TESTED (frontend rules + source contract + production build); nothing VERIFIED; backend tests BLOCKED (B-5)** | **24** tests in `frontend/tests/schedule-blocks.test.mjs` — including a test that **reads `backend/scheduling/blocks.py`** to prove the page mirrors `366 / 3 / 200` and the POST/GET/DELETE route shapes, and a body-scope test that fails if any scope field appears in a create body; frontend suite `560/558/0/2` → **`584 / 582 / 0 / 2`**; `npm run build` **Compiled successfully**, `/schedule-blocks` **4.19 kB / 140 kB**; `backend/scheduling/tests/test_schedule_blocks.py` (35) and `backend/appointment/tests/test_blocked_booking.py` (16) **collect but cannot run** — `1 warning, 35 errors in 89.46s` at setup, no reachable PostgreSQL, so the 403, the cross-tenant 404, the audit pair and "a blocked slot is refused at booking" stay unproven here | `docs/implementation/AMSDP_W4.2_Blocked_Periods_Screen_Report_V1.0.md` |
+| **WP-06** (Master Programme **W4.1 / MP-10 screen**) | **Walk-in placement settings screen.** The API already implemented BR §25 in full, so the screen is a mirror and not a second authority: the options offered are the server's `allowed_walk_in_policies`, the reserve control appears only for `reserved_capacity` and is bounded by the server's `limits`, a save carries the **changed fields only** (a no-op writes no audit row), and the server's own refusal text is shown verbatim. The platform-only option set is never built by the screen; the organization comes from the token; `org.manage` gates the controls **and** the route. Two defects were caught by the tests before the screen shipped: a double-normalisation bug that made a no-op save look like a change, and a reserve value that was silently truncated from `2.5` to `2`. | **IMPLEMENTED + TESTED (frontend rules + source contract + production build); round trip UNVERIFIED — PostgreSQL BLOCKED (B-5)** | **14** tests in `tests/queue-settings.test.mjs`; frontend suite `546/544/2/2` → **`560 / 558 / 0 / 2`**; `npm run build` **Compiled successfully**, `/queue-settings` **1.25 kB**; the `PUT` 200/403 pair and the "setting is reflected in the walk-in workflow" step need a database and stay unproven | `docs/implementation/AMSDP_MP-10_WalkIn_Config_Screen_Implementation_Report_V1.0.md` |
+| **WP-05** (Master Programme **W3.2 + W3.3 + W3.1**) | **Staff-side token slip and the complete QR workflow.** The slip is *derived*, never allocated: `queuing/slip.py` serves a read-only preview (`GET /api/v1/queue/{id}/slip`) and an audited print (`POST …/slip/print`) whose payload copies `queue_entries.token` byte-for-byte and reads the chamber from the **booking snapshot**. Print audit `queue.slip_printed` records actor, entry, token, layout and a reprint flag **derived from the append-only trail**. Identity is token-only **by construction** — the builder is never given a `Patient` row, the payload declares `identity.mode = token_only`, and `common/pii.identity_leaks` re-checks the finished payload. The QR is issued through `common.tracking_tokens` (the existing issuance code, extracted to one implementation) and rendered by `common.qr.qr_png`; the slip prints via the browser, in a 74 mm sheet with per-layout `@page` (80 mm thermal / A4), reusing `.pqt-print-block` / `.pqt-qr`. W3.3 collapsed four duplicated decisions into one each: the encoder, the URL builder (`tracking_url`), the servable predicate (`token_is_servable`) and the public payload (`public_payload`). **Finding F-W3-01 fixed**: the board and the patient page could name different "currently serving" patients (one called, one in consultation); both now use `common/queue_view.serving_entry`. **F-W3-02 open**: a doctor cannot issue a tracking QR (`appointment.modify`) — a product decision, not an invented capability. W3.1: closed-table transition tests, one allocator proven for both entry points, and `/queue-history` given the navigation entry it never had. | **IMPLEMENTED + TESTED (database-free + SQLite scratch + production build); nothing VERIFIED; PostgreSQL BLOCKED (B-5)** | **35** tests in `tests/test_queue_slip.py` + **28** in `tests/test_wave3_qr_workflow.py` + **19** in `tests/test_wave3_queue_lifecycle.py` = **82** new backend tests; runnable set **`252 passed in 25.26 s`** (170 + 82); **19** frontend tests in `tests/queue-slip.test.mjs`; frontend suite `527/525/2/2` → **`546 / 544 / 0 / 2`**; `npm run build` **compiled successfully**, `/slip/[entryId]` **2.93 kB** prerendered (after a first build that failed on my own misplaced `return`, disclosed in report §7.5). **Unrun here:** the two slip routes over HTTP, duplicate check-in over HTTP, the two-connection allocation race, the durable rate-limit bucket across workers, printer rendering and the phone-camera scan | `docs/implementation/AMSDP_Wave3_Token_Slip_and_QR_Implementation_Report_V1.0.md`; checklist `docs/operations/AMSDP_QR_Phone_Camera_Verification_Checklist_V1.0.md` |
+| **WP-02** (Master Programme **W1.1 close-out + W1.3**) | **Tenant-scoped demo accounts and role coverage.** The two open W1.1 items are closed: **35 synthetic staff accounts** derived from the spec (`org_admin` 3, `branch_admin` 6, `receptionist` 6, `assistant` 6, `doctor` 14; every doctor with an explicit `staff_doctor_assignments` row) and **12 `QueueDisplay` rows** — `branch`, `department`, `doctors` and `room` scopes × `bn`/`en`, with real `queue_display_doctors` membership. W1.3 delivered: five role journeys, **patient access only through the tracking-token flow** (no patient account exists), allowed **and** denied role tests, and a credential-safe operator guide. Passphrases are resolved at write time from `AMSDP_SCENARIO_PASSWORD_<ROLE>` and stored as bcrypt hashes only — the plan carries **no** credential, and the planner scans itself to prove it. `seed_demo.py` and its six deployed accounts are untouched. **No schema change, no migration, no frontend file, no service restart.** | **W1.1 closed; W1.3 IMPLEMENTED + TESTED (database-free + SQLite scratch); PostgreSQL BLOCKED (B-5)** | **`119 passed in 35.01 s`** = 49 database-free plan tests (+16) + 23 SQLite-scratch writer tests (+8) + **45 new role/tenant tests** + 2 collection-purity tests; `--plan --anchor 2026-11-28` → 35 accounts, 20 assignments, 12 boards (branch 3 / department 3 / doctors 3 / room 3; bn 6 / en 6), 6 memberships, 0 plan violations; the 5 800-appointment / 25.00 % shape is unchanged | `docs/implementation/AMSDP_W1.1_Closeout_and_W1.3_Role_Coverage_Implementation_Report_V1.0.md`; guide `docs/operations/AMSDP_Demo_Account_Operator_Guide_V1.0.md` |
+| **WP-08** (Master Programme **W4.3 / MP-17 screen**) | **Doctor mobile duplicate-policy settings screen.** MP-17 shipped the rule (`GET`/`PATCH /api/v1/orgs/{id}/doctor-mobile-policy`, read for `doctor.manage`, write for `org.manage` **plus** `is_super_admin`, audited `organization.doctor_mobile_policy.update`) with no screen, so the allowance could only be changed by hand. The screen is a mirror, not a second authority: the rules are a React-free `frontend/lib/doctors/mobile-policy.js` (`DEFAULT_ALLOW_DUPLICATE = false`, `POLICY_OPTIONS` unique/allow with hint keys, `policyPath`, `readView`, `draftFrom`, `pendingChanges`, `isDirty`, `buildUpdate`, `mayReadPolicy` / `mayChangePolicy`, `noticeKeyFor`), and `frontend/pages/doctor-mobile-policy.js` is one GET on mount, two radios, a save and a cancel. **The read rule comes from the server, never from the screen:** only a literal `true` counts as *allow* — a missing, non-object or non-boolean block reads as *unique*, mirroring `get_doctor_mobile_policy`, and the radio is *not* the authorization (a disabled input is a rendering, not a gate). **Two distinct refusals, named rather than merged:** no `doctor.manage` → the screen states it cannot read the rule and issues no request; can-read-cannot-change → radios disabled and BR §9.7 stated in the server's own terms. The PATCH body carries `allow_duplicate_mobile` and nothing else — no `organization_id`, no `updated_by`, no `updated_at` — and a save is offered only when the draft differs, so a no-op writes no audit row. The screen states in both languages that a change is **prospective** (no doctor row is created, merged or deleted; withdrawing the allowance leaves existing duplicates because appointments and audit reference them). Nav entry `/doctor-mobile-policy` added for `doctor.manage` / `org.manage`; **19** `dm*` keys in **both** `bn` and `en`. **Found and repaired on the way:** `frontend/tests/queue-settings.test.mjs` carried two stray `});` that had closed tests early, so its asserts were running as bare statements at file scope — repaired, and the closure guard extended to the new page | **IMPLEMENTED + TESTED (frontend rules + server mirror + source contract + production build); round trip UNVERIFIED — PostgreSQL BLOCKED (B-5)** | **22** tests in `tests/doctor-mobile-policy.test.mjs`, all green — including backend-mirror asserts read from `backend/doctor/profile.py` (the two route capabilities, the `only a platform administrator may change the doctor ` refusal, `"no changes supplied"`, the audit name/target/`before`/`after`, `updated_at`/`updated_by` set server-side, the org-scoped `require_org_access` check, and the absence of `data.organization_id`) and i18n parity (every used key present and non-empty in both languages); frontend suite **`606 / 604 / 0 / 2`** (`var/w43_fe_tests.txt`; 584 + 22); `npm run build` **Compiled successfully**, `/doctor-mobile-policy` **1.71 kB / 113 kB** (`var/w43_build.txt`). **Not run here:** the 12 API tests in `backend/tests/test_doctor_mobile_duplicates.py` and any live browser round trip — `5433`/`55432` unreachable, so the `403` gate, the audit `before`/`after` and the persisted `updated_at` stay unproven | `docs/implementation/AMSDP_W4.3_Doctor_Mobile_Policy_Screen_Report_V1.0.md` |
+| **WP-09** (Master Programme **W4.4 / MP-23 export**) | **Operational report CSV export** (BR §43). The report was readable on screen and could not leave it. The figures are now **computed once** — `reports.py::_build_report` was extracted verbatim and both `GET /operational` and the new `GET /operational.csv` call it — and rendered by a new `appointment/report_export.py` (fixed `section,metric,key,value` header, UTF-8 **BOM** for Excel, RFC 4180 **CRLF**, `csv.writer` quoting, `safe_cell` neutralising `= + - @ TAB CR` after leading spaces and through a smuggled BOM, `None` as an **empty cell and never `0`**, whitelisted `download_filename` / `content_disposition`). The route adds **download headers only** — `no-store`, `nosniff` — and keeps `require_permission("appointment.read")`, the same five validated filters and the same 422s; **no `report.export` capability was invented**. The browser never assembles a file: `lib/report-export.js` rewrites `reportQuery()`'s own output into the file URL, reads the server's filename, maps each refusal to its own message and saves the server's blob verbatim, returning `false` when there is no document instead of claiming a download | **IMPLEMENTED + TESTED (DB-free backend, frontend, build) — the 21 API tests, the live figure comparison and the open-the-file check are BLOCKED (B-5) / NOT VERIFIED** | `backend/tests/test_report_export.py` — **`44 passed`** (`var/w44_be_tests.txt`; 0.08 s on the re-run), including an AST guard that fails if the CSV route grows a query of its own; **negative control** (`"@"` removed from `TRIGGER_CHARS`) → **`3 failed, 41 passed`**, restored byte-identically (SHA-256 `1D8AF8F2…76FB` before and after), re-ran **44 passed**; `frontend/tests/report-export.test.mjs` **21 passed**, and the full frontend suite **`627 / 625 / 0 / 2`** (from `606 / 604 / 0 / 2`, +21); `npm run build` **Compiled successfully**, `/reports` **7.71 kB / 128 kB** (`var/w44_build.txt`); an in-process `TestClient` run of the real route returned **200**, `text/csv; charset=utf-8`, `attachment; filename="amsdp-operational-report_2026-03-10.csv"`, `no-store`, `nosniff`, BOM, **51 CSV lines and 0 bare LF**, wrote `=1+1` as `'=1+1`, kept a Bangla booking source intact and an undefined average empty rather than `0`. **Not run:** `backend/tests/test_report_export_api.py` collects **21 tests** but every one errors at fixture setup (PostgreSQL unreachable) — BLOCKED, not passing | `implementation/AMSDP_W4.4_Operational_Report_CSV_Export_Report_V1.0.md` |
+| **WP-10** (Master Programme **W4.5 / MP-46 denial evidence**) | **Denial accounting, pinned where no database is needed.** MP-46's evidence requirements — how many rows per refusal, which fields, no duplicate generic row, and no credential or forged identity anywhere in them — are properties of two pure pieces: `common/denial_audit.denial_record` (payload construction from the **verified token's claims**, the method, a redacted path truncated to 200 characters, and an `x-request-id` truncated to 64 — nothing else from the request is read) and `DenialAuditMiddleware` (the single recording site, which strips its own `x-amsdp-denial-audit` marker and skips the generic row when a domain route already wrote one). A new `backend/tests/test_denial_audit_contract.py` pins both with **no session at all**, so the contract keeps its guard while **B-5** keeps the persistence half unrun. It also states, from source, what the live run must confirm: `_require_manage` runs **before** the tenant-scoped lookup, so a caller without `queue.display.manage` gets `403 "insufficient permissions"` whatever id it names, and a caller that holds it gets `404 "not found"` identically for missing, cross-branch and cross-tenant — and `_denied` writes its row **before** raising, so a refusal cannot outrun its row. **No production code change, no schema change, no migration, no frontend change; `common/denial_audit.py` was mutated twice for negative control and restored byte-identically (SHA-256 `8F7C6847…DA770`, `git status` clean)** | **IMPLEMENTED + TESTED (contract, database-free) — live denial evidence PENDING (D-10 authorisation) and the persistence half BLOCKED (B-5); NOT VERIFIED** | `backend/tests/test_denial_audit_contract.py` — **`18 passed`** (`var/w45_denial_contract.txt`): one row per refusal, two refusals two rows, 200/500 none, a domain-marked denial **zero** generic rows, the marker header absent from the response, `401` logged instead of stored, the payload key set asserted **exactly**, and no token/cookie/query-string/PII in any row — including **no row at all** for a missing token, a non-JWT, an expired token or a **forged signature**; negative controls: marker suppression removed → `1 failed, 17 passed` (`var/w45_mutation1.txt`), path redaction disabled → `1 failed, 17 passed` (`var/w45_mutation2.txt`) | `testing/AMSDP_MP46_Live_Denial_Evidence_Procedure_V1.0.md`; `implementation/AMSDP_W4.5_MP46_Denial_Evidence_Contract_Report_V1.0.md` |
+| **WP-11** (Master Programme **W5.1 / MP-09**) | **Priority management** (BR §28) implemented end to end without inventing a permission or a second ordering authority. State is five additive columns on `queue_entries` (`priority_level` 0/1 — **not** a severity scale, §28.5; `priority_reason` bounded 3–200; `priority_set_at`/`_by`; append-only `priority_history`). Ordering is still `position`: under the facility policy `front_of_queue` (default) an assignment moves the row to the **end of the existing priority block** through the ordinary path — `position_history` plus one `queue.reposition` audit row per moved row — and under `flag_only` it moves nobody; **removal never moves the patient** (§27.4/§27.6). One route `POST /api/v1/queue/{entry_id}/priority` (`assign`/`remove`, bounded single-line reason) answering 403 → 404 → 422 in that order, with `queue.priority.assign`/`.remove` audit rows carrying actor, role, reason and before/after `{priority_level, priority_reason, position}`, and `queue.priority.denied` for every refusal (one row, `X-AMSDP-Denial-Audit`). Capability is the matrix's **`queue.reorder`**, decided inside the route before the lookup; **no new capability, no matrix edit**. Facility policy read through `get_priority_policy` (never raises, never widens) and written on the existing queue-policy `PUT` (`org.manage`, audited). Frontend: a Priority badge and a `requireReason` toggle gated on `can('queue.reorder')`, plus the policy radios on `/queue-settings`; 21 i18n keys in both languages. The public board is deliberately **unchanged** — it reads `position` and publishes no clinical flag | **IMPLEMENTED + TESTED (contract, database-free) — 27 behavioural tests BLOCKED (B-5); NOT VERIFIED** | `backend/tests/test_queue_priority_contract.py` — **`46 passed in 1.54 s`** (`var/w51_contract_tests.txt`): action parsing, the bounded reason (incl. Bangla, CR/LF/TAB), the insertion point, `plan_move` on a **gapped** queue (unique, order-preserving), the payload, the role matrix answering yes/no and that **no capability contains "priority"**, the policy fallbacks, exactly one route, "orders by position and nothing else", the five columns and the migration's `f2c8d1a4b907 → e1b7c4a9d236` idempotent chain. `backend/tests/test_queue_priority.py` — **`27 errors in 88.50 s`**, every one at fixture setup, `postgresql+psycopg2://amsdp@127.0.0.1:5433 … Connection refused` (`var/w51_db_tests.txt`) — BLOCKED, not skipped. `tests/test_queue_priority_contract.py tests/test_denial_audit_contract.py` → **`64 passed`**; `tests/ --collect-only` → **`781 collected`**. Frontend `tests/queue-priority.test.mjs` **12 passed**; whole suite **`639 / 637 / 0 / 2`**; `npm run build` **Compiled successfully**, `/queue` 20.2 kB / 155 kB, `/queue-settings` 3.04 kB / 115 kB. **Not applied:** the migration; **not run:** any browser session, service start, deploy, commit or push | `implementation/AMSDP_W5.1_MP09_Priority_Management_Report_V1.0.md` |
+| **WP-12** (Master Programme **W5.2 / MP-13**) | **Controlled overbooking** (BR §22) implemented as the approved rule it already was — *not* as a new policy. BR §22 is eight explicit clauses (configurable and disabled by default; facility limits within platform limits; scoped by doctor/schedule/date/branch/model; only authorised users; reason + audit; normal capacity distinguishable from additional; no tenant bypass; clear refusal), reinforced by **§17.4** ("unless authorized overbooking applies") and **§23.7–8/§51** (atomic capacity, concurrency-safe). Design: `limit = capacity + allowance` is handed to the *existing* seat guarantee, so `slot_allocations`' `UNIQUE (doctor_id, appointment_date, slot_key, seat_number)` still refuses two racing transactions — the guard is **extended, never skipped**, and with no policy configured it answers the identical `slot_full` sentence it always did (existing capacity tests untouched). New capability **`appointment.overbook`** required **no matrix edit**: receptionist/doctor/assistant hold explicit capabilities only, so the people who book cannot overbook, while `branch_admin`/`org_admin`/`super_admin` (who configure the limit per §22.2) hold `appointment.*` — the split the rule assumes, asserted by contract tests and deliberately **not** added to `DELEGABLE_CAPABILITIES` (**O-W5.2-1**). Two additive columns (`is_overbook` `NOT NULL DEFAULT false`, `overbook_reason` 200) + migration `b8e4c1a7d930` on the W5.1 head `f2c8d1a4b907`; one `appointment.overbooked` audit event per act with actor, role, reason and `before {normal_capacity, booked, allowance, scope}` / `after {seat, limit, extra_used, allowance_remaining, path}`. Enforced identically on **booking, reschedule and transfer** through one gate → plan → record trio, with the allowance always read from the organization's policy, never from the request; the capability is decided **before** any lookup. Policy written on the existing audited `GET`/`PUT /orgs/{id}/appointment-config` (`org.manage`), bounded `1..5`, validated against this tenant's own doctors/branches, with a **merge hazard found and closed**: a later `unscheduled_daily_limit` write would have erased the overbooking policy | **IMPLEMENTED + TESTED (contract, database-free) — 33 behavioural tests BLOCKED (B-5); NOT VERIFIED** | `backend/tests/test_overbooking_contract.py` — **`54 passed in 0.74 s`**: defaults and bounds, eleven malformed blocks, four scope dimensions, `limit = capacity + allowance` over a matrix, a simulated 20-request race filling exactly `capacity + allowance` seats, the capability matrix, the three §22.8 refusals, the three routes' wiring, the unchanged `slot_full` text, model + migration chain; **two real defects found by the tests and fixed** (a corrupt config block raised `AttributeError`; a malformed date bound was silently treated as *no* bound — both now fail closed). `test_overbooking_api.py` **`33 errors in 81.91 s`**, all at fixture setup (`127.0.0.1:5433`), **BLOCKED (B-5)**. W5.1 + W4.5 contracts re-ran green alongside (**`118 passed`**); `--collect-only` over `backend/tests` + `backend/appointment/tests` → **`1050 collected`**. Frontend `tests/overbooking-refusal.test.mjs` **6 passed**; whole suite **`645 / 643 / 0 / 2`** (one existing refusal-code count raised 17 → 20 with the reason written into the test); `npm run build` **Compiled successfully** (`var/w52_*`). Route probe (no database): all three surfaces **`401`** | `docs/implementation/AMSDP_W5.2_MP13_Overbooking_Report_V1.0.md` |
+| **WP-13** (Master Programme **W5.3 / MP-14 + W5.4 / MP-15**) | **No-show grace and the cancellation deadline** — two rules about *time*, implemented together because they share one policy block, one module pattern and one hazard. BR §20/§21 and §19 are already explicit, so nothing was invented. Two pure modules that **cannot change a status**: `appointment/attendance.py` (`evaluate` at any boundary minute, `inapplicable_reason` → `closed`/`present`/`no_slot`, two refusals) and `appointment/cancellation.py` (`evaluate`, `late_message`). The indication is **computed from the stored row, the configured grace and the facility clock**, never stored — which is what makes BR §20.3 (never assert a patient failed to attend) structural: the only writer of `NO_SHOW` is the staff route, asserted in the tree. `POST …/no-show` keeps `appointment.modify` (BR §20.4's "authorised staff" — **no new capability invented**) + reason, and now refuses `no_show_too_early` before the grace and `no_show_not_applicable` for a present/closed/no-slot record. `POST …/cancel` keeps its two requirements and adds §19.4's elevated permission **inside a configured deadline only** — `appointment.cancel_late`, held by the administrative roles via `appointment.*`, **no matrix edit**, not delegable (O-W5.4-1); with no deadline (the default, `0`) BR §19.8 keeps today's behaviour. New `GET …/attendance` returns the indication with its graces plus `no_show_confirmation {actor, at, reason}` read from `status_history`. `_apply_status_transition(detail=)` takes **server-computed** numbers and `AppointmentStatusUpdate` has no `detail` field, so a body cannot write to the append-only trail; `_write_status`/`_finish_status_change` keep F-07's single write. Three policy keys on the existing audited endpoint (grace 15, late grace **0** per §21.6, cutoff **0** per §19.8) with all four policy groups written every time — W5.2's erasure hazard extended and closed | **IMPLEMENTED + TESTED (contract, database-free) — 17 behavioural tests BLOCKED (B-5); NOT VERIFIED** | `backend/tests/test_attendance_cancellation_contract.py` — **`42 passed`**: every boundary asserted exactly (including *at* the grace and *at* the cutoff), present/closed/no-slot, timezone-aware-`now` equivalence, malformed config, capability matrix, and the structural guarantees (one `NO_SHOW` writer, no `detail` on the model, both gates carrying their numbers). Four contract suites together **`160 passed in 1.88 s`** (`var/w53_contract_tests.txt`). `test_attendance_cancellation_api.py` **`17 errors in 43.74 s`**, all at fixture setup (`127.0.0.1:5433`), **BLOCKED (B-5)**. **Two defects found by the tests and fixed:** a negative overdue clamped to zero made a patient "late" *before* their appointment under a zero late grace; and the cutoff boundary was under-specified until a test forced it (now: *at* the cutoff is ordinary, one minute nearer is late). Frontend `tests/attendance-refusal.test.mjs` **4 passed**; whole suite **`649 / 647 / 0 / 2`** (count guard 20 → 23, reason recorded); `npm run build` **Compiled successfully**; route probe **`401`** on all four surfaces | `docs/implementation/AMSDP_W5.3_W5.4_MP14_MP15_Attendance_And_Cancellation_Report_V1.0.md` |
+| **WP-14** (Master Programme **W6.1 / MP-04**) | **Voice-pack audition — the operation that was a label.** Inspection first: upload validation (itemised `422 {problems[]}`), `validate → submit → approve → reject → publish → retire` (one audit action per step, approval `platform.admin` only), versioning (unique `(org, language, voice_name, version)`, `next_version`, `409` on overwrite), platform/organization scoping (non-disclosing `404`), Bangla/English assets, and the queue call → per-entry announcement claim (server `call_event_id`) were **already complete**. The gap was **audition**: `GET …/preview` returns a descriptor and no sound, while the button was already labelled *Audition*. The blocker is technical and was documented rather than worked around: the asset route is Bearer-authenticated, so `<audio src>` would be `401` — the bytes are fetched with the caller's own header and played from an object URL revoked on every exit. New `frontend/lib/voice-pack-audition.js` (**13 199 B / 382 lines**, pure: `auditionPath` with `SEGMENT_RE` parity against `voice_pack_policy.SAFE_SEGMENT_RE`, `auditionClips`, `createAuditionController` with single-flight + `BUSY` + stop-cancels-the-fetch), `components/voice-packs/PackAudition.js` (**6 663 B / 167 lines**, controller created after mount, honest "not proof of audibility" sentence), 14 i18n keys in both languages. **Backend unchanged.** The terminal still speaks the bundled catalogue, not the published/configured pack — raised as **O-W6.1-3** with the prefetch-vs-per-call decision, not half-wired | **IMPLEMENTED + TESTED (frontend rules + source contract + production build) — audibility PENDING, NOT VERIFIED, NOT ACCEPTED** | `tests/voice-pack-audition.test.mjs` — **25 passed** (`var/w61_audition_tests.txt`); frontend suite `649 / 647 / 0 / 2` → **`674 / 672 / 0 / 2`**; `npm run build` **Compiled successfully**, `/voice-packs` **10.2 kB / 132 kB**; `test_voice_pack_policy.py` **`50 passed in 0.13 s`**; `test_voice_packs_api.py` **BLOCKED (B-5)** | `docs/implementation/AMSDP_W6.1_MP04_Voice_Pack_Audition_Report_V1.0.md` |
+| **WP-15** (Master Programme **W6.2 / MP-47**) | **The version history nobody could see.** `policy.versions_of` existed and was unit-tested with **no consumer**, so `v1 published` and `v2 draft` rendered as two unrelated packs, the rollback target was invisible, and the number the next upload would take was a guess that could `409`. New read-only `GET /api/v1/voice-packs/{pack_id}/versions` (`voice_packs.py` **34 376 B / 772 lines**): family = the **unique-constraint tuple**, `_visible_or_404` first, `org.read` (the capability the library list already requires — **no new capability**), `policy.versions_of` + `policy.next_version` + `policy.check_selectable` per caller, and **no `commit`, no audit write** (a read must not touch the trail). Frontend: `versionRows(history, selectedId)` in `lib/voice-pack-admin.js` (**15 366 B / 398 lines**) orders newest-first, labels from server flags, and documents its one fallback (an older server without `current` → the id on screen); `VersionList` in `pages/voice-packs.js` (**25 878 B / 637 lines**) renders history + next version; the history is a **second independent read** whose failure cannot hide the pack. Scope deliberately not duplicated: no upload form (O-W6.1-2), no second rollback button (O-W6.2-1) | **IMPLEMENTED + TESTED (frontend rules + source contract + production build) — route UNVERIFIED (B-5), NOT ACCEPTED** | `tests/voice-pack-versions.test.mjs` — **12 passed** (`var/w62_versions_tests.txt`); frontend suite **`686 / 684 / 0 / 2`** (+12); `npm run build` **Compiled successfully**, `/voice-packs` **10.6 kB / 133 kB**; `test_voice_pack_policy.py` **50 passed** | `docs/implementation/AMSDP_W6.2_MP47_Voice_Pack_Version_History_Report_V1.0.md` |
+| **WP-16** (Master Programme **W6.3 / MP-30**) | **Handoff: verification, and deliberately no code.** MP-30 is defined by PO-01 (`AMSDP_Phase_Model_V1.1.md`) as verification of the existing handoff surfaces with **no new clinical feature**, so the window inspected four surfaces and wrote nothing: front desk → clinician (`queuing/main.py` `_TRANSITIONS`/`ACTIVE_STATUSES`), call identity → announcement (`queuing/events.py`, `queuing/announcements.py` claim), clinician → patient on wall **and** phone from one rule (`common/queue_view.serving_entry` imported by both `queuing/display.py` and `appointment/tracking.py` — F-W3-01 already closed), and the async notification handoff (`common/notifications/*`, platform allow-list default **`mock`**, so nothing leaves the host without authorisation). **No missing behaviour was demonstrated**, so W6.3's "implement only for a demonstrated gap" produced no change; the one real gap found in Wave 6 is in the announcement *content* path (**O-W6.1-3**), not the handoff path | **VERIFIED BY INSPECTION + CONTRACT TESTS — live round trip BLOCKED (B-5), human handoff trial PENDING, NOT ACCEPTED** | `queuing/tests/test_queue_events.py` **`16 passed in 0.03 s`**; `tests/test_tracking_tokens.py` **17 errors** and `tests/test_tracking_rate_limit.py` **5 failed**, every one a PostgreSQL refusal at `127.0.0.1:5433` (`var/w63_handoff_tests.txt`); frontend queue/board/tracking contracts inside **`686 / 684 / 0 / 2`** | `docs/implementation/AMSDP_W6.3_MP30_Handoff_Verification_Report_V1.0.md` |
 
 
+
+
+
+
+
+
+
+
+
+**ENVIRONMENT CORRECTION, 2026-11-28 (WP-01 window) — `55432` is listening but not
+answering.** The note below records that port `55432` answered for an earlier window.
+On this host today the socket still **accepts** a TCP connection but the PostgreSQL
+handshake never completes (`psycopg2`: `connection to server at "127.0.0.1", port 55432
+failed: timeout expired`, with `connect_timeout=4`), and `5432`/`5433`/`5434` are closed.
+That is what a stale port-forward with no live backend looks like. **Consequence for
+WP-01:** the 90-day synthetic dataset was proven against an **in-memory SQLite scratch
+database**, not PostgreSQL, and no row of it is graded VERIFIED. Do not treat a
+successful socket probe as evidence that a database is usable.
 
 **Why MP-05 is VERIFIED and MP-06/MP-07 are not.** MP-05 has a second, independent artefact: rows read back
 from the database *and* a live HTTP `200`/`404` pair produced by the app's own client against that database.
@@ -87,7 +121,7 @@ supersedes them. Nothing was promoted to VERIFIED; one grade fell.
 | **B-1** | **Live demo re-seed** (`backend/seed/seed_demo.py` against the deployed database) | It is a state-changing production action, and the master plan **forbids** it: Amendment A-2 §E.5 — *"Do not restore or reseed the live database… restoring production is not authorised by any document."* This host also has no container access to the deployment and no live DB credential | An explicit owner authorisation for that specific act, issued with deployment access. Until then the live `staff_doctor_assignments` table stays empty and the live doctor login reaches no queue |
 | **B-2** | **D8 live runtime verification** | No live credential and no reachable browser from this host | A credential and a reachable environment, or an owner-run verification whose output is returned |
 | **B-3** | **Live DQDS midnight observation** (the real 23:59→00:00 Dhaka boundary) | Same as B-2; the rollover is currently proven only by a pinned-clock test | A boundary observation on a live or reconstructed environment |
-| **B-4** | **Live database revision read — MP-01's remaining half** | The live deployment is reachable (`:8110`, `:3100` HTTP 200; `:5433` open), but **no database credential exists on this host**: `POSTGRES_PASSWORD` / `AMSDP_DATABASE_URL` are unset, `.env.local` holds API keys only, and a connect attempt returns `fe_sendauth: no password supplied`. The plan forbids an unconditional upgrade | The credential, plus owner authorisation for MP-01's conditional `upgrade`. **Correction, 2026-11-25 (decision pack §2.1/§4.1):** the drift is smaller than this row first suggested — the **committed** tree's head is `c4d8e2a91f60`, which *is* the recorded live revision; the working tree is one revision ahead only because MP-16's `b2e5c7d91a04` migration is **untracked**. A live migration is therefore a consequence of committing the work packages, not a pre-existing gap. The read is still required to confirm the live value from the system itself |
+| **B-4** | **Live database revision read — MP-01's remaining half** | The live deployment is reachable (`:8110`, `:3100` HTTP 200; `:5433` open), but **no database credential exists on this host**: `POSTGRES_PASSWORD` / `AMSDP_DATABASE_URL` are unset, `.env.local` holds API keys only, and a connect attempt returns `fe_sendauth: no password supplied`. The plan forbids an unconditional upgrade | The credential, plus owner authorisation for MP-01's conditional `upgrade`. **Correction, 2026-11-25 (decision pack §2.1/§4.1):** the drift is smaller than this row first suggested — the **committed** tree's head is `c4d8e2a91f60`, which *is* the recorded live revision; the working tree is one revision ahead only because MP-16's `b2e5c7d91a04` migration is **untracked**. A live migration is therefore a consequence of committing the work packages, not a pre-existing gap. The read is still required to confirm the live value from the system itself. **Read taken, 2026-11-30 (§38):** the live value is **`e1b7c4a9d236`**, obtained over SSH with `docker compose exec -T db psql` — no credential on this workstation was needed, so the *read* half of B-4 is closed and the 2026-11-25 figures above are superseded. The live value equals the head of the **committed** tree at `HEAD 32ae59a` (nineteen tracked version files); the **working tree** is two migrations ahead, both untracked (W5.1's `f2c8d1a4b907`, W5.2's `b8e4c1a7d930`). The *migration* half of B-4 remains **open and unauthorised** (§13.5) |
 
 These are recorded as blocked, not as done. No claim in any report depends on them succeeding.
 
@@ -364,7 +398,7 @@ state that replaces it.
 |---|---|---|---|
 | **MP-30** | GATED (undefined) | **IMPLEMENTATION-READY as a verification task** | Definition published; its negative-path checks are executable, but it cannot close until MP-25's acceptance cell is met (B-4) |
 | **MP-34** | GATED (PO-09) | **IMPLEMENTED — awaiting owner review** | The annotation set, the PO-11 note and the PO-12 register are all applied; two residual items: the register's V2.5 family column (**R-1**) and **QUE-005**, the one surviving P0 |
-| **MP-33** | GATED | **BLOCKED** | CI cannot first go green on work that is not pushed, and O-3 forbids pushing |
+| **MP-33** | GATED | **BLOCKED on push + an observable CI run** — OA-1 **local commits are complete** (5 commits, `71226e8..32ae59a`, unpushed); CI cannot first go green on work it cannot see, and O-3 still forbids pushing |
 | **MP-09, MP-13, MP-14, MP-15** | GATED | **AUTHORISED, NOT STARTED** | PO-04 gates them on the first clean rehearsal |
 | **MP-24, MP-25, MP-35…MP-46** | BLOCKED (B-4) | **BLOCKED (B-4)** unchanged | No credential; PO-10's window is the access path |
 | **MP-04** | Voice-pack administration UI (W3) | **IMPLEMENTED, TESTED (frontend), BUILT — not browser-verified** | 26 Nov 2026 **Option B**. `frontend/tests/voice-pack-admin.test.mjs` **17 pass**, `frontend/tests/permissions-mirror.test.mjs` **4 pass**; `next build` exit 0 with `/voice-packs` (7.91 kB) in the route table. Five defects closed in the second pass (report §0): the page was unreachable for `org_admin` (`org.read` missing from the client mirror); `super_admin` was refused on a tenant's pack, leaving `pending_review` unapprovable from any screen; the refusal-translation table keyed on machine tags the policy never emits; the "inherited" hint read a field the organisation route never sends; and rollback had no caller. `organization/tests/test_voice_packs_api.py` **NOT EXECUTED** (no PostgreSQL) | `AMSDP_MP-23_MP-04_Implementation_Report_V1.1.md` §2, §5 |
@@ -382,8 +416,10 @@ state that replaces it.
 >   accepted**: the annotation set, the PO-11 note and the PO-12 register are applied. The "GATED (PO-09)"
 >   wording is stale. Residual items: the V2.5 family column (**R-1**) and **QUE-005**, re-classified in §17.3
 >   as implementation-present / acceptance-outstanding rather than a code defect.
-> - **MP-33** — **not** gated on an owner decision and **not** closed: **BLOCKED on OA-1** (commit/push
->   authorisation), which was **not granted** in the 2026-11-27 answer. No MP-33 code changed.
+> - **MP-33** — **not** gated on an owner decision and **not** closed: **BLOCKED on push authorisation and an
+>   observable CI run**. OA-1's local commits are now **complete** (five commits, `71226e8..32ae59a`, unpublished), so
+>   the commit half of the old blocker is discharged; what remains is a push (O-3 still withholds it) and a CI run that
+>   can observe the branch. No MP-33 code changed. Corrected 2026-11-28 (§23).
 > - **MP-09, MP-13, MP-14, MP-15** — **SEQUENCED**, not GATED: PO-04 authorises them on the first clean
 >   rehearsal; none has occurred, so they are not started.
 >
@@ -1001,7 +1037,7 @@ does **not** convert the earlier write into an authorised act. Preserved as **RO
 |---|---|---|
 | **MP-30** | GATED (undefined) | **IMPLEMENTATION-READY as a verification task; BLOCKED on live evidence** — **PO-01 is CLOSED** (T-3) |
 | **MP-34** | GATED (PO-09) | **IMPLEMENTED — awaiting Product Owner review/acceptance** — **PO-09 is CLOSED** (T-4, RO-04) |
-| **MP-33** | GATED / BLOCKED on CI | **BLOCKED on OA-1** (commit/push) — no owner decision outstanding, no code defect (RO-04) |
+| **MP-33** | GATED / BLOCKED on CI | **BLOCKED on push + an observable CI run** — OA-1 local commits **complete** (`71226e8..32ae59a`, 5 commits, unpublished); remote CI cannot observe an unpublished branch; no owner decision outstanding, no code defect (RO-04) |
 | **MP-09, MP-13, MP-14, MP-15** | GATED (PO-04) | **SEQUENCED** — PO-04 authorises them on the first clean rehearsal; none has occurred |
 | **QUE-005** | "the one surviving P0" | **Implementation present; acceptance outstanding** — the reorder guard at `backend/queuing/main.py:651`–`:668` validates permission, organisation scope and queue homogeneity (T-8) |
 | **MP-24 coverage** | "no backend test existed" | **Eight queue-history tests already existed** at `backend/queuing/tests/test_queue.py:1141`–`:1250`; the 27 Nov file extends coverage (RO-01) |
@@ -1452,10 +1488,10 @@ a silent change to the tally in §17.2.
 | Item | State | What is still missing |
 |---|---|---|
 | **D-3** | CLOSED as a defect — IMPLEMENTED, TESTED | VERIFIED |
-| **T-10** | IMPLEMENTED · collection-level TESTED (now guarded) · execution-level **NOT RUN** | Run A of the T-10 plan |
+| **T-10** | IMPLEMENTED · collection-level TESTED (now guarded) · execution attempted: **NOT GREEN** (Run A, 37 failed) — execution-level TESTED withheld | Run A of the T-10 plan; F-03 investigation |
 | **MP-04** | PARTIAL (backend only, 25 tests) | browser session — OA-8 / B-2 |
 | **MP-46** | TESTED | capability negative control (Run B), live check, ACCEPTED |
-| **MP-33** | BLOCKED | **OA-1**, and a push if CI is to observe the tree |
+| **MP-33** | BLOCKED (push + observable CI run) | OA-1 **local commits complete** (`32ae59a`, 5 commits, unpublished); CI still needs push authorisation to observe the tree |
 | Everything else | unchanged from §17.2's 48-row tally | as §17.5 records |
 
 **Nothing was promoted.** No VERIFIED, no ACCEPTED, no grade raised on the strength of a plan.
@@ -1514,5 +1550,1362 @@ work submitted for review before execution.
 
 
 
+
+
+## 22. Fifth window, third sitting — OA-1 executed, T-10 executed, OA-8/B-2 blocked
+
+The owner answered §21's requests: Sequence A approved; local commit authorisation granted with `.clinerules` excluded and
+an explicit docs allowlist; hunk-splitting approved; OA‑3 granted for `amsdp_t10_a_1127` and `amsdp_t10_b_1127` on
+`127.0.0.1:55432` only, guard-first, both retained; OA‑8/B‑2 granted for the isolated `amsdp_demo` overlay. Push was
+explicitly withheld.
+
+**OA-1 — five commits, each gated on its exact `numstat`**
+
+| # | Hash | Files | Ins/Del |
+|---|---|---|---|
+| A‑1 | `d721178937eda1780ef0d0ed9ff26b0cdd7dcecf` | 3 | 96 / 13 |
+| A‑2 | `ffc3346bc2e4ab0b7da2c020739478f2fbdb8ab6` | 2 | 40 / 3 |
+| A‑3 | `1f168824a7ab94b5b37553b41175e693e828a167` | 2 | 28 / 3 |
+| A‑4 | `c6886cf88b2165c25853573ef5f7413185adfcc7` | 9 | 463 / 50 |
+| A‑5 | `32ae59a4f42ddbf9dc70d5515d20965e9f3ef16f` | 14 | docs only |
+
+All five gates matched on the first attempt. Aggregate `71226e8..HEAD` = 28 files, 6,156 insertions, 69 deletions; the
+−69 confirms no documentation or `.clinerules` deletions were swept in. Branch is **ahead 5 and unpublished**; the
+working tree afterwards is exactly ` M .clinerules`.
+
+**T-10 — executed; Run A is red and that is the result**
+
+- Guard run before every pytest invocation; both databases migrated to `e1b7c4a9d236 (head)`; both retained.
+- Run A: **37 failed, 1034 passed in 1183.72 s (19:43)** — inside the 20‑minute bound.
+- Collection purity held (0 collection errors; the new guard passed inside the run).
+- **F‑03 (new):** fixtures seed org/branch/doctor but not the `doctor_branches` link the branch-scoped display query needs
+  — `0` links for `dqds-doc-1/2` and `m5-doc` vs 14 elsewhere. Reproduced by running the worst module alone (14 failed,
+  80 passed in 16.49 s). The developer database had supplied those rows by accident.
+- Run B: the plan's `-k` selector chose 5 tests, not 2, so the gate stopped the control, the source was restored
+  byte-exact, and the owner approved an explicit two-node-ID selector. Mutated: **2 failed**. Restored (SHA‑256 identical):
+  **2 passed**.
+
+**OA-8/B-2 — not executed.** This host has no Docker CLI, no Docker Desktop, no Podman; ports 3100/5433/8116 free; no
+`.env`. No compose command, image pull, container action or browser was attempted, and O‑1 was not contacted.
+
+**What this sitting does not claim.** No push, deploy or remote operation. No database dropped. No status promoted: MP‑04
+PARTIAL, MP‑46 TESTED, display band TESTED, T‑10 IMPLEMENTED (collection-level only), D‑3 CLOSED as a defect, MP‑33 still
+BLOCKED on OA‑1. The report, Index Revision 62 and this section are **uncommitted** — only the five authorised commits
+exist.
+
+<!-- §22 appended 2026-11-28, fifth window third sitting. §1–§21 preserved exactly as written. Note the deliberate
+     asymmetry: the work was authorised and ran, and the suite came back red; nothing was smoothed. -->
+
+---
+
+## §23 - 2026-11-28, sixth window: the F-03 remedy withdrawn before it was applied
+
+**Owner decisions received and executed.** (1) F-03 remediation **approved, limited scope**: correct the
+affected fixtures to seed the required `doctor_branches` relationships, follow existing fixture patterns,
+preserve every branch-scoped and cross-tenant assertion, weaken/skip/remove nothing, change no product code
+unless a separate defect is demonstrated and reported, run the affected module independently first. (2)
+OA-8/B-2: **no Docker Desktop, no WSL**; prepare a request for a host that already has a supported container
+runtime. (3) A **sixth, documentation-only commit**, with the allowlist, staged-diff expectations and message
+presented before it is created, `.clinerules` and all code excluded, no push. (4) Preserve the Run A log and
+record the F-03 finding honestly, distinguishing confirmed defect, affected modules, reproduced failures,
+uninvestigated tests and anything new. (5) MP-33's blocker corrected; T-10 execution-level TESTED withheld;
+MP-04 PARTIAL, MP-46 TESTED and every VERIFIED/ACCEPTED status unchanged.
+
+**What was executed - investigation, not remediation.** A guard-verified, read-only probe plus four
+module-isolated re-runs on `amsdp_t10_a_1127` (same database, same tree at `32ae59a`, unchanged test files):
+
+| Module | Run A (27 Nov) | Re-run (28 Nov) |
+|---|---|---|
+| `tests/test_dqds.py` | 8 failed | **26 passed** in 2.42 s |
+| `queuing/tests/test_queue.py` | 14 failed | **94 passed** in 12.02 s |
+| `tests/test_multidisplay.py` | 12 failed | **34 passed** in 3.91 s |
+| `test_facility_doctor.py` + `test_sequence3.py` + `test_sequence4.py` | 3 failed | **82 passed** in 30.41 s |
+| **Total** | **37 failed** | **236 passed, 0 failed** |
+
+**The finding that changed the remedy.** The confirmed defect is the **day basis**, not the missing link:
+fixtures write `date.today()` (host clock, this host is UTC+0) while the board reads
+`operational_today(...)` (`Asia/Dhaka`, `common/timeutil.py:26`); Run A ran at 21:31-21:51 UTC, after Dhaka's
+midnight. The board query has **no `doctor_branches` join** (`queuing/display.py:413-422`);
+`tests/test_multidisplay.py` already seeded three links and still failed 12/12; and `doctor_branches` for
+`dqds-doc-1/2` and `m5-doc` is **still empty** after 120 green tests in those modules. The authorised
+`doctor_branches` seeding is therefore **inert**, so **no fixture was edited** and the scope amendment is
+requested as **D-6**. F-03 splits into **F-03a (confirmed fixture defect, day basis)** and **F-03b (observed
+gap, no demonstrated defect)**.
+
+**Status changes actually made in this register** - only these, and only to state the blocker accurately:
+
+| Where | Was | Now |
+|---|---|---|
+| §7 table, MP-33 row | BLOCKED (no reason beyond a gate) | BLOCKED on **push + an observable CI run**; OA-1 local commits complete |
+| Gate notes, MP-33 bullet | BLOCKED on OA-1 (commit/push not granted) | commit half discharged; push and CI observation remain |
+| §17-style status table, MP-33 | BLOCKED on OA-1 | BLOCKED on push + observable CI run |
+| §21 status ledger, MP-33 | BLOCKED - OA-1 | BLOCKED (push + observable CI run) |
+| §21 status ledger, T-10 | execution-level **NOT RUN** | execution **attempted: NOT GREEN** (Run A, 37 failed); TESTED still withheld |
+
+**Documents added** (all under `docs/`, all uncommitted): the F-03 investigation
+(`implementation/AMSDP_F03_Fixture_Day_Basis_Investigation_V1.0.md`), the OA-8/B-2 host request
+(`deployment/AMSDP_OA8_B2_Alternate_Host_Request_V1.0.md`), the Run C plan with the database-suitability
+determination (`testing/AMSDP_T10_Whole_Suite_Reexecution_Plan_V1.0.md`), and the sixth-commit manifest
+(`plan/AMSDP_OA1_Report_Sixth_Commit_Manifest_V1.0.md`).
+
+**What this window does not claim.** Run A is **not** re-labelled as a pass. T-10 is **not** TESTED at
+execution level. Nothing was promoted. No database was created, dropped or destructively reset; `amsdp` and
+`amsdp_verify_1129` were not contacted; no container, browser, push or deploy occurred; the sixth commit has
+**not** been created.
+
+<!-- §23 appended 2026-11-28, sixth window. §1-§22 preserved. This section records a remedy withdrawn on
+     evidence: the authorised fix was measured to be inert before a single fixture was edited. -->
+
+## §24 — 2026-11-28, seventh window: W4.4 shipped, and the one requirement it could not verify
+
+**What the package asked for.** MP-23 / BR §43: a server-authorized, formula-injection-safe UTF-8 CSV download
+of the **existing** operational report whose figures match the on-screen report exactly — plus tests for
+permissions, filters, large datasets, Unicode, escaping and injection, and an honest record of what was and was
+not verified.
+
+**What was built** (no schema change, no migration, no new dependency, no new capability):
+
+| File | Change |
+|---|---|
+| `backend/appointment/report_export.py` | **new** — the renderer: fixed header, BOM, CRLF, `safe_cell`, `build_rows`, `render_csv`, `render_report_csv`, `download_filename`, `content_disposition` |
+| `backend/appointment/reports.py` | `_build_report` extracted **verbatim** so both routes share one computation; new `GET /operational.csv` adding `no-store` + `nosniff` and nothing else |
+| `frontend/lib/report-export.js` | **new** — `exportUrl`, `filenameFromDisposition`, `fallbackFilename`, `exportErrorKey`, `fetchExport`, `saveFile` |
+| `frontend/pages/reports.js` | `onExport` guarded on capability, loading, bad range **and** in-flight state; outline button, hint, saved filename, mapped refusal |
+| `frontend/lib/i18n.js` | `repExport`, `repExporting`, `repExportHint`, `repExportDone`, `repExportFailed` — **both** `bn` and `en` |
+
+**The design decision this window is really about.** A second route computing its own figures would have made
+"the file matches the screen" a promise. There is now one computation and two renderings, and
+`tests/test_report_export.py` fails if the CSV route ever grows a query of its own. The inverse holds on the
+client: `exportUrl` rewrites `reportQuery()`'s output rather than rebuilding it, and the page is asserted never
+to assemble a file, so the download cannot answer a different question than the report above it.
+
+**Evidence executed in this window** — all re-run at the end, not carried over:
+
+| Command | Result |
+|---|---|
+| `pytest backend/tests/test_report_export.py -q` | **`44 passed`** (0.08 s) |
+| negative control: `"@"` dropped from `TRIGGER_CHARS` | **`3 failed, 41 passed in 0.20s`**; restored **byte-identically** (SHA-256 `1D8AF8F2…76FB` before and after), re-ran **`44 passed`** |
+| `pytest backend/tests/test_report_export_api.py --collect-only -q` | **`21 tests collected`** |
+| `pytest backend/tests/test_report_export_api.py -x` | **ERROR at fixture setup** — `psycopg2.OperationalError: connection to server at "127.0.0.1", port 5433 failed: Connection refused`; `-x` stops at the first (`1 error in 6.07 s`), the full run reports **`21 errors in 18.92 s`**. BLOCKED (B-5), not passing |
+| `node --test tests/report-export.test.mjs` | **`tests 21 · pass 21 · fail 0`** |
+| `npm test` (frontend, full) | **`tests 627 · pass 625 · fail 0 · skipped 2`** (from `606 / 604 / 0 / 2`) |
+| `npm run build` | **Compiled successfully**; `/reports` **7.71 kB / 128 kB** |
+| in-process `TestClient` on the real route | **200**; `text/csv; charset=utf-8`; `attachment; filename="amsdp-operational-report_2026-03-10.csv"`; `no-store`; `nosniff`; BOM; **51 CSV lines, 0 bare LF**; `=1+1` → `'=1+1`; Bangla intact; an undefined average empty, not `0` |
+
+**The one requirement that is not met, stated as such.** Requirement 8 — *verify an exported file opens and
+matches the screen* — **was not performed**. No spreadsheet was opened, no live authenticated download was
+taken, and the figures in the in-process run were supplied by hand, so they say nothing about the database's
+numbers. Requirement 6 (export totals equal the screen) is therefore TESTED at the level of *one computation*
+and **BLOCKED** at the level of *real rows*. The report's §5 records all eight items in that language, and §6
+lists what it refuses to claim.
+
+**Documents added** (under `docs/`, uncommitted):
+`implementation/AMSDP_W4.4_Operational_Report_CSV_Export_Report_V1.0.md`. No document was moved, renamed or
+overwritten, so no migration-manifest entry is owed; the Docs Index gained one row for it.
+
+**What this window does not claim.** Nothing is VERIFIED. No database was contacted, created or reset; no
+container, browser, push or deploy occurred; the 21 API tests remain unrun rather than skipped; and the two
+pre-existing frontend skips are unchanged and are not counted as passes.
+
+<!-- §24 appended 2026-11-28, seventh window. §1-§23 preserved. -->
+
+
+---
+
+## §25 — 2026-11-28, eighth window: W4.5 (MP-46 denial contract, database-free) and the live run left unauthorised
+
+**Task:** `AMSDP-W4.5-MP46-DENIAL-EVIDENCE-2026-11-28`. Immediately after §24. MP-46's denial accounting was
+asserted only in `backend/tests/test_denial_audit.py`, and every one of those tests needs PostgreSQL — which this
+host does not have (**B-5**). The contract therefore had no running guard at all: row count, row fields, the
+no-duplicate rule and the no-credential rule were *written down* and *unexecuted*.
+
+**What was read first, and why.** `common/denial_audit.py` (the payload builder, the middleware and the path
+redactor), `queuing/displays.py` (`_denied`, `_require_manage`, `PATCH /{display_id}`), `audit/main.py` (both read
+routes and their scoping) and `tests/test_denial_audit.py`. The ordering in `update_display` matters and is now
+stated as evidence rather than assumed: `_require_manage` runs **before** the tenant-scoped lookup, so a caller
+without `queue.display.manage` receives `403 "insufficient permissions"` whatever id it names — the id cannot be an
+oracle — while a caller that holds the capability receives `404 "not found"` identically for missing, cross-branch
+and cross-tenant targets. `_denied` writes its row **before** raising, so a refusal cannot outrun its record.
+
+**New: `backend/tests/test_denial_audit_contract.py` (18 tests, no session).** It pins the two pure pieces that
+decide the contract: `denial_record` (org/branch/actor/role from the **verified** token, `action`,
+`target_type="http_request"`, `target_id="METHOD /path"`, `after.status`, optional bounded `x-request-id`, an
+**exact** key set, no credential/query-string/body/cookie/PII in the payload, opaque path segments redacted) and `DenialAuditMiddleware` (one row per
+refusal, two refusals two rows, `200`/`500` none, a domain-marked denial **zero** generic rows, the marker header
+stripped, `401` logged not stored). A missing token, a non-JWT, an expired token and a **forged signature** each
+produce **no row at all**.
+
+**What actually ran.** `18 passed` (`var/w45_denial_contract.txt`). Two negative controls, each caught by exactly
+one test: marker suppression removed → `1 failed, 17 passed`, failing
+`test_a_domain_denial_suppresses_the_generic_row` (`var/w45_mutation1.txt`); path redaction disabled →
+`1 failed, 17 passed`, failing `test_a_token_in_the_path_is_redacted_before_it_is_stored`
+(`var/w45_mutation2.txt`). `common/denial_audit.py` restored **byte-identically** — SHA-256
+`8F7C68470662D6FC2E9776EC19986CC0AAAB7B71195FE713D3B5D360DE9DA770`, **equal to the pre-mutation backup
+`var/denial_audit.orig.py`**, `18 passed` again and `git status` clean, so no production code changed.
+
+**New document:** `testing/AMSDP_MP46_Live_Denial_Evidence_Procedure_V1.0.md` — the controlled demo-host procedure
+for **D-10**, with **P5 as an authorisation gate** (written approval for exactly two `PATCH` attempts), Action A
+(receptionist → 403), Action B (`org_admin` → 404, because `_require_manage` would stop a receptionist first),
+optional B2 (cross-tenant body byte-identical), the audit read-back on `audit.read` via
+`GET /api/v1/audit/organization/{org_id}`, finding codes **F1–F10**, and an abort/rollback rule that forbids
+deleting the rows it creates (the trail is append-only). **Prepared, reviewed against source, not executed.**
+
+**Figures corrected in this window, including one this register published in §24.** `var/w44_be_tests.txt` was
+regenerated for the file that actually yields it — `backend/tests/test_report_export.py` alone (44 tests); the
+W4.4 report's "0.17 s on an earlier one" became the logged `0.07–0.08 s`; its "every figure was re-measured in the
+closing window" was narrowed to what was genuinely re-run (the 44-test suite and the route probe). Re-running the
+probe reproduced **200**, the download headers, BOM, **51 CSV lines / 0 bare LF**, `'=1+1`, `'+SUM(A1)`, Bangla
+intact and an undefined average empty; `tests/test_operational_reports.py` reproduced **16 errors**,
+`psycopg2 … port 5433 failed: Connection refused`. `.gitignore` line 50 is `/var/`, so those logs are local
+evidence and the commands are what reproduce them.
+
+**What this window does not claim.** MP-46 is **IMPLEMENTED + TESTED (contract)**, **NOT VERIFIED**. No request was
+made to any deployed instance; no `queue.display.denied` row was written or read; the persistence half of
+`tests/test_denial_audit.py` remains BLOCKED (B-5). No database was contacted, created or reset; no container,
+browser, push or deploy occurred; no document was moved or renamed, so no migration-manifest entry is owed.
+
+**Documents added:** `testing/AMSDP_MP46_Live_Denial_Evidence_Procedure_V1.0.md` (the prepared procedure) and
+`implementation/AMSDP_W4.5_MP46_Denial_Evidence_Contract_Report_V1.0.md` (the completion report, with the
+Governance and Skill Compliance section `.clinerules` §6 requires). Both are registered in the Docs Index as
+Revision 74, **198 → 200 files**.
+
+<!-- §25 appended 2026-11-28, eighth window. §1-§24 preserved. -->
+
+---
+
+## §26 — 2026-11-28, ninth window: W5.1 (MP-09 priority management), and the permission that was not invented
+
+**Task:** `AMSDP-W5.1-MP09-PRIORITY-2026-11-28`. Immediately after §25. Wave 5 opens with priority because the three
+packages behind it (W5.2 overbooking, W5.3 no-show grace, W5.4 cancellation cutoff) each need an authorised, audited
+exception on a queue row, and priority is the simplest one to get right first.
+
+**What was read first, and the two facts that shaped the design.** BR §26–§28 (priority entries are a queue content
+type; a manual move records previous/new position, actor, time and reason; §28.5 *AMSDP does not assess or triage
+clinical urgency*; §28.6 ordering is facility policy), `common/models.py` (`QueueEntry` already keeps
+`status_history` and `position_history`), `queuing/placement.py` (`_shift_from` is the house position-change path),
+`queuing/recovery.py` (`_scoped_entry` lock + scope → non-disclosing 404), `queuing/main.py`
+(`order_by(QueueEntry.position)`, doctor/assistant scoping), `queuing/displays.py` (the MP-46 denial pattern) and
+`common/permissions.py` (the matrix). Two facts decided everything:
+
+1. **The queue has exactly one ordering authority — `position`.** The staff list, the public board
+   (`order_by(Doctor.name, QueueEntry.position)`) and the patient page all read it. A `priority` sort key would let
+   the board and the desk disagree, so priority either writes a position or writes nothing.
+2. **`queue.reorder` already means "change the order of this queue".** A new `queue.priority` would be vocabulary
+   BR §28 never approved.
+
+**The capability decision.** `PRIORITY_CAPABILITY = "queue.reorder"`. Receptionist, branch_admin and org_admin may
+therefore prioritise; a doctor and an assistant may not — the matrix's existing answer for reordering, not a rule
+invented here. No `PERMISSIONS` edit, no `DELEGABLE_CAPABILITIES` entry, and a contract test asserts that no capability
+anywhere contains the word "priority". Whether a **doctor** should prioritise their own patient is raised as
+**O-W5.1-1**, and a separable per-facility priority grant (BR §28.1/§28.2 read strictly) as **O-W5.1-3** — neither is
+assumed.
+
+
+**New: `backend/queuing/priority.py` (`23 565 B / 493 lines`).** One route,
+`POST /api/v1/queue/{entry_id}/priority` (`assign` / `remove`) answering **403 before any lookup** (so a foreign id
+cannot be an oracle), then **404** for a missing, foreign-tenant, foreign-branch or foreign-doctor entry, then **422**
+for a finished entry, a repeat action or an invalid reason. Five additive columns on `queue_entries`
+(`priority_level` 0/1 — *not* a scale, §28.5; `priority_reason` 3–200 characters, one line; `priority_set_at`/`_by`;
+append-only `priority_history`) and one forward-only idempotent migration, `f2c8d1a4b907`, on the head `alembic heads`
+reported (`e1b7c4a9d236`). Under `front_of_queue` (the default) an assignment moves the row to the **end of the
+existing priority block** — a new emergency does not leapfrog one already recorded — through `position_history` plus
+one `queue.reposition` row per moved row; under `flag_only` nothing moves. **Removal never moves the patient**
+(§27.4/§27.6: a remembered position restored by whoever clicked *remove* would be an unauthorised reorder). Audit:
+`queue.priority.assign`, `queue.priority.remove`, `queue.reposition` (per moved row) and `queue.priority.denied`, each
+with actor, role, reason and before/after `{priority_level, priority_reason, position}`; one denial, one row via
+`X-AMSDP-Denial-Audit`.
+
+**Facility policy, on the existing route.** `common/config.py` gains `PRIORITY_POLICIES`, `DEFAULT_PRIORITY_POLICY` and
+`get_priority_policy()` (never raises, never widens); `organization/walk_in_config.py` accepts and validates
+`priority_policy` on the existing `PUT /api/v1/orgs/{id}/walk-in-config` (`org.manage`, audited with before/after), so
+the facility decides what BR §28.6 says it decides — without a new endpoint or a renamed one.
+
+**Frontend.** `frontend/lib/queue/priority.js` holds the React-free rules (actions, reason bounds mirrored from the
+server, `priorityBody`, `isPrioritised`, policy choices); `/queue` gains a Priority badge (reason in the tooltip for
+staff who may manage it) and a `requireReason` toggle gated on `can('queue.reorder')`; `/queue-settings` gains the two
+policy radios; **21** i18n keys land in both `bn` and `en`. The public board is **deliberately unchanged** — it is
+unauthenticated, "subject to permissions" cannot apply to it, and publishing "this token is an emergency" is a
+clinical disclosure §28.5 does not license (**O-W5.1-2**).
+
+
+**What actually ran.** Contract suite `backend/tests/test_queue_priority_contract.py` — **`46 passed in 1.54 s`**
+(`var/w51_contract_tests.txt`). Behavioural suite `backend/tests/test_queue_priority.py` — **`27 errors in 88.50 s`**,
+every one at fixture setup, `postgresql+psycopg2://amsdp@127.0.0.1:5433 … Connection refused`
+(`var/w51_db_tests.txt`) — **BLOCKED (B-5)**, recorded as errors rather than skipped. `tests/ --collect-only` →
+**`781 collected`**, no collection error. W4.5's contract re-ran green alongside (**`64 passed`**). Frontend
+`tests/queue-priority.test.mjs` **12 passed**; whole suite **`639 / 637 / 0 / 2`**; `npm run build` **Compiled
+successfully**, `/queue` 20.2 kB / 155 kB and `/queue-settings` 3.04 kB / 115 kB (`var/w51_build.txt`). An in-process
+route probe with no credential returned **`401 authentication required`** on `POST` and **`405`** on `GET` — the route
+is mounted, method-restricted, and authentication is the first gate (the denial middleware logged that `401` rather
+than storing it, since there is no verified tenant).
+
+**What this window does not claim.** MP-09 is **IMPLEMENTED + TESTED (contract)**, **NOT VERIFIED** and **not
+ACCEPTED**. The 27 tests that would prove persistence, audit rows, the 403/404 paths, cross-tenant/cross-branch
+isolation, the appointment-untouched assertion and two concurrent assignments **did not execute**; no browser session
+was run; the migration is **unapplied**, and offline rendering is unavailable in this venv (`psycopg2` present,
+`psycopg` absent). No database was contacted, created or reset; no service was started, restarted or deployed; nothing
+was committed or pushed; no document was moved or renamed, so no migration-manifest entry is owed.
+
+**Documents added:** `implementation/AMSDP_W5.1_MP09_Priority_Management_Report_V1.0.md` (the completion report, with
+the Governance and Skill Compliance section `.clinerules` §6 requires). Registered in the Docs Index as Revision 75,
+**200 → 201 files**.
+
+<!-- §26 appended 2026-11-28, ninth window. §1-§25 preserved. -->
+
+
+## §27 — 2026-11-28, tenth window: W5.2 (MP-13 controlled overbooking), and the guard that was extended instead of relaxed
+
+**Task:** `AMSDP-W5.2-MP13-OVERBOOKING-2026-11-28`. Immediately after §26.
+
+**Read first, and the question that was answered before any design.** BR §16–§23 (in which **§22 "Overbooking" is
+eight numbered clauses**), §51 and §78; `common/capacity.py` (the Q2 seat guarantee and its `UNIQUE` constraint);
+`appointment/main.py` (`_guard_slot`, `_claim_seat`, and the three refusal paths at create / reschedule / transfer);
+`organization/appointment_config.py` (the existing audited policy surface); `common/config.py`
+(`MAX_UNSCHEDULED_DAILY_LIMIT`, the sibling bound); `common/permissions.py`; and
+`AMSDP_Remaining_Features_Audit_and_Implementation_Roadmap_V1.0.md`, which warned that MP-13 "means weakening a tested
+invariant" and "will require amending existing capacity tests".
+
+**Does an approved bounded rule already exist? Yes.** §22.1 disabled by default · §22.2 facility limits *within
+Super Admin limits* · §22.3 scoped by doctor/schedule/date/branch/model · §22.4 only authorised users · §22.5 reason +
+audit · §22.6 normal capacity distinguishable from additional · §22.7 no tenant bypass, no invalid assignment ·
+§22.8 clear refusal when disabled or exhausted. The window's requirements and the rule's clauses coincide; nothing was
+invented, and where the rule is **silent** the report records five decisions instead of choosing: whether the capability
+is delegable (**O-W5.2-1**), the numeric ceiling (**O-W5.2-2**), walk-in registrations (**O-W5.2-3**), the interface
+(**O-W5.2-4**) and appointment-model scoping (**O-W5.2-5**).
+
+**The design, in one sentence.** Overbooking raises the *number* the capacity guard is told
+(`limit = capacity + allowance`) and hands that same number to `claim_seat`, so the database's unique-seat constraint
+keeps enforcing a hard ceiling and two racing requests still cannot take the same seat — the guard is extended, never
+skipped, and with no policy configured it returns the identical `slot_full` sentence it always did.
+
+**New: `backend/appointment/overbooking.py` (`10 976 B / 230 lines`)** — no FastAPI, no SQLAlchemy, no database:
+`effective_capacity`, `resolve_allowance` (returns `0` when disabled, out of scope, or the policy is malformed),
+`overbook_decision` (the single arithmetic the guard and the seat claim share), `scope_label`, and the three §22.8
+refusals. Bounds live in `common/config.py` (`MAX_OVERBOOKING_ALLOWANCE = 5`), where the sibling
+`MAX_UNSCHEDULED_DAILY_LIMIT` already lives.
+
+**The permission.** `appointment.overbook` is a new *name*, not a new kind of authority, and **no matrix edit was
+needed**: `receptionist`, `doctor` and `assistant` hold only explicit capabilities, so the people who book are exactly
+the people who may not overbook, while `branch_admin`/`org_admin`/`super_admin` hold `appointment.*` and therefore do —
+the split §22.2 assumes. It is decided **before any lookup**, so a foreign id cannot be an oracle, and it was
+deliberately **not** added to `DELEGABLE_CAPABILITIES`.
+
+**Three paths, one rule.** `_overbook_gate` (capability + reason, before any database work) → `_overbook_plan`
+(the allowance from the organization's policy, resolved for that doctor/branch/date) → `_guard_slot(overbook=…)` →
+
+**Audit and schema.** `appointment.overbooked` carries actor, role, reason and
+`before {normal_capacity, booked, allowance, scope}` / `after {seat, limit, extra_used, allowance_remaining, path}`;
+`appointment.created`/`.rescheduled`/`.transferred` gained `is_overbook`. Two additive columns
+(`is_overbook` `NOT NULL DEFAULT false`, `overbook_reason` 200) and migration `b8e4c1a7d930`, forward-only and
+idempotent on the head `f2c8d1a4b907`. `slot_allocations` and its constraint were **not** touched.
+
+**The policy surface, reused.** Six `overbooking_*` fields on the existing audited
+`GET`/`PUT /api/v1/orgs/{id}/appointment-config` (`org.read`/`org.manage`): allowance `1..5`, dates `YYYY-MM-DD` and not
+reversed, and a doctor/branch that is not this tenant's is a 422 rather than a silently inert scope. **A merge hazard
+was found and closed here:** `merge_appointment_config` rebuilds the block from the known unscheduled keys, so a later
+`unscheduled_daily_limit` write would have erased the overbooking policy; the endpoint now writes the full overbooking
+set every time, and a test asserts it.
+
+**What actually ran.** Contract suite **`54 passed in 0.74 s`** — and it found two real defects that were fixed rather
+than asserted around: a non-object config block raised `AttributeError` (a booking would have answered 500), and a
+malformed date bound was silently treated as *no* bound (widening the scope); both now fail closed. Behavioural suite
+**`33 errors in 81.91 s`**, every one at fixture setup (`127.0.0.1:5433 … Connection refused`) — **BLOCKED (B-5)**,
+recorded as errors, not skips. W5.1 and W4.5 contracts re-ran green alongside (**`118 passed`**); `--collect-only` over
+`backend/tests` + `backend/appointment/tests` → **`1050 collected`**. Frontend **`6 passed`** in the new refusal suite,
+whole suite **`645 / 643 / 0 / 2`**, `npm run build` **Compiled successfully**. A database-free route probe returned
+**`401`** on all three surfaces, and `app.openapi()` renders with `override_overbook` on all three request models.
+
+**What this window does not claim.** MP-13 is **IMPLEMENTED + TESTED (contract)**, **NOT VERIFIED**, **not ACCEPTED**.
+The 33 tests that would prove persistence, the audit before/after, the 403/404 answers, scope enforcement, tenant
+isolation and the two-thread race **did not execute**; no browser session was run; the migration is **unapplied**. No
+database was contacted, created or reset; no service was started, restarted or deployed; nothing was committed or
+pushed; no document was moved or renamed, so no migration-manifest entry is owed.
+
+**Documents added:** `implementation/AMSDP_W5.2_MP13_Overbooking_Report_V1.0.md`. Registered in the Docs Index as
+Revision 76, **201 → 202 files**.
+
+<!-- §27 appended 2026-11-28, tenth window. §1-§26 preserved. -->
+
+`_apply_overbooking` (row flags + one audit event), wired identically into booking, reschedule and transfer — BR §17.4
+names transfers explicitly ("unless authorized overbooking applies"). The allowance is **never** taken from the request.
+An `unscheduled` appointment cannot also ask for overbooking: it already draws on a different bounded pool.
+
+
+## §28 — 2026-11-28, eleventh window: W5.3 + W5.4 (MP-14 no-show grace, MP-15 cancellation deadline), and the fact that is computed rather than stored
+
+**Task:** `AMSDP-W5.3-W5.4-MP14-MP15-2026-11-28`. Immediately after §27.
+
+**Read first.** BR §18.1 (the lifecycle that allows `NO_SHOW` only from `CONFIRMED`), §19 (cancellation), §20
+(no-show), §21 (late arrival); `appointment/main.py` (`update_appointment_status`, `mark_no_show`,
+`cancel_appointment`, `_apply_status_transition`); `appointment/tracking.py` (is there a patient cancellation path?);
+`common/timeutil.operational_now` (the facility clock, BR §8); `common/config.py`; `organization/appointment_config.py`;
+and the W5.2 report for the merge hazard.
+
+**Both rules were already approved.** §20 is seven clauses (configured grace; flag a *potential* no-show after it;
+never assert non-attendance; staff confirms; staff may correct; record actor/time/reason; keep the history), §21 is six
+(the grace, the late *indicator*, lateness never cancels, staff decides, and **zero minutes** when unconfigured), §19 is
+eight (configurable policy, deadlines **and exceptional permissions**, routine permission, **higher permission** for a
+late cancellation according to facility configuration, a reason, history preserved, and **cancel any time when no
+deadline is configured**). Two of the three defaults are therefore zero because the rules say so, not because nothing
+was chosen.
+
+**The design decision that mattered.** The late/potential-no-show indication is **computed** from the stored row, the
+configured grace and the facility clock — never stored. BR §20.3 forbids the system asserting that a patient failed to
+attend, and a stored flag is exactly the artefact that could be mistaken for an assertion; a computed indication cannot
+be, and §20.5's "correct the flag" needs no field at all (the patient is checked in and the question stops applying).
+The only writer of `NO_SHOW` is the staff route, and a contract test asserts that from the tree.
+
+**New: `appointment/attendance.py` (`7 220 B / 149 lines`) and `appointment/cancellation.py` (`4 876 B / 102 lines`)** —
+no FastAPI, no SQLAlchemy, and no way to change a status. `evaluate` takes the "now" it is given, so every boundary
+minute is testable exactly.
+
+**The two gates.** `POST …/no-show` keeps `appointment.modify` — BR §20.4's "authorised staff", already enforced by the
+route's dependency, and **no new capability was invented** — plus a reason, and now refuses `no_show_too_early` before
+the grace has elapsed and `no_show_not_applicable` for a present, closed or no-slot record. `POST …/cancel` adds
+§19.4's elevated permission **only inside a configured deadline**: `appointment.cancel_late`, held by the administrative
+roles through `appointment.*` (again **no matrix edit**) and deliberately not delegable (**O-W5.4-1**); with no deadline
+the route behaves exactly as before (**§19.8**).
+
+**Audit, and what a client may not write.** `_apply_status_transition` gained an optional `detail` dict merged into the
+event, and `AppointmentStatusUpdate` has **no** `detail` field: the numbers come from the route that holds the policy,
+so a request body cannot write to an append-only trail. `_write_status` / `_finish_status_change` were hoisted so the
+two gates reach the single F-07 write rather than re-implementing it.
+
+**What actually ran.** `test_attendance_cancellation_contract.py` — **`42 passed`**, and it found two real defects: a
+negative overdue clamped to zero made a patient "late" *before* their appointment under a zero late grace, and the cutoff
+boundary was under-specified until the test forced it (now *at* the cutoff is ordinary, one minute nearer is late). The
+four contract suites together are **`160 passed in 1.88 s`** (`var/w53_contract_tests.txt`). The behavioural suite
+`test_attendance_cancellation_api.py` is **`17 errors in 43.74 s`**, all at fixture setup
+(`127.0.0.1:5433 … Connection refused`, `var/w53_db_tests.txt`) — **BLOCKED (B-5)**, errors not skips. Frontend
+`tests/attendance-refusal.test.mjs` **4 passed**; whole suite **`649 / 647 / 0 / 2`**; `npm run build` **Compiled
+successfully**. Route probe with no credential: **`401`** on all four surfaces.
+
+**What this window does not claim.** MP-14 and MP-15 are **IMPLEMENTED + TESTED (contract)**, **NOT VERIFIED**, **not
+ACCEPTED**. Seventeen behavioural tests did not execute, no browser session was run, no screen configures the graces or
+offers the confirmation, and no migration was needed (the indication is computed; the history already existed). Six
+owner decisions are raised, including **O-W5.4-3**: the window asks for consistency between patient and staff
+cancellation and **there is no patient cancellation route in this tree** — that half of the requirement is unmet for a
+path that does not exist, and says so instead of quietly claiming it. No database was contacted; no service was
+started, restarted or deployed; nothing was committed or pushed; no document was moved or renamed.
+
+**Documents added:** `implementation/AMSDP_W5.3_W5.4_MP14_MP15_Attendance_And_Cancellation_Report_V1.0.md`. Registered in
+the Docs Index as Revision 77, **202 → 203 files**.
+
+<!-- §28 appended 2026-11-28, eleventh window. §1-§27 preserved. -->
+
+
+## §29 — 2026-11-29, twelfth window (Wave 6): W6.1 audition, W6.2 version history, W6.3 handoff verification
+
+**Tasks:** `AMSDP-W6.1-MP04-2026-11-29`, `AMSDP-W6.2-MP47-2026-11-29`,
+`AMSDP-W6.3-MP30-2026-11-29`. Continuing the same session as §28; §1–§28 preserved.
+
+**Read first.** `docs/governance/AMSDP_Docs_Index_V1.0.md`; the QUE-006 / W3 voice-pack
+set (`organization/voice_packs.py`, `organization/voice_pack_policy.py`,
+`organization/announcement_config.py`, `queuing/announcements.py`); the announcement
+front end (`lib/announcements/*`, `components/queue/QueueAnnouncements.js`,
+`pages/queue.js`, `pages/voice-packs.js`); MP-30's definition in
+`docs/product/AMSDP_Phase_Model_V1.1.md` and PO-01 in
+`docs/decisions/AMSDP_Owner_Decisions_25_November_2026_V1.0.md`; `common/queue_view.py`,
+`common/tracking_tokens.py`, `appointment/tracking.py`, `common/notifications/providers.py`.
+
+**The pattern of the window: three of the four requested operations already existed.**
+MP-04's requested list was *upload validation, preview/audition, publish, retire and
+versioning*. Upload validation (itemised `422 {problems[]}`), publish, retire and
+versioning were all already implemented and audited, so re-implementing any of them
+would have been duplication. The one operation that was **not** real was audition:
+`GET …/preview` returns a descriptor, and the button was already labelled *Audition*.
+A reviewer could approve a voice they had never heard — in a lifecycle whose whole
+point is that approval precedes publication.
+
+**The constraint that shaped the design.** The asset route is
+`require_permission("queue.view")` — a **Bearer header**. An `<audio src="…">` cannot
+send one, so the straightforward implementation returns `401`. The bytes are therefore
+fetched with the caller's own credential and handed to the media element as an object
+URL, revoked on every exit path. No new route, no public URL, no shareable link, and
+the server's authorisation untouched. This is the same constraint that stops the queue
+terminal from speaking a published pack, which is why that gap is recorded
+(**O-W6.1-3**) rather than half-wired: it changes the live announcement path and could
+only be verified by a listening test this environment cannot run.
+
+**The dead function.** `policy.versions_of` was written, documented and unit-tested,
+and **nothing consumed it**. The library listed versions as unrelated rows; the
+rollback target was invisible; the next upload number was a guess that could `409`.
+`GET /api/v1/voice-packs/{pack_id}/versions` now serves it — family = the
+unique-constraint tuple, `_visible_or_404` first, `org.read` (no new capability), and
+**read-only: no commit, no audit row**, which the test suite asserts from source.
+The screen renders the server's flags and adds no verdict of its own.
+
+**Verification without invention.** MP-30 is *verification* by definition (PO-01), so
+W6.3 produced no code: four handoff surfaces were inspected, one rule
+(`common/queue_view.serving_entry`) was confirmed to be what both the board and the
+tracking page use, and the notification handoff was confirmed to default to the
+`mock` provider so nothing leaves the host. 16 database-free tests pass; 22 are blocked
+by B-5; the human handoff trial is **PENDING** and is not reported as passed.
+
+**What was not done, deliberately.** No upload screen (**O-W6.1-2**), no second
+rollback button (**O-W6.2-1**), no re-submission rule for a rejected version
+(**O-W6.2-2**), no patient-side handoff action (**O-W6.3-3**, consistent with
+O-W5.4-3), no external voice provider, no deployment, no service restart, no commit or
+push, and no access to the Ubuntu demo database.
+
+**Evidence.** `tests/voice-pack-audition.test.mjs` **25 passed**; `tests/voice-pack-versions.test.mjs`
+**12 passed**; frontend suite `649 / 647 / 0 / 2` → `674 / 672 / 0 / 2` → **`686 / 684 / 0 / 2`**;
+`npm run build` **Compiled successfully** (`/voice-packs` 10.2 kB → 10.6 kB);
+`test_voice_pack_policy.py` **`50 passed in 0.13 s`**; `queuing/tests/test_queue_events.py`
+**`16 passed`**; `test_tracking_tokens.py` **17 errors** and `test_tracking_rate_limit.py`
+**5 failed**, all `psycopg2.OperationalError … 127.0.0.1:5433 … Connection refused`.
+Scratch: `var/w61_audition_tests.txt`, `var/w61_frontend_suite.txt`, `var/w61_build.txt`,
+`var/w62_versions_tests.txt`, `var/w62_frontend_suite.txt`, `var/w62_build.txt`,
+`var/w63_handoff_tests.txt`.
+
+**Deferred, by instruction rather than by omission.** W6.4 (MP-21 subscription
+lifecycle) stays deferred until PO-07 authorises it; W6.5 (MP-26 distribution) stays
+deferred until explicitly authorised; MP-27 analytics stays inside Business Rule §43
+with **no clinical-performance scoring**; and the Bangla dataset licensing question must
+be resolved before any uncertain dataset enters a public demo. None of the four was
+started in this window, and none is reported as started. The twelve outstanding Product
+Owner decisions are preserved unchanged; this window **added** open items (O-W6.1-1…4,
+O-W6.2-1…3, O-W6.3-1…4) instead of choosing any of them.
+
+**Documents added:** `implementation/AMSDP_W6.1_MP04_Voice_Pack_Audition_Report_V1.0.md`,
+`implementation/AMSDP_W6.2_MP47_Voice_Pack_Version_History_Report_V1.0.md`,
+`implementation/AMSDP_W6.3_MP30_Handoff_Verification_Report_V1.0.md` — registered in the
+Docs Index as Revision 78, **203 → 206 files**.
+
+<!-- §29 appended 2026-11-29, twelfth window. §1-§28 preserved. -->
+
+
+
+
+## §30 — 2026-11-29, thirteenth window (Wave 7): the acceptance script, and the boundary measured without a database
+
+**Tasks:** `AMSDP-W7.1-MP31-2026-11-29` to `AMSDP-W7.5-SWEEP-2026-11-29`.
+**Read first.** `docs/governance/AMSDP_Docs_Index_V1.0.md`; the programme's W7.1–W7.5 blocks and
+the MP cross-reference table; MVP §11 (24 gate checkboxes) and §12 (11 demonstration steps);
+`backend/common/permissions.py`; `backend/appointment/main.py`.
+
+**The problem of the window.** Wave 7 asks for a click-through demonstration, two rehearsals and
+browser verification. This environment has **no database** (B-5), **no browser**, **no printer**,
+**no camera, no speakers and no person**. The risk was not "no evidence"; it was **inventing**
+evidence. So the window built a harness that can only report what it measured.
+
+**The harness.** `_tools/amsdp_acceptance_probe.py` (new, ~330 lines, no product code touched)
+builds each service's **OpenAPI schema in its own subprocess**, probes every operation once with
+no credential, and asserts the persona matrix in both directions. One finding changed an earlier
+draft: `app.routes` yields `_IncludedRouter` wrappers with no `path` on this FastAPI version, so a
+naive walk reported **47 API routes** and silently missed every mounted sub-router (reports,
+tracking, dashboard, symptoms, displays, slips). The schema reports **105 paths / 145 operations**.
+The 47-route figure was wrong and appears in no report.
+
+**What was measured.** 141 of 145 operations answer `401` without a credential; `POST
+/api/v1/staff/login` answers `422` (public, empty body, by design); **three** public reads —
+`/api/v1/track/{token}`, `/api/v1/track/{token}/qr`, `/api/v1/queue/display/{org_code}/{branch_code}`
+— reach their handler and fail on the connection; **zero** operations returned data unauthenticated.
+50 capability assertions across five personas, allowed **and** denied, all pass. All 11 §12 steps
+and all 10 named milestone surfaces have the endpoints they need. That is IMPLEMENTED evidence and
+nothing more: it says the journey *can* be attempted, not that it worked.
+
+**The correction worth recording.** The first draft of the persona table listed `queue.manage` as
+forbidden to the receptionist. It is not — BR §27 puts no-show and cancellation on the front desk,
+and the matrix grants it. The **test** was corrected to the code; the code was not bent to the
+test. That direction is the whole point of `.clinerules` §1 precedence.
+
+**Evidence.** Whole backend tree: **13 failed, 598 passed, 1 012 errors in 1 876.05 s** — and
+**zero** assertion-failure lines in the log; every failure block shows
+`Engine(postgresql+psycopg2://amsdp@127.0.0.1:5433/amsdp)` and 4 106 `Connection refused`
+mentions. Database-free suites: `42 + 18 + 54 + 46 + 45 + 2 + 15` = **222**, plus
+`20 + 35 + 28` = **83** (token numbering, queue slip, QR workflow) = **305 passed**. Frontend:
+**686 tests · 684 pass · 0 fail · 2 skipped**; `npm run build` **Compiled successfully**, 14/14
+static pages. `alembic heads` → **`b8e4c1a7d930`**, single head. `git ls-files` shows no `.env`
+tracked; the only secret-shaped strings are synthetic fixtures in `ai_factory` tests. Commit
+`1f16882` (the MP-38 translator fix) **is** in this history. Scratch:
+`var/w7_backend_full.txt`, `var/w7_frontend_tests.txt`, `var/w7_frontend_build.txt`,
+`var/w7_alembic_heads.txt`, `var/w7_acceptance_report.json`, `var/w7_check.txt`,
+`var/w7_probe/*.json`.
+
+**W7.2, W7.3, W7.4 are BLOCKED and are not dressed up.** No browser session, no second display, no
+polling measurement, **no rehearsal at all**, no audible check. MP-38 stays source-verified only.
+
+**Documents added:** `implementation/AMSDP_Wave7_Acceptance_and_Security_Report_V1.0.md`
+(**26 987 B / 343 lines**) — registered in the Docs Index as Revision 79.
+
+**Open items added:** O-W7.1-1 (no authorised demo database), O-W7.2-1 (browser for MP-38),
+O-W7.3-1 (six-poller load unmeasured), O-W7.4-1 (rehearsals and audibility), O-W7.5-1 (no
+dependency scanner), O-W7.5-2 (the 1 025 blocked tests prove nothing either way).
+
+<!-- §30 appended 2026-11-29, thirteenth window. §1-§29 preserved. -->
+
+
+## §31 — 2026-11-29, fourteenth window (Wave 8): handover, and a completion matrix with an empty ACCEPTED column
+
+**Tasks:** `AMSDP-W8-DOCS-2026-11-29`. Same session as §30; §1–§30 preserved.
+
+**What the window is for.** Wave 8 is the last window: record the build that was tested, point at
+the documents that already exist instead of duplicating them, write the completion matrix, and
+stop. It added **no product code** — only one harness in §30 and two documents across §30/§31.
+
+**The build that was actually tested.** Branch `hackathon-mvp`, HEAD
+`32ae59a4f42ddbf9dc70d5515d20965e9f3ef16f`, with **24 modified and 82 untracked** files in the
+tree. Every Wave 7 result came from that tree, not from HEAD alone — a distinction a reader
+reproducing the build needs, because `32ae59a` on its own does not contain the Wave 1–7 delivery.
+No commit, push, tag or deployment was performed in this window or the previous one.
+
+**The migration head, and what it does not mean.** `alembic heads` → **`b8e4c1a7d930`**, one head,
+linear chain. It was read **offline from the revision scripts**. The `alembic_version` table was
+never read: B-5 and no authorised environment. A single head proves the chain does not fork; it
+does not prove any database has applied it.
+
+**Documentation reuse over duplication.** The synthetic dataset (`backend/seed/seed_demo.py`,
+idempotent, `--reset` gated by `AMSDP_ALLOW_DESTRUCTIVE_SEED=1` and refused when
+`AMSDP_ENV=production`, audit trail never deleted), the stack runbooks, the QR camera checklist,
+the operator guide and the Wave 3 token-slip report already answer W8's documentation bullets.
+The window **cited** them rather than writing near-copies, per `.clinerules` §11.
+
+**Owner-controlled documents were cited, not edited.** `AMSDP_Limitations_Report_V1.0.md`,
+`AMSDP_Demo_Credentials_V1.0.md`, the MVP scope, the Business Rules and the system architecture
+were all left byte-identical. No credential appears in either new report.
+
+**The matrix.** Every row carries IMPLEMENTED / TESTED / VERIFIED / BLOCKED / DEFERRED, and the
+**ACCEPTED column is empty for every row** — MP-34 makes acceptance the owner's act, and neither
+wave performed it.
+
+**Documents added:** `implementation/AMSDP_Wave8_Documentation_Handover_and_Readiness_Report_V1.0.md`
+(**20 974 B / 312 lines**). Docs Index Revision 79 records both Wave 8 documents.
+
+**Open items added:** none beyond §30's O-W7 set; the Wave 8 report restates them with the owner
+action each one needs.
+
+<!-- §31 appended 2026-11-29, fourteenth window. §1-§30 preserved. Final programme window. -->
+
+
+## §32 — 2026-11-29, readiness window after Wave 8: the blocker register, and the port nobody looked at
+
+> **Read with §33.** This entry's framing — that `127.0.0.1:55432` was "the port nobody looked at" and a
+> candidate target — was superseded the same day. The application runs on the Ubuntu host at
+> `192.168.68.108`, and 55432 is a **Windows-local historical** instance that can say nothing about the
+> deployment. §33 records the correction. This entry is left exactly as written.
+
+**Task:** Wave 7 blocker resolution and verification readiness. §1–§31 preserved; nothing
+re-executed, nothing re-authorised, nothing accepted.
+
+**What the window was allowed to do, and did.** Read files, read `git`, list processes and services,
+and open TCP connections that send no application data. It did **not** connect to any database,
+create or migrate anything, install a package, start a service, contact the Ubuntu host, rebuild,
+deploy, commit or push. Those limits are why §3's register is a plan rather than a result.
+
+**Finding 1 — the important one.** B-5 has been described since Wave 4 as "PostgreSQL unreachable".
+Measured: `127.0.0.1:5433` is **closed** (it is what `common/database.py`, `docker-compose.yml` and
+`.github/workflows/ci.yml` all default to); `127.0.0.1:55432` is **OPEN**, 3 of 3 probes, and
+Register §15.1 plus the D3 report record a **whole-suite green pass and `alembic upgrade head`
+against PostgreSQL 16.4 on 55432** using disposable databases. The suite was pointed at a closed
+port; it was never pointed at the open one in a W7 window. **B-5 is an authorisation and DSN-scoping
+blocker, not a missing-server blocker** — which makes the wrong fix (running against `amsdp`)
+dangerous in a way the earlier framing hid. The listener's version and roles stay **unverified**: a
+TCP handshake does not identify a database.
+
+**Finding 2 — browser.** No Playwright / Puppeteer / Cypress / jsdom; devDependencies are
+`autoprefixer`, `postcss`, `tailwindcss`. 55 `node:test` modules assert pure logic and static page
+contracts; none renders a page. W7.2 needs an owner-approved dependency or a human.
+
+**Finding 3 — dependency scanning.** No scanner in any `requirements*.txt`, none in
+`backend/requirements-dev.txt` (`alembic`, `pytest`, `httpx`), none in CI, no Dependabot. CI runs
+install → `alembic upgrade head` → `pytest`, and `npm ci` → `build` → `test`, and no lint gate.
+O-W7.5-1 confirmed, not resolved.
+
+**Finding 4 — backup/restore.** `_tools/pg_backup.sh` / `pg_restore_test.sh` are container-bound
+(`AMSDP_DB_CONTAINER`, default `amsdp-db-1`) so client and server versions match. Docker absent, no
+host `pg_dump`/`psql`. MVP §11's "documented **and tested**" clause therefore has a prerequisite the
+55432 finding does not touch.
+
+**Re-derived baseline.** `hackathon-mvp` @ `32ae59a`, tree **107 entries (24 modified, 83
+untracked)** — W8 recorded 106; the delta is the Wave 8 report itself. (108 once this window's plan
+file was written.) All seven `var/w7_*` evidence files present. 72 test modules; **49** in the ERROR/FAILED summary, **23** demonstrably
+database-independent; 1 025 blocked = 1 012 errors + 13 failures (7 + 5 + 1 in three modules); **0**
+assertion failures. No `pytest.ini`/`pyproject.toml`/`setup.cfg` in `backend/`, and **0** `pytest.mark.db`
+markers, so database-free selection is by module path only.
+
+**One published correction.** Wave 7 §6.1 said `test_multidisplay.py` produced "26 errors"; the log
+has **34**. Corrected in place, with a pointer to the plan's §2.5, rather than rewritten quietly.
+
+**Documents added:** `implementation/AMSDP_Wave7_Blocker_Resolution_and_Verification_Readiness_Plan_V1.0.md`
+(**32 300 B / 387 lines**) — nine blockers (B-1 … B-9), ten dependency-ordered steps, five tasks
+runnable with no blocker cleared, and a four-part exit definition. Docs Index Revision 80.
+
+**Statuses.** Nothing moves toward VERIFIED. B-1/B-2/B-3 need an owner-authorised disposable
+database; B-4 needs Docker or host client binaries; B-5 needs a browser decision; B-6 needs a stack;
+B-7 needs two people in a room at 7–11 PM; B-8 needs a decision that is not a pass; B-9 needs a named
+host. **Wave 7 remains NOT ACCEPTED** (`docs/implementation/…Readiness_Plan_V1.0.md` §8).
+
+<!-- §32 appended 2026-11-29, readiness window. §1–§31 preserved. -->
+
+## §33 — 2026-11-29, architecture correction: the application runs on Ubuntu, and the blocker register named the wrong host
+
+**Task:** revise the Wave 7 blocker-resolution plan for the real Windows/Ubuntu split. §1–§32 preserved;
+nothing re-executed, nothing re-authorised, nothing accepted.
+
+**What the window was allowed to do, and did.** Read files and `git`; inventory local tooling; and open
+TCP connections to `192.168.68.108` that send no application data. It did **not** connect to any database,
+run any SQL, create, migrate, seed or drop anything, install a package, log in, make an HTTP request to the
+demo instance, restart or rebuild a service, or commit. That is why this entry records a correction and a
+proposal rather than a result.
+
+**The correction.** §32 and the plan it registered both treated PostgreSQL as a property of this Windows
+workstation and read `127.0.0.1:55432` as *the* database. **The application runs on the owner's Ubuntu PC
+at `192.168.68.108`;** Windows is the development workstation. `127.0.0.1:55432` is reclassified as
+**historical evidence** — a local PostgreSQL 16.4 used by earlier windows for disposable-database runs
+(§15.1) — and no runtime claim may rest on it. `127.0.0.1:5433` being closed on Windows is not evidence
+about the deployment; the same port number on Ubuntu **is** the demo database.
+
+**Measured this window (TCP `connect()` only — no credential, no protocol data, no HTTP).**
+`192.168.68.108:` `22` **closed, so there is no SSH listener**; `5432` closed; **`5433` open** (the
+published PostgreSQL — `docker-compose.yml` maps `5433:5432`); `5434` closed; `55432` closed; `3100` open
+(frontend); `8110` open (service tier). Local tooling: no `psql`, `pg_dump`, `pg_restore` or `docker`;
+`ssh` client present; `psycopg2` 2.9.13 present in `.venv`. **Established:** PostgreSQL runs on Ubuntu and
+is LAN-reachable, the application tier is up, and **no second database instance exists**. **Not
+established:** the version, the roles, the database list, whether `amsdp_demo` is still the running
+database, and the runtime Alembic head — each needs an authenticated connection or a command run on the
+host by someone entitled to run it.
+
+**What that changed in the register.** **B-9** ("which host?") is **closed as a question** — it was never a
+resource, only an ambiguity. **B-2** no longer depends on B-1: the deployment's head must be read from
+`amsdp_demo` (owner-run, Option A of the B-4 decision brief), because a disposable database's head merely
+echoes the migration just applied to it. **B-4** is reclassified: `_tools/pg_restore_test.sh` invokes
+`/home/shomonrobie/amsdp/.venv/bin/python` and both scripts `docker exec` into `postgres:16`, so they are
+**Ubuntu-native** — "install Docker on Windows" was never the fix. **B-1** gains a **transport**
+prerequisite: with no SSH, a Windows-run suite needs either owner-run execution on the host (T-1) or a
+`db`-only container published to one client address (T-2). New **B-10**: the deployed frontend predates
+`1f16882`, so MP-38 raises `ReferenceError` on the cardio board until the frontend is rebuilt — evidence
+gathered today would observe the wrong build.
+
+**Proposed, not created.** An isolated `db`-only container: project `amsdp_w7test`, `postgres:16-alpine`,
+own volume, host port `5434`, `pg_hba` limited to the workstation's address, database `amsdp_w7_<date>`.
+`db`-only because the demo and dev projects share host ports and cannot coexist, and because the suite
+needs no services — only `AMSDP_DATABASE_URL`. **`amsdp_demo` stays read-only. No database, role or
+configuration on the Ubuntu host was touched, and the existing `:5433` exposure was not used.**
+
+**Disciplines.** Demo and dev databases are distinguished by name and volume in `docker-compose.demo.yml`;
+the demo's synthetic identity was established from inside the application on 2026-11-28, not by opening a
+console. No credential appears in this entry. The plan's own encoding was corrupted by an edit round-trip
+during this window and repaired by exact character-code replacement, with the defect recorded in the plan's
+§9 rather than quietly fixed; the plan is now **59 129 B / 606 lines**, and `docs/` holds **209** `.md`
+files — unchanged, because V1.1 adds no file.
+
+**Documents revised:** `docs/implementation/AMSDP_Wave7_Blocker_Resolution_and_Verification_Readiness_Plan_V1.0.md`
+→ **V1.1** (ten blockers B-1 … B-10, new §0 amendment record, §1.4 entity table, §2.6 host observation,
+§3.3–§3.5). Docs Index Revision 81.
+
+**Statuses.** Nothing moves toward VERIFIED; nothing is ACCEPTED. Wave 7 remains **NOT ACCEPTED** (plan §8).
+
+<!-- §33 appended 2026-11-29, architecture-correction window. §1–§32 preserved. -->
+
+## §34 — 2026-11-29, test-database provenance: four names traced, none authorised, and the default that points at the runtime database
+
+**Task:** assess the four existing test-named databases on the Ubuntu instance and decide whether any is
+suitable for authorised reuse. §1–§33 preserved; nothing re-executed, nothing re-authorised, nothing
+accepted.
+
+**What the window was allowed to do, and did.** Read repository files and `git status`; parse the migration
+graph from the 21 revision files in the tree. It did **not** connect to any database, run any SQL, create,
+migrate, seed or drop anything, install a package, log in, make an HTTP request, restart or rebuild a
+service, or commit. The four `alembic_version` values are **owner-reported** and are attributed as
+owner-reported state throughout; nothing in this entry is VERIFIED.
+
+**Provenance, established — each name traced to the document that created it.**
+
+| Database | Creator found in the repository | What the record says about disposal | Classification (§4) |
+|---|---|---|---|
+| `amsdp_test` | `AMSDP_Frontend_Usability_…_Demo_Readiness_V1.0.md` §9.2 (`CREATE DATABASE amsdp_test`, then `upgrade head`, 216 passed) | its §13 reproduction recipe **drops and recreates** it every time | **reuse candidate, subject to owner approval** |
+| `amsdp_ci_repro` | `AMSDP_CI_First_Run_Failure_Investigation_V1.0.md:314` | called a "disposable scratch database" at creation | **reuse candidate, subject to owner approval** — second choice |
+| `amsdp_prepush_test` | `AMSDP_Final_PrePush_Readiness_Report_V1.0.md:405` | "left in place (dropping it is an owner call)" — retention **deferred** | **historical evidence; preserve** |
+| `amsdp_seq4_test` | `AMSDP_SEQ_04_ACCEPTANCE_VERIFICATION_REPORT.md:29` | never called disposable; its rows are the **VERIFIED artefact** of §6 | **historical evidence; preserve** |
+
+A **fifth** Ubuntu-side name is recorded but absent from the reported catalogue: `amsdp_restore_test`,
+owned by `_tools/pg_restore_test.sh`, which creates and drops it around every run and leaves it behind only
+on failure. Its absence is consistent with a clean run — an inference from the script, not an observation.
+It is not an orphan to be adopted.
+
+**The migration graph.** 21 revisions, **one head** (`b8e4c1a7d930`), one merge (`a9c4e1f7b2d8`, parents
+`b3d7e91f6a24` and `f8a2b3c4d5e6`), no missing parents. Every database's recorded revision exists and is a
+clean ancestor: runtime `amsdp` 2 behind, `amsdp_test` 9, the `e6c1a9b3d5f8` pair 10, `amsdp_seq4_test` 12.
+**None is divergent.** The two untracked revision files are exactly the two newest, which corroborates
+**B-10** from the schema side: the runtime schema and the deployed build are stale together.
+
+**The finding that decides the arrangement.** `amsdp` is four things at once — the runtime database, the
+dev-compose name, the CI service name and the code fallback — all on port `5433`, and **no code refuses it**
+(`backend/conftest.py:11–13`; `backend/tests/amsdp_test_support.py:68`). The only guard the project has is
+`E:\Temp\amsdp_target_guard.py`, outside the repository and bound to port `55432` and the `amsdp_t10_`
+prefix, so it cannot guard a `5433` target. The Wave 7 local log makes the risk concrete: it was aimed at
+`5433/amsdp` and produced 1 012 setup errors because the connection was refused — **had a tunnel existed,
+the whole suite, `purge_org` included, would have run against the runtime database.**
+
+**Correction to §33.** §33 left open "whether `amsdp_demo` is still the running database". The state
+supplied for this window answers it: all eight running services use **`amsdp`**, and `amsdp_demo` does not
+appear in the reported catalogue. B-2's "read the head from `amsdp_demo`" therefore names a database whose
+existence is in question — recorded as owner question **Q-1**, not rewritten.
+
+**Recommended, not created or selected.** A **separate container with independent storage** (the T-2 shape
+of §33: own volume, free port `5434`, `pg_hba` limited to one address), because both reuse and a new
+database on the running instance would place the test target on the same port and name-space as the
+protected database. T-2 is therefore confirmed over T-1 from provenance and safety evidence, not from
+convenience. **No database was authorised or selected, no approval was sought for one, and nothing was
+executed.**
+
+**Documents added:** `docs/implementation/AMSDP_Ubuntu_Test_Database_Provenance_and_Reuse_Assessment_V1.0.md`
+(33 927 B / 502 lines), registered by Docs Index **Revision 82**. `docs/` now holds **210** `.md` files.
+
+**Statuses.** Nothing moves toward VERIFIED; nothing is ACCEPTED. Wave 7 remains **NOT ACCEPTED**, and all
+ten blockers B-1 … B-10 remain open.
+
+<!-- §34 appended 2026-11-29, test-database provenance window. §1–§33 preserved. -->
+
+---
+
+## §35 — Product Owner decision, 2026-11-29: reuse `amsdp`; the separate container is withdrawn
+
+**Permission scope of this entry's window.** Read the tree; write documentation only. **No database was
+connected to, queried, created, migrated, seeded, reset or dropped; no DDL; no seed; no destructive or
+non-destructive test suite; no service restarted or rebuilt; no install; no login or HTTP; no commit or push;
+`.clinerules` untouched; every existing working-tree change preserved.** Two documents were amended in place
+with supersession records, one was created, and the Docs Index was revised — that is the whole of it.
+
+**The decision (precedence level 2, `.clinerules` §1).** AMSDP is not production-ready and holds no real
+patient data; a separate PostgreSQL container is **not required** for test-data isolation; the existing Ubuntu
+instance and the existing **`amsdp`** database are the preferred development/integration target; a reset with a
+complete synthetic reseed is permissible **through a reviewed plan**; and **Wave 7 remains NOT ACCEPTED**.
+
+**What this withdraws.** §34's recommendation — a separate container, its own volume, free port `5434`, the
+**T-2** shape — is withdrawn by the owner and is **not** an approved infrastructure requirement. It is marked
+superseded in both documents that carried it (assessment **§9**, Wave 7 plan **§11**); nothing was deleted.
+
+**The reseed verdict — the question §34 could not answer.** Seven of the eleven items the decision names are
+producible, four partially, and **one not at all**:
+
+| State | Items |
+|---|---|
+| **Reproducible** | organisations/hospitals/branches · floors, departments, rooms, doctors · queue entries and token allocation · queue displays and memberships; plus role-based staff accounts **conditionally** (requires `AMSDP_DEMO_PASSWORD_*`, otherwise the seeder exits) |
+| **Partial** | evening shifts (the demo seeder stops at 21:00; the 19:00–23:00 band exists only in the synthetic layer) · the 90-day window (the demo seeder writes −3…+3 days) · cancellation distribution (a synthetic-layer band only) · "other demo settings" (organisation `config` is written `{}`; mobile policy and appointment limits are runtime defaults) |
+| **Not reproducible** | **voice configuration** — `voice_packs` and the announcement config exist in schema and admin API (`c4d8e2a91f60`, `organization/voice_packs.py`) but **no generator writes a row** |
+
+**What the tree's safety actually is.** Every guard is inside the tool that performs the operation, and the
+dangerous one has none: `seed_demo.reset()` requires `AMSDP_ALLOW_DESTRUCTIVE_SEED=1` and refuses production
+but has **no target check at all**; `purge_org` — called by **31 of 72** test modules — deletes by
+`organization_id` in whatever database the shared engine is bound to, with no check and no protected-id list;
+`synthetic_scenario.preflight()` refuses non-disposable names (correctly refusing `amsdp`), but by name pattern
+and overridable by a single flag; `backend/conftest.py:10–13` is a comment asserting the URL is safe; the only
+port-bound guard is `E:\Temp\amsdp_target_guard.py`, outside the repository and aimed at `55432`. **Under the
+previous topology that was tolerable; under this decision it is the entire risk.**
+
+**The proposed boundary.** One in-repo decision point (`common/test_safety.py`), three keys — `AMSDP_TEST_MODE`
+(class), `AMSDP_TEST_TARGET` (exact target), `AMSDP_TEST_CONFIRM` (database name) — fail-closed in every
+direction, `amsdp_demo` hard-refused, refusal an **error and never a skip**, with four test classes kept
+distinct. **F-1…F-7 are designed and none is written.** Twelve unit cases are specified; none has been run.
+
+**The reset proposal.** **B2** recommended — `alembic upgrade head` → `seed_demo.py --reset` (audit preserved,
+husks counted) → demo seed → synthetic `--apply` → `--validate` — over **B1** `DROP DATABASE`, which would
+destroy the append-only trail and therefore conflicts with `.clinerules` §3. Twelve steps, a **restore
+rehearsal before the reset**, eight services stopped for the window, and a check that `audit_events` never
+falls. **Specified, not executed.**
+
+**Approvals named:** A-1 reset `amsdp` (B2) · A-2 `--allow-db amsdp` for the 90-day generator · A-3 the harness
+(F-1…F-7) · A-4 voice configuration (seed it or accept the gap) · A-5 two documentation corrections · A-6 the
+maintenance window · **A-7 the transport**. **A-7 is the one the decision does not close:** reuse removes a
+database, not the missing shell on `192.168.68.108`, so B-1's transport half is exactly where it was.
+
+**Documents.** Created: `docs/plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md`
+(**68 595 B / 815 lines**, measured). Amended in place: the provenance assessment (**§9**, Amendment A-1) and
+the Wave 7 blocker-resolution plan (**§11**). Registered by Docs Index **Revision 83**; `docs/` now holds
+**211** `.md` files (**+1**). Nothing was moved, renamed or deleted, so no manifest entry is owed.
+
+**Statuses.** Nothing in this window is IMPLEMENTED, TESTED, VERIFIED or ACCEPTED — the plan, the guard and the
+reset are all designs. **Wave 7 remains NOT ACCEPTED**; B-1 … B-10 all remain open, with B-1's *target* half now
+answered by the owner and its *transport* half untouched.
+
+<!-- §35 appended 2026-11-29, owner-decision reuse window. §1–§34 preserved. -->
+
+
+---
+
+## §36 - Doctor's name in queue announcements: the owner's reversal, carried through to a screen (2026-11-30)
+
+**Task:** `AMSDP-DNA-ANNOUNCE-2026-11-30`. The owner reversed the product rule that a queue
+announcement never speaks the doctor's name (**OD-3**, **ANN-007**). The replacement rule is not
+"always speak it": the decision belongs to a branch, an organization and the platform, and the value
+in force must be visible to an administrator.
+
+**The shape of the change.** Three stored slots, resolved most-specific-wins: branch override →
+organization-wide → platform → the constant `false`. `"inherit"`, "follow" and "withdraw" are kept
+**distinct from `false`** everywhere (branch `"inherit"`, organization *absence*, a `DELETE` of the
+`/organization` sub-path, platform `"inherit"`), because collapsing any of them into `false` would
+silently defeat somebody's decision. Provenance travels with the value
+(`doctor_name_policy_source`: `branch` / `organization` / `platform` / `default`).
+
+**The reversal is safe by default.** `DOCTOR_NAME_ANNOUNCEMENT_DEFAULT = False`, so an installation
+that upgrades keeps announcing nameless until somebody chooses otherwise - the one property of
+OD-3/ANN-007 worth keeping. The client is strict too: only a literal `true` speaks a name, on both
+announcement paths (`content.js` and `segments.js`), so a corrupt payload cannot make a facility
+audible.
+
+**Server.** `backend/common/config.py` holds the single resolver; `backend/queuing/announcement_policy.py`
+is the queuing service's one read point (`policies_for_entries()` batches two queries per page, the
+`_rooms_for` pattern); the payload gains two additive fields (`include_doctor_name`,
+`doctor_name_policy_source`) and nothing changes shape. Three routers in
+`backend/organization/doctor_name_announcement.py`: organization `GET`/`PUT`, withdrawal
+`DELETE .../organization`, branch `GET`/`PUT`, platform `GET`/`PUT` (`platform.admin` **only** - the
+one surface an Organization Admin cannot reach). Every write is audited before/after; scope comes
+from the token (`_scoped_org`), and a foreign organization is answered non-disclosingly.
+
+**Frontend.** `frontend/lib/queue/doctor-name-announcement.js` (new, 15,630 B) decides everything
+without JSX; `frontend/components/queue/DoctorNameAnnouncement.js` (new) renders it beside the walk-in
+card on `frontend/pages/queue-settings.js`, which keeps one import and one top-level `return`.
+`savePlan` emits one ordered plan, weakest authority first (platform → organization → branch), only
+changed scopes, `follow` → `DELETE`, a platform write scoped to `organization_ids: [orgId]`, and a
+refusal (`dnaPlatformOnly`) rather than a silent drop when `platform.admin` is absent. A mid-plan
+failure re-reads the server view before reporting, so the screen never shows a state the database
+does not hold. ~35 `dna*` copy keys, each in Bangla and English.
+
+**Evidence (real runs, this host).**
+
+| Check | Result |
+|---|---|
+| `node --test tests/*.test.mjs` (whole frontend suite) | **710 tests, 708 pass, 0 fail, 2 skipped**, exit 0 |
+| `node --test tests/doctor-name-announcement-settings.test.mjs tests/queue-settings.test.mjs` | **29 / 29 pass**, exit 0 |
+| `npm run build` | **exit 0**; `/queue-settings` 5.11 kB / 120 kB |
+| `pytest backend/tests/test_doctor_name_announcement_policy.py` | **25 passed** |
+| `pytest …/test_doctor_name_announcement_api.py`, `…/test_queue_doctor_name_announcement.py` | **not executed** - fixture setup fails, PostgreSQL refused on `127.0.0.1:5433`; an unrelated DB module fails identically, so this is environmental, not a regression |
+
+**Three defects found while verifying, not by reading:** (D-1) the withdrawal request used the config
+path and would have **404'd** on every "follow the platform policy" action - fixed with
+`organizationWithdrawPath()` and a test that pins it to the backend's `@router.delete("/organization")`;
+(D-2) the card had been appended to the page after its closing tags, so neither would have compiled -
+fixed by moving it to its own component; (D-3) source-contract assertions pointed at the page for
+markup that had moved - retargeted at the component, with the page asserting only the mount.
+
+**Statuses.** IMPLEMENTED: yes, end to end. TESTED: yes for the pure rules, the frontend and the
+build; **no** for the DB-backed backend modules. **VERIFIED: no** - no browser run, no live API call,
+no database read, no listening test. Nothing here is ACCEPTED.
+
+**Not done, deliberately.** No schema change and no migration (`organizations.config` /
+`branches.config` JSON already existed). No per-doctor Bangla pronunciation field (names are spoken as
+written - the pronunciation gap ANN-007 named is narrower now, not closed). No platform-wide UI (the
+API can write all organizations; the screen writes only its own). The 12 approved Bengali recordings
+from the 2026-11-30 audio revision are unchanged, and no wording was re-approved here.
+
+**Documents.** Created: `docs/implementation/AMSDP_Doctor_Name_In_Queue_Announcement_Implementation_Report_V1.0.md`
+(**21 191 B / 314 lines**, measured). Appended: this register **§36**; the QUE-006 gap analysis
+(**Appendix D, Amendment A-2**, recording OD-3/ANN-007 as *superseded in part, 2026-11-30* - superseded,
+never erased); Docs Index **Revision 86**. `docs/` now holds **214** `.md` files (**+1**). Nothing was
+moved, renamed or deleted, so no migration-manifest entry is owed.
+
+**Open items.** **O-1** a facility with no branches shows only the organization slot - correct by
+construction, worth the owner knowing. **O-2** a platform-wide policy has no UI. **O-3** the two
+DB-backed modules need a PostgreSQL host before they can be called TESTED.
+
+<!-- §36 appended 2026-11-30, owner-reversal window. §1–§35 preserved. -->
+
+## §37 — Development environment and database access, recorded permanently (2026-11-30)
+
+**Work package:** instruction/governance update. Not a feature, not a milestone, and not a database
+operation.
+
+**Problem it closes.** Repeated connectivity investigations. The DB-backed backend modules — **39 of the
+75** backend test modules touch the database (measured 2026-11-30) — fail at fixture setup on Windows
+because the test process resolves
+`postgresql+psycopg2://amsdp@127.0.0.1:5433/amsdp` and `127.0.0.1` there is **the Windows machine**:
+`backend/conftest.py` sets no environment variable, `backend/common/database.py` reads only
+`os.environ`, no backend module loads a dotenv file, and there is no `.env` on the workstation. The
+Ubuntu host was reachable throughout (`192.168.68.108:5433` open, LAN
+probe 2026-11-30) and SSH to it is configured and working.
+
+| Artefact | Content |
+|---|---|
+| `.clinerules` **§13** (new; §1–§12 untouched) | the two machines; 5432 in-container vs 5433 on the host; the Windows-loopback rule; correct access from Ubuntu (`docker compose exec db psql -U amsdp -d amsdp`); discover-before-you-operate; synthetic-data safeguards; connectivity blocks only DB-backed verification; the do-not-re-ask troubleshooting rule |
+| `.clinerules` §4 and §10 | routing row and index bullets, so §13 is found without being pointed at |
+| Runbook **Amendment A-1** (`implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md` §13) | owner-confirmed environment, the working route, the corroboration available on the workstation, safeguards by reference; inline supersession markers on §1.2, §2 rule 3, §6.1 and the §11 SSH row — **marked, never deleted** |
+| Docs Index **Revision 87** | the record of this change; the runbook row re-measured (45,366 B / 773 lines) |
+
+**Conflict recorded, not silently resolved.** The 2026-11-29 owner decision reused `amsdp` for
+development *and integration testing* **conditionally**, behind five gates of which four are unwritten
+(`plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md`). The 2026-11-30 instruction is
+stricter for **destructive** tests: none against `amsdp`/`amsdp_demo`, a dedicated test database for
+them, no database or role creation without an approved plan. Both stand; for destructive tests the
+later instruction governs; the reuse condition remains unmet.
+
+**Boundary observed.** No SSH session, no connection, query, DDL, migration, seed, reset or drop; no
+service, compose file, `.env` or credential change; no DB-backed test executed; nothing staged,
+committed or pushed. **Nothing is VERIFIED** under `.clinerules` §7.
+
+**Open.** **O-1** the SSH account name is deliberately not recorded — the environment facts are
+owner-stated and the runbooks cite the repository path only (`/home/shomonrobie/amsdp`); record it if
+the owner names it. **O-2** whether destructive DB-backed modules get a dedicated test database is
+still an owner decision requiring an approved plan (§13.5); until then those modules stay unexecuted
+and are reported as unexecuted.
+
+<!-- §37 appended 2026-11-30. §1–§36 preserved. -->
+
+---
+
+## §38 — Wave 7: a repeatable read-only probe, and the first measurement of the running deployment (2026-11-30)
+
+**Work package:** verification instrument + measurement window. Not a feature. No product code, schema,
+service, container or credential was changed.
+
+**Problem it closes.** Two gaps, both recorded before this section:
+
+1. `.clinerules` §13.6 says an unreachable *database* blocks only *database-backed* verification — but there was no
+   instrument that measured what the running deployment actually serves, so "the deployment is fine" and "the
+   deployment is stale" were both assertions. `_tools/amsdp_acceptance_probe.py` proves what the **tree** mounts;
+   nothing proved what the **deployment** serves over HTTP.
+2. Wave 7 has no re-measurable evidence for the security boundary (`.clinerules` §3, "the UI is never the fallback
+   safety boundary"). Measuring it once by hand leaves nothing to re-run after a rebuild.
+
+| Artefact | Content |
+|---|---|
+| `_tools/amsdp_live_readonly_check.py` (**new**, 15,932 B / 370 lines, SHA-256 `99B3A815…2DC2F`) | four assertions — service health with self-identification; **every `GET` the deployment's own `/openapi.json` publishes must refuse an anonymous caller** (`401/403/404/405/422`), unexplained `2xx` = failure, `PUBLIC_BY_DESIGN` must justify any exception; frontend page inventory (served / absent, informational); deployed `alembic_version` vs the head this tree expects, read via alembic's script directory **without opening a connection**, mismatch = failure. `--host` required, `--ssh` optional, `--json` evidence; exit `0`/`1`/`2`. Only `GET` is ever issued; no write path is touched |
+| `docs/testing/AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` (**new**) | the measurement record: what the instrument asserts, the four runs with tables, findings F-1…F-4, what it refuses to claim, Governance and Skill Compliance per `.clinerules` §6, and reproduction |
+
+**Measured, not asserted** (host `192.168.68.108`, deployment built from committed HEAD `32ae59a`):
+
+| Fact | Value |
+|---|---|
+| Service health | **8/8** `200`, each reporting its own name (`identity` 8110 … `audit` 8117) |
+| Anonymous refusal | **60/60** published `GET` routes refused; **99** paths enumerated from the deployment's own eight `/openapi.json` documents; **0** anomalies; no `PUBLIC_BY_DESIGN` exception needed |
+| Frontend | root `200`, build `Pk4biChrNDCE7MirGh61l`, **18 served / 5 absent** of 23 inventoried routes |
+| The 5 absent routes | 4 are files this tree does not track (`queue-settings`, `schedule-blocks`, `slip/[entryId]`, `doctor-mobile-policy`) — expected, **not** a defect; the 5th, `/track/x`, is **F-2** (corrected in the tree under **O-3**, §39; the deployed image still serves the pre-fix routing) |
+| Schema | deployed `e1b7c4a9d236` **equals the committed head** (nineteen tracked version files ⇒ head `e1b7c4a9d236`); the **working tree** head is `b8e4c1a7d930` — two migrations ahead, both untracked (`?? f2c8d1a4b907`, `?? b8e4c1a7d930`). The probe **fails** on that gap and exits `1`, by design |
+| Probe exit codes observed | `1` with `--ssh` (F-1 finding), `0` without `--ssh` (assertion 4 reported skipped) — both intended |
+
+**Findings**
+
+* **F-1 — schema drift (recorded, expected).** The host lacks the columns that the two untracked migrations add, so
+  **MP-09** and **MP-13** cannot be verified against this instance. Remedy requires a commit + rebuild + migration
+  under owner authorisation; §13.5 forbids doing any of that unprompted, and none was done.
+* **F-2 — the QR → tracking journey is unreachable at HEAD (demo-critical).** `frontend/next.config.js` rewrites
+  `/track/:path*` to `http://appointment:8005/api/v1/track/:path*`, which matches the **page** path as well: a browser
+  following the URL that `backend/common/tracking_tokens.py:63` prints (and that `/api/v1/track/{token}/qr` encodes)
+  lands on the service's JSON, not the page. Measured: `/track/x` on `3100` answers `404`, `server: uvicorn`,
+  `{"detail":"not found"}`; `/queue-display/a/b` answers `200 text/html`; the page **is** in the image
+  (`pages-manifest.json` maps `"/track/[token]"`, `ls .next/server/pages/track` lists `[token].html`); and the
+  config's own comment records the same rewrite-order behaviour for `/api/v1/track`. The slip's QR **image** still
+  loads (it is fetched through `/api/v1/track/<token>/qr`), so only *scanning* fails — on a phone, not on the counter
+  screen. **Proposed at the time:** delete the one `/track/:path*` rule (the `/api/v1/track/:path*` rule already serves
+  the page), rebuild, re-run the probe, expect `served`. **Owner decision requested** — granted 2026-11-30 as **O-3**;
+  the correction is executed and measured in **§39** (the deployment still serves the pre-fix routing until it is
+  rebuilt).
+* **F-3 — MP-38's deployed-bundle defect is gone.** The served chunk `[branch]-39a28babfd48c4ee.js` calls `tr(` **0×**
+  and uses the page's own translator `S("dispScope")`. Revision 64's prediction (deployed build predates `1f16882`)
+  is **superseded by measurement**, and the correction is published. MP-38 stays **not ACCEPTED** (no browser run).
+* **F-4 — the instrument's own limit.** No credential ⇒ refusal is proven, authorisation *correctness* is not; a
+  `403` that should have been a `404` would look the same. That comparison belongs to the MP-46 live procedure, still
+  **prepared, not executed**.
+
+**Statuses.** No package changed status. MP-09, MP-13, MP-38 remain **not ACCEPTED**; MP-46 remains **prepared**.
+The new probe is **IMPLEMENTED** and **TESTED** (four runs, exit codes `0` and `1` both observed) and its HTTP results
+are **VERIFIED** by second artefacts (the deployment's `pages-manifest.json`, its served chunks, the `uvicorn` origin
+of `/track/x`). Nothing is ACCEPTED — only the Product Owner can do that.
+
+**Boundary observed.** HTTP `GET`s only. On the host: one `SELECT version_num FROM alembic_version`, plus `ls`/`cat`
+of the frontend container's own build artefacts — all reads. **No** database, role, schema, migration, seed, reset,
+drop; no container restarted; no `.env` or credential read; nothing staged, committed, pushed; no destructive git.
+The SSH account name stays unrecorded (**O-1**). Two analysis scripts were written under `%TEMP%` and are not
+repository artefacts.
+
+**Open.** **O-3** — *decided 2026-11-30*: approved and executed in **§39**; only the deployment-side rebuild (O-4) is
+still needed to verify it. **O-4 (new)** — whether the host is rebuilt from a committed tree (closing F-1 for
+MP-09/MP-13 and deploying the F-2 fix) or those two packages are recorded as unverifiable against the current
+instance. **O-1** and **O-2** from §37 stand.
+
+<!-- §38 appended 2026-11-30. §1–§37 preserved. -->
+
+---
+
+### §39 — O-3 executed: the F-2 tracking-route correction (2026-11-30)
+
+Owner decision **O-3** (2026-11-30) approved F-2's correction and nothing wider. This section records exactly what
+changed, what was measured, and what is still **not** verified. **No commit, no stage, no push, no host rebuild, no
+service restart, no schema or data change.**
+
+**The change — one rewrite removed** (`frontend/next.config.js`):
+
+```
+-      { source: '/track/:path*', destination: 'http://appointment:8005/api/v1/track/:path*' }
+```
+
+The `/api/v1/track/:path*` rule is preserved untouched, as is every other rule. In its place sits a comment recording
+why no rewrite may cover `/track/`: that path is the **page** (`pages/track/[token].js`) and the URL printed on every
+slip and encoded into its QR (`common/tracking_tokens.tracking_url`). Compiled rewrite count: **23 → 22**.
+
+**The tests** (`frontend/tests/next-config-rewrites.test.mjs`, the file that already owns rewrite correctness):
+
+| Test | What it now asserts |
+|---|---|
+| `the tracking page can read the token it displays` (extended) | `/api/v1/track/<43-char token>` **and** `/api/v1/track/<token>/qr` are each proxied exactly once, to `appointment:8005` — the page's data fetch and its QR image |
+| `F-2: /track/<token> is the page, so no rewrite may capture it` (**new**) | the page file exists, and `/track/abc123` and `/track/<43-char token>` match **no** rewrite |
+| `no rewrite captures a page route (a proxy must never shadow a screen)` (**new**) | derives every page route from `pages/` (`[token]` → `/track/sample`, `_app`/`_error` skipped), asserts ≥15 routes and that **none** is captured by a rewrite — the general form of F-2, so a new screen is covered the day it is added |
+
+**Results — measured, this tree, this window.**
+
+| Check | Result |
+|---|---|
+| `frontend/tests/next-config-rewrites.test.mjs` (TAP) | **12/12 pass**, exit `0` |
+| Whole frontend suite (TAP) | **712 tests, 710 pass, 0 fail, 2 skipped**, exit `0` — baseline immediately before the change was **710 / 708 / 0 / 2**, i.e. **+2 tests, no regression** |
+| `npm run build` | exit `0`; "Compiled successfully"; 14/14 static pages; route table lists `/track/[token]` at 1.59 kB |
+| `.next/routes-manifest.json` (read back) | 22 compiled rewrites; `/track/:path*` **absent**; `/api/v1/track/:path*` present with regex `^/api/v1/track(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))?(?:/)?$` |
+| Same manifest, compiled regexes exercised | `/track/<43 chars>` → matched by **`[]`**; `/api/v1/track/<43 chars>` and `…/qr` → matched by `["/api/v1/track/:path*"]` |
+| `.next/server/pages-manifest.json` | `"/track/[token]"` → `pages/track/[token].html`; `"/"` → `pages/index.html` |
+
+**Pre-fix control.** A scratch script outside the repository (`%TEMP%/amsdp_f2_prefix_proof.mjs`) applies the test
+file's own matcher to the rule that was removed: it matches `/track/sample`, `/track/abc123` and `/track/<43 chars>`
+(`true`), while the kept rule matches none of them and still matches both API paths. So the new assertions genuinely
+fail against the pre-fix configuration rather than passing vacuously.
+
+**Statuses — kept distinct.** F-2 is **IMPLEMENTED** (the change exists and is reachable in the tree) and **TESTED**
+(named tests pass here, build succeeds, compiled routing read back). It is **not VERIFIED**: the running deployment is
+still the pre-fix image built from `32ae59a`, so no browser or probe observation of a fixed `/track/<token>` exists yet,
+and it is **not ACCEPTED** — that is the Product Owner's signature alone.
+
+**Residual observations, deliberately not acted on.**
+
+1. `backend/appointment/main.py:154` still lists `/track/` in `_TOKEN_PATH_PREFIXES` (no-cache headers for tracking
+   paths). With the rewrite gone nothing routes `/track/` to that service, so the prefix is inert. Left untouched: the
+   O-3 boundary forbids changing the tracking API implementation.
+2. Behaviour at an *unknown, well-formed* token changes from a service JSON `404` to the page's own error card
+   (`pages/track/[token].js` rejects tokens shorter than 32 characters client-side). That is the intended direction —
+   the patient sees a page — but it is a visible change and is stated here rather than discovered later.
+3. No `next start` was run. `.clinerules` §9 forbids spinning up servers unrequested, and the compiled manifest is the
+   stronger local artefact: it is the routing table the server would read.
+4. **Why a page could be shadowed at all** — worth writing down because the rule looked harmless. Next resolves a
+   request in the order: `beforeFiles` rewrites → the filesystem and **static** pages → `afterFiles` rewrites →
+   **dynamic** routes. `pages/track/[token].js` is dynamic, so a rewrite matching `/track/<token>` ran *before* it and
+   won; that is why `/queue-display/a/b` (dynamic, no matching rule) answered `200 text/html` while `/track/x` answered
+   uvicorn's `404`. Removing the rule restores the page, and the new page-route invariant keeps any future rewrite from
+   reaching a dynamic page again.
+
+**What O-4 must decide, exactly.** (a) commit the two untracked migrations (`f2c8d1a4b907`, `b8e4c1a7d930`) and this
+fix; (b) rebuild the frontend image on the host from that commit; (c) run `alembic upgrade` to a **named** revision, not
+`head`; (d) restart the affected services; (e) re-run `_tools/amsdp_live_readonly_check.py` expecting `/track/x` to move
+from `absent (404)` to `served (200)` and assertion 4 to pass; (f) a phone-side scan of a printed slip's QR. None of
+these was done, and none will be without that approval.
+
+**Superseded in part by §40 (2026-11-30).** The items above were the O-3 report's first formulation. §40 keeps (b)–(f)
+but splits the decision: the migrations are **not** required to deploy this fix, and the phone step (f) has an
+additional, independent prerequisite (finding **F-5**: the QR encodes `http://localhost:3100`). The reason for naming the
+revision is `head` being a moving target — **not** a multi-headed graph, which this tree does not have (§40.2).
+
+<!-- §39 appended 2026-11-30. §1–§38 preserved. -->
+
+## §40. O-4 deployment readiness — assessed, not executed (2026-11-30)
+
+**Task:** prepare the O-4 decision without executing any part of it. **Nothing was staged, committed, pushed, built,
+migrated, restarted or written on the host; no database was read.** Deliverable:
+`docs/deployment/AMSDP_O4_Deployment_Readiness_Decision_Brief_V1.0.md` (43,480 B / 592 lines, SHA-256
+`9D22DC97654E66C6059039C46E2B7AFF0E849A660EB2283879155F3C6832C80B`), registered in the docs index as **Revision 90**.
+
+**§40.1 The decision splits in two.**
+
+| Option | Contents | Database | Closes |
+|---|---|---|---|
+| **O-4a** (recommended) | commit **2** frontend files → rebuild the `frontend` image → recreate that container | untouched | F-2 becomes observable |
+| **O-4b** (separate) | additionally commit the 2 migrations **and** their consumer code, back up, `alembic upgrade b8e4c1a7d930`, rebuild backends | **changed** | F-1; makes MP-09/MP-13 verifiable |
+
+The migrations are **not** required by O-4a: the tracking journey reads `tracking_tokens` and `tracking_rate_buckets`,
+and the latter is created *at* the deployed `e1b7c4a9d236`. The seven pending columns (`queue_entries.priority_*`,
+`appointments.is_overbook` / `overbook_reason`) are read by nothing in that journey.
+
+**§40.2 The graph has one head — the "two-headed" phrasing is withdrawn.** 21 revision files parsed offline by two
+independent readers: one base `5f3fce6757cf`, **one head `b8e4c1a7d930`**, one merge revision `a9c4e1f7b2d8`
+(parents `b3d7e91f6a24` + `f8a2b3c4d5e6`), no dangling parents. The deployed `e1b7c4a9d236` → `f2c8d1a4b907` →
+`b8e4c1a7d930` tail is linear. Two mechanisms explain the false reading: the *historical* two-head state narrated in
+`a7c3f19d2b64`'s docstring (corrected 2026-11-22 by reparenting), and a parser that captures only the first line of
+`a9c4e1f7b2d8`'s two-line `down_revision` tuple — which is precisely what the first enumerator in this session did,
+reporting heads `b8e4c1a7d930` and `f8a2b3c4d5e6` until the parse was fixed. **Named target: `b8e4c1a7d930`** (or
+`f2c8d1a4b907` for the smaller step); `head` is **not** proposed — because it moves, not because it is ambiguous here.
+
+**§40.3 New finding F-5 — the printed QR encodes `localhost`.** `backend/common/tracking_tokens.py:34` defaults the
+public base URL to `http://localhost:3100`; the host `.env` does not set `AMSDP_PUBLIC_BASE_URL`, and neither Compose
+file nor `.env.example` declares it, so the appointment container cannot receive a LAN URL as configured. Every slip
+therefore encodes `localhost` and a phone scan cannot work **even after F-2 is fixed**. The phone step is **blocked**,
+not failed. Fixing it is a Compose/env change — outside every approval granted so far, and a decision of its own (F-5a).
+
+**§40.4 A latent rebuild hazard.** `frontend/Dockerfile` runs `npm install`, then `COPY . .`, and there is no
+`frontend/.dockerignore`; the host has `frontend/node_modules` (100 packages, `next` 14.2.35, mtime 2026-11-16). A rebuild
+overlays host state onto the image, so it is not reproducible from the commit. Versions agree today (host, container and
+committed lockfile are all 14.2.35), so the hazard is latent; building from `git archive` of the commit avoids it.
+
+**§40.5 Figures corrected here.** The O-3 diffstat is `+8/−2` and `+67/−10` (not `+10/−2` / `+77/−12`); the tree is
+**33 modified / 148 untracked** (147 before this brief existed; split 14/14/4/1 and 37/26/76/9). Test and build numbers
+in §39 stand unchanged — they were measured, these two were carried.
+
+**§40.6 Host state (read-only, over SSH).** `hackathon-mvp` @ `32ae59a`; dirty = **2**, both untracked documents;
+`frontend/next.config.js` **unmodified**; **19** migration files; image `amsdp-frontend:latest` / `b00a1aaadf6a`
+(2 days old); buildId `Pk4biChrNDCE7MirGh61l`; 485 G free. A `git pull --ff-only` is therefore clean, and the fix is
+genuinely absent from the host.
+
+**§40.7 Statuses.** F-2 stays **IMPLEMENTED + TESTED**, **not VERIFIED**, **not ACCEPTED**. O-4 is **unapproved**.
+F-1 and **F-5** are open.
+
+<!-- §40 appended 2026-11-30. §1–§39 preserved. -->
+
+
+
+## §41. F-5a prepared — the public tracking base URL, verified as configuration and left unapplied (2026-11-30)
+
+**Task:** `AMSDP-F5A-PUBLIC-TRACKING-BASE-URL-PREPARATION-2026-11-30`. Preparation and verification only: no host
+`.env` change, no Compose edit, no container touched, no QR printed, no database access, nothing staged. Report:
+`docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` (27,463 B / 388 lines, SHA-256
+`0DD75559CBAE571A80FE19F9E7DE106DA46FDE6232E764E3C96BD2138D8BDBC9`), docs index **Revision 91**.
+
+**§41.1 The file named in the task does not exist.** `backend/appointment/tracking_tokens.py` is not in the tree; the
+module is `backend/common/tracking_tokens.py` (`:32-34` default, `:41-44` `public_base_url()`, `:57-63` `tracking_url()`).
+`backend/appointment/tracking.py` consumes it (`:186` the returned URL, `:338` the QR payload).
+
+**§41.2 The blast radius is one service.** `backend/queuing/slip.py:294-299` builds a **relative** `qr_url`
+(`/api/v1/track/<raw>/qr`) and reads no base URL (0 occurrences), so the slip, the board and the phone page follow
+whatever host the browser used. Only `appointment` needs the setting — and no frontend build parses it either
+(`NEXT_PUBLIC*` occurs nowhere in `frontend/`).
+
+**§41.3 `.env` alone changes nothing.** Compose uses `.env` for interpolation only; a container receives what its
+service declares. `x-backend-env` (`docker-compose.yml:27-33`) forwards exactly two keys, so the variable is invisible
+to the container today. Host `.env` (names only): 7 keys, 0 matches. The minimum change is therefore **two** parts: a
+per-service `environment:` block on `appointment` (merge with `<<: *backend-env`, value
+`${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}`) and one `.env` line; `.env.example` gets a commented entry.
+
+**§41.4 Recreate, never rebuild — and never `restart`.** The value is read at call time, so no image changes; but a
+changed `environment:` requires **recreation** (`docker compose up -d --no-deps appointment`). `docker restart` returns
+the container with the old environment, which looks exactly like a failed change.
+
+**§41.5 What was verified, and how.** The candidate Compose was built **outside** the repository and parsed by the
+host's Compose **2.40.3** (`config --no-interpolate`, so no DSN or signing key could be printed) and read back with
+PyYAML: 10 services, `services_with_var: ['appointment']`, both inherited keys preserved, queuing unchanged; the same
+through the demo overlay (1 occurrence). URL formation is **TESTED**: 5 new tests in
+`backend/tests/test_wave3_qr_workflow.py` (section §1b, lines 117–201), **28 → 33 passed**; a mutation plugin outside
+the repository (deleted afterwards) made 3 of them fail, proving they are not tautological — the product file was
+**not** edited, because it already carries uncommitted work. That test file is **untracked** in this tree (`??`), so a
+commit that stages only the O-4 files would leave the new tests behind — recorded as a commit-plan constraint.
+
+**§41.6 Statuses.** F-5a is **prepared**; F-5 stays **open** and is **not VERIFIED** until a phone opens a slip printed
+after the change (V6, which also needs O-4a). The two placement options, the approval ladder **A-1…A-8** and the
+`already_issued` reprint trap are in the report. Nothing in O-4's decisions is promoted by this section.
+
+<!-- §41 appended 2026-11-30. §1–§40 preserved. -->
+
+
+## §42. F-5a applied — configuration live and verified on the host; the phone journey still open (2026-11-30)
+
+**Task:** `AMSDP-F5A-PUBLIC-TRACKING-BASE-URL-APPLICATION-2026-11-30`, under Product Owner approval **A-1…A-5** only
+(Option A per-service; Compose change on Ubuntu; one `.env` line; recreate `appointment`; read-only V1–V3). Record:
+`docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` **§14** (the report is now 46,296 B / 636 lines,
+SHA-256 `312E2A1C8FE3B126D11A7D3933F4EB31739A0551AE86260E2C62AEF5BE34104D`), docs index **Revision 92**.
+
+**§42.1 Gate check, not skipped.** Before acting, the live configuration was compared with the reviewed proposal: the
+appointment block was the expected `environment: *backend-env` at line 129, and the host Compose file is the **same
+content** as the reviewed Windows copy — host `b1675b23…` (6,244 B, LF); Windows 6,416 B CRLF, which hashes to the same
+`b1675b23…` and 6,244 B with `\r` removed (172 lines ⇒ 172 extra CR bytes). Raw-hash difference explained and dismissed as
+line endings. Stack before: **10/10 healthy**, Compose `2.40.3`. Host `.env`: 7 keys, **no** `AMSDP_PUBLIC_BASE_URL`.
+
+**§42.2 What changed, exactly.** (1) `docker-compose.yml`: **one hunk**, line 129, `+6/−1` — the `environment:` mapping
+with three comments, `<<: *backend-env`, and `AMSDP_PUBLIC_BASE_URL: ${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}`;
+`b1675b23…` 6,244 B → `d0b13741…` 6,553 B. (2) Host `.env`: one appended line
+`AMSDP_PUBLIC_BASE_URL=http://192.168.68.108:3100`; proved to be the **only** change because `head -n -1 .env` hashes to
+the pre-change `72a5f08a…` (469 → 518 B, 11 → 12 lines, file now `b3c0e350…`). (3) `docker compose config --quiet` OK;
+resolved model 10 services, key **once**, on `appointment`.
+
+**§42.3 Recreated one container, changed no image.** `docker compose up -d --no-deps appointment` →
+`Recreate / Recreated / Starting / Started`. **No** `--build`, **no** `docker restart`. Image ID identical before and after
+(`sha256:9638b121…`), container `325b9f0c…` → `ff0c6e86…`, restarts `0`, `Up (healthy)`.
+
+**§42.4 V1–V3 (read-only).** **V1 PASS** `printenv AMSDP_PUBLIC_BASE_URL` → `http://192.168.68.108:3100`.
+**V2 PASS** in-container `_tracking_url('X'*43)` → `http://192.168.68.108:3100/track/XXX…`, no `localhost`; the unset
+fallback and `rstrip("/")` behaviour shown **in-process only**. **V3 PASS (reachability)** from the Windows LAN client:
+`/` = `200 text/html`, `/track/` = `308` → `/track`, `/track/<43 synthetic X>` = `404 application/json`,
+**`server: uvicorn`** — the page route is still the frontend rewrite, which is **O-4a's** gap, not an F-5a failure.
+Health afterwards: `health/ready` `200`, 0 `error|traceback` lines in 10 min, other nine services untouched.
+
+**§42.5 A correction the preparation could not have made.** The §9 V2 command
+(`from common.tracking_tokens import tracking_url`) **fails in the container**: the running image carries the **committed**
+51-line module, which has no `public_base_url`/`tracking_url`; those live only in the **uncommitted Windows working tree**.
+The deployed path is `backend/appointment/tracking.py:96-100::_tracking_url()`, which also reads the variable at call time.
+Both satisfy F-5a, but the code the tests cover and the code the container runs are different files (**O-F5a-9**). The §9
+row was left unrewritten, superseded by report §14.5.
+
+**§42.6 Rollback, recorded before acting.** `/home/shomonrobie/f5a_rollback` (mode `700`, outside the repo):
+`docker-compose.yml.f5a-bak` (`b1675b23…`), `dotenv.f5a-bak` (`72a5f08a…`, mode `600` — delete once accepted), plus the
+pre-recreation container identity.
+
+**§42.7 Statuses.** F-5a configuration: **IMPLEMENTED + applied + VERIFIED (V1–V3)**, **not ACCEPTED**. **F-5 stays
+OPEN** — the phone journey is unrun: V4/V5 are business writes (A-6 not given), V6/V7 need O-4a and a physical scan (A-7).
+New open items **O-F5a-5** (demo project still falls back to `localhost`), **O-F5a-6** (the change exists only on the host;
+the Windows copy is deliberately unapplied and must be committed from the tree that carries it), **O-F5a-7** (host repo now
+`M docker-compose.yml`; 3 pre-existing untracked entries untouched), **O-F5a-8** (stale `..env.swp` could silently revert
+`.env` if recovered), **O-F5a-9** (two URL implementations must converge). Nothing in O-4 is promoted.
+
+<!-- §42 appended 2026-11-30. §1–§41 preserved. -->
+
+## §43. O-F5a-9 resolved in code — one URL builder, one reader; deployment convergence still open (2026-11-30)
+
+**Task:** `AMSDP-F5A-PUBLIC-TRACKING-BASE-URL-CONSOLIDATION-2026-11-30`. Inspect both URL implementations, choose one
+authority, prepare the smallest safe consolidation, pin it with database-free tests, and state what deployment parity
+requires. Record: `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` **§15** (the report is now
+64,798 B / 877 lines, SHA-256 `92313D84F6F0A58DC8F50B5CB461569CABEF2B697C8EE74D31BAF0D0C56D185E`), docs index
+**Revision 93**. **No host change, no `docker compose` verb, no rebuild or recreate, no database access, no business data,
+nothing staged, committed or pushed.**
+
+**§43.1 Root cause — a refactor in flight, not a defect in either file.** At `HEAD` (`32ae59a`, the code in the running
+image) `backend/appointment/tracking.py:96-100` read `AMSDP_PUBLIC_BASE_URL` itself — `rstrip("/")`, fallback
+`http://localhost:3100`, `f"{base}/track/{raw_token}"` — and `tracking_qr` (`:263`) encoded `_tracking_url(token)` (`:278`)
+with an inline `qrcode.QRCode`. The **uncommitted** Windows tree carries the W3.2/W3.3 extraction into
+`backend/common/tracking_tokens.py` (`DEFAULT_PUBLIC_BASE_URL` `:34`, `public_base_url()` `:41`, `tracking_url()` `:69`).
+Two implementations existed in **different places**: one committed and in the image, one uncommitted and covered by tests.
+It surfaced only because §9's V2 command imported a name the image does not carry (§14.5). The extraction is the right
+change — the staff token slip needs the *same* QR target — it simply had not been committed when F-5a was applied.
+
+**§43.2 Authority: `common/tracking_tokens` — and not because of the better name.** Five verified reasons: (1) that module
+has **0** service imports (measured) and imports only `.models`, so reversing the edge — making `appointment` authoritative
+for `queuing/slip.py` — would create service-to-service coupling, the exact cycle `common/` exists to prevent; (2) the slip
+already imports the same module for issuance (`existing_token_status`, `issue_tracking_token_row`), so URL formation belongs
+beside token lifecycle, not beside one service's routes; (3) the tree had already decided — `_tracking_url` delegates and its
+docstring names the shared builder; (4) `test_wave3_qr_workflow.py` §1b and `test_queue_slip.py:300-309` target it;
+(5) the HTTP surface (`TrackingCreateResponse.tracking_url`, the QR payload) is unchanged.
+
+**§43.3 Equivalence, then one expression changed.** Unset, `""`, `"/"`, configured, `//`, and a reverse-proxy path prefix all
+produce identical strings under both rules. The single divergence was a **whitespace-only** value: the old rule emitted
+`"   /track/<token>"` — a URL no phone can open. So `public_base_url()` gained `.strip()` before `.rstrip("/")` and a
+docstring stating the single-reader invariant; **one expression, one docstring, nothing else.** Trailing-slash handling is
+preserved (`rstrip("/")` strips only slashes, so a path prefix survives), token semantics and QR payload format untouched.
+The delegation itself (`return tracking_url(raw_token)`; `qr_png(tracking_url(token))`) was already in the working tree from
+W3 and is **ratified**, not rewritten. No stale imports: `os` is still used at `:302` for `AMSDP_AVG_SERVICE_MINUTES`, and
+`_tracking_url` is kept deliberately as the seam §14.4 V2 was verified through. `hashlib`/`hmac`/`secrets`/
+`generate_raw_token`/`Patient` were already gone.
+
+**§43.4 Tests — four added; two modules run; no PostgreSQL.** `tests/test_wave3_qr_workflow.py` §1c: (1) a scan of every
+`.py` outside the test trees proves the files mentioning `AMSDP_PUBLIC_BASE_URL` are exactly `{"common/tracking_tokens.py"}`;
+(2) the service module has no variable read, no `localhost:3100`, no hand-built f-string, and does delegate; (3) the deployed
+seam and the shared builder agree across **8** environment states; (4) the URL is base + `/track/` + token, nothing else.
+**37 passed in 1.15 s** (was 33); `tests/test_queue_slip.py` **35 passed in 1.31 s** (in-process `sqlite://` only — no app
+database, no container). Both guards were proved non-tautological: the `HEAD` text fails tests 1–2 (1 occurrence of the
+variable, 1 of its own f-string), and replaying the superseded rule over the parity table yields **1 mismatch, the
+whitespace-only case**. DB-backed modules remain **unexecuted** (§13.5).
+
+**§43.5 Deployment parity — not a two-file commit.** Every `common.*` import of `appointment/tracking.py` was resolved against
+`HEAD` with `git cat-file -e`: `common/qr.py`, `common/pii.py`, `common/queue_view.py` are **untracked and absent at `HEAD`**,
+so an image built from the two tracking files alone **cannot import**. Coherent set: `common/tracking_tokens.py` (M),
+`appointment/tracking.py` (M), `common/qr.py` (??), `common/pii.py` (??), `common/queue_view.py` (??), `common/queue_tokens.py`
+(M), `common/models.py` (M), `appointment/main.py` (M), `queuing/slip.py` (??), `tests/test_wave3_qr_workflow.py` (??),
+`tests/test_queue_slip.py` (??). Post-deployment proof is specified read-only in report §15.6 — the §9 import command
+succeeding **is** the parity evidence — and the environment half remains §14's Compose block plus `.env` line.
+
+**§43.6 Boundaries and items recorded, not implemented.** No `.env` or Compose edit, no container verb, no rebuild, no
+migration, no database read or write, no appointment/token/queue entry/slip created, nothing staged/committed/pushed, host
+repository untouched (`M docker-compose.yml` from §42 intact). **O-F5a-5** (demo project still falls back to `localhost`),
+**O-F5a-6** (host-only Compose change; Windows copy deliberately unapplied), **O-F5a-7** (uncommitted host configuration) and
+**O-F5a-8** (stale `..env.swp`) — recorded, deliberately **not** implemented; the demo deployment config was not changed and
+the swap file was not deleted.
+
+**§43.7 Statuses.** **O-F5a-9 code half: RESOLVED — IMPLEMENTED + TESTED** (single reader, parity tests, mutation-proven).
+**Deployment half: OPEN** — needs the coherent commit (§43.5) and a rebuild, neither authorised, so neither done; the
+container still runs `HEAD`'s inline rule, equivalent for every non-whitespace state. F-5a stays **IMPLEMENTED + applied +
+VERIFIED (V1–V3)** and is **not ACCEPTED**; adding tests does not verify the phone journey. **F-5 stays OPEN**; V4/V5 await
+**A-6** (business writes), V6/V7 await **A-7** plus **O-4a** (frontend image). Nothing in O-4 is promoted.
+
+<!-- §43 appended 2026-11-30. §1–§42 preserved. -->
 
 

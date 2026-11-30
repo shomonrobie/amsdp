@@ -60,7 +60,7 @@ If two requirements conflict, **identify the conflict and request clarification*
 | Dashboard / analytics / metrics | `saas-frontend-ux.md` + `saas-observability.md` (adapted), dashboard aggregate endpoints, Business Rules §8 | none installed → governance docs |
 | Queue / scheduling / workflow transitions / tokens | Business Rules Parts V–VII, `saas-api-throttling.md` (concurrency, adapted), M4/M5 implementation reports | none installed → governance docs |
 | Audit / data integrity / reporting | `saas-observability.md` (adapted, redaction + denial recording), `backend/common/audit.py`, Business Rules Part X | none installed → governance docs |
-| Docker, deployment, ports, infrastructure | `saas-cicd-workflow.md` (adapted, git safety + honest CI state), `docker-compose.yml`, M6 constraints | none installed → governance docs |
+| Docker, deployment, ports, infrastructure | **§13 (Windows workstation / Ubuntu host, database access)**, `saas-cicd-workflow.md` (adapted, git safety + honest CI state), `docker-compose.yml`, M6 constraints | none installed → governance docs |
 | LLM / AI tooling, agent execution routing | §8 LLM Execution Routing Policy, AILI architecture docs | none installed → governance docs |
 | Documentation: reading project docs, writing reports, doc placement or migration | §12 (reading) and §11 (writing), `docs/governance/AMSDP_Docs_Index_V1.0.md`, `docs/governance/AMSDP_Docs_Inventory_and_Migration_Manifest_V1.0.md` | none installed → governance docs |
 
@@ -112,10 +112,13 @@ Every implementation report must contain a **Governance and Skill Compliance** s
 - **Documentation navigation index (read first, every task):** `docs/governance/AMSDP_Docs_Index_V1.0.md`
 - Documentation migration manifest: `docs/governance/AMSDP_Docs_Inventory_and_Migration_Manifest_V1.0.md`
 - CarbonTally agent-rules (adapt only, never copy): `ai_factory/docs/agent-rules/`
+- Environment and database access — the rules: **§13 below**.
+- Environment and database access — the procedure of record: `docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md`, **Amendment A-1** (§13 of that document). The PostgreSQL LAN-exposure / loopback-binding decision it defers remains open in `docs/deployment/AMSDP_PostgreSQL_Exposure_and_Host_Access_Plan_V1.0.md`.
 
 ## 11. Documentation Output Location Policy (single authoritative docs tree)
 
-- **One authoritative location.** Every AMSDP document, report, assessment, runbook, plan, manifest or evidence record an agent creates must be written under `/home/shomonrobie/amsdp/docs/`, in the subfolder that matches its subject: `audit/`, `architecture/`, `product/`, `governance/`, `implementation/`, `testing/`, `deployment/`, `security/`, `operations/`, plus the existing `demo/` and `decisions/`. Reuse an existing subfolder in preference to creating a new one; never create a near-duplicate folder (e.g. `docs/reports/` alongside `docs/audit/`).
+- **One authoritative location.** Every AMSDP document, report, assessment, runbook, plan, manifest or evidence record an agent creates must be written under `/home/shomonrobie/amsdp/docs/`, in the subfolder that matches its subject: `audit/`, `architecture/`, `product/`, `governance/`, `implementation/`, `plan/`, `testing/`, `deployment/`, `security/`, `operations/`, plus the existing `demo/` and `decisions/`. Reuse an existing subfolder in preference to creating a new one; never create a near-duplicate folder (e.g. `docs/reports/` alongside `docs/audit/`).
+  - **`docs/plan/` is ratified (Product Owner decision, 2026-11-24).** Master implementation plans, roadmaps and work-package registers are written to `docs/plan/`, under the same filename convention (`AMSDP_<Topic>_<Version>.md`). The folder was created by owner instruction before ratification; the earlier "recorded deviation" flag is **closed**, no file was migrated, and no migration-manifest entry is required. Ratified placement is recorded in `docs/governance/AMSDP_Docs_Index_V1.0.md`.
 - **`ai_factory/docs/` accepts no new AMSDP reports.** After the 2026-11-10 migration it holds only the agent-rules library (`agent-rules/`, path-bound by `workflows/engine.py` and `tests/unit/test_agent_rules.py` — never relocate it) and AI-Factory/AILI subsystem documentation. Do not write new AMSDP documents there, and do not treat it, `/tmp`, the repository root or any other directory as a fallback output location.
 - **The AI Factory / AILI documents already in `ai_factory/docs/` stay there (owner decision O-1, 2026-11-10).** The 11 `AILI_*.md` reports and the AI-Factory reference documents (`architecture.md`, `operations.md`, `permissions.md`, `workflows.md`) document the AI Factory/AILI subsystem, not AMSDP product deliverables. Do not move, rename, delete or rewrite them, and do not add them to `docs/`. They are registered as intentionally out-of-tree in `docs/governance/AMSDP_Docs_Index_V1.0.md`. Reading them is normal and expected for AI Factory/AILI work; treating them as AMSDP report locations is not.
 - **Never overwrite, never delete.** Check the destination filename before writing; if it already exists, stop and report the collision instead of overwriting. Historical versions are preserved — never delete, consolidate away or "clean up" an earlier version of a document.
@@ -135,4 +138,96 @@ Every implementation report must contain a **Governance and Skill Compliance** s
 - **Secrets never travel.** `docs/demo/AMSDP_Demo_Credentials_V1.0.md` may be read to operate a demo, but no credential from it may be quoted into a report, log, commit message or reply (§3).
 - **Keep the index current.** Creating, moving, renaming or retiring a document obligates an index update in the same task — plus a manifest entry for any move (§11). An unindexed document is an incomplete task.
 - **Never ask the owner where to put a report or which document to read.** The folder follows §11 and the document follows §12. If a placement is genuinely ambiguous, choose the closest existing subfolder, state the rule you applied in the report, and raise it as an open item — do not block and do not ask in every prompt.
+
+## 13. Development Environment & Database Access (owner-confirmed 2026-11-30)
+
+These facts are **established**. Do not re-derive them, and do not ask the owner to repeat them (§13.7).
+This section states the **rules**; the commands and the evidence live in the procedure of record —
+`docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md`, **Amendment A-1**
+(§13 of that document). Do not duplicate that procedure here or in another document.
+
+### 13.1 The two machines
+
+| Machine | Role | Facts |
+|---|---|---|
+| **Windows PC** (this workspace, `E:\amsdp`) | primary development workstation | Cline edits the repository here and manages local Git work |
+| **Ubuntu PC** `192.168.68.108` | owner-operated AMSDP development/demo host | repository of record `/home/shomonrobie/amsdp`; runs the Docker services and PostgreSQL |
+
+- **SSH from Windows to the Ubuntu PC is configured and working** (owner-confirmed 2026-11-30). This supersedes every earlier statement that the host has no SSH listener: the runbook's §6.1 and its "no SSH server" open item are preserved as history and are **no longer current**.
+- The Windows machine never holds the application database. The only PostgreSQL instance in play is the one on the Ubuntu host. A Windows-local database, if one is ever created, is a test target and is never called "the app database".
+
+### 13.2 Ports, and the mistake they invite
+
+- Container-internal PostgreSQL port: **5432**, addressed by the services as `db:5432` over the compose network. The running application reaches database **`amsdp`** this way.
+- Ubuntu **host** port **5433** is published to the container's 5432. It is meaningful **on the Ubuntu host**.
+- **`127.0.0.1:5433` on Windows is the Windows machine, not Ubuntu.** A success or a `Connection refused` on that address says nothing about the Ubuntu database. Never conclude "the database is down" from a Windows-local failure — go through SSH (§13.3) and check.
+- The compose file publishes `5433:5432` on all interfaces. Binding it to loopback is the **still-open PO-10 decision** (`docs/deployment/AMSDP_PostgreSQL_Exposure_and_Host_Access_Plan_V1.0.md`, approved approach, not executed). Do not change it as a side effect of any task.
+
+### 13.3 Correct database access, from Ubuntu
+
+1. `ssh <account>@192.168.68.108` — the account that owns `/home/shomonrobie/amsdp`.
+2. `cd /home/shomonrobie/amsdp`.
+3. Prefer the container path, which needs neither the published port nor a password in an argument:
+   `docker compose exec db psql -U amsdp -d amsdp`
+   Host-side equivalent when a host client is needed: `psql -h 127.0.0.1 -p 5433 -U amsdp -d amsdp`.
+4. Credentials come from the host's gitignored `.env` (or an interactive prompt). Never echo them, never copy them into a file, report, log or commit (§3, §12 "secrets never travel").
+
+### 13.4 Discover before you operate — never assume a name
+
+Names, ports and revisions are **configuration**, not memory. Read them first:
+
+- On Ubuntu: `docker compose ps`; `docker compose port db 5432`; `docker compose exec db psql -U <user> -d <db> -c "select current_database(), inet_server_port();"`; and the read-only `select version_num from alembic_version;`.
+- On Windows: from `backend/`, `python -c "import common.database as d; print(d.DATABASE_URL)"` prints the DSN the test suite would use — **redact the password** before quoting it anywhere.
+- If the read and this section disagree, the **read wins** and the disagreement is recorded — it means the environment materially changed.
+
+### 13.5 Synthetic data does not make a database disposable
+
+There is no real production patient data or production patient database in this project environment. That removes a privacy risk; it does **not** turn `amsdp` into a scratch database:
+
+- **Never assume `amsdp` is a disposable test database.** It is the development/demo database of record.
+- **Never run destructive tests against `amsdp` or `amsdp_demo`.** The backend suite creates organizations, staff users, patients, appointments and queue entries and then **purges** fixed test organizations; pointed at `amsdp` it deletes development data and appends test rows to the append-only audit trail (§3).
+- **Use a dedicated test database for destructive, database-backed tests.** Until one exists and is approved, those modules stay **unexecuted** and are reported as unexecuted — never as passing.
+- **Do not create a test database or role, change credentials, migrate, reset, seed or drop a database** without an explicit, reviewed plan and owner approval. Approval for one act is not approval for the next.
+- **Prefer least-privilege credentials for test execution** — a role scoped to the test database, never the application's owner role.
+
+**Reconciliation with the 2026-11-29 reuse decision.** `docs/plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md` records an owner decision to reuse `amsdp` for development and integration testing **conditionally**, behind five gates of which four are code that does not exist yet (fail-safe harness F-1…F-7 designed, not written; protected-org list; run lock). The rules above are stricter for **destructive** tests and govern them: reuse was never authorisation to point a purging suite at `amsdp` with no harness in place. Both documents stand; the condition remains unmet.
+
+### 13.6 Connectivity is not a blocker for unrelated work
+
+An unreachable database blocks **database-backed verification only**. Continue authorised code, documentation, frontend, backend and non-destructive test work, and state plainly which items are unverified for that reason. Do not spend a session re-investigating transport while unblocked work exists.
+
+### 13.7 Troubleshooting rule — do not re-ask what is confirmed
+
+Before asking the owner anything about the environment: (1) re-read this section and the runbook's Amendment A-1; (2) recheck the configuration with §13.4's read-only commands; (3) recheck SSH with `ssh -o BatchMode=yes -o ConnectTimeout=10 <account>@192.168.68.108 true`. Ask **only** when the known setup has materially changed (different host, port, database or credentials), when SSH genuinely fails, or when a step would modify a database. Never ask the owner to re-confirm a fact already recorded here.
+
+## 14. Git Authority and Publication Workflow (owner-confirmed 2026-11-30)
+
+The Product Owner confirms that **Cline on the Windows development workstation is the only contributor** to this AMSDP repository: no other developer independently modifies it. Cline is therefore authorised to **stage, commit and push completed, tested and approved AMSDP work packages to `hackathon-mvp` without requesting separate permission per commit or push**. This supersedes every earlier statement that push authorisation was withheld, and closes MP-33's push blocker.
+
+### 14.1 Required workflow for every published work package
+
+1. Complete one coherent, authorised work package.
+2. Run its applicable tests and checks, and record the real results (§7).
+3. Review the complete diff.
+4. Stage only the files belonging to that work package.
+5. Inspect `git diff --cached` and confirm no unrelated or prohibited file is included.
+6. Commit with a clear, meaningful message that names the work package and states what was and was not verified.
+7. Push to `origin/hackathon-mvp`.
+8. Verify the remote branch and commit SHA (`git rev-parse HEAD`, `git ls-remote origin hackathon-mvp`).
+9. Record the commit SHA and the evidence in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`.
+
+### 14.2 Git safeguards (non-negotiable)
+
+- Never force-push; never rewrite published history; never delete branches.
+- Never use destructive commands to tidy the working tree (`reset --hard`, `clean -fd`, `stash`, `checkout .`). Roll back with `git revert`.
+- Never commit `.env`, credentials, secrets, private keys or anything that contains them (§3, §12).
+- Never commit temporary scratch files or unrelated generated artefacts.
+- Do not commit incomplete or untested implementation merely to clear the working tree.
+- Preserve explicitly deferred and unapproved product work.
+- Do not stage the entire working tree indiscriminately; keep commits focused and traceable to their work package.
+- **If a work package cannot be committed in isolation** because several packages write into the same module (so a partial commit would not import), publish in the smallest **import-closed layers** instead, enumerate every package contained in each commit, and record the deviation and its reason in the register. Never fake a package boundary.
+
+### 14.3 What this authority does NOT cover
+
+Commit/push authority is **publication only**. It does not authorise: database creation, migration, reset, seed or drop; Ubuntu deployment or service recreation; changes to running production or demo configuration beyond existing approvals; new product behaviour requiring a Product Owner decision; changes to explicit deferrals or governance decisions. Those remain governed by §13, §3 and the applicable owner decisions (for example **A-6/A-7**, **O-4a**, **O-F5a-5…8**).
 

@@ -1625,7 +1625,53 @@ The findings, severities, test inventory, scenario verdicts and the four-stage r
 
 ---
 
+*End of Appendix D (as published).* Amendment A-2 follows.
+
+## Appendix D - Amendment A-2 (2026-11-30): OD-3 and ANN-007 superseded in part
+
+**Owner decision, 2026-11-30:** the doctor's name **may** be spoken in a queue announcement, decided
+per facility and per branch. This amendment records the supersession. It does not rewrite the body
+of this analysis, and it does not delete anything: the findings and the question above remain as
+written and readable, because an audit record that quietly changed its own answer would be worth
+nothing. §D.3's list ("OD-1, OD-2, OD-3, OD-5, OD-6 and OD-7 are untouched") is therefore read as
+"untouched by Appendix D" - OD-3 is now touched, here.
+
+**What is superseded.**
+
+- **OD-3**, in the part that treated a nameless announcement as the intended default and left "do
+  doctor names get spoken" as an open question with choice (1)/(2)/(3). The name is now an explicit,
+  configurable element of the announcement, and the decision is taken at branch, organization and
+  platform level rather than in a template constant.
+- **ANN-007**, in the part that read "obtain approved wording" as implying one wording for every
+  facility. There is still one approved set of sentences; what varies is whether the doctor's name
+  appears in them.
+
+**What is not superseded, and still open.**
+
+- **DQD-011 / the token form.** The token is still not speakable as stored; the recommended read-aloud
+  form ("number N" under the facility's configured prefix) is unchanged and still not implemented.
+- **The privacy criterion.** No patient name and no PII enters the announcement. A doctor's name is
+  facility-visible information, not patient data, which is why this change does not weaken the
+  criterion.
+- **Pronunciation.** A per-doctor Bangla pronunciation field remains unbuilt: the name is spoken as
+  written, which is the limitation recorded in
+  `docs/implementation/AMSDP_Doctor_Name_In_Queue_Announcement_Implementation_Report_V1.0.md` §10.
+- **Room inclusion.** Whether the room is spoken is untouched by this decision.
+
+**How the reversal stays safe.** The resolved default is **off**
+(`DOCTOR_NAME_ANNOUNCEMENT_DEFAULT = False`), so an installation that upgrades into the feature keeps
+announcing without a name until an administrator chooses otherwise. The strictness is also preserved
+at the client: only a literal `true` in the payload speaks a name.
+
+**Where it is recorded.** The implementation and its evidence:
+`docs/implementation/AMSDP_Doctor_Name_In_Queue_Announcement_Implementation_Report_V1.0.md`
+(registered by Docs Index Revision 86; work-package register §36). OD-3 and ANN-007 should from now
+on be cited as *superseded in part, 2026-11-30*, never as current guidance.
+
+---
+
 *End of document.*
+
 
 
 

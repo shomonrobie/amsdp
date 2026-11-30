@@ -1,0 +1,877 @@
+# AMSDP — F-5a: Public Tracking Base URL — Preparation and Verification Report
+
+> **Task ID:** `AMSDP-F5A-PUBLIC-TRACKING-BASE-URL-PREPARATION-2026-11-30`
+> **Date:** 2026-11-30 · **Version:** V1.0 · **Status:** preparation complete — **nothing applied**
+> **Prepared for:** Product Owner review and approval
+> **Location:** `docs/deployment/` (§11 of `.clinerules`; subject = deployment configuration)
+> **Predecessor:** `docs/deployment/AMSDP_O4_Deployment_Readiness_Decision_Brief_V1.0.md` §13 **F-5** (this report
+> answers F-5's open item **F-5a** and supplies the exact change P-8 anticipated)
+> **Product Owner confirmation recorded here:** `http://192.168.68.108:3100` is reachable from other computers
+> and mobile phones on the AMSDP demo network (owner-confirmed 2026-11-30, not inferred from a localhost result).
+
+---
+
+## 1. Purpose and what this report does not do
+
+F-5 recorded that the printed QR could not possibly work from a phone, because the appointment service falls back
+to `http://localhost:3100` and no deployment mechanism supplied anything else. F-5a is the preparation of that one
+setting: confirm the code path, confirm the exact value produces `http://192.168.68.108:3100/track/<token>`, choose
+the minimum configuration mechanism, and give the Product Owner a change that is ready to apply and ready to verify.
+
+**Not done, deliberately** (the boundaries of this task): the Ubuntu `.env` was **read only** (key names, no values)
+and **not modified**; no Compose file was modified; no container was rebuilt, recreated, restarted or stopped; no
+QR was generated or printed; no database was queried, written or migrated; nothing was staged, committed or pushed;
+every pre-existing working-tree change was left exactly as it was. The only repository change is a **test addition**
+(§10), which adds coverage and alters no behaviour.
+
+## 2. Correction to the task's file reference
+
+The task names `backend/appointment/tracking_tokens.py`. **No such file exists.** The module is
+`backend/common/tracking_tokens.py` — it lives in `common/` precisely because both the appointment service and the
+queuing service use token lifecycle helpers. `backend/appointment/tracking.py` is the *consumer*, not the owner of
+the URL builder. All citations below use the real paths.
+
+## 3. Every reference to `AMSDP_PUBLIC_BASE_URL`, and every consumer of the URL
+
+| Site | Code | What it does |
+|---|---|---|
+| `backend/common/tracking_tokens.py:32-34` | `DEFAULT_PUBLIC_BASE_URL = "http://localhost:3100"` | the development fallback — "a deployment sets the environment variable" |
+| `backend/common/tracking_tokens.py:41-44` | `public_base_url()` | `os.environ.get("AMSDP_PUBLIC_BASE_URL", "").rstrip("/")`, falling back to the default when empty |
+| `backend/common/tracking_tokens.py:57-63` | `tracking_url(raw_token, base=None)` | the **one** builder: `f"{base.rstrip('/')}/track/{raw_token}"` |
+| `backend/appointment/tracking.py:180-186` | `_tracking_url()` | delegates to `tracking_url()` — the URL returned by `POST /appointments/{id}/tracking-token` (`:224`) |
+| `backend/appointment/tracking.py:321-340` | `GET /track/{token}/qr` | `qr_png(tracking_url(token))` at `:338` — **the string encoded into the printed QR** |
+| `backend/queuing/slip.py:294-299` | `qr_url = "/api/v1/track/" + raw_token + "/qr"` | **relative on purpose** — the slip never builds or reads a base URL (verified: 0 occurrences of `tracking_url`, `public_base_url` or `AMSDP_PUBLIC_BASE_URL` in that file) |
+
+**Conclusion (the blast radius).** Exactly **one service** decides what every printed code encodes: `appointment`.
+The slip's QR URL is relative, so the browser resolves it against whatever host it already used, and the frontend
+proxy serves that path. Nothing in the frontend reads the variable either — `NEXT_PUBLIC*` appears nowhere in
+`frontend/` except one historical architecture note, and `frontend/pages/track/[token].js` calls a relative
+`/api/v1/track/...`.
+
+**Two secondary, non-QR sites** (recorded, deliberately not changed — outside F-5a's scope): the constant itself, and
+`backend/seed/seed_demo.py:1082`, which prints `Login URL: http://localhost:3100/` as a console hint after seeding.
+That hint is cosmetic; it is not part of any QR or page.
+
+## 4. Does the confirmed value generate the required URL? Yes — by test, not by inspection
+
+The builder removes trailing slashes from the base **twice** (in `public_base_url()` and again in `tracking_url()`),
+so a configured value cannot produce `//track/` or `/track/track/`. With `AMSDP_PUBLIC_BASE_URL=http://192.168.68.108:3100`:
+
+```
+tracking_url("<43-char token>")  ==  http://192.168.68.108:3100/track/<43-char token>
+```
+
+This is asserted (not eyeballed) in §10's regression tests, including the four trailing-slash variants, the
+path-prefix case (`https://demo.example/amsdp/` → `…/amsdp/track/<token>`, prefix preserved), the unset case
+(development default) and the empty/`"/"`/`"///"` cases (development default, never `""/track/<token>`).
+
+**Read at call time, not import time.** `public_base_url()` consults `os.environ` on every call. This is not a
+style note; it is the reason §8 needs *no rebuild*, and it is what makes a mistaken setting correctable by
+recreating a container.
+
+
+## 5. Why setting `.env` alone does nothing — and what the minimum change is
+
+This is the part that makes F-5a a *configuration* task rather than a one-line `.env` edit.
+
+- The `.env` file in the project directory is read by Docker Compose for **interpolation** of `${VARIABLE}`
+  placeholders that appear in the Compose files. Compose does **not** forward `.env` wholesale into containers.
+- A container's environment is exactly what its service declares — here, the two keys in the `x-backend-env` anchor
+  (`docker-compose.yml:27-33`): `AMSDP_DATABASE_URL` and `AMSDP_JWT_SECRET`. Every backend service points at that
+  anchor (`environment: *backend-env`).
+- Consequently `AMSDP_PUBLIC_BASE_URL` is invisible to the appointment service today, even if a `.env` line existed:
+  nothing references it. `grep` over both Compose files and `.env.example` returns **no occurrence**, and that
+  absence is why an operator had no hint the setting existed.
+- Host `.env` inspection (2026-11-30, **names only, no values read or copied**): **7** assignments —
+  `POSTGRES_PASSWORD` and the six `AMSDP_DEMO_PASSWORD_*` entries. `AMSDP_PUBLIC_BASE_URL`: **0** occurrences.
+  This independently confirms F-5 from the deployment side.
+
+**Therefore two parts are required**, and no more:
+
+1. **declare** the variable in `docker-compose.yml` on the `appointment` service, so the container receives it;
+2. **set** the value in the host `.env`, so Compose interpolates the confirmed address.
+
+### The two placements, and why the per-service one is recommended
+
+| Option | Change | Containers recreated by `up -d` | Assessment |
+|---|---|---|---|
+| **A — per service (recommended)** | `appointment` only: `environment: *backend-env` becomes a merged mapping with `<<: *backend-env` plus the new key | **1** (appointment) | Smallest blast radius; matches the fact that only this service reads the variable; the merge-key form is already used in this file (`<<: *healthcheck-defaults`) |
+| B — the shared anchor | one key added to `x-backend-env` | **8** (every backend) | One definition for the whole tier, but hands a tracking setting to seven services that never read it, and recreates the entire API tier |
+
+**Option A is what this report proposes.** B is recorded because it is defensible — if a future service ever prints
+an absolute URL, one place would already hold the value. Choosing B is a Product Owner decision, not a technical
+necessity.
+
+## 6. The exact change, ready to apply
+
+### 6.1 `docker-compose.yml` — one block inside `services.appointment` (currently line 129)
+
+Replace this single line:
+
+```yaml
+    environment: *backend-env
+```
+
+with:
+
+```yaml
+    environment:
+      # F-5a: the absolute base URL encoded into every printed QR code. The
+      # slip draws a *relative* /api/v1/track/<token>/qr, so this is the only
+      # service that needs it; unset keeps the development default.
+      <<: *backend-env
+      AMSDP_PUBLIC_BASE_URL: ${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}
+```
+
+One line removed, six added (three comments, three code); net **+5** lines. The `${VAR:-default}` form keeps today's
+behaviour byte-for-byte when the value is unset, so this edit is inert on its own.
+
+### 6.2 Host `.env` on the Ubuntu PC — **prepared, not applied**
+
+One added line:
+
+```
+AMSDP_PUBLIC_BASE_URL=http://192.168.68.108:3100
+```
+
+No quoting is needed (`:` and `/` are not shell-special in a POSIX assignment, and `_tools/*.sh` source this file).
+The value is the owner-confirmed address; it is not a secret.
+
+### 6.3 `.env.example` — proposed addition (tracked file, inert)
+
+Append after the JWT block, so the next operator learns the setting exists:
+
+```
+# --- Public tracking base URL (QR codes on printed slips) -------------------
+# Absolute address a *phone* can reach. Every slip's QR encodes
+# "<this value>/track/<token>". Unset falls back to the development default
+# http://localhost:3100, which no phone can open.
+# AMSDP_PUBLIC_BASE_URL=http://<host-ip>:3100
+```
+
+## 7. How the proposed Compose diff was validated without applying it
+
+Applying the diff was out of bounds, so the candidate was validated as a **copy**, outside the repository:
+
+1. A throw-away builder in `%TEMP%` read `docker-compose.yml` read-only and wrote the candidate with the single
+   appointment block replaced (the change quoted in §6.1). The repository file was not touched.
+2. The candidate was copied to the host's `/tmp` and parsed by the **real** Compose on the host (version
+   `2.40.3+ds1-0ubuntu1`):
+   `docker compose -f /tmp/<candidate>.yml --project-directory . config --no-interpolate` — parsed, empty stderr.
+   `--no-interpolate` was chosen deliberately: a plain `config` prints the resolved database DSN and signing key,
+   and those must not travel (`.clinerules` §3, §12).
+3. The resolved model was then read with PyYAML 6.0.2 on the host, printing **key names only**:
+
+   ```
+   services: 10
+   services_with_var: ['appointment']
+   appointment keys: ['AMSDP_DATABASE_URL', 'AMSDP_JWT_SECRET', 'AMSDP_PUBLIC_BASE_URL']
+   queuing keys: ['AMSDP_DATABASE_URL', 'AMSDP_JWT_SECRET']
+   ```
+
+   This is the proof that matters: the YAML merge key preserves both inherited keys, the new key lands in **exactly
+   one** service, and no other service changes.
+4. The **demo overlay** was validated the same way (`-f <candidate> -f docker-compose.demo.yml`): 1 occurrence, empty
+   stderr — so the change propagates to the `amsdp_demo` project through Compose's per-service merge and does not
+   break it.
+5. All `/tmp` scratch files were deleted (verified: 0 remaining). Nothing was written inside `/home/shomonrobie/amsdp`.
+
+**Not validated, and stated as such:** the interpolated result (deliberately avoided, step 2), and the running stack —
+no container was recreated, so "the container actually receives the value" remains unproven until §8 runs.
+
+
+
+## 8. Does the appointment service need recreating or rebuilding? Recreating — not rebuilding
+
+Three facts decide this, and all three are code, not opinion:
+
+1. **No application code changes.** The fix is configuration only; the image would be identical.
+2. **The value is read at call time** (`tracking_tokens.py:43` calls `os.environ.get` on every URL built), so it is
+   not baked into the image at build time — unlike the frontend's rewrites, which are compile-time artefacts.
+3. **A changed `environment:` block is baked into the container's *configuration*, not just its process.** So
+   `docker restart` is **not** sufficient: the same container comes back with the same old environment. Compose must
+   **recreate** it.
+
+The exact command, run from `/home/shomonrobie/amsdp` (project `amsdp`, which is what `docker compose ps` currently
+reports — all ten services):
+
+```bash
+docker compose up -d --no-deps appointment
+```
+
+- `--no-deps` keeps `db` and the other seven backends untouched (appointment's only dependency, `db`, is already
+  healthy), so the health gating in the file cannot pull in unrelated services.
+- **No `--build`.** A rebuild changes nothing about this setting and costs minutes.
+- For the demo project the same file plus overlay — the overlay inherits the key through Compose's per-service merge
+  (§7 step 4):
+
+```bash
+docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml up -d --no-deps appointment
+```
+
+Then, and only then, is "the container receives the value" a fact rather than an expectation:
+
+```bash
+docker compose exec -T appointment printenv AMSDP_PUBLIC_BASE_URL
+# expected: http://192.168.68.108:3100
+docker compose ps appointment        # expected: healthy (start_period 20s, interval 10s)
+```
+
+## 9. Live verification procedure (for the Product Owner to run, or to authorise)
+
+Each step names what it needs. **V1–V3 write nothing.** V4–V5 are business writes (they issue a token and append
+audit rows) and need approval. V6–V7 are the acceptance steps and additionally need the O-4a frontend image, because
+the phone page itself is only reachable once the `/track/:path*` rewrite is gone.
+
+| # | Step | Expected | Writes? |
+|---|---|---|---|
+| **V1** | `docker compose exec -T appointment printenv AMSDP_PUBLIC_BASE_URL` | `http://192.168.68.108:3100` — exactly, no trailing slash | no |
+| **V2** | `docker compose exec -T appointment python -c "from common.tracking_tokens import tracking_url; print(tracking_url('X'*43))"` | `http://192.168.68.108:3100/track/XXX…X` (43 X's) — the string a QR would encode, produced *inside* the container | no |
+| **V3** | From a machine on the demo network: `curl -s -o /dev/null -w '%{http_code}\n' http://192.168.68.108:3100/track/` | an HTTP status from the Next.js app (`404` page is fine) — **not** `000`/connection refused | no |
+| **V4** | `POST /api/v1/appointments/{id}/tracking-token` for an appointment with **no active token** (else `409`) | `201`; `tracking_url` starts with `http://192.168.68.108:3100/track/` | **yes** |
+| **V5** | Print a slip with `issue_qr: true` for a queue entry whose appointment has no active token, then `GET /api/v1/track/{raw}/qr` | the payload's `qr_url` is relative (`/api/v1/track/<raw>/qr`); the image is a PNG | **yes** |
+| **V6** | Scan the printed slip with the phone's **own camera** app | opens `http://192.168.68.108:3100/track/<long token>`; doctor, branch, date, time, status, "now serving", "patients ahead" and the `≈` estimate render; no patient name or number anywhere | no |
+| **V7** | From another LAN machine: `curl -s http://192.168.68.108:3100/api/v1/track/<raw>` | `200` JSON — the page's data request reaches the appointment service through the proxy | no |
+| **V8** | Re-open an *older* slip printed before this change | its QR still encodes `localhost` and will **not** open on a phone. Expected: F-5a fixes **new** slips only (§11 R1) | no |
+
+**The one subtlety that can be mistaken for failure.** A **reprint cannot produce a QR.** When an appointment already
+has an active token, `qr_plan` answers `issue: False, qr_unavailable: "already_issued"`
+(`backend/queuing/slip.py:105-121`, asserted by `test_an_already_issued_token_is_never_replaced`) — deliberately: a
+card already in a patient's pocket must keep working. So V5 needs an entry whose appointment has **no active token**:
+a fresh check-in, or an appointment whose token was revoked. Reprinting the *same* slip to inspect the new host shows
+no QR and proves nothing.
+
+## 10. Regression test added — and proof it has teeth
+
+**File:** `backend/tests/test_wave3_qr_workflow.py` — the module that already owns *what the QR encodes*, and
+**database-free** by design: the whole module runs without PostgreSQL, so it can be executed on this workstation,
+which cannot reach the host database (`.clinerules` §13).
+
+**Five tests, new section §1b (lines 117–201):**
+
+| Test | Property pinned |
+|---|---|
+| `test_the_public_base_url_is_read_from_the_environment_on_every_call` | the value comes from `AMSDP_PUBLIC_BASE_URL`, re-read per call (hence: recreate, not rebuild) |
+| `test_the_qr_encodes_the_configured_host_and_not_the_development_default` | the matrix for the configured host differs from the `localhost` matrix — the F-5 regression itself |
+| `test_a_trailing_slash_cannot_duplicate_a_path_segment` | `base`, `base/`, `base//` each yield `/track/<token>` exactly once; an `/amsdp` path prefix is preserved |
+| `test_an_unset_or_blank_base_url_falls_back_to_the_development_default` | unset, empty, `/`, `///` → the documented default, never `""/track/<token>` |
+| `test_only_the_appointment_service_reads_the_public_base_url` | the slip's `qr_url` stays **relative** and `slip.py` reads no base URL — the blast-radius fact from §3 |
+
+Also changed: one import line, and a docstring note recording what this section can and cannot prove (it cannot prove
+the *host* passes the variable — that is a Compose fact, verified by V1).
+
+**One fact the commit plan must not miss:** `backend/tests/test_wave3_qr_workflow.py` is **untracked** in this tree
+today (`git status --porcelain` → `??`), as it has been since it was written for W3.3. A future commit that stages only
+the O-4 files would leave this regression test behind, so nothing would guard the setting it was written for.
+
+
+**Results (this tree, 2026-11-30):**
+
+```
+python -m pytest tests/test_wave3_qr_workflow.py -q --no-header -p no:cacheprovider
+33 passed in 1.01s          # baseline before the change: 28 passed in 1.49s
+```
+
+**Proof the new tests are not tautological.** A throw-away pytest plugin **outside the repository** (in
+`C:\Users\Public\`, deleted afterwards) rebound `public_base_url` to the development default, simulating the F-5 defect
+without editing the product file — which matters, because `backend/common/tracking_tokens.py` already carries
+pre-existing uncommitted work and must not be mutated for a test:
+
+```
+-p amsdp_f5a_mutation_plugin -k 'public_base_url or trailing_slash or development_default or configured_host'
+3 failed, 2 passed, 28 deselected
+FAILED test_the_public_base_url_is_read_from_the_environment_on_every_call
+FAILED test_the_qr_encodes_the_configured_host_and_not_the_development_default
+FAILED test_a_trailing_slash_cannot_duplicate_a_path_segment
+```
+
+The two survivors are the *fallback* assertions (`development_default`, and the slip-source check), which are
+correctly indifferent to that mutation. Re-running without the plugin: **33 passed**. The plugin file was deleted and
+its absence verified.
+
+
+
+## 11. Risks, rollback, and what stays open
+
+| # | Risk | Why it matters | Mitigation / status |
+|---|---|---|---|
+| **R1** | **Old paper does not become valid.** Every slip already printed encodes `localhost`. | A verifier who scans the slip in their hand after applying F-5a sees a failure and concludes the change did not work. | Stated in V8. F-5a fixes *new* slips; at least one slip must be printed after the change (P-8 already said so). |
+| **R2** | The host address changes (DHCP, different network). | Every newly printed QR becomes dead; the value lives in one line. | `.env` + recreate; revert is the same one line. Cheap by design. |
+| **R3** | A trailing slash is typed into `.env`. | Would produce `//track/` if the code were naive. | Cannot: the base is right-trimmed in two places, and `test_a_trailing_slash_cannot_duplicate_a_path_segment` pins it. |
+| **R4** | Someone sets a *path prefix* (`…:3100/amsdp`) believing it is supported. | The builder preserves the prefix correctly (tested), but the frontend proxy does not serve that prefix → 404s. | Documented here; the value to set is the bare origin. |
+| **R5** | `docker compose up -d` **without** `--no-deps` while other Compose edits are pending. | Would recreate every drifted service, not just this one. | §8 uses `--no-deps appointment`. |
+| **R6** | Someone runs `docker restart appointment` instead of recreating it. | The container returns with the **old** environment; the change appears to have failed. | Stated in §8 point 3. `up -d` recreates on config drift. |
+| **R7** | **Silent fallback in production.** Unset → `localhost`, with no warning — unlike `tracking_pepper()`, which raises outside development (`tracking_tokens.py:125-132`). | A future deployment can print unusable QRs and nothing says so. | **Proposed, not implemented** (outside this task's scope): a startup warning, or a refusal when `AMSDP_ENV != development`. Open item **O-F5a-1**. |
+
+**Rollback** (any time, seconds, no data change): remove or correct the `.env` line, then
+`docker compose up -d --no-deps appointment`. To remove the mechanism entirely, revert the §6.1 block to
+`environment: *backend-env` and recreate once more. No migration, no schema, no audit row, no image to rebuild.
+
+**Open items carried forward**
+
+- **O-F5a-1** production guard for the silent `localhost` fallback (§11 R7) — decision needed, not implemented.
+- **O-F5a-2** Option A vs Option B (§5) — recommended A; B remains available.
+- **O-F5a-3** `.env.example` addition (§6.3) — proposed; a tracked file, so it is a normal (unstaged) edit when accepted.
+- **O-F5a-4** `backend/seed/seed_demo.py:1082` prints a `localhost` login hint. Cosmetic, unrelated to QRs, **not
+  changed** — recorded so it is not mistaken for F-5a work.
+- **F-5 itself stays open** until V6 passes on a real phone. This report makes F-5 *prepared*, not fixed.
+
+
+## 12. Approvals required from the Product Owner
+
+Nothing below has been done. Each is a separate act, and approval of one is not approval of the next
+(`.clinerules` §13.5).
+
+| # | Act | Impact | Needs |
+|---|---|---|---|
+| **A-1** | Choose **Option A** (per-service, §5) or Option B (shared anchor) | A recreates 1 container; B recreates 8 backend containers | decision |
+| **A-2** | Apply §6.1 to `docker-compose.yml` on the Ubuntu host (or push it from Git first — the host tree is the repository of record; O-4 P-1/P-3 already cover the transport) | file change; inert until A-3 | approval |
+| **A-3** | Add the §6.2 line to the host `.env` | one line; no secret touched, no existing key altered | approval |
+| **A-4** | Run `docker compose up -d --no-deps appointment` | 1 container recreated; appointment APIs blip for seconds; **no** rebuild, no data change, no migration | approval |
+| **A-5** | Run V1–V3 (read-only verification) | none | approval to execute |
+| **A-6** | Run V4/V5 (issue one tracking token / print one slip) | **business writes**: one token row, one or more audit rows appended (append-only, never removed) | approval to execute |
+| **A-7** | Run V6/V7 on a phone | none, but **needs the O-4a frontend image deployed first**, or the page is not reachable and the scan cannot be judged | sequencing |
+| **A-8** | Decide O-F5a-1 (production guard) and whether to apply §6.3 | code, if pursued | decision |
+
+**Recommended sequence:** A-1 → A-2 (with O-4's P-1…P-4, so one trip to the host does both) → A-3 → A-4 → A-5 → A-6 →
+A-7. V4/V5 can be deferred, but then V6 needs its slip printed at a later visit.
+
+## 13. Governance and skill compliance
+
+**Documents read for this task.** `docs/governance/AMSDP_Docs_Index_V1.0.md` (navigation index, §12 of `.clinerules`:
+read first, unsolicited); `.clinerules` §4 rows *Docker, deployment, ports, infrastructure* and *Multi-tenant data /
+database* — both resolved to §13 (environment and database access) and to the runbook, not to an installed skill;
+`docs/deployment/AMSDP_O4_Deployment_Readiness_Decision_Brief_V1.0.md` (F-5, P-8, §13–§14); the Wave 3 token-slip
+report's acceptance rows for the tracing this change relies on
+(`docs/implementation/AMSDP_Wave3_Token_Slip_and_QR_Implementation_Report_V1.0.md` §7); the operator checklist
+`docs/operations/AMSDP_QR_Phone_Camera_Verification_Checklist_V1.0.md` (P1, §3.2) — V6 is written to feed it directly.
+
+**Skills.** None installed in this workspace (`.clinerules` §5: verified — no `.clinerules/skills/`, no `.claude/skills/`,
+no repo `skills/`). No skill was used or claimed; the governance documents above were the governing material, as §4
+requires when a slot is empty.
+
+**Non-negotiables touching this task (`.clinerules` §3).** *Secrets never travel:* the host `.env` was read for **key
+names only** — no value, and specifically not the database password — and `docker compose config` was run with
+`--no-interpolate` for the same reason; nothing from the credential document appears here. *No ad-hoc schema change:*
+no migration is involved — the change is one environment variable, and none of the pending Alembic revisions is
+touched. *Audit is append-only:* V4/V5 append rows and remove none; they are flagged as writes precisely because they
+do. *Do not claim unverified capability:* §7 states what was not validated (interpolation, the running container) and
+§9 keeps every live step unclaimed until executed.
+
+**Evidence standard (`.clinerules` §7).**
+
+| Item | Level | Artefact |
+|---|---|---|
+| URL formation from the confirmed value, trailing-slash handling, fallback | **TESTED** | 5 tests, 33 passed; mutation proof in §10 |
+| The Compose diff parses, merges correctly, lands on `appointment` only, survives the demo overlay | **VERIFIED** | Compose 2.40.3 on the host + PyYAML key-name dump (§7) |
+| The host `.env` does not set the variable (F-5 cause) | **VERIFIED** | names-only read, 7 keys, 0 matches (§5) |
+| The container actually receives the value | **NOT VERIFIED** — IMPLEMENTED config only | needs A-4; V1 is the check |
+| A phone can open a newly printed slip's QR | **NOT VERIFIED** | needs A-6/A-7 and O-4a |
+| F-5 closed | **NO** | prepared, not fixed (§11) |
+
+**Boundaries honoured.** Host `.env` and all Compose files unmodified; no container rebuilt, recreated, restarted or
+stopped; no QR generated or printed; no database read or written; nothing staged, committed or pushed; pre-existing
+working-tree changes untouched (`backend/common/tracking_tokens.py` was deliberately **not** edited for the mutation
+test). Scratch artefacts — three throw-away scripts in `C:\Users\Public\` (candidate builder, resolved-model checker,
+mutation plugin), one candidate Compose file in `%TEMP%`, and six files under the host's `/tmp` — were deleted, and
+their absence verified.
+
+**Where this document was written.** `docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`, per
+`.clinerules` §11 (subject-match: deployment configuration). Registered in
+`docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 91) and recorded in
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§41). No migration, no file moved.
+
+---
+
+**End of report.** The change is ready. The host is untouched. F-5 remains open until a phone opens a slip printed
+after this configuration is applied.
+
+> **Superseded — read §14.** The paragraph above closed the *preparation* phase and was true when it was written. The same
+> day the Product Owner approved A-1…A-5 and they were executed: the configuration is now **applied and verified** on the
+> Ubuntu host (V1–V3), the change is still uncommitted, and **F-5 remains open**. §14 is the current state; this closing
+> paragraph is kept as the preparation-phase record.
+
+
+---
+
+## 14. Application record — 2026-11-30 (Product Owner approval, A-1…A-5 executed)
+
+This section records what was **actually done** under the Product Owner's approval of A-1 (Option A), A-2 (Compose change
+on Ubuntu), A-3 (host `.env`), A-4 (recreate `appointment`) and A-5 (read-only V1–V3). Sections 1–13 are left exactly as
+prepared; where an executed fact contradicts a prepared statement, the correction is stated here and cross-referenced
+(§14.5 corrects the §9 V2 command, which **could not** work against the running image).
+
+**Nothing outside A-1…A-5 was done.** No appointment, queue entry or tracking token was created; no token issued; no
+slip printed; V4–V5 not run; V6–V7 not run; O-4a not deployed; nothing committed or pushed; no migration, reset, seed or
+schema change; `docker-compose.demo.yml` and `.env.example` untouched; O-F5a-1 not decided; only `appointment` was
+recreated (no other service restarted, rebuilt or stopped).
+
+### 14.1 Pre-application verification (the reviewer's checklist)
+
+Executed read-only before any change. The gate question was *"does the live configuration match the reviewed proposal?"* —
+it does, after one difference was explained and dismissed as non-material.
+
+| Check | Result |
+|---|---|
+| The live appointment block is the reviewed "before" state | **Matches.** `sed -n '123,134p'` on the host shows `environment: *backend-env` at line 129, exactly as §6.1 assumed |
+| The host Compose file is the same file as the reviewed one | **Identical content, different line endings.** Host SHA-256 `b1675b23c5868df6a43320c30f8d2eb4beb5d6de9f2697b506baa3d7f02dfa2e` (6,244 B, 172 lines, LF). Windows copy: 6,416 B (CRLF); with `\r` removed it hashes to the **same** `b1675b23…` and the same 6,244 B — so the 172-byte gap is one CR per line, nothing else. Not a discrepancy; recorded because the raw hashes differ |
+| Only `appointment` is affected | **Confirmed** before and after: the diff is one hunk at line 129 inside `services.appointment` (§14.4) |
+| Existing environment variables survive | **Confirmed** in the resolved model before recreating (10 services; 1 occurrence of the new key), and in the container afterwards (V1 plus the unchanged image; the two inherited keys are what the service already used) |
+| No secret is exposed | **Held.** `.env` was read for key **names** only (7 keys: `POSTGRES_PASSWORD` + six `AMSDP_DEMO_PASSWORD_*`); `docker compose config` was never printed — only `--quiet` (parse) and two `grep -c` counts; `docker inspect` printed **env names only**, never values; no credential appears in this record |
+| `.env` will receive only the approved setting | **Confirmed** absent before (`grep -c '^AMSDP_PUBLIC_BASE_URL=' .env` → `0`), appended once, and proved afterwards to be the only change (§14.4) |
+| Rollback is recorded | **Yes** — §14.3 |
+| No unrelated working-tree change is included | **Yes.** Host repo before: 3 untracked entries, all pre-existing (`..env.swp`, `AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`); `docker-compose.yml` and `.env.example` were clean. After: `docker-compose.yml` modified (this change) and the same 3 untracked entries, untouched |
+| Stack state before | Project `amsdp`, **10/10 services `Up 4 hours (healthy)`**; Compose `2.40.3+ds1-0ubuntu1` (the same version §7 validated with) |
+
+### 14.2 Rollback artefacts
+
+Written **outside** the repository (`/home/shomonrobie/f5a_rollback`, mode `700`) so they can never be staged or
+committed, and they add nothing to `git status`:
+
+| Artefact | SHA-256 | Size / mode |
+|---|---|---|
+| `docker-compose.yml.f5a-bak` | `b1675b23c5868df6a43320c30f8d2eb4beb5d6de9f2697b506baa3d7f02dfa2e` | 6,244 B |
+| `dotenv.f5a-bak` (`.env` copy — contains credentials) | `72a5f08a893cdedf8e5cfbee81b1106ad15243746d4d9f98f8443240cf87674a` | 469 B, mode `600` |
+
+Container identity recorded for rollback, **before** the recreation:
+
+```
+name=/amsdp-appointment-1  ref=amsdp-appointment  image_id=sha256:9638b1215dc50f27421b3f9ab6d367f8776d728bbf4598e69b5842a8b731ab07
+cid=325b9f0c6ea35d016c7ea86b7d200dc3aa2f0c25006c1a1271a690a7b34e7be3
+created=2026-11-26T16:05:59Z  started=2026-11-30T06:25:43Z  restarts=0  policy=unless-stopped
+env names: AMSDP_DATABASE_URL, AMSDP_JWT_SECRET  (+ base-image PATH/LANG/GPG_KEY/PYTHON_VERSION/PYTHON_SHA256)
+```
+
+**Rollback (not executed):** restore the two backups over `docker-compose.yml` and `.env`, then
+`docker compose up -d --no-deps appointment` — the image is unchanged, so nothing else is needed. The `.env` backup should
+be deleted once this change is accepted (`.clinerules` §3: a copy of credentials is a liability, not an asset).
+
+### 14.3 The two changes, applied
+
+**A-2 — `docker-compose.yml`** (`/home/shomonrobie/amsdp`), exact diff, one hunk:
+
+```diff
+@@ -129 +129,6 @@ services:
+-    environment: *backend-env
++    environment:
++      # F-5a: the absolute base URL encoded into every printed QR code. The
++      # slip draws a *relative* /api/v1/track/<token>/qr, so this is the only
++      # service that needs it; unset keeps the development default.
++      <<: *backend-env
++      AMSDP_PUBLIC_BASE_URL: ${AMSDP_PUBLIC_BASE_URL:-http://localhost:3100}
+```
+
+Byte-for-byte it is the block quoted in §6.1 — no reformatting, no other hunk. File: `b1675b23…` 6,244 B → **`d0b1374109411aa093e646be2ca66add6e539d5b885de587f67e1449af12bf7a` 6,553 B** (+309 B, +5 lines
+→ 177). The write was performed by a self-checking script that refused to run unless **exactly one** `  appointment:`
+line, **exactly one** `    environment: *backend-env` inside that block, **no** CR bytes and **no** pre-existing
+`AMSDP_PUBLIC_BASE_URL` were found (dry run printed first, then `--apply`). A second run would abort rather than
+double-apply.
+
+**A-3 — host `.env`**, one appended line, nothing else touched:
+
+```
+AMSDP_PUBLIC_BASE_URL=http://192.168.68.108:3100
+```
+
+Proved to be the *only* change without printing any other value: `head -n -1 .env | sha256sum` →
+`72a5f08a893cdedf8e5cfbee81b1106ad15243746d4d9f98f8443240cf87674a`, which is **exactly** the pre-change `.env` hash in
+§14.2. Sizes 469 B → 518 B (+49, the length of the line and its newline); 11 → 12 lines; exact-line count `1`; whole-file
+SHA-256 now `b3c0e350b26f658eb23fb19c23cb85d7d5fbbd4a63ad8367d0d6179a2cf9a87a`. The file already ended in `0a` (`tail -c 1`
+→ `0a`), so no stray concatenation was possible.
+
+**Parse and resolution before touching the container.** `docker compose config --quiet` → `PARSE_OK` (exit 0, no output).
+Resolved model: **10 services**, the literal `AMSDP_PUBLIC_BASE_URL` appears **exactly once**, i.e. on `appointment`
+only — the merge-key inheritance worked in the live file exactly as §7 proved on the candidate.
+
+### 14.4 A-4 — recreation, and V1–V3
+
+**A-4.** `docker compose up -d --no-deps appointment` →
+
+```
+Container amsdp-appointment-1  Recreate
+Container amsdp-appointment-1  Recreated
+Container amsdp-appointment-1  Starting
+Container amsdp-appointment-1  Started
+```
+
+Exactly one container. **No `--build`, no `docker restart`.** The image is provably unchanged — same image ID before and
+after — which is the clean evidence that this was runtime configuration, not a deployment:
+
+```
+before: cid=325b9f0c…  image_id=sha256:9638b1215dc50f27421b3f9ab6d367f8776d728bbf4598e69b5842a8b731ab07  started=2026-11-30T06:25:43Z
+after : cid=ff0c6e86…  image_id=sha256:9638b1215dc50f27421b3f9ab6d367f8776d728bbf4598e69b5842a8b731ab07  started=2026-11-30T10:55:36Z
+        created=2026-11-30T10:55:27Z  restarts=0  status=Up (healthy)
+```
+
+**V1 — PASS.** Inside the container: `printenv AMSDP_PUBLIC_BASE_URL` →
+`http://192.168.68.108:3100` — exactly, no trailing slash, no other variable printed.
+
+**V2 — PASS, on the deployed code path (see §14.5 for the correction).** With a synthetic token of 43 `X`s, executed
+inside the container:
+
+```
+env_value           : http://192.168.68.108:3100
+_tracking_url(token): http://192.168.68.108:3100/track/XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+token_len           : 43
+starts_with_expected: True      ends_with_token: True      contains_localhost: False
+fallback_when_unset : http://localhost:3100/track/XXX…   (in-process only)
+trailing_slash_trim : http://192.168.68.108:3100/track/XXX…   (value given a trailing slash, in-process only)
+restored_in_process : http://192.168.68.108:3100/track/XXX…
+```
+
+The two `os.environ` lines were **in-process only** — a throw-away interpreter, no container configuration changed,
+nothing persisted; they exist to show the fallback and the `rstrip("/")` path still behave as §4 documented. No real
+token existed in that process, no database call was made.
+
+**V3 — PASS for reachability, with an important distinction.** From the **Windows workstation** (a LAN client):
+
+| Request | Result | Reading |
+|---|---|---|
+| `GET http://192.168.68.108:3100/` | `200`, `text/html` | the frontend is up and reachable from the LAN |
+| `GET http://192.168.68.108:3100/track/` | `308`, `Location: http://192.168.68.108:3100/track` | the Next.js app answers (trailing-slash normalisation), **not** a connection failure |
+| `GET http://192.168.68.108:3100/track/` + 43 synthetic `X` | `404`, `content-type: application/json`, **`server: uvicorn`** | the path is proxied **to the appointment service**, which rejects the unknown token as JSON |
+
+The third row is the O-4a/rewrite situation visible in HTTP: the frontend still rewrites `/track/:path*` to the backend,
+so the *page* does not render. That is **not** an F-5a failure and must not be read as one: F-5a's claim is that the URL
+the service **encodes into a QR** now points at the LAN address (V1+V2), and that the LAN host is reachable at all
+(V3 — `/` = `200`, `/track/` = `308`, no `000`/refused). **Configuration verification ends here.** End-to-end QR
+verification (does a phone open a printed slip?) remains unrun: V4–V5 (business writes) and V6–V7 (phone + O-4a) are
+still ahead, and V6 additionally needs the frontend image from O-4a.
+
+### 14.5 Correction to §9 — the V2 command in this report would not have worked
+
+Recorded because it was found by execution, and because leaving it uncorrected would send the next verifier into a false
+negative.
+
+**§9's V2 command was:**
+`python -c "from common.tracking_tokens import tracking_url; print(tracking_url('X'*43))"`. Run in the container it
+fails: `ImportError: cannot import name 'DEFAULT_PUBLIC_BASE_URL' from 'common.tracking_tokens'`. The reason is not a
+typo — it is that **two implementations of URL formation exist in this project right now**:
+
+| Where | Implementation | State | In the running image? |
+|---|---|---|---|
+| `backend/appointment/tracking.py:96-100` | `_tracking_url(raw_token)` — `os.environ.get("AMSDP_PUBLIC_BASE_URL", "").rstrip("/")`, fallback `http://localhost:3100` | **committed** (host repo clean at `32ae59a`) | **yes** — this is what V2 exercised |
+| `backend/common/tracking_tokens.py:34,41-44,57-63` | `DEFAULT_PUBLIC_BASE_URL`, `public_base_url()`, `tracking_url()` | **uncommitted** in the Windows working tree | **no** — the image carries the older 51-line module, which has no such names |
+
+So the deployed container **does** read the variable at call time (§14.4 V2), and the uncommitted refactor **also** reads it
+at call time (§4 of this report; the 5 tests in §10 target it). Both are correct for F-5a; only the invocation differs.
+Consequences recorded:
+
+- **The correct deployed-code V2 command** is
+  `docker compose exec -T appointment python -c "import tracking; print(tracking._tracking_url('X'*43))"`
+  (or the stdin-script form actually used here). The §9 row is superseded by this paragraph; it was **not** rewritten,
+  because the preparation record should show what was proposed.
+- **O-F5a-9 (new):** the two implementations must converge before O-4a deploys, otherwise the image deployed for the phone
+  journey and the code the unit tests cover are different files. This is not a defect in either; it is a divergence
+  between the committed tree and the working tree, and it belongs to whoever lands the W3.x refactor.
+- The new tests in `backend/tests/test_wave3_qr_workflow.py` §1b remain valid — they test the **working-tree**
+  implementation, which is the one that will ship once committed. They do **not** test the deployed `_tracking_url`, and
+  this record does not claim they do.
+
+### 14.6 Service health and observed regression
+
+| Check | Result |
+|---|---|
+| `docker compose ps appointment` | `Up (healthy)`, `0.0.0.0:8115->8005/tcp` |
+| `GET 127.0.0.1:8115/health/ready` on the host | `200` |
+| Restart count after recreation | `0` |
+| `docker compose logs --since=10m appointment` filtered for `error|traceback` | **0 lines** |
+| Other nine services | untouched — `Up 5 hours (healthy)` each; only `appointment` shows `created … about a minute ago` |
+| `docker compose config --quiet` after the change | `PARSE_OK` |
+| Observed regression | **None.** No 5xx, no readiness flap, no other container affected |
+
+### 14.7 Status after this run — the ladder, kept honest
+
+| Item | Level now | Basis |
+|---|---|---|
+| The configuration change | **IMPLEMENTED** (host `docker-compose.yml`) + **applied** (host `.env`, container recreated) | §14.3, §14.4 |
+| The container receives the value | **VERIFIED** | V1 + unchanged image ID |
+| The service encodes the LAN URL for a synthetic token | **VERIFIED** (deployed code path) | V2 |
+| The LAN host answers on `3100` from another machine | **VERIFIED** (reachability only) | V3, three exact HTTP results |
+| The regression tests guard the setting | **TESTED** | 33 passed; mutation proof (§10) |
+| A newly printed slip's QR opens on a phone | **NOT VERIFIED** | needs V4 (issue a token — a business write), V5 (print), V6 (phone), plus O-4a for the page itself |
+| F-5 | **still OPEN** — narrowed, not closed | F-5's claim is the phone journey; only its configuration half now stands on evidence |
+
+**Explicitly not claimed:** that the complete QR journey works. The page route still returns the appointment service's
+JSON `404` (§14.4 V3), because the frontend rewrite fix is O-4a's, not F-5a's. Accepting F-5a means accepting the
+configuration; it does not move F-5 to ACCEPTED.
+
+### 14.8 Open items raised by the application
+
+| # | Item | Why it matters |
+|---|---|---|
+| **O-F5a-5** | The **demo** project (`amsdp_demo`, `docker-compose.demo.yml`) was **not** updated — out of scope by instruction. Its `appointment` container still falls back to `http://localhost:3100` | any slip printed in the demo project still encodes `localhost`; it needs the same `.env` line (the overlay inherits the Compose block, §7 step 4) |
+| **O-F5a-6** | The change lives **only on the host**. The Windows working-tree `docker-compose.yml` was deliberately left at its reviewed, unapplied state | host and Windows copies now differ by this hunk; it must be committed from the tree that carries it (or ported) before O-4a deploys, or a `git checkout` on the host would silently revert the setting |
+| **O-F5a-7** | Host repo now shows `M docker-compose.yml` (this change) and **3 pre-existing untracked entries**, none touched | the change is uncommitted by instruction ("do not stage, commit or push"); it is not lost, but it is not durable across a checkout either |
+| **O-F5a-8** | A stale Vim swap file `..env.swp` exists in the repo root (untracked, pre-existing, dated today); no `vim` process was running | if someone later recovers that swap file over `.env`, the approved line could be silently dropped. Left untouched; flagged |
+| **O-F5a-9** | Two URL-formation implementations (§14.5) | converge before O-4a, or the tested code and the deployed code stay different files |
+| **O-F5a-1, O-F5a-4** | unchanged from §11 | production guard for the silent `localhost` fallback; cosmetic `localhost` hint in `backend/seed/seed_demo.py:1082` |
+
+### 14.9 Governance and skill compliance for the application run
+
+- **Authority.** Only A-1…A-5, as scoped in the approval; §4's exclusion list was treated as a hard boundary and every item
+  on it was left undone (O-F5a-5 records the one exclusion with a consequence worth stating).
+- **Documents applied.** `.clinerules` §13 (the two machines, `docker compose exec` over SSH, names discovered not assumed,
+  read-only discovery before operating — §13.4 followed literally: `docker compose ps`, container/image identity, `.env` key
+  names; **no** database access, so no `alembic_version` read was needed or made); §11/§12 for where this record is written
+  and registered; §3 non-negotiables; §7 evidence levels (§14.7).
+- **Secrets never travelled.** `.env` was read for key names only; `docker compose config` was never printed (only
+  `--quiet` and two `grep -c` counts); `docker inspect` printed env **names** only; the `.env` backup is mode `600`, outside
+  the repo; the only line ever echoed from `.env` is the non-secret URL this change added. No credential appears in this
+  document.
+- **Skill use.** None installed (`.clinerules` §5); none claimed. The governance documents were the governing material.
+- **Boundaries honoured.** One container recreated; no rebuild; no other service restarted or stopped; no token issued, no
+  slip printed, no appointment or queue entry created; no QR generated; no database read or written; no migration; not
+  staged, committed or pushed; pre-existing working-tree changes untouched; scratch scripts deleted on both machines
+  (host `/tmp/f5a*` → 0, `C:\Users\Public\f5a_*` → 0).
+- **Where this record lives.** Appended to this document (§14) by Product Owner instruction; registered as **Revision 92**
+  of `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§42** of
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No file moved; no migration-manifest entry arises.
+
+**End of application record.** Configuration is applied and verified on the host; the phone-facing half of F-5 is still
+open, and the page route still belongs to O-4a.
+
+
+
+
+
+---
+
+## 15. O-F5a-9 resolved — one authoritative URL builder, and what deployment parity now requires
+
+**Act of 2026-11-30: code, tests and records only.** §14's closing paragraph remains the end of the *application* record.
+This section records the follow-up the register asked for — inspect both implementations, choose one, pin it with tests,
+and state what a future deployment must carry. **Nothing was deployed, restarted, rebuilt, migrated or committed**, no
+container or database was touched, and no appointment, token, queue entry or slip was created (§15.7).
+
+### 15.1 Root cause — a refactor in flight, not a mistake in either file
+
+There were never two competing designs in one tree. There were two points in the **same** refactor, one committed and one
+not:
+
+| | Committed (`HEAD` = `32ae59a`, what the running image carries) | Uncommitted Windows working tree |
+|---|---|---|
+| URL rule | `backend/appointment/tracking.py:96-100` — `_tracking_url()` read `AMSDP_PUBLIC_BASE_URL`, `rstrip("/")`, fallback `http://localhost:3100`, then `f"{base}/track/{raw_token}"` | `backend/common/tracking_tokens.py` — `DEFAULT_PUBLIC_BASE_URL` `:34`, `public_base_url()` `:41`, `is_plausible_raw_token()` `:59`, `tracking_url(raw, base=None)` `:69` |
+| Callers | `:278` `qr.add_data(_tracking_url(token))`; the issuance response | `appointment/tracking.py:186` `return tracking_url(raw_token)`; `:338` `qr_png(tracking_url(token))` |
+| QR encoder | inline `qrcode.QRCode` (`:274-282`) | `common.qr.qr_png` (W3.3) |
+| In the image? | **yes** | **no** — the image's `common/tracking_tokens.py` is the older 51-line module with no URL names |
+
+The extraction exists because the **staff token slip** (W3.2) needed to draw a QR that resolves to the *same* patient page:
+one slip, one page, one URL rule. It is the right change; it simply had not been committed when F-5a configured the host,
+so the configuration was verified against the older of the two. **O-F5a-9 is therefore a commit/deployment gap wearing a
+code-divergence costume** — resolving it is a matter of one implementation plus the commit that carries it, not a rewrite.
+
+### 15.2 The authoritative implementation — chosen on properties, not on the better name
+
+**`backend/common/tracking_tokens.py` — `public_base_url()` / `tracking_url()`.** Five verified reasons, in the order they
+decide it:
+
+1. **No import cycle, in the direction chosen.** `common/tracking_tokens.py` imports only `hashlib`, `hmac`, `os`,
+   `secrets`, `datetime` and `.models` — **0** service imports (measured). `appointment/tracking.py` → `common.*` is a
+   one-way edge. Making `appointment` authoritative and having `queuing/slip.py` import it would make one service import
+   another, which is the coupling `common/` exists to prevent.
+2. **Both caller classes already live on it.** The slip imports `existing_token_status` and `issue_tracking_token_row` from
+   the same module; URL formation belongs beside token issuance, not beside one service's HTTP routes.
+3. **The deprecation direction is already written in the code.** `_tracking_url`'s docstring names the shared builder and
+   its body is `return tracking_url(raw_token)` — the working tree had already decided this; this section ratifies it.
+4. **The tests are there.** `tests/test_wave3_qr_workflow.py` §1b targets the shared builder, and
+   `tests/test_queue_slip.py:300-309` asserts the delegation in the appointment module.
+5. **The HTTP surface does not change.** `TrackingCreateResponse.tracking_url` and the QR payload are the same strings.
+
+**Functional equivalence — verified state by state** (the superseded rule replayed against the shared builder, §15.4):
+
+| `AMSDP_PUBLIC_BASE_URL` | `HEAD` `_tracking_url` result | shared builder result | equal |
+|---|---|---|---|
+| unset | `http://localhost:3100/track/<t>` | same | ✅ |
+| `""` | `http://localhost:3100/track/<t>` | same | ✅ |
+| `"/"` | `http://localhost:3100/track/<t>` | same | ✅ |
+| `http://192.168.68.108:3100` | `…:3100/track/<t>` | same | ✅ |
+| `http://192.168.68.108:3100/` and `…//` | `…:3100/track/<t>` | same | ✅ |
+| `https://demo.example/amsdp/` (path prefix) | `…/amsdp/track/<t>` | same | ✅ |
+| **`"   "` (whitespace only)** | `   /track/<t>` — **broken** | `http://localhost:3100/track/<t>` | fixed, §15.3 |
+
+Trailing-slash and path-prefix handling are preserved by construction: `rstrip("/")` strips **only** trailing slashes, so a
+proxy prefix survives. Token semantics and the QR payload format are untouched — the payload is still
+`<base>/track/<raw token>` and nothing else.
+
+### 15.3 The source change, exactly
+
+The consolidation itself (**delegation**) already existed uncommitted in the Windows tree; the only new source change was
+one expression and its docstring, because a *blank-looking* value was the one state the two implementations disagreed on:
+
+```diff
+--- a/backend/common/tracking_tokens.py
++++ b/backend/common/tracking_tokens.py
+@@ def public_base_url() -> str:
+-    """The configured public base URL, without a trailing slash."""
+-    base = os.environ.get("AMSDP_PUBLIC_BASE_URL", "").rstrip("/")
++    """The configured public base URL, without surrounding space or trailing slash.
++
++    The **only** reader of ``AMSDP_PUBLIC_BASE_URL`` in the backend - asserted by
++    ``tests/test_wave3_qr_workflow.py`` §1c, not merely intended.  ...
++
++    An absent, blank or whitespace-only value is the documented development
++    default.  Surrounding whitespace is stripped for the same reason a trailing
++    slash is: a stray space in a compose ``.env`` line would otherwise encode
++    ``" http://host/track/<token>"`` into the QR, i.e. a URL no phone can open.
++    """
++    base = os.environ.get("AMSDP_PUBLIC_BASE_URL", "").strip().rstrip("/")
+     return base or DEFAULT_PUBLIC_BASE_URL
+```
+
+`.strip()` before `.rstrip("/")` can only change a value that carries surrounding whitespace — never a valid URL — and it
+makes "blank" mean what the report has always claimed it means. No other product line changed.
+
+For completeness, the delegation this section ratifies (already in the tree, `HEAD` → working tree, restricted to URL
+formation):
+
+```diff
+--- a/backend/appointment/tracking.py
++++ b/backend/appointment/tracking.py
+@@ def _tracking_url(raw_token: str) -> str:            # HEAD :96
+-    base = os.environ.get("AMSDP_PUBLIC_BASE_URL", "").rstrip("/")
+-    if not base:
+-        base = "http://localhost:3100"
+-    return f"{base}/track/{raw_token}"
++    """Delegates to the one builder in ``common.tracking_tokens``. ..."""
++    return tracking_url(raw_token)                      # working tree :186
+```
+…and `tracking_qr` now encodes `qr_png(tracking_url(token))` (`:338`) instead of an inline `qrcode.QRCode` (`HEAD` `:274-278`).
+**Stale imports and duplicates: none remain.** `os` is still imported deliberately — `tracking.py:302` reads
+`AMSDP_AVG_SERVICE_MINUTES`, a different variable — and `_tracking_url` is kept on purpose: it is the seam §14.4 V2 was
+verified through and `test_queue_slip.py:307` asserts its body. `hashlib`, `hmac`, `secrets`, `generate_raw_token`,
+`datetime`/`timezone` and the `Patient` import were already removed by the W3 refactor.
+
+### 15.4 Tests and results — real runs, no database
+
+Four tests were added as `test_wave3_qr_workflow.py` §1c, and one existing module was re-run unchanged.
+
+| # | Test | What it establishes | Result |
+|---|---|---|---|
+| 1 | `test_the_shared_module_is_the_only_reader_of_the_public_base_url` | walks every `.py` outside the test trees; the set of files mentioning `AMSDP_PUBLIC_BASE_URL` is **exactly** `{"common/tracking_tokens.py"}` | **PASS** |
+| 2 | `test_the_appointment_module_builds_no_url_of_its_own` | the service module contains no `AMSDP_PUBLIC_BASE_URL`, no `localhost:3100`, no `f"{base}/track/{raw_token}"`, and does contain `return tracking_url(raw_token)` | **PASS** |
+| 3 | `test_the_deployed_seam_and_the_shared_builder_agree` | the deployed seam and the shared builder emit the same string for **8** states: unset, `""`, `"   "`, `"/"`, configured, `//`, padded, path prefix | **PASS** |
+| 4 | `test_the_tracking_url_is_the_base_plus_the_path_plus_the_token` | `base` + `/track/` + token, one `/track/`, no query, no fragment, both entry points identical | **PASS** |
+
+- `python -m pytest tests/test_wave3_qr_workflow.py -q` → **37 passed in 1.15s** (was 33; +4).
+- `python -m pytest tests/test_queue_slip.py -q` → **35 passed in 1.31s** (unchanged; it carries the delegation assertion).
+- **No PostgreSQL, no `amsdp` database, no service container was involved.** `test_queue_slip` builds an in-process
+  `sqlite://` engine; nothing else opens a connection. The DB-backed modules remain **unexecuted** by rule (§13.5).
+
+**Proof the new tests are not tautological** — both checks were run, and both are recorded here because a green suite on
+its own proves only that the assertions currently hold:
+
+1. **Discrimination against the superseded code.** The `HEAD` text of `appointment/tracking.py` contains
+   `AMSDP_PUBLIC_BASE_URL` (1 occurrence) and its own `f"{base}/track/{raw_token}"` (1 occurrence); the working tree
+   contains 0 of the first. Tests 1 and 2 therefore **fail** against `HEAD` and pass against the tree — that is what makes
+   them a regression guard rather than a restatement.
+2. **Mutation against the superseded rule.** The `HEAD` implementation was patched over `public_base_url` in a throwaway
+   process (product files untouched, script deleted afterwards) and the parity state table was replayed: **7 states agree,
+   1 mismatches — the whitespace-only case**, producing `"   /track/AAAA…"`. Test 3 catches exactly that mutation.
+
+### 15.5 Deployment parity — the commit that carries this is **not** a two-file commit
+
+Tested code and built code converge only if the next appointment image is built from the tree that holds the consolidation.
+The set below was **measured**, not assumed: every `common.*` import of `appointment/tracking.py` was resolved against
+`HEAD` with `git cat-file -e`.
+
+| File | `git status` | Present at `HEAD`? | Why it must ship together |
+|---|---|---|---|
+| `backend/common/tracking_tokens.py` | `M` | yes (51 lines, **no** URL names) | the authoritative `public_base_url()` / `tracking_url()` |
+| `backend/appointment/tracking.py` | `M` | yes (inline `_tracking_url`, `:96-100`) | the delegating seam and the `qr_png(tracking_url(token))` call |
+| `backend/common/qr.py` | `??` | **no** | imported by `tracking.py` (`qr_png`) |
+| `backend/common/pii.py` | `??` | **no** | imported by `tracking.py` (`identity_leaks`) |
+| `backend/common/queue_view.py` | `??` | **no** | imported by `tracking.py` (`ACTIVE_QUEUE_STATUSES`, `serving_entry`) |
+| `backend/common/queue_tokens.py` | `M` | yes | token formatting shared with the slip |
+| `backend/common/models.py` | `M` | yes | model state the new code reads |
+| `backend/appointment/main.py` | `M` | yes | service wiring for the PQT router |
+| `backend/queuing/slip.py` | `??` | **no** | the second caller class (relative QR target, deliberately) |
+| `backend/tests/test_wave3_qr_workflow.py` | `??` | **no** | the four parity tests (§15.4) |
+| `backend/tests/test_queue_slip.py` | `??` | **no** | the delegation assertion (`:300-309`) |
+
+**The decisive point:** committing only the two URL files produces an image whose `appointment` service **cannot import** —
+`common.qr`, `common.pii` and `common.queue_view` do not exist at `HEAD`. So "land the consolidation" means landing the W3
+commit set coherently; a partial commit is worse than none. (`backend/seed/seed_demo.py:1082` also prints a hardcoded
+`http://localhost:3100` login hint — cosmetic, a console message, **not** a URL builder; recorded, unchanged.)
+
+Two configuration artefacts are deliberately **outside** this set: the host `docker-compose.yml` and `.env` line from §14.
+Those set *environment*; the image supplies *code*. Parity needs both, and neither substitutes for the other.
+
+### 15.6 Verifying the running container's implementation — after a deployment, never now
+
+No rebuild was performed and no container was recreated by this task. When the coherent commit is deployed, the following
+read-only probes prove that the container executes the tested implementation (recorded here so the verification is not
+improvised later):
+
+1. **The seam shipped.** `docker compose exec -T appointment python -c "import tracking; print('common.tracking_tokens' in (tracking._tracking_url.__doc__ or ''))"`
+   → `True`. `HEAD`'s docstring describes an inline rule and answers `False`.
+2. **The §9 command becomes valid.** `docker compose exec -T appointment python -c "from common.tracking_tokens import tracking_url; print(tracking_url('X'*43))"`
+   currently raises `ImportError`; after deployment it prints `http://192.168.68.108:3100/track/XXX…`. That success is
+   itself the proof that the image now carries the tested module.
+3. **One reader in the image.** Scan the shipped `common/*.py` inside the container for `AMSDP_PUBLIC_BASE_URL` → expect
+   exactly **1** file.
+4. **Same bytes as the tested commit.** Compare the in-image module hash with the committed blob —
+   `docker compose exec -T appointment sha256sum /app/common/tracking_tokens.py` against `git hash-object` /
+   `Get-FileHash` of that file at the built commit. Line endings must be normalised (the host checkout is LF), the same
+   CRLF caveat §14.1 already recorded for `docker-compose.yml`.
+5. **Record the commit, not the moment.** Capture `git rev-parse HEAD` next to the image ID in the deployment report, so
+   "tested code = built code" is checkable rather than asserted. Re-run the 37 tests on that commit.
+6. **Re-run V1/V2 unchanged.** V1 is an environment fact and cannot regress from this change; V2's output must stay
+   `http://192.168.68.108:3100/track/<token>`.
+
+**Interim honesty:** until that build happens the container still runs `HEAD`'s inline `_tracking_url`, which is
+**equivalent for every non-whitespace state** (§15.2 table). F-5a's V1–V3 verdict therefore stands; what remains open is
+*which file the tests cover*, not whether the configured value reaches the QR.
+
+### 15.7 Boundaries honoured, and the outstanding items recorded but not implemented
+
+- **Source touched:** exactly two files — `backend/common/tracking_tokens.py` (one expression + its docstring) and
+  `backend/tests/test_wave3_qr_workflow.py` (four tests, §1c). No other product file was edited.
+- **Host untouched:** no `.env` change, no `docker-compose.yml` change, no `docker compose` verb at all — no recreate, no
+  restart, no rebuild, no image build. The container still runs image `sha256:9638b121…`, the configuration from §14 stands.
+- **No data of any kind:** no appointment, tracking token, queue entry or slip created, modified or read; no database access;
+  no migration; the DB-backed test modules were **not** run (§13.5).
+- **Git:** nothing staged, committed, pushed or stashed; no destructive verb. The host repository still shows
+  `M docker-compose.yml` from §14, untouched by this task, and every pre-existing untracked file in both trees is preserved.
+- **Scratch:** one throwaway script under `C:\Users\Public\` for the mutation proof, deleted after use (verified absent).
+
+Recorded, **not** implemented — each remains exactly as §14 left it:
+
+| # | Item | Action taken here |
+|---|---|---|
+| **O-F5a-5** | the **demo** project (`amsdp_demo` / `docker-compose.demo.yml`) still falls back to `http://localhost:3100` | **none** — demo deployment configuration deliberately unchanged |
+| **O-F5a-6** | the Compose change lives only on the host; the Windows `docker-compose.yml` remains at its reviewed, unapplied state | **none** — the divergence is stated, not closed |
+| **O-F5a-7** | host configuration is uncommitted (`M docker-compose.yml`) | **none** — no commit by instruction |
+| **O-F5a-8** | stale `..env.swp` in the host repo root could silently revert `.env` if recovered | **none** — file not deleted, not read, not recovered |
+
+### 15.8 Status, and what this does and does not claim
+
+**O-F5a-9 — split verdict, because it has two halves:**
+
+| Half | Status | Evidence |
+|---|---|---|
+| **Code divergence** (two URL rules) | **RESOLVED — IMPLEMENTED + TESTED** | one reader (`§15.4` test 1), no second rule in the service (`test 2`), parity across 8 states (`test 3`), 37 + 35 tests pass, mutation-proven |
+| **Deployment convergence** (image built from the tested tree) | **OPEN** | needs the coherent commit (§15.5) and a rebuild — neither is authorised, so neither was done. The container still runs `HEAD`'s inline rule |
+
+- **F-5a:** configuration IMPLEMENTED + applied + **VERIFIED (V1–V3)** — unchanged by this task and **not** upgraded. The
+  expansion of the test suite does not make the phone journey verified.
+- **F-5:** remains **OPEN**. The QR journey is **not** verified: no camera, no real token, no printed slip, no phone.
+- **ACCEPTED:** nothing. Acceptance is the Product Owner's act.
+- **Next approvals, unchanged:** **A-6** for V4/V5 (business writes); **A-7** plus **O-4a** for V6/V7 (frontend image, phone).
+
+**Governance and skill compliance.** `.clinerules` §13 (no database access, names discovered not assumed, connectivity is
+not a blocker), §3 (secrets: none read, written or echoed; denies nothing falsified), §7 (evidence levels — the code half is
+TESTED, the deployment half is recorded as unexecuted rather than green), §9 (no git disruptions; one shared uncommitted
+file edited at a single expression, disclosed here), §11/§12 (this record appended to an existing document in its ratified
+folder; registered, no migration). Skill use: **none installed** (§5), none claimed. Documents applied: this report, the
+Docs Index, the Work Package Execution Register, `.clinerules` §13.
+
+**Where this record lives.** Appended to this document (§15) — no new file, no collision, nothing moved. Registered as
+**Revision 93** of `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§43** of
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
+
+**End of the O-F5a-9 record.**
+
+
+
+
