@@ -4854,7 +4854,8 @@ updated. No file moved or renamed, so no migration-manifest entry arises.
 `Get-ChildItem docs -Recurse -Filter *.md`. Sizes after this revision: the new report **22,576 B / 355
 lines**; the A-6b execution record 16,259 B / 265 lines -> **17,584 B / 287 lines** (Appendix A); the F-5a
 preparation record 89,701 B / 1,219 lines -> **93,530 B / 1,267 lines** (§19); the register 337,132 B /
-3,192 lines -> **343,411 B / 3,274 lines** (§48); the master roadmap -> **96,272 B / 1,039 lines**
+3,192 lines -> **343,871 B / 3,278 lines** (§48, including the §48.9 publication line written back in
+the follow-up commit); the master roadmap -> **96,272 B / 1,039 lines**
 (Appendix I / Amendment A-6). The code fix `2392b20` is on `hackathon-mvp`; this revision and the four
 document edits are published together in one docs commit, whose SHA is recorded in register §48.9.
 

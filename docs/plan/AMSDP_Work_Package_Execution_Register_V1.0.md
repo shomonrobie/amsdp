@@ -3265,8 +3265,12 @@ migration-manifest entry arises.
 
 **§48.9 Publication.** Code fix committed as **`2392b20`** ("fix(queuing): resolve the queue-scope
 helper in both launch modes"), pushed `72548bc..2392b20`; `git ls-remote origin hackathon-mvp` equals
-local `HEAD`. The documentation act (this section, F-5a §19, the new report, Docs Index Revision 98 and
-master-roadmap Appendix I) follows in its own commit.
+local `HEAD`. The documentation act (this section, F-5a §19, the new report, A-6b Appendix A, Docs Index
+Revision 98 and master-roadmap Appendix I) was then published as **`b888ca7`** ("docs: record the F-1
+remediation, queuing redeploy and A-6b re-run"), pushed `2392b20..b888ca7`, with `git ls-remote origin
+hackathon-mvp` again equal to local `HEAD` at the time of writing. Neither commit performs a database or
+deployment act; the uncommitted-at-the-time working tree was six documentation files and nothing else.
+This SHA is written back by a follow-up documentation commit, which cannot record its own hash.
 
 <!-- §48 appended 2026-11-30. §1–§47 preserved. -->
 
