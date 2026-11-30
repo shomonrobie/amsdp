@@ -32,7 +32,17 @@ cancellation falls inside it.
 
 from datetime import datetime
 
-from .attendance import parse_hhmm
+# The service is copied into its image *flat* (``/app``) and started as
+# ``uvicorn main:app``, so inside the container this module is top-level and the
+# relative form cannot resolve; the suite imports it as ``appointment.cancellation``
+# and the absolute form cannot. Keep both, exactly as ``main.py:41`` and
+# ``reports.py:84`` do. Without the fallback the package import passed and the
+# image died at startup: ``ImportError: attempted relative import with no known
+# parent package`` (F-5a deployment, 2026-11-30).
+try:
+    from .attendance import parse_hhmm
+except ImportError:  # pragma: no cover — top-level module execution
+    from attendance import parse_hhmm  # type: ignore
 
 #: BR §19.4 — the elevated capability a *late* cancellation needs.  It is a new
 #: name but not a new kind of authority: the administrative roles hold
