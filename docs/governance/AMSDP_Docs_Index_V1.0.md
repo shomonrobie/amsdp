@@ -4639,8 +4639,9 @@ commit message enumerating the packages it contains.
 **Excluded:** the eight `.tmp_*.txt` scratch files (untracked, **not** gitignored; `.tmp_pat.txt` was never read, never
 committed — flagged to the Owner as an open item), no `.env`, credential, key or swap file. **Unchanged by publishing:**
 O-F5a-9's deployment half and F-5 stay **OPEN** (the host image still runs `32ae59a`, and converging it needs a rebuild
-that §14.3 does not authorise); O-F5a-6 (host-only Compose change) is untouched. This register is now 319,398 B / 2,961
-lines; no document was added, moved or renamed — **217** documents, no migration manifest entry.
+that §14.3 does not authorise); O-F5a-6 (host-only Compose change) is untouched. When this revision was written the register
+measured 319,398 B / 2,961 lines, before the three-line provenance note added in `bcc3385`; no document was added, moved or
+renamed — **217** documents, no migration manifest entry.
 
 <!-- Revision 94 appended 2026-11-30; Revisions 1-93 untouched. -->
 
