@@ -1209,7 +1209,55 @@ database's `alembic_version` **and** every service whose code changed in the dep
 has been rebuilt afterwards.
 
 
-<!-- §17 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §17. -->
+## 19. The A-6b re-run after the F-1 remediation (2026-11-30)
+
+**§19.1 What §18 asked for, and what was authorised.** §18 closed with two deployment acts awaiting
+Product Owner authority: apply `f2c8d1a4b907` -> `b8e4c1a7d930` to `amsdp`, and rebuild and recreate
+`queuing`. Both were authorised later on 2026-11-30, together with a re-run of A-6b unchanged. They
+were performed, and the full record — backup file and SHA-256, the restore test, the two revisions, the
+image IDs, the container diff, the API results and the audit rows — is
+`docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md`.
+
+**§19.2 The two parity defects of §18 are closed.** `alembic current` = `alembic heads` =
+`b8e4c1a7d930`, and the `queuing` image now advertises the slip routes it lacked (`/api/v1/queue/{id}/slip`,
+`…/slip/print`, `…/priority`; 16 paths in OpenAPI, up from 13). The pre-remediation image
+(`8bbaf0c2d7d8`) is retained as `amsdp-queuing:pre-a6b` for rollback. Only `queuing` was recreated;
+the other nine containers kept their earlier start times.
+
+**§19.3 A third defect was found by the rebuild and fixed.** With the routes present, check-in
+returned **201** but the slip routes returned **500**: `backend/queuing/slip.py` used an unguarded
+`from .main import …`, which fails under the image's `uvicorn main:app` top-level import — the same
+hazard `queuing/recovery.py` already guards. Fixed with the guarded dual-mode import (commit
+`2392b20`), plus a source-contract regression test in `backend/tests/test_queue_slip.py`
+(**36 passed**; the guard fails against the pre-fix source). The 35 earlier green tests could not have
+caught it: they import `queuing.slip`, where the relative form resolves. This is the second
+time a per-image green signal was mistaken for a stack-level one (§18.2 has the first).
+
+**§19.4 A-6b, executed.** On `demo-appt-2026-11-30-05`: check-in **201** (entry
+`6a2773a0-a32c-4c23-b886-3c4ebfdd0bc0`, token `T-DEMO-D-001`, position 1), slip preview **200**,
+`slip/print` **200** with `audit_action=queue.slip_printed`, the QR PNG **677 B** served by
+`appointment`, and the tracking page **200**. Fetched through the deployed `AMSDP_PUBLIC_BASE_URL`
+(`http://192.168.68.108:3100`) rather than loopback: tracking page 200, QR 200 with a SHA-256 equal to
+the saved copy, and the raw token absent from the HTML. Four audit rows were appended; the appointment
+moved `CONFIRMED` -> `IN_QUEUE` at its unchanged 10:30; queue entries 11 -> 12, active tokens 9 -> 10;
+appointments (642) and patients (2,963) unchanged.
+
+**§19.5 What §19 does not claim.** The **physical print** and the **phone scan** were not performed —
+they are the Product Owner's acts, and are the last two steps of A-6b. **F-5 stays OPEN** until the
+scan succeeds; `AMSDP_PUBLIC_BASE_URL` behaviour on the printed slip is verified only up to the HTTP
+response that a scan would produce. **O-F5a-5 remains OPEN** and untouched: `docker-compose.demo.yml`
+still resolves to `localhost`, so a slip printed from the demo overlay would carry the wrong base URL.
+Two new open items are raised in the remediation report: **O-F1-1** (test-suite residue organisations
+visible in `amsdp`, not cleaned) and **O-F1-2** (the Ubuntu host has no GitHub credentials, so images
+are built from the host's local commit, or from files delivered by `scp` with blob-hash proof).
+**ACCEPTED: nothing.**
+
+**§19.6 Correcting §18.3's cross-reference note, and keeping §18's text.** §18.3 stands as written: the
+"section 13 of the Wave 7 record" reference does not resolve, and the Wave 7 document was not edited.
+§18's statuses are superseded here only where §19 says so — its narrative of the refused run is
+preserved unchanged.
+
+<!-- §17 appended 2026-11-30; §19 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §19. -->
 
 **End of the F-5a deployment record.**
 

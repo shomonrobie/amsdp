@@ -972,4 +972,68 @@ as compliance.
 
 *End of Amendment A-5.*
 
+---
+
+## Appendix I — Amendment A-6: F-1 applied, `queuing` redeployed, A-6b executed (30 November 2026)
+
+### I.1 Trigger
+
+The Product Owner authorised the unblocking set that register §47.6 had requested and that
+§18 of the F-5a preparation record had left pending: back up `amsdp`, apply
+`f2c8d1a4b907` -> `b8e4c1a7d930`, rebuild and recreate `queuing`, and re-run A-6b unchanged. The
+set is recorded as register §48; the evidence document is
+`docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md`.
+
+### I.2 Status changes
+
+| Item | Before | After A-6 | Evidence |
+|---|---|---|---|
+| **F-1** deployed schema behind the tree | OPEN, BLOCKING | **CLOSED** | `alembic current` = `alembic heads` = `b8e4c1a7d930`; second `upgrade head` a no-op; seven columns present; row counts unchanged |
+| Deployment parity (image vs tree) | FAILED | **RESTORED** for this commit | `queuing` rebuilt (`8bbaf0c2d7d8` -> `744402976267` -> `6f19657f93ac`), 16 routes incl. `/slip`; only that container recreated; rollback tag `amsdp-queuing:pre-a6b` |
+| **A-6b** printed-slip QR journey | attempted, refused, unconsumed | **EXECUTED** | check-in **201**, slip preview **200**, `slip/print` **200** with `queue.slip_printed`, QR **200** (677 B), tracking page **200** through `http://192.168.68.108:3100` |
+| **F-5** printed-slip QR journey | OPEN | **OPEN** — pending the physical print and the phone scan | not verified |
+| **O-F5a-5** demo overlay base URL | OPEN | **OPEN**, untouched | not verified |
+
+Two open items are added: **O-F1-1** (organisations in `amsdp` that look like backend test-suite
+residue — reported, not cleaned) and **O-F1-2** (the Ubuntu host has no GitHub credentials, so images
+are built from the host's local commit or from `scp`-delivered files proven by blob hash).
+
+### I.3 One defect found by the redeploy, and what it says about gates
+
+With the slip routes finally present, check-in succeeded and the slip returned **500**:
+`backend/queuing/slip.py` used an unguarded `from .main import …`, which cannot resolve under the
+image's `uvicorn main:app` top-level import — the same hazard `queuing/recovery.py` already guards.
+Fixed in `2392b20` with a source-contract regression test (**36 passed**; the test fails against the
+pre-fix source). The lesson generalises beyond this file: **a green suite proves only the import
+graph the suite uses.** The tests import `queuing.slip`; the container imports `slip`. Where a
+service's launch mode differs from the test harness's, behavioural tests cannot see import-mode
+defects, and a source-contract test is the cheapest adequate guard. This is the second instance in
+two days of a per-image green signal being read as a stack-level one (see the Docs Index
+Revisions 95 and 97).
+
+### I.4 What this amendment does not claim
+
+1. **No task moves to ACCEPTED.** F-1 and deployment parity are VERIFIED by independent reads (API
+   responses, `information_schema`, container introspection, content hashes). A-6b is verified up to
+   the printed QR only.
+2. **The physical print and the phone scan did not happen.** They are the Product Owner's acts and
+   the last two steps of A-6b; F-5 stays OPEN until the scan succeeds.
+3. **The host tree is not at `2392b20`.** It is at `ed7239f` plus one file whose `git hash-object`
+   equals the published blob — recorded as O-F1-2, not described as a clean checkout.
+4. **No PostgreSQL-backed suite was executed**, and no test was run against `amsdp` (§13.5).
+
+### I.5 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-6, 30 November 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-6**; append-only |
+| Effect | Records F-1 closed, deployment parity restored for this commit, A-6b executed to the printed QR, and one defect class. **No task renumbered, renamed, re-estimated or re-prioritised** |
+| Authority | `.clinerules` §1 level 2 (explicit owner instruction), §11 (append-only), §6 (compliance reporting) |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §48 |
+| Report | `docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md` |
+
+*End of Amendment A-6.*
+
+
 

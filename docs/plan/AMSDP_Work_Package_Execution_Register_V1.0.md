@@ -3190,3 +3190,85 @@ were deliberately **not** staged (§14.2); they are not part of this work packag
 
 <!-- §47 appended 2026-11-30. §1–§46 preserved. -->
 
+## §48 — F-1 migration and queuing redeploy remediation, A-6b re-run (2026-11-30)
+
+**§48.1 Authority and scope.** Product Owner decision of 2026-11-30 authorised the unblocking set
+§47.6 named: back up `amsdp`, apply `f2c8d1a4b907` -> `b8e4c1a7d930`, rebuild and recreate `queuing`,
+and re-run A-6b unchanged against `demo-appt-2026-11-30-05`. Record:
+`docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md`.
+No other container was recreated, no `.env` or Compose change was made, nothing was seeded, reset,
+dropped or truncated.
+
+**§48.2 Backup, and proof it restores.** `backups/amsdp_amsdp_20261130-194254.sql.gz`,
+**1,707,414 B**, SHA-256
+`9e8974911f307906bb396befa07d798f1b20fd731d2e6887e130fd64244bdff5`, `gzip -t` OK. Restored with
+`_tools/pg_restore_test.sh` into a throwaway database: **34 tables**, every count equal to the live
+pre-state, `alembic_version = e1b7c4a9d236`, connectivity probe OK, throwaway dropped by the script.
+
+**§48.3 Migration, the §47.6 gate's first half.** `alembic heads` returned a single head before the act,
+so exactly two revisions were pending. `alembic upgrade head` reported
+`e1b7c4a9d236 -> f2c8d1a4b907 add_queue_entry_priority` then
+`f2c8d1a4b907 -> b8e4c1a7d930 add_appointment_overbooking`. A second run was a **no-op**, proving
+idempotence. **`alembic current` = `alembic heads` = `b8e4c1a7d930`.** `information_schema` confirms
+`appointments.is_overbook` (NOT NULL, default false), `appointments.overbook_reason`, and
+`queue_entries.priority_level / _reason / _set_at / _set_by / _history`. Post-migration counts equal
+pre-migration counts (642 appointments, 11 queue entries, 12 tokens / 9 active, 20,499 audit rows,
+2,963 patients); `is_overbook = true` rows **0**, `priority_level <> 0` rows **0**.
+
+**§48.4 Queuing rebuild, the second half.** Rollback tag **`amsdp-queuing:pre-a6b`** created on the
+prior image `8bbaf0c2d7d8` (2026-11-26 22:03 +06). First rebuild **`744402976267`**: 16 OpenAPI paths
+(was 13), `/api/v1/queue/{id}/slip`, `…/slip/print`, `…/priority` present, `/health/ready` 200,
+anonymous `/slip` 401 (present, not missing). Built from host commit `ed7239f`, whose
+`backend/queuing` tree `253c8dbe…` matched the published tip `72548bc` exactly. Container
+`amsdp-queuing-1` recreated with `up -d --no-deps queuing` only.
+
+**§48.5 A third defect, found by the rebuild.** Check-in returned **201** (F-1 fixed) but
+`GET …/slip` returned **500**: `/app/slip.py:233` did `from .main import _scoped_entry_or_404`, which
+raises `ImportError: attempted relative import with no known parent package` under the image's
+`uvicorn main:app` top-level import. `queuing/recovery.py:79-82` already guards exactly this pattern;
+`slip.py` was the single unguarded site, and the 35 green tests could not see it because they import
+`queuing.slip`. Fixed in **`2392b20`** (`+28/−2`): the guarded dual-mode import plus one
+source-contract regression test. `pytest tests/test_queue_slip.py` → **36 passed**; the guard fails
+against the pre-fix source (mutation proof). Second rebuild **`6f19657f93ac`**;
+`amsdp-queuing-1` Started `2026-11-30T13:50:15Z`, healthy; every other container unchanged
+(nine at `06:25:43Z`, `appointment` `12:24:49Z`, `frontend` `12:20:30Z` — the latter two from the
+earlier F-5a work, not this task).
+
+**§48.6 A-6b, executed and measured.** Check-in **201** — entry
+`6a2773a0-a32c-4c23-b886-3c4ebfdd0bc0`, token `T-DEMO-D-001`, position 1, `waiting`. Slip preview
+**200**; `slip/print` **200** with `audit_action=queue.slip_printed`, `print_count=1`,
+`reprint=false`; QR PNG **200**, 677 B, signature verified; tracking page **200**. Through the deployed
+`AMSDP_PUBLIC_BASE_URL` (`http://192.168.68.108:3100`): tracking page 200 (1,435 B), QR 200 with
+**SHA-256 equal to the saved slip QR**, raw token **absent** from the page body. Database delta:
+appointment `CONFIRMED` -> **`IN_QUEUE`** at its unchanged 10:30; queue entries 11 -> **12**; tokens
+12/9 -> **13/10**; audit rows 20,499 -> **20,503** (+`appointment.status_change`, `queue.checkin`,
+`pqt.token_issued`, `queue.slip_printed`, all `actor_role=receptionist`); appointments and patients
+unchanged. The 20,499 baseline (not §47's 20,497) is explained: two `request.denied` rows at 13:25:49
+and 13:26:18 are the refusals §47 recorded but did not count.
+
+**§48.7 Statuses after §48.** **F-1: CLOSED** (verified by revision equality). **Deployment parity:
+RESTORED** for this commit, with the caveat that the host tree is at `ed7239f` plus one file whose
+blob hash equals `2392b20`'s — **O-F1-2**. **A-6b: executed**, everything up to the printed QR
+verified. **F-5: OPEN** — the physical print and the phone scan are the Product Owner's acts.
+**O-F5a-5: OPEN**, untouched. New: **O-F1-1** (organisations in `amsdp` that look like backend
+test-suite residue — reported, not cleaned, because deletion is a database act outside this approval)
+and **O-F1-2** (no GitHub credentials on the Ubuntu host). **ACCEPTED: nothing.**
+
+**§48.8 Tests and compliance.** `backend/tests/test_queue_slip.py` **36 passed** (35 + the new guard).
+No PostgreSQL-backed suite was executed; the run used a deliberately unreachable DSN so no test could
+reach `amsdp` (§13.5). `.clinerules` §§2, 3, 7, 9, 11, 12, 13, 14 applied; **no skill package
+installed** (§5), none claimed. Secrets: the demo password came from the host `.env`; the session token
+and the tracking token were never printed, logged or committed — the report carries a token **prefix**
+and lengths only. Every pre-run database statement was a `SELECT`; the audit trail was appended to,
+never edited; the migration was forward-only and idempotent. No file moved, renamed or deleted — no
+migration-manifest entry arises.
+
+**§48.9 Publication.** Code fix committed as **`2392b20`** ("fix(queuing): resolve the queue-scope
+helper in both launch modes"), pushed `72548bc..2392b20`; `git ls-remote origin hackathon-mvp` equals
+local `HEAD`. The documentation act (this section, F-5a §19, the new report, Docs Index Revision 98 and
+master-roadmap Appendix I) follows in its own commit.
+
+<!-- §48 appended 2026-11-30. §1–§47 preserved. -->
+
+
+

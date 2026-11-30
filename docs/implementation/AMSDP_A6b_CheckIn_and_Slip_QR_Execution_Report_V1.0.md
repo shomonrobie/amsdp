@@ -262,4 +262,26 @@ code changed in the deployed commit has been rebuilt after it. This run failed b
 
 **End of the A-6b execution record.**
 
+---
+
+## Appendix A — Outcome, added 30 November 2026 (later annotation; §1–§10 above are unchanged)
+
+The unblocking set this record requested in §7 was authorised and executed the same day. A-6b was then
+re-run **unchanged** against the same appointment, and it succeeded up to the printed QR:
+
+| Step | Result |
+|---|---|
+| Check-in `POST /api/v1/queue/check-in` | **201** — entry `6a2773a0-a32c-4c23-b886-3c4ebfdd0bc0`, token `T-DEMO-D-001`, position 1 |
+| Slip preview `GET …/slip` | **200** (the route now exists; a **500** caused by an unguarded relative import was found and fixed first) |
+| `POST …/slip/print` | **200**, `audit_action=queue.slip_printed`, `print_count=1` |
+| QR `GET /api/v1/track/{token}/qr` | **200**, `image/png`, 677 B |
+| Tracking page, via `AMSDP_PUBLIC_BASE_URL` | **200**, and the QR's SHA-256 equals the saved copy |
+
+Schema: `alembic current` = `alembic heads` = `b8e4c1a7d930`. Image: `queuing` rebuilt to
+`6f19657f93ac`; code fix commit `2392b20`. The **physical print and the phone scan remain the Product
+Owner's acts**, so **F-5 is still OPEN** and **nothing is ACCEPTED**. Full evidence:
+`docs/implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md`; register §48;
+F-5a preparation record §19; Docs Index Revision 98.
+
+
 
