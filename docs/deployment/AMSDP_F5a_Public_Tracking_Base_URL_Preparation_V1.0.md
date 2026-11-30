@@ -1075,6 +1075,101 @@ database-backed tests **not run** (no approved test database, §13.5).
 Registered as **Revision 95** of `docs/governance/AMSDP_Docs_Index_V1.0.md` and **§45** of
 `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
 
+### §17 A-6 execution attempt — the slip-QR phone journey has no eligible candidate (2026-11-30)
+
+**A-6 was granted** by the Product Owner on 30 November 2026 for exactly one controlled synthetic
+token issuance plus a printed-slip QR test. **It was not executed and nothing was written**,
+because no existing record can reach the slip's QR path. The order's own §2 stop rule governs: no
+patient, appointment, doctor, schedule or other business record may be created to make the test
+possible; no raw token may be reused, reconstructed or guessed; and if no suitable existing
+synthetic appointment is available the task **stops without writing** and reports the minimum
+additional approval needed. That is what this section does.
+
+#### §17.1 What the slip requires — read from the code, not assumed
+
+| Requirement | Where it is enforced |
+|---|---|
+| the QR is minted only from a **queue entry** | `backend/queuing/slip.py:333` (`GET /api/v1/queue/{entry_id}/slip`) and `:352` (`POST /api/v1/queue/{entry_id}/slip/print`); no appointment-level slip route exists in either service |
+| the entry must be **linked to an appointment** | `qr_plan` → `no_appointment` (`backend/queuing/slip.py:115-116`) |
+| that appointment must hold **no active token** | `qr_plan` → `already_issued` (`backend/queuing/slip.py:119-120`); "an active token is never replaced" in `common/tracking_tokens.py:106-108` |
+| caller needs a slip capability **and** `appointment.modify` | `SLIP_CAPABILITIES` (`slip.py:76-77`), `QR_ISSUE_CAPABILITY` (`slip.py:82`) |
+
+#### §17.2 Survey of the live data (read-only `SELECT`s; no login, no writing request)
+
+| Fact | Value |
+|---|---|
+| queue entries | **11** |
+| queue entries with `appointment_id` set | **1** |
+| tracking-token rows | **12** — **9 `active`**, all in `m9b-org` |
+| audit rows, total | **20,497** |
+| `queue.slip_printed` audit rows | **0** — no slip has ever been printed on this deployment |
+
+The single appointment-linked entry is `30711903-638e-40b3-a2ce-cb96a0f26631` (token
+`T-M9B-DO-001`; `m9b-org` / `m9b-br` / `m9b-doc`; 2026-11-23; position 1; `waiting`). Its
+appointment `023e05ea-…155c` (`CHECKED_IN`) **already holds an active token** created
+`2026-11-23 13:58:51Z`, so that entry's slip would print `qr_unavailable: already_issued`. The
+other ten entries carry `appointment_id = NULL` (two are `entry_source = appointment` yet
+unlinked, two are walk-ins), so their slips would print `qr_unavailable: no_appointment`.
+
+#### §17.3 The candidate that exists, and why it is still unusable
+
+`demo-org-001` holds **9** appointments today and **12** in the future, of which **48** (**21**
+future) hold no active token; four are `CONFIRMED`/`BOOKED` and eligible for the *token* half —
+e.g. `demo-appt-2026-11-30-05` (2026-11-30 10:30, `CONFIRMED`, `demo-br-001` / `demo-dr-008`).
+Every one of those four has **0** queue entries. A token could be minted for any of them, but the
+slip payload — and with it the printed QR the order's §4 requires a phone to scan — cannot exist
+without a queue entry, and creating one is the business write the order forbids ("do not create a
+patient, appointment, doctor, schedule, or other business record to make the test possible").
+
+**Why no token was minted instead.** Issuing one through the standalone route
+(`POST /api/v1/appointments/{id}/tracking-token`, `backend/appointment/tracking.py:189`) would
+leave that appointment `already_issued` for ever after, because an active token is never
+replaced (`common/tracking_tokens.py:106-108`). A slip printed afterwards for the same
+appointment would then carry **no QR at all**. Minting before the owner chooses would destroy the
+very test it was meant to enable, so the write was not performed and **A-6 remains unconsumed**.
+
+#### §17.4 Writes performed: none
+
+Post-check equals pre-check exactly — appointments **642**, queue entries **11**, token rows
+**12** (9 `active`), audit rows **20,497**, `queue.slip_printed` **0**. No migration, seed, reset,
+drop, deployment, restart, `.env` or Compose change. No login was performed and no writing HTTP
+request was sent; the survey used `SELECT`s only, and it selected **no patient column**.
+
+#### §17.5 Minimum additional approval needed — one of three, the owner's choice
+
+| Option | What it authorises | Records written | What is tested |
+|---|---|---|---|
+| **A-6b — recommended** | the normal check-in of `demo-appt-2026-11-30-05` (`POST /api/v1/appointments/{id}/check-in`, `backend/appointment/main.py:1783`, allocating through `allocate_daily_token` at `:1834`), then its slip print with `issue_qr: true` | 1 queue entry + 1 `queue_sequences` counter, 1 appointment status transition, 1 tracking-token row, audit rows `appointment.checked_in` / `pqt.token_issued` / `queue.slip_printed` | the **full** journey: slip payload, printed QR, phone scan |
+| **A-6c — no new queue entry** | token via `POST /api/v1/appointments/{id}/tracking-token`, plus a QR card printed from `GET /api/v1/track/{token}/qr` | 1 tracking-token row, 1 audit row | the QR content is byte-identical to a slip's — `qr_png(tracking_url(token))`, `backend/appointment/tracking.py:338` — but the slip payload and `queue.slip_printed` are **not** exercised |
+| **A-6d — not recommended** | revoke then re-issue on the `m9b-org` appointment | 1 revocation, 1 token | refused by design (`already_issued`) and would invalidate a card already in a patient's hands |
+
+Whichever option is chosen, the **physical phone scan remains an owner act**: the QR is printed
+from the host's LAN address and only a phone on that network can complete step 4 of the order.
+
+#### §17.6 What this changes in the status ledger
+
+F-5 stays **OPEN**. The QR journey is **not** verified, the slip has **never** been printed on
+this deployment (`queue.slip_printed` = 0), and nothing is **ACCEPTED**. What *is* newly
+evidenced is that the two refusal branches standing in the journey's way are pinned by named,
+passing, database-free tests: `backend/tests/test_queue_slip.py` — **35 passed**, and
+specifically `test_an_already_issued_token_is_never_replaced` (precisely the state of the only
+linked entry), `test_a_walk_in_slip_prints_the_token_alone` and
+`test_a_qr_is_issued_when_everything_lines_up`.
+
+**Governance and skill compliance.** `.clinerules` §13 (host access over SSH; container `psql`;
+`SELECT`-only; no database act), §3 (no secret and no patient data read or echoed — the survey
+never selected a patient column and no credential was read), §7 (IMPLEMENTED, TESTED, VERIFIED
+and ACCEPTED kept distinct; the phone journey is not called verified), §2 (the mandatory §4/§12
+reading was performed: this record §16, register §45, Index Revision 95, Wave 7 §13, and the code
+paths cited above), §11/§12 (append to an existing document in its ratified folder; index and
+register updated in the same act). Skills: **none installed** (§5), none claimed.
+
+**Where this record lives.** Appended as §17 of this document. Registered as **Revision 96** of
+`docs/governance/AMSDP_Docs_Index_V1.0.md` and **§46** of
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`. No migration-manifest entry arises.
+
+<!-- §17 appended 2026-11-30; §1–§16 preserved. The "End of the F-5a deployment record" marker below now closes §17. -->
+
 **End of the F-5a deployment record.**
 
 

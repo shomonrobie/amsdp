@@ -1361,7 +1361,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` | 21,344 | **Before quoting any figure from the 27 November 2026 backend execution** — the 23 preserved artefacts with sizes, timestamps and SHA-256 digests, the two run summary lines bound to their databases by retained command history, the independent collection count, the migration chain, a claim-by-claim grading (CONFIRMED / REPORT-ONLY / NOT SUPPORTED), the evidence limitations (including that the engine under test is **PostgreSQL 16.4, not 17**) and the custody rules | — |
-| `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 24,973 B / 350 lines | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
+| `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 27,073 B / 377 lines — **§14** records the 2026-11-30 **A-6 attempt** (no eligible slip-QR candidate; **zero writes**; F-5 still OPEN) | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
 
 ---
 
@@ -1400,7 +1400,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
 | `AMSDP_Auto_Start_and_Demo_Data_Recovery_V1.0.md` | 16,196 | **Before restarting, reseeding, rebooting or re-diagnosing the local stack** — why two containers could not reach each other across the Docker bridge and the network-recreate fix (no `sudo`, no `ufw` change); the two auto-restart layers (`restart: unless-stopped` ×10 and the systemd user unit `amsdp-autostart.service`) and how they supersede the earlier deferral; the `/orgs` SSR fix; the new `_tools/` scripts (`amsdp_autostart.sh`, `install_autostart.sh`, `verify_demo_login.sh`); the live evidence (10/10 healthy, **6/6 demo logins**, 10/10 pages 200, `restarts=7`, data counts identical); and the open items **O-J**/**O-K**/**O-L**, plus carried **O-H**/**O-I** and new **O-M** | — |
 | `AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` | 14,427 | **After any code change, before claiming a change is live** — why code is baked into the images and `docker compose restart` therefore redeploys nothing; the minimum action per changed path (`backend/common/` ⇒ all eight backends); `_tools/amsdp_rebuild.sh` (`--check` / `--verify` / `--all`, rebuilds only what changed, waits for `/health/ready`); the full-platform commands via `_tools/amsdp_stack.sh` and in raw compose; what a restart never does (no migrations, no re-seed, no `.env` change); the L0–L5 verification ladder; a symptom→fix table; open items **O-W** (untracked `_tools/`) and **O-X** (readiness ≠ behaviour) | — |
-| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 79,511 B / 1,083 lines | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
+| `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 86,931 B / 1,178 lines — **§17** records the 2026-11-30 **A-6 attempt**: the slip-QR journey has no eligible candidate, **zero writes**, and the three minimum approvals (A-6b/A-6c/A-6d) that would unblock it | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
 
 ---
 
@@ -4690,4 +4690,53 @@ preparation record grew 64,798 B / 877 lines → **79,511 B / 1,083 lines**; the
 updated to the new sizes in this same act. No file moved or renamed — no migration-manifest entry arises.
 
 <!-- Revision 95 appended 2026-11-30; Revisions 1-94 untouched. -->
+
+### Revision 96 - 2026-11-30 (A-6 attempted: the printed-slip QR journey has no eligible candidate — zero writes)
+
+**Authority:** Product Owner approval of **A-6** (2026-11-30) for one controlled synthetic appointment — issue one
+tracking/queue token, print its slip with QR, scan with a phone on the LAN. Executed act recorded as register **§46**;
+the eligibility record in **§17** of the F-5a preparation document; the probe-side statement in **§14** of the Wave 7
+record.
+
+**Outcome: stopped at candidate selection, nothing written.** A-6's own §2 stop rule applies — no patient,
+appointment, doctor, schedule or other business record may be created to make the test possible, and no raw token may
+be reused or reconstructed. The slip is queue-entry based only (`backend/queuing/slip.py:333` preview, `:352` print; no
+appointment-level slip route exists), and it needs an entry **linked to an appointment** (`no_appointment`,
+`slip.py:115-116`) whose appointment holds **no active token** (`already_issued`, `slip.py:119-120`;
+`common/tracking_tokens.py:106-108` never replaces an active token).
+
+**Survey (read-only `SELECT`s, container `psql`, no login, no writing request):** **11** queue entries, of which **1**
+is appointment-linked; **12** token rows, **9 `active`**, all in `m9b-org`; **20,497** audit rows; **0**
+`queue.slip_printed` — no slip has ever been printed on this deployment. The one linked entry `30711903-…`
+(`T-M9B-DO-001`) points at appointment `023e05ea-…155c`, which holds an active token created `2026-11-23 13:58:51Z`, so
+its slip would print `already_issued`; the other ten entries carry `appointment_id = NULL`, so their slips would print
+`no_appointment`. `demo-org-001` does hold **48** token-free appointments (**21** future; four `CONFIRMED`/`BOOKED`,
+each with **0** queue entries) — enough for the *token* half, but the slip, and therefore the printed QR a phone must
+scan, cannot exist without a queue entry.
+
+**Why no token was minted anyway:** a standalone issuance would leave that appointment `already_issued` permanently, and
+a slip printed afterwards would carry **no QR at all** — minting before the owner chooses would destroy the test it was
+meant to enable. **A-6 therefore remains unconsumed** and available for the approved option.
+
+**No-write proof, measured:** post-check equals pre-check — 642 appointments, 11 queue entries, 12 tokens (9 active),
+20,497 audit rows, 0 `queue.slip_printed`. No migration, seed, reset, drop, deployment, restart, `.env` or Compose
+change.
+
+**Tests actually run:** `backend/tests/test_queue_slip.py` — **35 passed** (SQLite in-memory, database-free), including
+by name `test_an_already_issued_token_is_never_replaced`, `test_a_walk_in_slip_prints_the_token_alone` and
+`test_a_qr_is_issued_when_everything_lines_up` (3 passed / 32 deselected). PostgreSQL-backed modules stay
+**unexecuted** (§13.5) and are not claimed.
+
+**Status:** **F-5 OPEN** (unchanged); **A-6 granted, not consumed**; **F-1 OPEN, expected**; **O-F5a-5 OPEN**;
+**ACCEPTED: nothing.** Minimum additional approval, compared with exact record writes: **A-6b** (recommended — check in
+`demo-appt-2026-11-30-05`, then print its slip with `issue_qr: true`), **A-6c** (token plus a QR card, no slip
+payload), **A-6d** (revoke and re-issue, not recommended — invalidates a card already in a patient's hands). The
+physical phone scan is an owner act under every option.
+
+**Counts.** **217** `.md` files under `docs/` — unchanged: this revision adds no document, only appends. The F-5a
+preparation record grew 79,511 B / 1,083 lines → **86,931 B / 1,178 lines**; the Wave 7 record 24,973 B / 350 lines →
+**27,073 B / 377 lines**; the register 326,702 B / 3,051 lines → **331,175 B / 3,110 lines**. Both document rows above
+were updated to the new sizes in this same act. No file moved or renamed — no migration-manifest entry arises.
+
+<!-- Revision 96 appended 2026-11-30; Revisions 1-95 untouched. -->
 

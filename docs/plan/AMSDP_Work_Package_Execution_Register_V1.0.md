@@ -3045,7 +3045,66 @@ claimed. Evidence written to: §16 of `docs/deployment/AMSDP_F5a_Public_Tracking
 Index — all appends to existing documents in their ratified folders; nothing moved or renamed, so no
 migration-manifest entry arises.
 
-<!-- §45 appended 2026-11-30. §1–§44 preserved. -->
+## §46 — A-6 controlled token/slip test: stopped at candidate selection, zero writes (2026-11-30)
+
+**§46.1 Authorised, and what happened.** The Product Owner granted **A-6** on 30 November 2026 for
+one controlled synthetic appointment: issue one tracking/queue token, print its slip including the
+QR, and scan it with a phone on the LAN. **Not executed — no eligible candidate exists, so the
+order's §2 stop rule applied and nothing was written.**
+
+**§46.2 Eligibility, read from the code.** The slip is queue-entry based only
+(`backend/queuing/slip.py:333,352`); no appointment-level slip route exists in either service. It
+needs (a) a queue entry, (b) linked to an appointment (`no_appointment`, `slip.py:115-116`), (c)
+whose appointment holds no active token (`already_issued`, `slip.py:119-120`; "never replace an
+active token", `common/tracking_tokens.py:106-108`).
+
+**§46.3 Survey (read-only).** 11 queue entries; **1** appointment-linked; 12 token rows, **9
+`active`**, all in `m9b-org`. The linked entry `30711903-…` (`T-M9B-DO-001`) points at appointment
+`023e05ea-…155c`, which holds an active token from `2026-11-23 13:58:51Z` → `already_issued`. The
+other ten entries have `appointment_id = NULL` → `no_appointment`. `demo-org-001` holds 48
+token-free appointments (21 future) that could take a token, but **0** queue entries, and creating
+one — the normal check-in, `backend/appointment/main.py:1783`, which allocates through
+`allocate_daily_token` at `:1834` — is exactly the business write the order prohibits.
+
+**§46.4 Why no token was minted anyway.** A standalone issuance
+(`POST /api/v1/appointments/{id}/tracking-token`) would leave that appointment `already_issued`
+permanently, because an active token is never replaced; a slip printed afterwards for the same
+appointment would carry **no QR**. Minting before the owner chooses would destroy the test it was
+meant to enable, so the write was not performed and **A-6 remains unconsumed**.
+
+**§46.5 Writes: none.** Post-check identical to pre-check: **642** appointments, **11** queue
+entries, **12** tokens (9 `active`), **20,497** audit rows, **0** `queue.slip_printed`. No login,
+no writing HTTP request, no migration/seed/reset/drop, no deployment or restart, no `.env` or
+Compose change. No patient column was queried and no credential was read.
+
+**§46.6 Tests run in this task.** `backend/tests/test_queue_slip.py` — **35 passed** (SQLite
+in-memory, database-free). The three decisive branches were run by name and pass:
+`test_an_already_issued_token_is_never_replaced` (the state of the only linked entry),
+`test_a_walk_in_slip_prints_the_token_alone` and `test_a_qr_is_issued_when_everything_lines_up`
+(3 passed, 32 deselected). PostgreSQL-backed modules stay **unexecuted** (§13.5) and are not
+claimed as passing.
+
+**§46.7 Minimum additional approval — the owner's choice.** **A-6b** (recommended): check in
+`demo-appt-2026-11-30-05` (2026-11-30 10:30, `CONFIRMED`, `demo-br-001` / `demo-dr-008`, 0 queue
+entries, no active token) and print its slip with `issue_qr: true` — writes 1 queue entry, 1
+`queue_sequences` counter, 1 appointment status transition, 1 token and 3 audit rows, and
+exercises the full journey. **A-6c**: token plus a QR card from `/api/v1/track/{token}/qr` — no
+queue entry, but no slip payload and no `queue.slip_printed` either. **A-6d**: revoke and re-issue
+on the `m9b-org` appointment — **not recommended**, refused by design, and it would invalidate a
+card already in a patient's hands. The physical scan is an owner act under every option.
+
+**§46.8 Statuses.** **F-5: OPEN** (unchanged). **A-6: granted, not consumed** — no write occurred,
+so the authorisation remains available for whichever option is approved. **F-1: OPEN, expected**
+(two migrations deliberately unapplied). **O-F5a-5: OPEN.** **ACCEPTED: nothing.**
+
+**§46.9 Boundaries and compliance.** `SELECT`-only database access over SSH; no patient column
+queried; no credential or raw token read, stored or echoed; no destructive git verb; documentation
+appended to three existing documents in their ratified folders (§11) plus the Docs Index
+(Revision 96), so no migration-manifest entry arises. Governance applied: `.clinerules` §§2, 3, 7,
+9, 11, 12, 13, 14; the Docs Index; this register §45 (predecessor); the F-5a record §16; Wave 7
+§13. **No skill package is installed** (§5), none claimed.
+
+<!-- §46 appended 2026-11-30. §1–§45 preserved. -->
 
 
 

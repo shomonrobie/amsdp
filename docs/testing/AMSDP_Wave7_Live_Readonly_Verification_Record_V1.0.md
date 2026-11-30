@@ -343,7 +343,34 @@ issuing a new one is an unapproved business write (**A-6**). Full deployment evi
 write, no migration, no service started or restarted by the probe; JSON evidence written under `%TEMP%`, outside
 the repository; no secret or real token read, echoed or stored. Skills: none installed (§5).
 
-<!-- §13 appended 2026-11-30; §1-§12 untouched. -->
+## §14 A-6 attempt (2026-11-30): the slip-QR journey has no eligible candidate — nothing was written
+
+A-6 was granted for one controlled synthetic token issuance with a printed-slip QR test. The
+eligibility survey (read-only `SELECT`s against the host's `amsdp`) found no record that can
+legally reach the slip's QR path. Of **11** queue entries, exactly **one** is linked to an
+appointment, and that appointment already holds an **active** tracking token (`m9b-org`, created
+`2026-11-23 13:58:51Z`) — its slip would print `qr_unavailable: already_issued`. The other ten
+entries carry `appointment_id = NULL`, so their slips would print `no_appointment`. Token
+issuance at appointment level *is* available (`demo-org-001` holds 48 token-free appointments,
+21 of them future), but the printed slip — and therefore the QR the phone must scan — is defined
+by a **queue entry**, not by an appointment, and creating one is the business write A-6 forbids.
+
+**Result: F-5 stays OPEN.** No token was minted, no slip was printed (`queue.slip_printed` audit
+rows = **0** on this deployment), no patient column was queried, no credential was read, and every
+count this survey measured is unchanged by it (appointments 642, queue entries 11, tokens 12 with
+9 active, audit 20,497). The refusal branches that block the journey are pinned by named passing
+tests: `backend/tests/test_queue_slip.py` — **35 passed** (SQLite in-memory, database-free),
+including `test_an_already_issued_token_is_never_replaced` (exactly the state of the only linked
+entry), `test_a_walk_in_slip_prints_the_token_alone` and
+`test_a_qr_is_issued_when_everything_lines_up`.
+
+The three ways forward — **A-6b** (check in one existing synthetic appointment, then print its
+slip), **A-6c** (token plus a QR card, no slip) and **A-6d** (revoke and re-issue, not
+recommended) — are compared with their exact record writes in §17.5 of
+`docs/deployment/AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md`. Under every option the
+physical phone scan remains an owner act. Nothing here is ACCEPTED.
+
+<!-- §14 appended 2026-11-30; §1-§13 untouched. -->
 
 
 
