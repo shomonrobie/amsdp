@@ -324,6 +324,25 @@ ACCEPTED — **nothing**.
 4. **Report the outcome.** On a successful scan, **F-5 can move to VERIFIED**; the owner's acceptance is a
    separate act.
 
+**§10.1 Clarification added after a first owner attempt (30 November 2026).** Opening the *slip* page
+`/slip/<entry>` **without a session** is not the F-5 test and does not fail it: that page is a staff page, and
+the browser it is opened in must be signed in as a user holding `queue.view`. Unauthenticated, it renders
+`authentication required` above the localised hint `slipEntryMissing` ("the queue entry was not found or you do
+not have permission to view it"), because the page's own data call is `GET /api/v1/queue/{entry}/slip`. Measured
+anonymously from this workstation:
+
+| Request (no `Authorization` header) | Answer |
+|---|---|
+| `GET /api/v1/queue/6a2773a0-…/slip` | **401** `{"detail":"authentication required"}` — the staff gate, working as designed |
+| `GET /api/v1/track/<unknown 40-char>` | **404** `{"detail":"not found"}`, `server: uvicorn` — public and non-disclosing, **no** authentication asked |
+| `GET /track/<unknown 40-char>` (page shell) | **200**, `text/html` |
+| `GET /slip/6a2773a0-…` (page shell) | **200**, `text/html` — the gate is on the data call, not the route |
+
+`AMSDP_PUBLIC_BASE_URL` inside the running `appointment` container reads **`http://192.168.68.108:3100`**, so the
+QR encodes `http://192.168.68.108:3100/track/<token>` — the **public** page. The phone test is a scan of the
+printed QR (or of the QR on screen, `qr-large.html`), never a visit to `/slip/<entry>`; the slip page is only
+how the paper is produced.
+
 ---
 
 ## 11. Open items raised or carried
