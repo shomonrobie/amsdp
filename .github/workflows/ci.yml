@@ -100,11 +100,15 @@ jobs:
       # not have one on the deployment host, so a red run was previously opaque
       # (register MP-33). The step keeps pytest's own output *and* writes it to a
       # file the next step can turn into public check-run annotations.
+      # `--tb=line` adds exactly one line per failure/error to the log, and that
+      # line carries the exception (assertion text, IntegrityError, 404 …). The
+      # id list alone could not say *why* a test failed, and the next fixes need
+      # the reason; the flag changes no outcome, only how much is printed.
       - name: Run backend tests
         working-directory: backend
         run: |
           set -o pipefail
-          python -m pytest -q 2>&1 | tee "$RUNNER_TEMP/pytest.log"
+          python -m pytest -q --tb=line 2>&1 | tee "$RUNNER_TEMP/pytest.log"
 
       # Failure visibility, not failure masking: the step below runs only when the
       # suite failed, never changes the job's conclusion, and reports the same
@@ -113,14 +117,23 @@ jobs:
       #
       # One annotation cannot carry the whole list: GitHub truncated run 58's
       # message at 4096 characters and silently dropped 10 of 31 ids (register
-      # section 50.13). The ids are therefore split across annotations inside a
+      # section 50.13). Messages are therefore split across annotations inside a
       # character budget, and each title states its part number and the total.
+      #
+      # The first version of this step published ids only — it split the line on
+      # " - " and kept the left half. Run 64 then handed back 68 ids and not one
+      # reason, which is not enough to fix a single one of them: an id says where
+      # to look, a reason says what is wrong. Two series are published now:
+      #   pytest failures (N)  — the id, plus the reason pytest printed for it
+      #   pytest reasons  (M)  — the one-line traceback `--tb=line` produced,
+      #                          which is the only evidence an ERROR carries
       - name: Report pytest failures as annotations
         if: failure()
         working-directory: backend
         run: |
           python - "$RUNNER_TEMP/pytest.log" <<'PY'
           import os
+          import re
           import sys
 
           try:
@@ -130,40 +143,96 @@ jobs:
               print("::error title=pytest log absent::the suite wrote no log")
               raise SystemExit(0)
 
-          bad = [line.strip().split(" - ")[0] for line in lines
-                 if line.startswith(("FAILED ", "ERROR "))]
+          BUDGET = 3600        # one annotation's payload; GitHub cuts at 4096
+          KEEP = 200           # characters kept from any single reason
+          MAX_ANNOTATIONS = 8  # stay clear of GitHub's per-step ceiling
+
+          def short(text, limit):
+              text = " ".join(text.split())
+              return text if len(text) <= limit else text[: limit - 3] + "..."
+
+          bad, seen = [], set()
+          for line in lines:
+              if not line.startswith(("FAILED ", "ERROR ")):
+                  continue
+              raw = line.strip()
+              ident, reason = (raw.split(" - ", 1) if " - " in raw
+                               else (raw, ""))
+              entry = short(ident, 300)
+              if reason:
+                  entry += " -- " + short(reason, KEEP)
+              if entry not in seen:
+                  seen.add(entry)
+                  bad.append(entry)
+
+          # `--tb=line` writes one line per failure/error:
+          #   <path>:<line>: <Exception>: <message>
+          # Keep the file name, the line and the message; drop the runner's
+          # directory prefix, which differs on every machine.
+          reasons = []
+          for line in lines:
+              match = re.match(
+                  r"^(?:[A-Za-z]:)?[\\/].*?([^\\/]+\.py):(\d+): (.+)$",
+                  line.strip())
+              if not match:
+                  continue
+              message = match.group(3)
+              # A *warning* has the same shape and is not a reason; the suite
+              # prints thousands of them in its warnings summary.
+              if "Warning" in message and "Error" not in message:
+                  continue
+              entry = "{0}:{1}: {2}".format(
+                  match.group(1), match.group(2), short(message, KEEP))
+              if not reasons or reasons[-1] != entry:
+                  reasons.append(entry)
+              if len(reasons) >= 300:
+                  break
+
           tail = [line.strip() for line in lines
                   if " failed," in line or " passed," in line][-1:]
 
-          budget = 3600
-          chunks, current, size = [], [], 0
-          for line in bad:
-              if current and size + len(line) + 3 > budget:
+          plans = []
+          for title, entries in (("pytest failures", bad),
+                                 ("pytest reasons", reasons)):
+              if not entries:
+                  continue
+              chunks, current, size = [], [], 0
+              for entry in entries:
+                  if current and size + len(entry) + 3 > BUDGET:
+                      chunks.append(current)
+                      current, size = [], 0
+                  current.append(entry)
+                  size += len(entry) + 3
+              if current:
                   chunks.append(current)
-                  current, size = [], 0
-              current.append(line)
-              size += len(line) + 3
-          if current:
-              chunks.append(current)
-          if not chunks:
-              chunks = [[]]
+              plans.append((title, len(entries), chunks))
+          if not plans:
+              plans = [("pytest failures", 0, [["no FAILED/ERROR line was parsed"]])]
 
-          total = len(bad)
-          for index, chunk in enumerate(chunks, start=1):
-              title = "pytest failures ({0}) part {1}/{2}".format(
-                  total, index, len(chunks))
-              message = " | ".join(chunk)
-              if index == len(chunks) and tail:
-                  message = " | ".join([message] + tail) if message else tail[0]
-              message = (message or "no FAILED/ERROR line was parsed")
-              print("::error title={0}::{1}".format(
-                  title, message.replace("%", "%25")[:4000]))
+          total_chunks = sum(len(chunks) for _, _, chunks in plans)
+          emitted = 0
+          for title, count, chunks in plans:
+              for index, chunk in enumerate(chunks, start=1):
+                  if emitted >= MAX_ANNOTATIONS:
+                      print("::warning title=annotations capped::{0} annotation(s) "
+                            "were not emitted".format(total_chunks - emitted))
+                      break
+                  message = " | ".join(chunk)
+                  if index == len(chunks) and title == "pytest failures" and tail:
+                      message = " | ".join([message] + tail)
+                  emitted += 1
+                  print("::error title={0} ({1}) part {2}/{3}::{4}".format(
+                      title, count, index, len(chunks),
+                      (message or "nothing parsed").replace("%", "%25")[:4000]))
 
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a", encoding="utf-8") as fh:
                   fh.write("### Backend pytest failures ({0})\n\n".format(len(bad)))
                   fh.write("".join("- `{0}`\n".format(line[:300]) for line in bad)
+                           or "- none parsed\n")
+                  fh.write("\n### Reasons ({0})\n\n".format(len(reasons)))
+                  fh.write("".join("- {0}\n".format(line[:300]) for line in reasons)
                            or "- none parsed\n")
           PY
 
