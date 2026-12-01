@@ -3671,3 +3671,35 @@ MP-33 is still not ACCEPTED.
 
 
 
+
+## §52 — 2026-12-01, O-MP33-6 executed: the shared purge never removed an authority row, and the enumeration that proved it
+
+**Task:** `AMSDP-OMP33-6-HARNESS-2026-12-01`. §1–§51 preserved unedited; nothing in them is rewritten.
+
+**Why this package and not another.** The register was read for the next eligible work, and the answer is not a feature: every `P1`/`P2` feature task in the plan is implementable-and-done or gated on an owner decision — MP-11/MP-12 deferred by **Q-6 (c)**, MP-21 **PO-07**, MP-26 **PO-05**, MP-27 **PO-06**, MP-30 blocked on live evidence, MP-31/MP-32/MP-40 blocked on a browser, a human and six clients, MP-47 awaiting **U-D1…U-D9**. What remains unblocked and genuinely open is this repository's own defect list, and **O-MP33-6** — raised in §51.9, agent-owned, needing no decision — was the one that a green suite could never surface. It is a test-harness defect, which is why it was chosen over another audit: it changes executable behaviour and it is provable.
+
+**The enumeration, before the edit.** The item had been described in one sentence. The sentence was replaced with a measurement: every model in `backend/common/models.py` carrying an `organization_id`, checked against the model names `purge_org` deletes. **Twelve** were unpurged, and they are four different answers, not one defect:
+
+| Group | Tables | Verdict |
+|---|---|---|
+| reference rows, kept by design | `branches`, `doctors`, `staff_users`, `facility_floors`, `facility_departments`, `facility_rooms`, `specialties`, `audit_events` | correct — the audit trail references them (`.clinerules` §3) |
+| deleted by the database | `slot_allocations` | correct — `appointment_id` is `ondelete="CASCADE"` (`models.py:778–780`) |
+| **authority row, missed** | `staff_doctor_assignments` | **the defect** |
+| purged by their own fixtures | `queue_displays`, `queue_announcement_deliveries` | not this package — see **O-MP33-7** |
+
+**Why it mattered.** Since **PO-RBAC-01** the assignment table is authoritative and `get_current_user` never falls back to the legacy `doctor.doctor_id`, so an inherited assignment is not noise: it is a scope the test did not ask for, and `test_queue_priority.py` had already had to hand-write its own `_purge()` because the shared helper would not remove one. §51.9(a) had diagnosed the mirror image of this — a fixture with an *empty* scope — and the two together are one lesson: a table that *is* an authorization decision has to be cleaned up like one.
+
+**What changed.** `tests/amsdp_test_support.py` imports `StaffDoctorAssignment` and `purge_org` deletes the organization's rows, filtered on `organization_id`, beside the capability grants it already deleted; the docstring's purge bullet now names both authority tables. Two new modules: `tests/test_purge_org_contract.py` (ten source-level guards over `purge_org`'s own syntax tree — both authority models queried, no reference row or `AuditEvent` ever deleted, the assignment delete filtered on `organization_id`, and **no** unfiltered `delete()` anywhere) and `tests/test_purge_org_assignments.py` (three PostgreSQL tests: the row is gone; another organization's row survives; the reference rows survive). Three files, no product code, no schema, no migration, no seed, no configuration.
+
+**Evidence.** `py_compile` exit 0; `pytest tests/test_purge_org_contract.py` → **10 passed in 0.24s**; with the pre-existing clock guard → **24 passed in 0.68s**. A three-mutation negative control (`%TEMP%\mutate_purge.py`, outside the repository) removed the delete, then unfiltered it, then deleted a reference row: **2 failed, 8 passed each time**, and the helper was restored **byte-identically — SHA-256 `40b82e50…3acaf7a` before and after**. So the guards are not vacuous. The three PostgreSQL tests are **unexecuted on this workstation** (`.clinerules` §13.5: no approved disposable test database) and are reported unexecuted, not passing; the GitHub backend job is their only channel.
+
+**Sequencing, and why this entry precedes its own CI evidence.** O-MP33-4's divergent-window run is dispatched against the published commit `4a16577`. Pushing this package before that dispatch would move the remote head, make the window run's SHA something other than `4a16577`, and void the proof the Product Owner asked for. Publication is therefore **held until the window run has started**, and the commit that carries this entry is published after it. This is a deliberate, recorded ordering, not an omission.
+
+**Open items.** **O-MP33-6** — closed for the source contract, behavioural half waiting on CI. **O-MP33-7 (new)** — `queue_announcement_deliveries.queue_entry_id` is a plain foreign key with no cascade (`models.py:1033`) while the rows are deliberately never deleted, so a module that both announces and purges with `purge_org` would meet an FK violation; no module does both today, so it is latent. The fix is a cascade or a documented per-module cleanup, and either is a **Product Owner decision**, not an agent edit. **O-MP33-4** — unchanged and still the reason MP-33 is open.
+
+**Nothing is promoted.** O-MP33-6 is IMPLEMENTED and its guard TESTED; the PostgreSQL half is unverified; **MP-33 is not complete and nothing is ACCEPTED**.
+
+**Report:** `docs/implementation/AMSDP_O-MP33-6_Test_Harness_Authority_Row_Purge_Report_V1.0.md`. Docs Index fifth addendum records this section and the report; the `.md` count under `docs/` moves 220 → 221.
+
+<!-- §52 appended 2026-12-01. §1–§51 preserved unedited. -->
+

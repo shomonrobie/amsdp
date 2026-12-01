@@ -1349,6 +1349,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_A6b_CheckIn_and_Slip_QR_Execution_Report_V1.0.md` | 18,487 B / 297 lines | **Before re-attempting A-6b, or before trusting any claim that the printed-slip QR was verified against the deployment** — the owner-approved run on `demo-appt-2026-11-30-05`: the login correction (the 401 was my `.env` extraction, the credentials are sound), check-in refusing **503** with `column appointments.is_overbook does not exist`, an authenticated appointment read returning **500**, the slip preview answering **404** (route absent, not scope), the deployed `queuing` image with **no `/slip` route and no `slip.py`**, and the measured before/after proving **zero writes** (642 appointments / 11 queue entries / 12 tokens / 9 active / 20,497 audit rows / 0 `queue.slip_printed`; appointment still `CONFIRMED` at 10:30 Dhaka). Root cause §5.1 (database at `e1b7c4a9d236`, two revisions unapplied, appointment image newer than the schema) and §5.2 (queuing image built 2026-11-26 22:03 +06); what is **not** claimed (slip payload, printed QR, phone scan, `queue.slip_printed`); the unblocking set (backup + apply `f2c8d1a4b907` -> `b8e4c1a7d930`, rebuild `queuing`, re-run A-6b unchanged) and the deployment-parity gate (`alembic heads` = `alembic_version` **and** every changed service rebuilt). Also records that F-5a §16's "verified in the image" claim holds per image, not for the stack, and that its "section 13 of the Wave 7 record" cross-reference does not resolve. **Appendix A (30 November 2026) records the outcome of the re-run this report requested: every step up to the printed QR passed; the physical print and phone scan remain the owner's acts.** **Appendix A addendum (30 November 2026): the owner's phone screenshot of the public tracking page closes A-6b's scan step and V6's rendering half; the physical thermal print stays unconfirmed, so F-5 is still OPEN — narrowed to the print half — with ACCEPTED: nothing** | — |
 | `implementation/AMSDP_F1_Migration_and_Queuing_Redeploy_Remediation_Report_V1.0.md` | 26,038 B / 397 lines | **Before re-attempting A-6b, touching the `queuing` image, or quoting F-1 as still open** — the owner-approved remediation of 2026-11-30: the backup (`backups/amsdp_amsdp_20261130-194254.sql.gz`, SHA-256 `9e897491…`, `gzip -t` OK) **restored into a throwaway database** (34 tables, counts equal to live, `alembic_version` `e1b7c4a9d236`), the two additive revisions applied (`e1b7c4a9d236` -> `f2c8d1a4b907` -> `b8e4c1a7d930`; a second `upgrade head` a **no-op**; `current` = `heads` = `b8e4c1a7d930`), the seven new columns, the `queuing` rebuild chain `8bbaf0c2d7d8` -> `744402976267` -> `6f19657f93ac` with rollback tag `amsdp-queuing:pre-a6b`, the **third defect the rebuild exposed** (`slip.py`'s unguarded `from .main import …` failing under `uvicorn main:app`; fixed in `2392b20`; `test_queue_slip` **36 passed** with a mutation proof; why the 35 earlier green tests could not see it), the container diff (only `queuing` recreated, `StartedAt 13:50:15Z` against nine at `06:25:43Z`), A-6b executed unchanged on `demo-appt-2026-11-30-05` (check-in **201**, preview **200**, print **200** with `queue.slip_printed`, QR **677 B**, tracking **200** through `AMSDP_PUBLIC_BASE_URL`; entries 11 -> 12, active tokens 9 -> 10, audit rows 20,499 -> 20,503, with the explanation of why the baseline was 20,499 and not §47's 20,497), and the **ownership boundary**: physical print and phone scan were not performed, **F-5 OPEN**, **ACCEPTED: nothing**. Raises **O-F1-1** (test-suite residue organisations in `amsdp`, not cleaned) and **O-F1-2** (no GitHub credentials on the Ubuntu host). **§10.2 (30 November 2026) records the owner's phone scan** — host `192.168.68.108`, token `T-DEMO-D-001`, Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, `Waiting (কিউতে)`, 0 ahead, `≈ 0 minutes`: the **scan and V6's rendering half are VERIFIED**, the **physical thermal print is NOT VERIFIED**, so **F-5 is OPEN, narrowed to the print half**, and the screenshot binary is absent from this workspace (**O-F5-1**) | — |
 | `implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` | 24,376 B / 364 lines | **Before quoting CI as green, red, unobservable or "believed fixed", and before touching `.github/workflows/ci.yml`** — MP-33 measured instead of asserted: the Actions API and check-run **annotations** are readable anonymously while the **job log answers 403**, so the workflow now republishes pytest's `FAILED`/`ERROR` ids as public annotations on failure only; the frontend job's three `cancelledByParent` failures were **missing `});`** in three test files (Node 22 fails, Node 24 silently finished the children), fixed without touching an assertion (**712 / 710 / 0 fail / 0 cancelled / 2 skipped** on both runtimes, first green frontend job in the programme); two product defects the first readable runs named — a doctor-name policy flag Pydantic was coercing (`"true"`, `"yes"`, `"on"`, `1`) and two routes demanding a `status` field their handlers ignore — plus a Windows-only path in a source guard that read the wrong file on Linux; and **four still-red families** (attendance/cancellation, overbooking, queue priority, report-export teardown) grouped with one hypothesis and one measurement each. **MP-33 stays OPEN; ACCEPTED: nothing** | — |
+| `implementation/AMSDP_O-MP33-6_Test_Harness_Authority_Row_Purge_Report_V1.0.md` | 13,695 B / 179 lines | **Before editing `tests/amsdp_test_support.purge_org`, adding a table to it, or trusting the suite's cross-test isolation** — O-MP33-6: the shared purge deleted capability grants, `doctor_branches`, queue, appointment, schedule and patient rows and **never** `staff_doctor_assignments`, which since PO-RBAC-01 *is* a staff member's effective doctor scope; the enumeration that separated the twelve unpurged org-scoped models into reference rows (correct), cascade children (correct), one missed authority row (the defect) and two fixture-owned tables; the one-delete fix with its `organization_id` filter; the ten-guard AST contract (`test_purge_org_contract.py`) and its three-mutation negative control (2 failed / 8 passed each time, helper restored byte-identically, SHA-256 `40b82e50…`); the three PostgreSQL tests (`test_purge_org_assignments.py`) that are **unexecuted on this workstation** and run only on CI; and **O-MP33-7**, the latent `queue_announcement_deliveries` foreign key. **MP-33 is not closed by it; ACCEPTED: nothing** | — |
+
 
 
 
@@ -5126,4 +5128,43 @@ no migration-manifest entry arises.
   still **220**: no file was added, moved, renamed or deleted, so no migration-manifest entry arises.
 
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
+
+**Fifth addendum, 1 December 2026 — the shared test purge never removed an authority row (O-MP33-6), and the O-MP33-4 window run is still pending.**
+
+- **Why this package and not a feature.** The register was read for the next eligible work and the answer is not
+  a feature task: every `P1`/`P2` feature is implemented or gated on an owner decision (MP-11/MP-12 by **Q-6 (c)**,
+  MP-21 **PO-07**, MP-26 **PO-05**, MP-27 **PO-06**, MP-31/MP-32/MP-40 on a browser, a human and six clients,
+  MP-47 on **U-D1…U-D9**). The unblocked, agent-owned, genuinely open item was **O-MP33-6**, raised in register
+  §51.9 — a test-harness defect, so it changes executable behaviour rather than adding to the paper.
+- **The defect, measured rather than remembered.** Every model in `backend/common/models.py` carrying an
+  `organization_id` was compared with the models `purge_org` deletes. **Twelve** were unpurged and they are four
+  answers: eight reference rows kept by design (the audit trail references them), `slot_allocations` deleted by
+  `ondelete="CASCADE"`, `queue_displays` and `queue_announcement_deliveries` cleaned by their own fixtures — and
+  **`staff_doctor_assignments`**, which since **PO-RBAC-01** *is* a staff member's effective doctor scope. An
+  inherited assignment is not noise; it is a scope the test never asked for. `test_queue_priority.py` had already
+  hand-written its own `_purge()` because the shared helper would not remove one.
+- **The change.** `tests/amsdp_test_support.py` deletes the organization's assignment rows beside the capability
+  grants, filtered on `organization_id`; `tests/test_purge_org_contract.py` (new) asserts the contract against
+  `purge_org`'s own syntax tree — both authority models, no reference row or `AuditEvent`, an
+  `organization_id`-scoped assignment delete, and no unfiltered `delete()` anywhere;
+  `tests/test_purge_org_assignments.py` (new) proves it on PostgreSQL. No product code, no schema, no migration.
+- **Evidence.** **10 passed** (guard), **24 passed** with the pre-existing clock guard, `py_compile` exit 0, and a
+  three-mutation negative control that caught every mutation (**2 failed, 8 passed** each) with the helper restored
+  **byte-identically** (SHA-256 `40b82e50…3acaf7a`). The three PostgreSQL tests are **unexecuted here** and reported
+  unexecuted — `.clinerules` §13.5 — so the behavioural half is IMPLEMENTED and unverified.
+- **Sequencing.** O-MP33-4's run is dispatched against `4a16577`. Publishing this package first would move the
+  remote head and void that proof, so publication is **held until the window run has started**. Recorded, not
+  omitted.
+- **O-MP33-7 (new).** `queue_announcement_deliveries.queue_entry_id` is a plain foreign key with no cascade
+  (`models.py:1033`) while its rows are deliberately never deleted, so a module that both announces and purges
+  would meet an FK violation. Latent today; the fix is a cascade or a per-module cleanup, and either is a Product
+  Owner decision.
+- **Read with**: `docs/implementation/AMSDP_O-MP33-6_Test_Harness_Authority_Row_Purge_Report_V1.0.md` and register
+  §52. **O-MP33-4 remains open, MP-33 remains OPEN, and nothing is ACCEPTED.**
+
+**Sizes re-measured for this addendum**: the new report **13,695 B / 179 lines**; the register **385,306 B / 3,705
+lines** (§52 added); the MP-33 report unchanged at **58,469 B / 773 lines**; this index **501,723 B / 5,129 lines**
+before this revision's row and note were added. The `.md` count under `docs/` moves **220 → 221** — one file added,
+none moved, renamed or deleted, so **no migration-manifest entry arises**.
+
 
