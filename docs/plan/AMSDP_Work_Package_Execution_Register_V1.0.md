@@ -3870,3 +3870,49 @@ Docs Index eighth addendum records it.
 
 <!-- §55 appended 2026-12-01. §1–§54 preserved unedited. -->
 
+## §56 — Publication, and CI run 82 verified both pending work packages (2026-12-01/02)
+
+**Published.** The six held local commits were pushed to `origin/hackathon-mvp` after the O-MP33-4 window run had
+finished, so the SHA the waiter was pinned to (`4a16577`) was no longer needed: **`4a16577..a569ce2`**, remote
+`refs/heads/hackathon-mvp` = **`a569ce27032341bcb9d0d873a1793cd074fdbf1f`** (`git ls-remote`, matching local `HEAD`).
+The commits: `ad76da4` and `6b888c6` (O-MP33-6 fix + record), `2929700` (O-MP33-7 brief), `fbf0ff5` (O-MP33-7 code and
+tests), `dc7b641` (O-MP33-7 approval and report), `a569ce2` (O-MP33-4 VERIFIED). No force-push, no rewritten history,
+no branch deleted.
+
+**What the push triggered, and what it proved.** Run **#82** —
+https://github.com/shomonrobie/amsdp/actions/runs/46736377606 — `push`, **`a569ce2`**, started
+**2026-12-01T20:19:20Z = 2026-12-02 02:19 Dhaka**, conclusion **success**:
+
+| Evidence | Value |
+|---|---|
+| `Apply migrations` step | **success** at 20:19:59Z — `alembic upgrade head` applied **`c9a2f4b8d1e7`** to the CI PostgreSQL 16 service |
+| Backend job | **1780 passed**, 3,752 warnings, 949.79 s (15:49), **zero failures, zero skips** |
+| Frontend job | success in 36 s |
+| Arithmetic | previous green baseline **1744** + the package's **36** new tests = **1780** — so every new test executed |
+
+The 36 are 17 contract (`test_announcement_delivery_reference_contract.py`), 6 PostgreSQL behavioural
+(`test_announcement_delivery_set_null.py`), 10 (`test_purge_org_contract.py`) and 3 (`test_purge_org_assignments.py`) —
+the last two groups being O-MP33-6's, which had never executed anywhere before this run.
+
+**Statuses after run 82 — both packages' evidence gaps closed, neither accepted.**
+
+- **O-MP33-6:** IMPLEMENTED · TESTED · **VERIFIED** (its three PostgreSQL tests ran and passed in CI) · **NOT ACCEPTED**.
+- **O-MP33-7:** IMPLEMENTED · TESTED · **VERIFIED** (migration applied by CI, all six behavioural tests passed, including
+  a live-catalogue read of `confdeltype = 'n'` on the migrated database) · **NOT APPLIED** to `amsdp` or any long-lived
+  database · **NOT ACCEPTED**.
+- **O-MP33-4:** VERIFIED and closed (§55).
+- **MP-33:** still **OPEN**, and now for **authority** rather than evidence: the remaining items are the Product Owner's
+  acceptance of MP-33 and the separate decision to apply `c9a2f4b8d1e7` — and the two earlier pending revisions — to
+  `amsdp`, which requires its own approval, a backup and a recorded `alembic current` before and after.
+
+**Deviation recorded.** Register §54 said "no push" for its own work package. That was correct when written and was
+superseded three commits later by §55's measurement: once run 81 had completed, holding the push protected nothing.
+The deviation is recorded here rather than edited out of §54.
+
+**Reports:** `docs/implementation/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Implementation_Report_V1.0.md` **§10**;
+the decision brief **§15**; `docs/implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md`
+**§18**. Docs Index ninth addendum records it.
+
+<!-- §56 appended 2026-12-01. §1–§55 preserved unedited. -->
+
+

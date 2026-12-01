@@ -1,7 +1,9 @@
 # AMSDP O-MP33-7 — Announcement Delivery Records, the Queue-Entry Reference, and the Retention Decision
 
 **Version 1.0 — 1 December 2026**
-**Status: APPROVED IN PRINCIPLE by the Product Owner on 1 December 2026, and IMPLEMENTED as code and migration (§14) — UNVERIFIED against PostgreSQL and NOT applied to any database. O-MP33-7 remains OPEN.**
+**Status: APPROVED IN PRINCIPLE by the Product Owner on 1 December 2026, IMPLEMENTED as code and migration (§14) and
+VERIFIED by CI run 82 (§15) — NOT APPLIED to `amsdp` and NOT ACCEPTED. O-MP33-7 remains OPEN on authority, not on
+evidence.**
 **Author:** Cline (agent). **Supersedes:** nothing; this is the first document on the subject.
 
 ---
@@ -310,5 +312,31 @@ The ten conditions, each with where it is satisfied and how far it is verified:
 **What this still does not do.** It creates no retention policy (BR §39.8 remains the rule: nothing is purged
 automatically), it re-points no product behaviour, and it does not close MP-33 — O-MP33-4's window run and O-MP33-6's
 CI half are still the open items.
+
+## 15. Verification update — CI run 82 (2 December 2026, 02:19 Dhaka)
+
+Run **#82** (https://github.com/shomonrobie/amsdp/actions/runs/46736377606) on **`a569ce2`**, a `push` event begun
+**2026-12-01T20:19:20Z**, concluded **success**: its `Apply migrations` step applied **`c9a2f4b8d1e7`** to the CI
+PostgreSQL 16 service at 20:19:59Z, and the backend job reported **1780 passed with no skips**.
+
+That total is the arithmetic of the evidence: the previous green baseline was **1744**, and the package adds exactly
+**36** tests (17 contract + 6 PostgreSQL behavioural in this decision's modules, 13 in the two `purge_org` modules), so
+every new test executed and passed — including `test_the_live_catalogue_carries_set_null`, which reads `confdeltype =
+'n'` and a nullable column back from the catalogue of the database the migration had just been applied to.
+
+**Revised statuses** (§14's table stands as the record of the moment it was written; this supersedes its verifications):
+
+- Conditions **1, 2, 3, 6, 7** — unchanged: satisfied and TESTED.
+- Conditions **4, 5, 8** — now **VERIFIED** in CI, not merely TESTED at source: the migration applies, the downgrade
+  refuses on a real orphan row, and the doctor/assistant 404 with no entry is observed against a live route and a real
+  row (a desk user can still settle it).
+- Condition **9** — satisfied: the behavioural tests ran on a **disposable** PostgreSQL database.
+- Condition **10** — **still held**: the migration has **not** been applied to `amsdp` or to any long-lived database.
+
+**O-MP33-7 is therefore IMPLEMENTED · TESTED · VERIFIED · NOT APPLIED · NOT ACCEPTED.** The only thing left open is
+**authority**: applying this migration to the development/demo database of record — with `alembic current` before and
+after and a backup per the runbook — remains a separate decision that needs the Product Owner's explicit approval, and
+nothing in this brief or that run grants it.
+
 
 

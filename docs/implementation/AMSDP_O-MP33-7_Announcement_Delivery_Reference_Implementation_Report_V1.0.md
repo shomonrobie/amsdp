@@ -3,8 +3,10 @@
 **Implementation report — Version 1.0 — 1 December 2026**
 **Author:** Cline (agent). **Decision of record:** Product Owner, 1 December 2026, Option A *approved in principle*
 (`docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` §14).
-**Status: IMPLEMENTED and TESTED at source level; the PostgreSQL behaviour is UNEXECUTED on this workstation and
-therefore NOT VERIFIED. The migration has NOT been applied to any database, including `amsdp`. O-MP33-7 stays OPEN.**
+**Status: IMPLEMENTED · TESTED · **VERIFIED** by CI run 82 (`a569ce2`), which applied the migration to its disposable
+PostgreSQL 16 service and passed all six behavioural tests. **NOT APPLIED** to `amsdp` or any long-lived database —
+that is a separate owner decision (approval condition 10) — and **NOT ACCEPTED**. O-MP33-7 stays OPEN on authority,
+not on evidence; see §10.**
 
 ---
 
@@ -205,6 +207,53 @@ coverage it does not have. **Unexecuted status is therefore reported, never roun
   run**, and the PostgreSQL suite was not executed here.
 - **Deviations:** one, recorded in §8.1 (reporting the NULL as `null` rather than `""`, the brief's open question).
 - **Unresolved:** §8.4–§8.7. **Nothing here is VERIFIED or ACCEPTED.**
+
+## 10. Verification update — CI run 82 executed every test in this report
+
+The statuses in §6 were written before the package reached CI. They are now superseded by this section, which records
+what actually ran — **2 December 2026, 02:19 Dhaka**.
+
+| Field | Value |
+|---|---|
+| Run | **#82** — https://github.com/shomonrobie/amsdp/actions/runs/46736377606 |
+| Event / commit | `push`, **`a569ce2`** (this report's commit) |
+| Started | **2026-12-01T20:19:20Z** = **2026-12-02 02:19 Dhaka** |
+| Conclusion | **success** (frontend job green in 36 s) |
+| Backend job | **1780 passed**, 3,752 warnings, 949.79 s (15:49), **no skips** |
+| `Apply migrations` step | **success** at 20:19:59Z — `alembic upgrade head` applied **`c9a2f4b8d1e7`** to the CI PostgreSQL 16 service without error |
+
+**The arithmetic that makes it unambiguous.** The last green baseline before this package was **1744 passed** (run 79,
+and again in run 81 in the 18:00–24:00 UTC window). The new tests in the tree at `a569ce2` total exactly **36**: 17 in
+`test_announcement_delivery_reference_contract.py`, 6 in `test_announcement_delivery_set_null.py`, 10 in
+`test_purge_org_contract.py` and 3 in `test_purge_org_assignments.py` (verified by `--collect-only`: 13 for the two
+purge modules). 1744 + 36 = **1780**, the total this run reports, with **zero failures and zero skips**. Every one of the
+six PostgreSQL behavioural tests therefore executed and passed — including
+`test_the_live_catalogue_carries_set_null`, which asserts `confdeltype = 'n'` and a nullable column **read back from the
+live catalogue of a database where this migration had just been applied**.
+
+**Revised statuses.**
+
+| Claim | Before run 82 | After run 82 |
+|---|---|---|
+| The migration applies cleanly to PostgreSQL | UNEXECUTED | **TESTED** (CI `Apply migrations` step, `a569ce2`) |
+| `ON DELETE SET NULL` preserves the delivery row | UNEXECUTED | **VERIFIED** — `test_a_delivery_survives_the_deletion_of_its_entry` passed in CI |
+| The row survives `purge_org` | UNEXECUTED | **VERIFIED** — `test_purge_org_keeps_the_announcement_record` passed in CI |
+| The doctor/assistant 404 with no entry | UNEXECUTED (source only) | **VERIFIED** — `test_the_doctor_gets_the_non_disclosing_404_once_the_entry_is_gone` passed in CI |
+| The desk user can still settle the row | UNEXECUTED | **VERIFIED** — `test_a_desk_user_can_still_settle_the_surviving_record` passed in CI |
+| The downgrade refuses on a real orphan row | UNEXECUTED | **VERIFIED** — `test_the_downgrade_refuses_while_a_null_reference_exists` passed in CI |
+| The live catalogue carries `SET NULL` | UNEXECUTED | **VERIFIED** — `test_the_live_catalogue_carries_set_null` passed in CI |
+| Applied to `amsdp` (the development/demo database of record) | NOT APPLIED | **still NOT APPLIED** — deliberately, per approval condition 10 |
+| Accepted by the Product Owner | NOT ACCEPTED | **still NOT ACCEPTED** |
+
+**So: O-MP33-7 is IMPLEMENTED · TESTED · VERIFIED · NOT APPLIED · NOT ACCEPTED.** What remains open is not evidence —
+it is **authority**: applying the migration to `amsdp` (or to any other long-lived database) is a separate decision that
+needs its own approval, its own `alembic current` before and after, and a backup per the deployment runbook. CI's
+PostgreSQL is disposable and proves the migration *works*; it does not authorise applying it anywhere else.
+
+**A second package was verified by the same run.** O-MP33-6's behavioural half — the three PostgreSQL tests added in
+`ad76da4` — had never executed anywhere either. They are part of the same 36, so run 82's zero skips means they ran and
+passed too. That closes O-MP33-6's evidence gap as well; it does not make MP-33 ACCEPTED.
+
 
 
 

@@ -809,5 +809,36 @@ source where applicable, **behaviourally UNEXECUTED**.
 
 **End of the fourth window.**
 
+## 18. Fifth window — the push run verified both packages that run 81 could not see
+
+**Why this section exists.** §17 recorded run 81 as green and said, in the same breath, that `4a16577` contains
+**neither** O-MP33-6's files nor O-MP33-7's, so that run said nothing about either. That gap is now closed by the run the
+push produced.
+
+**The run.** **#82** — https://github.com/shomonrobie/amsdp/actions/runs/46736377606 — `push` event on **`a569ce2`**,
+started **2026-12-01T20:19:20Z = 2026-12-02 02:19 Dhaka**, conclusion **success**:
+
+| Evidence | Value |
+|---|---|
+| `Apply migrations` | **success** at 20:19:59Z — `alembic upgrade head` applied **`c9a2f4b8d1e7`** (O-MP33-7) to the CI PostgreSQL 16 service |
+| Backend job | **1780 passed**, 3,752 warnings, 949.79 s (15:49), **zero failures, zero skips** |
+| Frontend job | success |
+| Arithmetic | baseline **1744** + **36** new tests = **1780**: 17 contract + 6 PostgreSQL behavioural (O-MP33-7), 10 + 3 (O-MP33-6) |
+
+**What that settles.** O-MP33-6's three `purge_org` integration tests and O-MP33-7's six behavioural tests had never
+executed anywhere before this run; with zero skips and an exactly predictable total, they executed and passed. O-MP33-7
+additionally read `confdeltype = 'n'` and a nullable column back from the live catalogue of the database the migration
+had just been applied to, which is the check its design named as the post-deploy proof.
+
+**Statuses.** O-MP33-1…O-MP33-5 closed (O-MP33-4 in §17). **O-MP33-6** and **O-MP33-7**: IMPLEMENTED · TESTED ·
+**VERIFIED** · **NOT ACCEPTED**. **O-MP33-7 is NOT APPLIED** to `amsdp` — approval condition 10 forbade it, and CI's
+disposable database proves the migration works without authorising its use anywhere else.
+
+**MP-33 remains OPEN, now on authority rather than evidence:** the Product Owner's acceptance of MP-33, and the separate
+decisions to apply `c9a2f4b8d1e7` (and the two earlier pending revisions) to the database of record.
+
+**End of the fifth window.**
+
 **End of the MP-33 CI report.**
+
 
