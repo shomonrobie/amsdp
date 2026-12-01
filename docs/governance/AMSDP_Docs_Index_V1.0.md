@@ -5121,8 +5121,8 @@ no migration-manifest entry arises.
 - **Read with**: report §16.10 and register §51.10. **MP-33 is still not complete**: backend green (run 76), frontend
   green, regression coverage added — but **O-MP33-4's proof, a suite run begun 18:00–24:00 UTC, still does not
   exist**, and nothing in this window is ACCEPTED.
-- **Sizes re-measured for this addendum**: report **58,330 B / 772 lines**, register **379,721 B / 3,673 lines**
-  (§51.9 and §51.10), this index **501,693 B / 5,129 lines** including this note. The `.md` count under `docs/` is
+- **Sizes re-measured for this addendum**: report **58,469 B / 773 lines**, register **379,721 B / 3,673 lines**
+  (§51.9 and §51.10), this index **501,723 B / 5,129 lines** including this note. The `.md` count under `docs/` is
   still **220**: no file was added, moved, renamed or deleted, so no migration-manifest entry arises.
 
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->

@@ -658,10 +658,11 @@ at 09:00 UTC. The procedure is to dispatch or push on `hackathon-mvp` inside tha
 
 Runs 72, 73 and 74 are three consecutive greens, and 73 and 74 exercise the mechanism the 71-failure did not. Run 74
 is docs-only, so it measures exactly run 73's product tree: the third sample is what an intermittent id needs more
-than one passing run. The commit that carries *this* note is also docs-only and its own run is deliberately not
-recorded — chasing each documentation run would never terminate. Exact pytest tails are not quoted for 72–74: the job
-log needs authentication this session does not have, and the reason channel (§15.3) publishes only on failure — an
-invented tail would be worse than an absent one.
+than one passing run. Documentation commits are not recorded individually — chasing each one would never terminate — so
+the last run recorded here is 76; the commit that carries these words is measured by CI like any other, and its own
+result is deliberately not part of this record (it is reviewable on GitHub). Exact pytest tails are not quoted for
+72–74: the job log needs authentication this session does not have, and the reason channel (§15.3) publishes only on
+failure — an invented tail would be worse than an absent one.
 
 ### 16.5 The §15.5 table, updated
 
