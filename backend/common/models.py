@@ -1021,7 +1021,20 @@ class QueueAnnouncementDelivery(Base):
     a started-but-unfinished announcement resolves ``interrupted``/``failed``.
     Rows are never deleted: they are the audit counterpart of the append-only
     ``audit_events`` record written for the same outcome. Retention therefore
-    follows the audit trail's policy (see the W2 reliability report, section 5.3).
+    follows the audit trail's policy (Business Rules **§39.8**): kept until an
+    approved retention policy says otherwise, and never purged automatically.
+
+    Surviving the queue entry (O-MP33-7)
+    ------------------------------------
+    ``queue_entry_id`` is **nullable** and its foreign key is ``ON DELETE SET
+    NULL``, so a delivery outlives the entry it announced: deleting the entry
+    clears the reference instead of refusing the delete, and taking the history
+    with it is never an option. A NULL therefore means *the entry was deleted
+    after the announcement* — a fact worth recording, not an error state. The
+    row loses no identity by it: ``call_event_id`` already carries the entry id
+    and the history index (``qce:<entry id>:<index>``), and ``organization_id``
+    stays NOT NULL, so a surviving row is never unscoped. The decision record is
+    ``docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md``.
     """
 
     __tablename__ = "queue_announcement_deliveries"
@@ -1030,7 +1043,10 @@ class QueueAnnouncementDelivery(Base):
     id                 = Column(String, primary_key=True, default=_new_id)
     organization_id    = Column(String, ForeignKey("organizations.id"), nullable=False)
     branch_id          = Column(String, ForeignKey("branches.id"))
-    queue_entry_id     = Column(String, ForeignKey("queue_entries.id"), nullable=False)
+    # Nullable + ON DELETE SET NULL: the announcement history is the record and
+    # it outlives the queue entry it announced (O-MP33-7).
+    queue_entry_id     = Column(String, ForeignKey("queue_entries.id",
+                                                   ondelete="SET NULL"))
     call_event_id      = Column(String(120), nullable=False, unique=True)
     language           = Column(String(8), nullable=False, server_default="")
     voice_pack_id      = Column(String(80), nullable=False, server_default="")

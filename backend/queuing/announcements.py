@@ -34,6 +34,13 @@ What this module deliberately does not do
   announcement that was interrupted resolves ``interrupted`` or ``failed``.
 * It never blocks playback, and it stores no patient, doctor, phone or clinical
   data: identifiers only (``queue_entry_id``, organisation, branch, event id).
+* It never deletes a delivery row, and never needs its queue entry to still
+  exist. Since O-MP33-7 the row outlives the entry it announced — the foreign key
+  is ``ON DELETE SET NULL`` — because the delivery is the record that the call
+  *was* announced, and a deleted entry must not take that record with it. A NULL
+  ``queue_entry_id`` therefore means "the entry was deleted afterwards", and it
+  is reported as ``null`` rather than normalised to ``""``: an empty string would
+  spell two different stories the same way.
 """
 
 import logging
@@ -145,6 +152,10 @@ class AnnouncementOutcome(BaseModel):
 
 
 def _delivery_view(delivery, duplicate=False) -> dict:
+    # ``queue_entry_id`` is passed through as stored, including ``None``: after
+    # O-MP33-7 a delivery can outlive its queue entry, and "the entry is gone"
+    # is a fact the caller may see. It is not normalised to ``""`` — see the
+    # module docstring.
     return {
         "delivery_id": delivery.id,
         "event_id": delivery.call_event_id,
@@ -186,8 +197,16 @@ def report_announcement_outcome(delivery_id: str, data: AnnouncementOutcome,
         if delivery.branch_id and not branch_accessible(auth, delivery.branch_id):
             raise HTTPException(404, "announcement delivery not found")
         if auth.role in ("doctor", "assistant"):
-            entry = session.query(QueueEntry).filter(
-                QueueEntry.id == delivery.queue_entry_id).first()
+            # O-MP33-7: this row may have outlived its queue entry, and then
+            # there is no doctor left to scope the report against. That answers
+            # the same non-disclosing 404 as an entry the caller may not see —
+            # never 403, and never "settled anyway" on an unscoped guess. Query
+            # only when a reference exists, so the NULL case is explicit rather
+            # than an accident of ``id IS NULL`` matching nothing.
+            entry = None
+            if delivery.queue_entry_id:
+                entry = session.query(QueueEntry).filter(
+                    QueueEntry.id == delivery.queue_entry_id).first()
             if entry is None or not auth.can_access_doctor(entry.doctor_id):
                 raise HTTPException(404, "announcement delivery not found")
 
