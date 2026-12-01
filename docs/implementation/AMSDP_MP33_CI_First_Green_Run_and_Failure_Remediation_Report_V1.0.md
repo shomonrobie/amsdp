@@ -770,4 +770,44 @@ the same way at every hour — which is why O-MP33-4 stays open until a run begu
 
 **End of the third window.**
 
+## 17. Fourth window — the 18:00–24:00 UTC run exists, and it is green (O-MP33-4 VERIFIED)
+
+**What was awaited.** O-MP33-4's condition, stated three times in this report: a suite run **begun between 18:00 and
+24:00 UTC**, because only then does the runner's UTC date disagree with the facility's Asia/Dhaka date, which is the
+band that broke run 58 (00:33 against 22:19) and run 75.
+
+**What arrived.** A waiter process started at **13:46:03Z** and re-armed for an 18:02 trigger dispatched the backend
+workflow with `workflow_dispatch` at **18:02:10Z (HTTP 204)**. The resulting run:
+
+| Field | Value |
+|---|---|
+| Run | **#81** |
+| URL | https://github.com/shomonrobie/amsdp/actions/runs/46710047870 |
+| Event | `workflow_dispatch` |
+| Commit | **`4a16577`** — `origin/hackathon-mvp` at the time, i.e. *today's* product tree |
+| Started | **2026-12-01T18:02:11Z** = **2026-12-02 00:02 Dhaka** — **inside the 18:00–24:00 UTC window** |
+| Conclusion | **success** |
+| Backend suite | **1744 passed**, 3752 warnings, 636.05 s (10:36) |
+
+**Why this settles O-MP33-4.** 1744 passed is exactly the green baseline measured in run 79, with **zero** failures, in
+the window where the runner's date and the facility's date disagree. The date-coupled ids that failed in run 58 and run
+75 had no way to pass by luck here: the divergence was present for the whole run. O-MP33-4 is therefore **VERIFIED** —
+TESTED and now confirmed by an independent artefact (a CI run whose start timestamp is in the window).
+
+**What it does not claim.** One in-window sample is evidence, not a theorem. The durable guard remains the
+frozen-instant tests added in `0200753` (06:00 UTC and 10:07 UTC, the instant run 75 began) and the AST guard that
+fails on a process-clock date read, because a green streak is not stability — runs 72–74 were green and run 75 failed
+on the identical product tree. Any *future* date-coupled regression still needs its own in-window run to be called
+verified.
+
+**What this run does not cover.** `4a16577` predates two local work packages — O-MP33-6's harness fix
+(`ad76da4`, `6b888c6`: `purge_org` deleting `staff_doctor_assignments`, plus the AST contract and the three
+PostgreSQL tests) and O-MP33-7 (`fbf0ff5`, `dc7b641`: migration `c9a2f4b8d1e7`, the ORM change, the readers and
+the six behavioural tests). None of those files exist at `4a16577`, so **this run says nothing about them**; their
+CI half needs a run on a SHA that contains them. Their status is unchanged by this section: IMPLEMENTED, TESTED at
+source where applicable, **behaviourally UNEXECUTED**.
+
+**End of the fourth window.**
+
 **End of the MP-33 CI report.**
+

@@ -3838,3 +3838,35 @@ Governance and skill compliance: report §9 — `.clinerules` §1, §2 (schema/m
 §11, §12, §13, §14; **no skill installed or claimed**.
 
 <!-- §54 appended 2026-12-01. §1–§53 preserved unedited. -->
+
+## §55 — O-MP33-4 VERIFIED: the 18:00–24:00 UTC run exists and is green (2026-12-01)
+
+**The condition.** O-MP33-4 has been open since run 58 on one measurement: a suite run **begun between 18:00 and 24:00
+UTC**, the band in which the runner's UTC date and the facility's Asia/Dhaka date disagree. Runs 65 and 76 were green
+but began outside it; run 75 failed inside it.
+
+**The measurement.** A waiter started **13:46:03Z**, re-armed for an 18:02 trigger, invoked `workflow_dispatch` at
+**18:02:10Z (HTTP 204)**. Run **#81** — https://github.com/shomonrobie/amsdp/actions/runs/46710047870 — on commit
+**`4a16577`** (then `origin/hackathon-mvp`), started **2026-12-01T18:02:11Z = 2026-12-02 00:02 Dhaka**:
+**inside the window**, conclusion **success**, backend suite **1744 passed** (3,752 warnings, 636.05 s / 10:36).
+
+**Why that is VERIFIED and not merely green.** 1744 passed is exactly the run-79 baseline with **zero** failures, in the
+window where the divergence is present for the entire run. The date-coupled ids that failed in runs 58 and 75 could not
+have passed here by lucky timing. **O-MP33-4 is VERIFIED and closed.** What remains the durable guard is not this run
+but the frozen-instant tests (`0200753`) and the AST guard on process-clock date reads: a green streak is not
+stability, and any future date-coupled regression needs its own in-window run.
+
+**What run 81 does not cover — stated so nothing is inferred from it.** `4a16577` contains **neither** O-MP33-6's files
+(`test_purge_org_contract.py`, `test_purge_org_assignments.py`, the `purge_org` fix — local `ad76da4`, `6b888c6`)
+**nor** O-MP33-7's (`c9a2f4b8d1e7`, the ORM change, the two new test modules — local `fbf0ff5`, `dc7b641`); `git ls-tree
+4a16577 backend/tests/` shows no such files. Their CI halves need a run on a SHA that contains them, and their status is
+unchanged: **IMPLEMENTED, TESTED at source where applicable, behaviourally UNEXECUTED.**
+
+**MP-33 remains OPEN.** Its backend-job criterion is satisfied and O-MP33-1…O-MP33-5 are closed, but O-MP33-6's and
+O-MP33-7's database-backed halves have never executed anywhere, and nothing here is ACCEPTED.
+
+**Report:** `docs/implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` **§17**.
+Docs Index eighth addendum records it.
+
+<!-- §55 appended 2026-12-01. §1–§54 preserved unedited. -->
+
