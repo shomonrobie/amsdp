@@ -433,4 +433,108 @@ Each code commit was pushed to `origin/hackathon-mvp` with `git ls-remote origin
 local `HEAD` at the time of writing. The documentation commit's own SHA cannot appear inside itself; it is
 written back by a follow-up commit, as every earlier register section does.
 
+---
+
+## 15. Second window — run 65 settles the day question, and the reasons name three defects
+
+### 15.1 The runs
+
+| Run | SHA | Begun (UTC / Dhaka) | Frontend | Backend | Lines / unique ids | Notes |
+|---:|---|---|---|---|---:|---|
+| 62 | `3f64fc3` | 19:07 / 01:07 | — | cancelled | — | superseded by 63/64 (`cancel-in-progress`) |
+| 63 | `4eb601f` | 19:09 / 01:09 | — | cancelled | — | superseded by 64 |
+| 64 | `f983c0a` | 19:10 / 01:10 | success | failure | 68 / **68** | documentation only; same backend tree as 60-61 |
+| 65 | `c3d0a42` | 06:23 / **12:23** | success | failure | 31 / **31** | first run mid-Dhaka-day: **37 ids gone, 0 new** |
+| 66 | `1e629b6` | 06:52 / 12:52 | success | failure | 31 / **31** | after the day-coupling fix: identical set, 0 new |
+
+### 15.2 O-MP33-4 is settled, and it was never "after midnight"
+
+Run 65 is the measurement §7 asked for: the same backend tree as runs 60, 61 and 64, begun in the middle of the
+Dhaka day. It returned **31 ids and not one new one**; all **37** of run 64's extra ids were absent. So the suite
+does not change overnight — it changes when the **runner's UTC date and the facility's Asia/Dhaka date disagree**,
+which is 18:00–24:00 UTC (00:00–06:00 Dhaka). Runs 60, 61 and 64 began inside that window and carried the 37;
+runs 58, 65 and 66 began outside it and did not.
+
+**The cause was in the tests, not the services.** `TODAY = date.today()` is the runner's date; the queue board
+(`queuing/display.py:407`), the DQDS board and walk-in registration all date a visit with `operational_today()`
+— `organizations.timezone`, Asia/Dhaka — and `/queue/enqueue` stamps the entry with the facility day. Inside the
+window the fixtures filed their rows under a day no board reads.
+
+**Fixed in `1e629b6`** — `tests/test_dqds.py`, `tests/test_multidisplay.py`, `tests/test_sequence3.py` (whose
+`TODAY` `test_sequence4.py` imports) and `queuing/tests/test_queue.py`, 27 call sites — with no assertion and no
+service changed, plus `TZ: UTC` pinned in the job so a test that reaches for the process clock fails on every run
+rather than on six hours of them. **Status: IMPLEMENTED, part-TESTED.** Run 66 shows no regression at this hour;
+the proof that the 37 stay gone is a run begun after 18:00 UTC, and it has not happened yet.
+
+### 15.3 The annotation channel now carries reasons (`c3d0a42`)
+
+The step had been keeping the left half of each `FAILED … - <reason>` line — ids without reasons. A run of **68
+ids and not one reason** cannot be fixed: an id says which test to open, only the reason says what is wrong. The
+step now publishes two series — `pytest failures` (id **and** reason, 200 characters each) and `pytest reasons`
+(the one-line tracebacks `--tb=line` produces, the only evidence an ERROR carries) — chunked inside the same
+3 600-character budget, capped at 8 annotations, with warning-shaped lines (including Pydantic's
+`…DeprecatedSince20`) excluded. Run 66's shape: `failures (31) part 1/2` 3 533 chars, `part 2/2` 3 526,
+`reasons (24)` 3 319 — nothing truncated, pytest's tail line intact.
+
+**That channel found all three defects below in one read.** The 24 reasons were 18 failure lines plus 6 Pydantic
+deprecations; the 13 report-export ids are ERRORs whose reason pytest prints on the id line itself.
+
+### 15.4 What the reasons said — three defects, all of them in the tests
+
+| Group | Ids | What the reason showed | Fix |
+|---|---:|---|---|
+| **G1** attendance | 6 | `assert True is False` twice on a visit *not yet started*: `make_appointment` built the start from `datetime.now()` (runner, UTC) while `attendance.py` compares against `operational_now()` (Dhaka), so "+60 minutes" was hours overdue. Separately `assert 120 == 15` twice: `set_policy()` writes `organization.config` and nothing restored it, so a `no_show_grace_minutes=120` written by an earlier test was still in force for a later test asserting the documented default | start built from `operational_now()`; `organization.config` snapshotted and restored per test |
+| **G2** overbooking | 9 | every refusal read `overbooking_not_in_scope: … not permitted for this doctor` on tests that had configured a **branch** or a **date** scope: `set_policy()` *merges* into the block, so a doctor scope written by one test survived into every test after it; the ceiling test found overbooking already enabled (`assert True is False`), and an in-window override expected `201` and got `422` | the same snapshot/restore, over both organizations |
+| **G4** report export | 13 (ERRORs) | `appointments_patient_id_fkey`: the organization-isolation test inserted an `OTHER_ORG` appointment naming **this** organization's patient — not a valid business row. `purge_org()` deletes patients, the key refused it, and because the failure landed in fixture setup every later test in the module errored on the same row | the foreign row is well formed (its own organization's branch, doctor and patient); `purge_org()` also removes an appointment naming one of the organization's patients even when it claims another organization |
+| **G3** queue priority | 3 | `assert 404 == 200` for a doctor holding the grant, `[200]`, and an order that did not change. Not diagnosed beyond those three reasons — the next read is the prioritise route's scope resolution against the grant the fixture writes | **open — O-MP33-5** |
+
+**Fixed in `21d3513`.** No service was changed in this window: all three diagnosed groups were defects in what the
+suite *assumed* — about the clock, about state inherited from the previous test, and about a row that was never
+valid. **Run 67 is the check**; until its ids disappear these are IMPLEMENTED and not VERIFIED.
+
+### 15.5 The §13 table, updated
+
+| ID | Status after this window |
+|---|---|
+| **O-MP33-1** | **OPEN, reduced.** 68 → 31 in the window (37 day ids fixed, `1e629b6`); 31 → pending run 67 (G1, G2, G4 fixed in `21d3513`). G3 (3 ids) still undiagnosed |
+| **O-MP33-2** | **CLOSED — extended.** The cap was fixed in `67f8b6f` (VERIFIED, run 60); the channel now also carries **reasons** (`c3d0a42`), verified live in run 66 |
+| **O-MP33-4** | **SETTLED.** Not "after Dhaka midnight" but *UTC date ≠ facility date* (18:00–24:00 UTC), proven by run 65's 31 against run 64's 68 on the same backend tree. Mechanically fixed in `1e629b6`; **the fix is not yet verified inside the divergent window** |
+| **O-MP33-5** | **NEW, OPEN.** The three `test_queue_priority.py` ids, with their reasons recorded and no diagnosis yet |
+| **O-MP33-3**, **O-F5-1**, **O-F5a-5**, **O-F1-1**, **O-F1-2** | OPEN (unchanged) |
+
+### 15.6 Publication in this window
+
+| Commit | Subject | Files |
+|---|---|---|
+| `c3d0a42` | `ci: publish the reason each test failed, not only its id` | `ci.yml` |
+| `1e629b6` | `test: read the facility clock, not the runner's, for "today"` | 4 test modules + `ci.yml` |
+| `21d3513` | `test: stop the runner's clock and one test's policy deciding another test's answers` | 4 test modules |
+
+Each was pushed to `origin/hackathon-mvp` with `git ls-remote` equal to local `HEAD`. Nothing in this window is
+**ACCEPTED**, and the day-coupling fix is the one item whose proof is still outstanding.
+
+### 15.7 Run 67 — the check, and it passed for three of the four groups
+
+| Run | SHA | Begun (UTC / Dhaka) | Frontend | Backend | Ids | pytest tail |
+|---:|---|---|---|---|---:|---|
+| 67 | `21d3513` | 07:04 / 13:04 | success | failure | **3** | `3 failed, 1723 passed, 3753 warnings` — **no errors** |
+
+**68 → 31 → 3.** Run 67 lost **28 of run 65's 31 ids and added none**: all six `test_attendance_cancellation_api.py`
+ids, all nine `test_overbooking_api.py` ids and all thirteen `test_report_export_api.py` errors are gone. The
+report-export group went from 13 errors to zero errors in the same run, which is the purge-order fix holding.
+**G1, G2 and G4 are therefore fixed and observed fixed on GitHub — TESTED and VERIFIED, not merely implemented.**
+
+What is left is G3 and only G3:
+
+```
+FAILED tests/test_queue_priority.py::test_a_granted_doctor_may_prioritise_their_own_patient_only  -- assert 404 == 200
+FAILED tests/test_queue_priority.py::test_two_concurrent_assignments_leave_a_unique_ordered_queue -- [200]
+FAILED tests/test_queue_priority.py::test_the_staff_list_reflects_the_new_order                 -- ['P-001','P-002','P-003'] != ['P-003','P-001','P-002']
+```
+
+Three ids, one module, reasons recorded above and no diagnosis yet — **O-MP33-5**. The backend job is still red,
+so **MP-33 is still not complete** and nothing here is ACCEPTED.
+
+**End of the second window.**
+
 **End of the MP-33 CI report.**

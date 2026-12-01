@@ -3528,6 +3528,71 @@ for: measured, not assumed.
 
 <!-- §50 appended 2026-11-30 (complete; §50.13–§50.16 addenda). §1–§49 preserved. -->
 
+---
+
+## §51 MP-33, second window (2026-12-01): the day question settled, the reasons channel, three test defects
+
+**§51.1 The measurement that settled O-MP33-4.** Run 65 (`c3d0a42`) began **06:23 UTC = 12:23 Asia/Dhaka** —
+the first run of the MP-33 window begun in the middle of the facility's day — and returned **31 ids**:
+6 `test_attendance_cancellation_api.py`, 9 `test_overbooking_api.py`, 3 `test_queue_priority.py`,
+13 `test_report_export_api.py`. Run 64 (`f983c0a`), the **same backend tree**, began 19:10 UTC and returned
+**68**. All 37 of run 64's extra ids were absent from run 65 and **not one id was new**. The dependence is
+therefore not "after Dhaka midnight": it is **the runner's UTC date disagreeing with the facility's Asia/Dhaka
+date**, i.e. 18:00–24:00 UTC. Runs 60, 61 and 64 began inside that window and carried the 37; runs 58, 65 and 66
+began outside it and did not. **O-MP33-4 is settled**, with the mechanism named in the tests (§51.2).
+
+**§51.2 The day coupling was the suite's, not the services'.** `TODAY = date.today()` reads the runner's date
+while `queuing/display.py:407`, the DQDS board and walk-in registration date a visit with `operational_today()`
+and `/queue/enqueue` stamps the entry with the facility day. Fixed in `1e629b6` across
+`tests/test_dqds.py`, `tests/test_multidisplay.py`, `tests/test_sequence3.py` (whose `TODAY`
+`test_sequence4.py` imports) and `queuing/tests/test_queue.py` (27 call sites, replaced in code only), with
+`TZ: UTC` pinned in the backend job so a test that reaches for the process clock cannot pass by luck during six
+hours of the day. No assertion, no service and no product behaviour changed. **IMPLEMENTED, part-TESTED**: run 66
+shows no regression; the proof is a run begun after 18:00 UTC, which has not yet happened.
+
+**§51.3 The annotation channel now carries reasons (`c3d0a42`).** Run 64 published **68 ids and not one
+reason** — the step kept the left half of each `FAILED … - <reason>` line. The step now publishes
+`pytest failures` (id **and** the reason pytest printed, 200 characters) plus `pytest reasons` (the `--tb=line`
+traceback lines, the only evidence an ERROR carries), chunked inside the 3 600-character budget, capped at 8
+annotations, with warning-shaped lines (Pydantic's `…DeprecatedSince20` included) excluded. Verified locally by
+extracting the heredoc from the workflow, compiling it and replaying run 65's log shape; **verified live in run
+66** (`failures (31) part 1/2` 3 533 chars, `part 2/2` 3 526, `reasons (24)` 3 319, tail line intact).
+
+**§51.4 Three test defects that channel found in one read (fixed in `21d3513`).** No service was changed.
+G1 (6 ids): `make_appointment` built the visit from `datetime.now()` (runner) while the service compares
+`operational_now()` (Dhaka) — a "+60 minutes, not started" visit was hours overdue — and `set_policy()` left
+`organization.config` changed for later tests, producing `assert 120 == 15` twice. G2 (9 ids): `set_policy()`
+*merges*, so a doctor scope written by one test refused a branch- or date-scoped override in every later test
+(`assert 'this branch' in …`), and the ceiling test found overbooking already enabled. G4 (13 ERRORs):
+`test_another_organisations_rows_never_enter_the_export` inserted an `OTHER_ORG` appointment naming **this**
+organization's patient; `purge_org()` deletes patients, the foreign key refused it, and the failure landed in
+fixture setup so every later test in the module errored on the same row. The foreign row is now well formed and
+`purge_org()` also removes an appointment naming one of the organization's patients. G3 (3 ids): reasons
+recorded, **not diagnosed — raised as O-MP33-5**.
+
+**§51.5 Git state at the close of this window.** `c3d0a42` (reasons), `1e629b6` (facility clock), `21d3513`
+(policy isolation, FK order), then this documentation commit. Each code commit was pushed to
+`origin/hackathon-mvp` with `git ls-remote` equal to local `HEAD`. This section, §50.16's subject, and the
+report's §15 are written by the documentation commit that follows `21d3513`, so that commit's own SHA appears in
+the next section, as §50.11 established for the previous window.
+
+**§51.6 Grades (`.clinerules` §7).** O-MP33-4 **SETTLED** on measured evidence; the reasons channel
+**VERIFIED** in run 66; the day-coupling fix **IMPLEMENTED, part-TESTED**; G1/G2/G4 **IMPLEMENTED, unverified**
+until run 67 reports its ids; **ACCEPTED: nothing**.
+
+**§51.7 Run 67 — the check, and three of the four groups are VERIFIED.** Run 67 (`21d3513`, begun 07:04 UTC =
+13:04 Asia/Dhaka) returned **3 ids and one pytest tail of `3 failed, 1723 passed, 3753 warnings` with no errors
+at all**: 28 of run 65's 31 ids gone — 6 attendance, 9 overbooking, 13 report-export errors — and **none new**.
+The trajectory in ids is **68 → 31 → 3**. G1, G2 and G4 are fixed at the source and observed fixed on GitHub, so
+they are **VERIFIED**, not merely implemented; the report-export errors fell from 13 to 0 in the same run, which
+is the purge-order fix holding. What remains is **G3**, three `test_queue_priority.py` ids with their reasons
+recorded and no diagnosis yet — **O-MP33-5**. The backend job is still red, so **MP-33 is not complete** and
+**ACCEPTED remains: nothing**. The day-coupling fix's own proof (a run begun after 18:00 UTC) is still
+outstanding; runs 65–67 were all begun between 06:00 and 07:10 UTC, outside the divergent window.
+
+<!-- §51 appended 2026-12-01. §1–§50 preserved unedited. -->
+
+
 
 
 

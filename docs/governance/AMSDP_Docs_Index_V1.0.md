@@ -5032,5 +5032,37 @@ here because they change two judgements above:
 before the addendum began**. The `.md` count under `docs/` is unchanged at **220** — no file was added, moved,
 renamed or deleted by the addendum, so no migration-manifest entry arises.
 
+**Second addendum, 1 December 2026 — O-MP33-4 settled, and the channel starts naming reasons.**
+
+- **Runs 62–64** (`3f64fc3`, `4eb601f`, `f983c0a`) — the first two **cancelled** by `cancel-in-progress`, run 64
+  **failure**, begun 19:10 UTC = 01:10 Dhaka, **68** ids: the same set as runs 60–61 on the same Dhaka day.
+- **Run 65** (`c3d0a42`) is the measurement the first addendum asked for. Begun **06:23 UTC = 12:23 Dhaka**, the
+  first run mid-Dhaka-day, on the **same backend tree** as runs 60–64: **31 ids** — 6 attendance, 9 overbooking,
+  3 queue priority, 13 report export — with **all 37 of run 64's extra ids gone and none new**. The dependence is
+  **not** "after Dhaka midnight": it is the runner's **UTC date disagreeing with the facility's Asia/Dhaka
+  date** (18:00–24:00 UTC). **O-MP33-4 SETTLED** (register §51.1). The cause was in the tests (`TODAY =
+  date.today()` against `operational_today()`), fixed in `1e629b6` with `TZ: UTC` now pinned in the job;
+  **IMPLEMENTED, part-TESTED** — the proof is a run begun after 18:00 UTC, still outstanding.
+- **Run 66** (`1e629b6`) repeated run 65's **31 ids with 0 new**, so the day-coupling fix regresses nothing at
+  this hour. It also **VERIFIED the reasons channel** added in `c3d0a42`: `failures (31) part 1/2` (3 533 chars),
+  `part 2/2` (3 526), `reasons (24)` (3 319), tail line intact — the channel had previously published ids only.
+- **Three test defects named by those reasons, fixed in `21d3513`**: the attendance fixture's runner clock and
+  `organization.config` residue, the overbooking policy's merge-without-reset, and a malformed foreign-org
+  appointment behind thirteen report-export teardown errors. The three `test_queue_priority.py` ids are
+  **not** diagnosed and are raised as **O-MP33-5**. **Run 67 is the check.**
+- Read with: `docs/implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` §15
+  (this window's runs, mechanism, fixes, updated open items) and register **§51**. Nothing here is ACCEPTED.
+- **Run 67** (`21d3513`) is the check §15.4 named, and it passed for three groups: **3 ids**, tail
+  `3 failed, 1723 passed, 3753 warnings` with **no errors**. 28 of run 65's 31 ids gone — 6 attendance,
+  9 overbooking, 13 report-export errors — and **none new**; the trajectory is **68 → 31 → 3**. G1, G2 and G4 are
+  therefore **fixed and VERIFIED on GitHub**. What remains is **G3**, three `test_queue_priority.py` ids with
+  reasons recorded and no diagnosis — **O-MP33-5**. The backend job is still red, so MP-33 is **not complete**,
+  and the day-coupling fix still awaits a run begun after 18:00 UTC.
+
+**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **39,676 B / 540
+lines**, the register **372,130 B / 3,601 lines** (§50.13–§50.16, §51.1–§51.7), and this index **495,770 B / 5,068
+lines before this note was appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was
+added, moved, renamed or deleted and no migration-manifest entry arises.
+
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 
