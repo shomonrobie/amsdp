@@ -1295,6 +1295,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_Q1_Q6_V1.0.md` | 9,599 | You need the authority behind the platform-administration boundary, denial auditing, the notification-worker acceptance, the limitations-report correction, the CI pipeline, or the handling of owner-controlled documents | — |
 | `AMSDP_MP-23_Operational_Reports_Decision_Brief_V1.0.md` | 6,437 | Before answering MP-23, or when asking why BR §43 was not implemented without a decision. Options A/B/C with scope, dependencies, effect on **M-7** and risks. **Answered 2026-11-26 — Option A** | — |
 | `AMSDP_Owner_Decisions_26_November_2026_V1.0.md` | 11,482 | Before touching operational reporting (MP-23), the voice-pack admin UI (MP-04) or browser-based voice-pack upload (MP-47): it records **MP-23 Option A**, **MP-04 Option B**, the PO-05 supersession **for MP-04 only**, the two definitions adopted for "queue activity" and "utilisation", what each decision does **not** authorise, plus **§5** status cross-reference and **§7 = PO-D1 Option C** (browser upload is its own package, MP-47) | — |
+| `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 19,684 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **PROPOSED, not approved, nothing implemented; O-MP33-7 stays OPEN** | — |
+
 
 ---
 
@@ -5167,4 +5169,36 @@ lines** (§52 added); the MP-33 report unchanged at **58,469 B / 773 lines**; th
 before this revision's row and note were added. The `.md` count under `docs/` moves **220 → 221** — one file added,
 none moved, renamed or deleted, so **no migration-manifest entry arises**.
 
+
+
+**Sixth addendum, 1 December 2026 — O-MP33-7 answered with a design, not an edit: the delivery record must outlive the queue entry.**
+
+- **The direction.** The Product Owner has ruled that `queue_announcement_deliveries` is preserved as historical
+  operational record: no `ON DELETE CASCADE`, and no deletion of delivery rows in organisation or queue-entry
+  cleanup. The agent was told to investigate nullable + `ON DELETE SET NULL` and to document it **before** any
+  schema, migration or cleanup change. **O-MP33-7 stays OPEN** pending that review.
+- **The recommendation** (`decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md`):
+  **Option A — `queue_entry_id` nullable with `ON DELETE SET NULL`**, plus `ondelete="SET NULL"` on the ORM column.
+  Four alternatives are rejected on evidence, including the two the direction excludes.
+- **The decisive evidence.** The queue-entry identity is already *inside* the record: `call_event_id` is
+  `qce:<entry id>:<history index>` (`backend/queuing/events.py:23`). Clearing the foreign key loses only the
+  database's guarantee that the entry still exists — which is exactly the guarantee a preserved-record table cannot
+  hold. Org/branch, language, voice pack and version, transport, requester and role, requested-at, status, outcome,
+  reason and outcome-at all survive; the table never held patient data, so the survivor becomes *less* identifying.
+- **The migration it would need, described and not created.** One guarded revision after the single head
+  `b8e4c1a7d930`: read the unnamed FK from the inspector (never assume `…_queue_entry_id_fkey`), drop `NOT NULL` if
+  `attnotnull`, drop and re-add the FK with `ondelete='SET NULL'` when `pg_constraint.confdeltype` is not `'n'`, and
+  touch nothing else — no index change, no backfill, no delete. Downgrade refuses once any row is `NULL`. Proof of
+  behaviour belongs on a disposable test database, not on `amsdp` (`.clinerules` §13.5).
+- **A defect recorded, not fixed.** `models.py:1024` cites “the W2 reliability report, section 5.3”; that report has
+  no §5.3 (its §5 is “Refresh design and its trade-offs”). Repointing the citation to Business Rules §39.8
+  (`docs/product/AMSDP_Business_Rules_V1.0.md:914–916`) is part of the approval.
+- **Read with**: register §53. **Nothing was implemented** — no schema edit, no migration, no model change, no change
+  to `purge_org` or any fixture. The brief is a PROPOSAL and claims neither TESTED nor VERIFIED. **O-MP33-4 remains
+  open, MP-33 remains OPEN, and nothing is ACCEPTED.**
+
+**Sizes re-measured for this addendum**: the new brief **19,684 B / 242 lines**; the register **389,273 B / 3,755
+lines** (§53 added); this index **507,520 B / 5,172 lines** before this addendum and its `decisions/` row were added.
+The `.md` count under `docs/` moves **221 → 222** — one file added, none moved, renamed or deleted, so **no
+migration-manifest entry arises**.
 

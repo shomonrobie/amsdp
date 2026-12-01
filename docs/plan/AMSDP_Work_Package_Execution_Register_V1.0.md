@@ -3703,3 +3703,53 @@ MP-33 is still not ACCEPTED.
 
 <!-- §52 appended 2026-12-01. §1–§51 preserved unedited. -->
 
+
+## §53 — 2026-12-01, O-MP33-7 answered with a design, not an edit: the delivery record must outlive the queue entry
+
+**Task:** `AMSDP-OMP33-7-DESIGN-2026-12-01`. §1–§52 preserved unedited.
+
+**What the Product Owner decided.** `queue_announcement_deliveries` is to be **preserved as historical operational
+record**: no `ON DELETE CASCADE`, and no deletion of delivery rows during organisation or queue-entry cleanup. The
+agent was directed to investigate whether `queue_entry_id` can safely become nullable with `ON DELETE SET NULL`, and
+to set out that design **before** any schema, migration or cleanup change — with **O-MP33-7 left OPEN** pending
+review.
+
+**What was done.** A decision brief, `docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md`
+(19,684 B / 242 lines), which answers the five criteria from the code rather than from memory:
+
+- **Constraints and indexes** — one foreign key, unnamed in its creating migration, so its live name must be
+  discovered from the inspector and not assumed; no unique/check/pk depends on the column; the `UNIQUE
+  (call_event_id)` claim mechanism is untouched; `idx_queue_announcement_entry` needs no change because a Postgres
+  B-tree already omits all-NULL keys. Postgres cannot amend a delete rule in place, so the revision must drop and
+  re-add the constraint, and `confdeltype` (`'a'` today, `'n'` after) gives it an idempotency read.
+- **Historical sufficiency — the decisive finding** — the entry identity is already *inside* the record:
+  `call_event_id` is `qce:<entry id>:<history index>` (`queuing/events.py:23`). Clearing the foreign key therefore
+  loses only the database's guarantee that the entry still exists, which is precisely the guarantee a
+  preserved-record table cannot have.
+- **Ownership and purge** — `organization_id` is `NOT NULL` and untouched, tenant scoping never consults the entry,
+  and `purge_org` would stop being blocked without learning anything about announcements. The rule belongs in the
+  schema, not in a helper.
+- **Audit, privacy, retention** — the table stores no patient data and the entry was its only route to one, so
+  `SET NULL` makes the survivor less identifying; `audit_events` holds its own copy of both identifiers and stays
+  append-only; and Business Rules §39.8 (Part IX, *Expiry and suspension*, `:914–916`) forbids automatic purging
+  until a retention policy exists, so no sweeper is proposed for these rows.
+- **Queries and tests** — five readers found by recursive search, none of which needs the field non-null; the
+  frontend never reads it; the three test assertions read it while the entry exists.
+
+**Recommendation:** Option A, nullable + `ON DELETE SET NULL`, with the `ondelete` also declared on the ORM column,
+a `NULL`-refusing downgrade, and behavioural proof on a disposable test database rather than on `amsdp`. Four
+alternatives are recorded and rejected on evidence, including the two the direction excludes.
+
+**Defect found while reading, recorded and not fixed.** `models.py:1024` cites “the W2 reliability report,
+section 5.3” for retention; that report has no §5.3 — its §5 is “Refresh design and its trade-offs”. Whether the
+citation is repointed at Business Rules §39.8 or at the migration docstring is part of the approval.
+
+**Nothing was implemented.** No schema edit, no migration file, no model change, no change to `purge_org`, no fixture
+change, no data touched. The brief is a PROPOSAL and claims neither TESTED nor VERIFIED. **O-MP33-7 stays OPEN.**
+O-MP33-6 is unaffected and its CI half is still pending; O-MP33-4 is still the reason MP-33 is open.
+
+**Report:** `docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md`. Docs Index sixth
+addendum records it; the `.md` count under `docs/` moves 221 → 222.
+
+<!-- §53 appended 2026-12-01. §1–§52 preserved unedited. -->
+
