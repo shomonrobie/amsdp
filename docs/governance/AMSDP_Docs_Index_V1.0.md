@@ -5071,9 +5071,10 @@ moved, renamed or deleted and no migration-manifest entry arises.
 - **Run 71** (`555b14d`) is the first run containing O-MP33-5's three fixes (run 70, `aaa1961`, was cancelled by the
   push that followed it) and returned **one** id where run 67 had three — the survivor failing for a **new** reason,
   `assert 2 == 3` on the distinct positions. **Run 72** (`467ade3`) was green on the same product code, which is
-  precisely why a green run could not close an intermittent id. **Run 73** (`5c5790d`) is green with the mechanism
-  and its deterministic test: **backend and frontend both green, twice consecutively.** O-MP33-1 is closed for the
-  backend job — 68 → 31 → 3 → 1 → **0** (runs 64, 65, 67, 71, 73).
+  precisely why a green run could not close an intermittent id. **Runs 73** (`5c5790d`) **and 74** (`251993c`) are
+  green with the mechanism and its deterministic test: **backend and frontend green three runs in a row**, 74 being a
+  docs-only repeat of 73's product tree. O-MP33-1 is closed for the backend job — 68 → 31 → 3 → 1 → **0** (runs 64,
+  65, 67, 71, 73).
 - **O-MP33-5 CLOSED**, three ids and three different classes, each diagnosed before editing and none weakened: a
   **fixture** defect (since PO-RBAC-01 `staff_doctor_assignments` is authoritative and `f8a1b2c3d4e5` backfilled it,
   so a test writing only the legacy `doctor_id` had an empty effective scope and the route's 404 was *correct*), a
@@ -5094,8 +5095,8 @@ moved, renamed or deleted and no migration-manifest entry arises.
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §51.9. **MP-33 is still not complete and nothing is
   ACCEPTED**: backend green, frontend green and regression coverage hold, the divergent-window proof does not.
 
-**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **54,354 B / 720 lines**,
-the register **377,352 B / 3,650 lines** (§51.9 added), and this index **495,981 B / 5,070 lines before this note was
+**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **54,760 B / 723 lines**,
+the register **377,460 B / 3,651 lines** (§51.9 added), and this index **495,981 B / 5,070 lines before this note was
 appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was added, moved, renamed or deleted and
 no migration-manifest entry arises.
 

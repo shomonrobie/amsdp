@@ -3625,8 +3625,9 @@ both decisions read before either wrote — and run 72 went **green on the same 
 could not close it. `5c5790d` takes a transaction-scoped advisory lock on `(organization_id, doctor_id, date)` before
 anything is read (`_serialise_queue_decisions`), keeps the ordered row lock as the second line, and adds
 `test_a_second_decision_on_the_same_queue_waits_for_the_first`, which fails on the old code whatever the scheduler
-does. **Runs 72 (`467ade3`) and 73 (`5c5790d`) were both green** — backend and frontend — so the id is absent twice
-consecutively and the second green carries the mechanism. O-MP33-1 is closed for the backend job (68 → 31 → 3 → 1 →
+does. **Runs 72 (`467ade3`), 73 (`5c5790d`) and 74 (`251993c`) were all green** — backend and frontend — so the id is
+absent three times consecutively; 73 carries the mechanism, and 74 is a docs-only repeat of 73's product tree and
+hence the third sample an intermittent id needs. O-MP33-1 is closed for the backend job (68 → 31 → 3 → 1 →
 0). **O-MP33-4** gained `555b14d` (`test_facility_doctor`'s weekday now comes from `operational_today`, and
 `test_sequence4` needed nothing because it imports `TODAY` from `test_sequence3`) plus
 `tests/test_facility_clock.py` (13 tests, no database: frozen instants at 19:30 and 06:00 UTC, the 17/18/23 UTC

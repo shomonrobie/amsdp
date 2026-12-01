@@ -654,17 +654,20 @@ at 09:00 UTC. The procedure is to dispatch or push on `hackathon-mvp` inside tha
 | 71 | `555b14d` | success | **failure** | **1** | the first run containing G3's three fixes: 3 → 1, and the survivor failed for a **new** reason (`2 == 3`) |
 | 72 | `467ade3` | success | **success** | **0** | green, but on diagnostic-only changes to the product |
 | 73 | `5c5790d` | success | **success** | **0** | green with the advisory lock **and** its deterministic test |
+| 74 | `251993c` | success | **success** | **0** | documentation only — a genuine third sample of run 73's product code |
 
-Runs 72 and 73 are consecutive greens on two different commits, so the id is absent twice in a row and the second
-green contains the mechanism the first did not. Exact pytest tails are not quoted for 72 and 73: the job log needs
-authentication this session does not have, and the reason channel (§15.3) publishes only on failure — an invented
-tail would be worse than an absent one.
+Runs 72, 73 and 74 are three consecutive greens, and 73 and 74 exercise the mechanism the 71-failure did not. Run 74
+is docs-only, so it measures exactly run 73's product tree: the third sample is what an intermittent id needs more
+than one passing run. The commit that carries *this* note is also docs-only and its own run is deliberately not
+recorded — chasing each documentation run would never terminate. Exact pytest tails are not quoted for 72–74: the job
+log needs authentication this session does not have, and the reason channel (§15.3) publishes only on failure — an
+invented tail would be worse than an absent one.
 
 ### 16.5 The §15.5 table, updated
 
 | ID | Status after this window |
 |---|---|
-| **O-MP33-1** | **CLOSED for the backend job.** 68 → 31 → 3 → 1 → **0** (runs 64, 65, 67, 71, 73). The backend job is green |
+| **O-MP33-1** | **CLOSED for the backend job.** 68 → 31 → 3 → 1 → **0** (runs 64, 65, 67, 71, 73), and green again in 74. The backend job is green |
 | **O-MP33-2** | **CLOSED** (unchanged — `67f8b6f` cap, `c3d0a42` reasons) |
 | **O-MP33-4** | **Mechanism fixed and pinned**: `1e629b6` + `555b14d` + `test_facility_clock.py`. **End-to-end PENDING** a run begun 18:00–24:00 UTC |
 | **O-MP33-5** | **CLOSED.** Three ids, three classes, all diagnosed before editing: fixture (`_seed`/`_purge` + new regression), product (deadlock, then lost update → advisory lock + deterministic test), test isolation (`_reset_priority_policy`) |
@@ -673,8 +676,8 @@ tail would be worse than an absent one.
 
 ### 16.6 What is verified, and what is not
 
-- **VERIFIED on GitHub**: the backend job green in runs 72 and 73 (independent artefact: the workflow run list); the
-  frontend job green in both.
+- **VERIFIED on GitHub**: the backend job green in runs 72, 73 and 74 (independent artefact: the workflow run list);
+  the frontend job green in all three.
 - **VERIFIED by a test that cannot pass by luck**: the advisory lock serialises two decisions on one queue-day.
 - **TESTED locally**: `py_compile` on both files, the 46 `test_queue_priority_contract.py` tests (the `ORDER BY`
   contract the lock must satisfy) and the 13 `test_facility_clock.py` tests — **59 passed**.
