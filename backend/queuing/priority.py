@@ -38,6 +38,20 @@ worse than no priority feature at all.  Nothing in this module adds an
 ``ORDER BY``.  Assigning priority writes a *position*, exactly like a reorder, and
 every reader keeps the one ordering it already had.
 
+Why the lock covers the whole day queue, in one statement
+---------------------------------------------------------
+Two priority requests for *different* entries of the same doctor's queue must both
+succeed.  When the first statement locked that one entry and the second locked the
+whole queue, two concurrent callers could take their locks in opposite orders — A
+holding entry 2 and waiting for entry 3, B holding entry 3 and waiting for entry 2
+— and PostgreSQL resolved the deadlock by killing one of the two transactions, so
+one caller got an error instead of a decision.  The route therefore decides scope
+*without* a lock and then locks the doctor's whole day queue with a single
+``FOR UPDATE`` in the queue's own display order (``position``, ``created_at``,
+``id``): concurrent callers whose statements overlap see the same positions, walk
+the same rows in the same order, and the second waits for the first instead of
+dying — then reads the positions the first one committed.
+
 What is deliberately **not** touched
 ------------------------------------
 * appointment ``status``, ``appointment_date``, slot or token — BR §27.4/§27.6:
@@ -293,17 +307,22 @@ def _require_reorder(session, auth: AuthContext) -> None:
 # Scope
 # ---------------------------------------------------------------------------
 
-def _locked_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
-    """Lock and scope one entry; cross-tenant/branch/doctor is a 404.
+def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
+    """Scope one entry; cross-tenant/branch/doctor is a 404.
 
-    Locks the row (``FOR UPDATE``) so two concurrent priority requests for the
-    same entry cannot both decide it is unprioritised and both write a level plus
-    a position history entry.
+    Decided **without** a lock: the lock is taken afterwards, over the doctor's
+    whole day queue in one ordered statement (:func:`_lock_day_queue`).  Locking
+    the entry first and the queue second is what let two concurrent requests take
+    their locks in opposite orders and deadlock — see the module docstring.
+
+    Nothing is written here, so the answer is the same one the old locked read
+    gave: a foreign entry id, a foreign branch and a foreign doctor are all the
+    same non-disclosing 404, each recorded once.
     """
     entry = session.query(QueueEntry).filter(
         QueueEntry.id == entry_id,
         QueueEntry.organization_id == auth.organization_id,
-    ).with_for_update().first()
+    ).first()
     if entry is None:
         _denied(session, auth, status_code=404,
                 reason="queue entry not found",
@@ -320,20 +339,45 @@ def _locked_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
     return entry
 
 
-def _active_queue(session, entry: QueueEntry) -> list:
-    """The doctor's live queue for that day, in display order, locked.
+def _lock_day_queue(session, entry: QueueEntry) -> list:
+    """Lock every row of that doctor's day queue in one ordered statement.
 
-    Scope matches token allocation (``doctor_id`` + ``date`` + organization),
-    not the branch-filtered UI view: positions are per doctor, and reordering a
-    subset would collide with the rows the caller cannot see.
+    The order is the queue's own — ``position``, then ``created_at``, then ``id``
+    — and it does two jobs at once.  It is still *only* position that orders the
+    queue (nothing here sorts by priority), and it is what makes the statement
+    safe to run concurrently: PostgreSQL locks rows in the order it returns them,
+    so two callers whose statements overlap see the same committed positions,
+    walk the same rows in the same order, and wait for each other on the first
+    contended row.  Taking one lock per request in request order — entry first,
+    queue second — is what let two callers form a cycle and left one of them dead.
+
+    ``id`` is the tie-break that makes two rows sharing a position sort the same
+    way for every caller.  Every status is locked, not only the live ones: an
+    entry that has since finished must still be read under the lock to be refused
+    as finished (422) rather than reported missing (404).
+
+    ``populate_existing`` because :func:`_scoped_entry` has already put these rows
+    in the session's identity map, and the values that matter from here on are the
+    ones a concurrent caller may just have committed.
     """
     rows = session.query(QueueEntry).filter(
         QueueEntry.organization_id == entry.organization_id,
         QueueEntry.doctor_id == entry.doctor_id,
         QueueEntry.date == entry.date,
-        QueueEntry.status.in_(ACTIVE_STATUSES),
-    ).order_by(QueueEntry.position, QueueEntry.created_at).with_for_update().all()
+    ).order_by(QueueEntry.position, QueueEntry.created_at, QueueEntry.id
+               ).with_for_update().populate_existing().all()
     return list(rows)
+
+
+def _live(rows) -> list:
+    """The live rows of the locked queue, in the order the lock returned them.
+
+    Scope matches token allocation (``doctor_id`` + ``date`` + organization), not
+    the branch-filtered UI view: positions are per doctor, and reordering a subset
+    would collide with the rows the caller cannot see.  Filtering a sorted list
+    keeps the sort, so this adds no second ordering authority.
+    """
+    return [row for row in rows if row.status in ACTIVE_STATUSES]
 
 
 def _policy_for(session, auth: AuthContext) -> str:
@@ -368,7 +412,15 @@ def set_priority(entry_id: str, data: PriorityRequest,
     session = SessionFactory()
     try:
         _require_reorder(session, auth)
-        entry = _locked_entry(session, auth, entry_id)
+        entry = _scoped_entry(session, auth, entry_id)
+        locked = _lock_day_queue(session, entry)
+        entry = next((row for row in locked if row.id == entry.id), None)
+        if entry is None:
+            # Gone between the scope read and the lock.  Still a non-disclosing
+            # 404, recorded like every other refusal.
+            _denied(session, auth, status_code=404,
+                    reason="queue entry not found",
+                    detail="queue entry not found", entry_id=entry_id)
         try:
             action = parse_action(data.action)
             reason = normalise_reason(data.reason)
@@ -383,7 +435,7 @@ def set_priority(entry_id: str, data: PriorityRequest,
                     entry=entry)
 
         policy = _policy_for(session, auth)
-        ordered = _active_queue(session, entry)
+        ordered = _live(locked)
         index = next((i for i, row in enumerate(ordered) if row.id == entry.id),
                      None)
         if index is None:

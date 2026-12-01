@@ -27,6 +27,7 @@ because a skipped test would let the report claim a coverage it does not have.
 import os
 import sys
 import threading
+import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -36,7 +37,8 @@ from fastapi.testclient import TestClient
 from common.database import SessionFactory
 from common.models import (Appointment, AuditEvent, Doctor, DoctorBranch,
                            Organization, Patient, QueueEntry,
-                           StaffCapabilityGrant, StaffUser)
+                           StaffCapabilityGrant, StaffDoctorAssignment,
+                           StaffUser)
 from common.timeutil import operational_today
 from queuing.main import app
 
@@ -86,6 +88,13 @@ def _purge():
         s.query(StaffCapabilityGrant).filter(
             StaffCapabilityGrant.organization_id.in_(orgs)).delete(
                 synchronize_session=False)
+        # PO-RBAC-01: the assignment rows are this suite's business rows, and they
+        # carry a foreign key to both the staff user and the doctor, so they have to
+        # go before either.  Leaving one behind would also hand the next test a
+        # doctor scope it never asked for.
+        s.query(StaffDoctorAssignment).filter(
+            StaffDoctorAssignment.organization_id.in_(orgs)).delete(
+                synchronize_session=False)
         s.query(StaffUser).filter(StaffUser.organization_id.in_(orgs)).delete(
             synchronize_session=False)
         s.query(DoctorBranch).filter(DoctorBranch.branch_id.in_(
@@ -95,8 +104,39 @@ def _purge():
         s.commit()
 
 
+def _reset_priority_policy():
+    """Return this module's organizations to the facility default policy.
+
+    ``test_flag_only_records_the_flag_and_moves_nobody`` changes the *product*
+    configuration to prove BR §28.6, and nothing used to put it back: the two
+    tests that follow it then ran under ``flag_only``, so a priority call
+    returned 200 while moving nobody and the staff list kept its old order —
+    run 69's third failure, silently, because both are legitimate outcomes of
+    that policy.  The organizations belong to this module, so the baseline is
+    reset here rather than in the test that changes it, and the reset also heals
+    a database a crashed earlier run left in the changed state.
+    """
+    with SessionFactory() as s:
+        for org_id in (ORG, ORG_B):
+            org = s.query(Organization).filter(Organization.id == org_id).first()
+            if org is None:
+                continue
+            config = dict(org.config or {})
+            block = dict(config.get("queue_config") or {})
+            if "priority_policy" not in block:
+                continue
+            block.pop("priority_policy")
+            if block:
+                config["queue_config"] = block
+            else:
+                config.pop("queue_config", None)
+            org.config = config
+        s.commit()
+
+
 def _seed():
     global TODAY
+    _reset_priority_policy()
     support.ensure_org(ORG)
     support.ensure_org(ORG_B)
     support.ensure_branch(BR, ORG)
@@ -119,9 +159,17 @@ def _seed():
     with SessionFactory() as s:
         # The doctor and the assistant are assigned to DOC, so a foreign entry is
         # invisible to them (RBAC-R3 / C2) — including through this new route.
+        # PO-RBAC-01: ``staff_doctor_assignments`` is the authoritative scope and
+        # is what ``get_current_user`` reads once the table exists; the legacy
+        # column is kept in step the way migration f8a1b2c3d4e5 backfilled it, but
+        # writing it alone grants nothing — run 69's ``404 == 200``, where the
+        # fixture believed it had assigned a doctor and the request disagreed.
         for username in (DOCTOR, ASSISTANT):
             row = s.query(StaffUser).filter(StaffUser.username == username).first()
             row.doctor_id = DOC
+            s.add(StaffDoctorAssignment(
+                id=f"prio-assign-{username}", staff_user_id=row.id,
+                doctor_id=DOC, organization_id=ORG, status="active"))
         day = operational_today(s, ORG)
         TODAY = day
         s.add(Appointment(id=APPT, organization_id=ORG, branch_id=BR,
@@ -327,11 +375,14 @@ def test_an_entry_in_another_branch_of_the_same_tenant_is_404():
 
 
 def test_a_granted_doctor_may_prioritise_their_own_patient_only():
-    """A staff-level grant widens the capability, never the doctor scope."""
+    """A staff-level grant widens the capability, never the doctor scope.
+
+    The doctor's scope comes from the assignment ``_seed`` writes, not from the
+    grant: without it this same request is a 404 (see the test below).
+    """
     support.ensure_user(DOCTOR, "doctor", ORG, BR)
     with SessionFactory() as s:
         doctor = s.query(StaffUser).filter(StaffUser.username == DOCTOR).first()
-        doctor.doctor_id = DOC
         s.add(StaffCapabilityGrant(id="prio-grant-1", organization_id=ORG,
                                    staff_user_id=doctor.id,
                                    capability="queue.reorder", status="active",
@@ -349,6 +400,30 @@ def test_a_granted_doctor_may_prioritise_their_own_patient_only():
                          priority_level=0, priority_history=[]))
         s.commit()
     assert _post("prio-foreign", DOCTOR).status_code == 404
+
+
+def test_a_granted_doctor_without_an_assignment_still_sees_nothing():
+    """PO-RBAC-01: the capability alone never widens the doctor's scope.
+
+    The mirror of the test above, and the regression guard for run 69's
+    ``404 == 200``: same grant, same request, but the assignment is revoked.  A
+    revoked row stays on the table for the audit trail and is excluded by
+    ``status``, so this also proves revocation is read live rather than cached.
+    """
+    support.ensure_user(DOCTOR, "doctor", ORG, BR)
+    with SessionFactory() as s:
+        doctor = s.query(StaffUser).filter(StaffUser.username == DOCTOR).first()
+        s.add(StaffCapabilityGrant(id="prio-grant-2", organization_id=ORG,
+                                   staff_user_id=doctor.id,
+                                   capability="queue.reorder", status="active",
+                                   granted_by=ADMIN))
+        for row in s.query(StaffDoctorAssignment).filter(
+                StaffDoctorAssignment.staff_user_id == doctor.id).all():
+            row.status = "revoked"
+        s.commit()
+    assert _post(Q2, DOCTOR).status_code == 404
+    assert _entry(Q2).priority_level == 0
+    assert [row.target_id for row in _audit("queue.priority.denied")] == [Q2]
 
 
 # ---------------------------------------------------------------------------
@@ -433,15 +508,29 @@ def test_a_priority_change_allocates_no_new_token():
 
 
 def test_two_concurrent_assignments_leave_a_unique_ordered_queue():
-    """The queue is locked for the decision, so two moves cannot collide."""
+    """The day queue is locked in one ordered statement, so two moves cannot collide.
+
+    Both requests must answer 200.  The list records each thread's outcome — and
+    a thread that raises records its traceback instead of vanishing — because a
+    missing result is not evidence of anything: run 69 reported ``[200]`` and
+    nothing else, which said a request had died but not why.  ``TestClient`` here
+    keeps server exceptions as 500 responses, so a failed request shows up as a
+    status rather than escaping the thread.
+    """
     results = []
 
     def assign(entry_id):
-        local = TestClient(app)
-        results.append(local.post(
-            f"/api/v1/queue/{entry_id}/priority",
-            json={"action": "assign", "reason": "concurrent emergency"},
-            headers=support.headers(RECEPT)).status_code)
+        local = TestClient(app, raise_server_exceptions=False)
+        try:
+            response = local.post(
+                f"/api/v1/queue/{entry_id}/priority",
+                json={"action": "assign", "reason": "concurrent emergency"},
+                headers=support.headers(RECEPT))
+        except Exception:                # pragma: no cover - diagnostic only
+            results.append((f"raised on {entry_id}",
+                            traceback.format_exc(limit=2)[-400:]))
+            return
+        results.append((response.status_code, response.text[:200]))
 
     threads = [threading.Thread(target=assign, args=(Q2,)),
                threading.Thread(target=assign, args=(Q3,))]
@@ -450,7 +539,8 @@ def test_two_concurrent_assignments_leave_a_unique_ordered_queue():
     for thread in threads:
         thread.join()
 
-    assert results.count(200) == 2, results
+    statuses = [status for status, _ in results]
+    assert statuses.count(200) == 2, results
     with SessionFactory() as s:
         rows = s.query(QueueEntry).filter(
             QueueEntry.organization_id == ORG,
