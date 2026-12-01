@@ -14,7 +14,10 @@ seeding story):
   ``audit_events`` trail, so removing them would rewrite history.  They are
   created once, idempotently, and reused.
 * **Owned business rows are purged** before each test by :func:`purge_org`, in
-  foreign-key order, and only for the organization the caller names.
+  foreign-key order, and only for the organization the caller names.  That
+  includes **both authority tables** — ``staff_capability_grants`` and
+  ``staff_doctor_assignments`` — because an authority row left behind is a scope
+  the next test did not ask for (O-MP33-6).
 * **Authentication is real**: :func:`headers` mints a signed JWT from a real
   ``staff_users`` row, so the tests exercise the same dependency chain
   (``common.auth.get_current_user`` → role → permission) as production.  No test
@@ -41,8 +44,9 @@ from common.database import SessionFactory                        # noqa: E402
 from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
                            DoctorBranch, Notification, Organization, Patient,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
-                           ScheduleSession, StaffCapabilityGrant, StaffUser,
-                           SymptomCatalog, TrackingToken)
+                           ScheduleSession, StaffCapabilityGrant,
+                           StaffDoctorAssignment, StaffUser, SymptomCatalog,
+                           TrackingToken)
 
 #: Password used by every user this module creates.
 PASSWORD = "testpass123"
@@ -332,6 +336,20 @@ def purge_org(org_id: str) -> None:
         # left behind would silently widen the next test's authority.
         s.query(StaffCapabilityGrant).filter(
             StaffCapabilityGrant.organization_id == org_id).delete(
+            synchronize_session=False)
+        # O-MP33-6: so is an explicit doctor assignment, and this one was missed.
+        # Since PO-RBAC-01 ``staff_doctor_assignments`` is authoritative and
+        # ``get_current_user`` never falls back to the legacy ``doctor.doctor_id``
+        # column, so a row left behind does not accidentally widen a scope — it
+        # *guarantees* one.  Run 67's third id (``test_queue_priority``) was the
+        # mirror image of this: a fixture that wrote only the legacy column while
+        # the effective scope was empty, and the route's 404 was correct.  A
+        # module that seeds its own assignment through this helper inherits
+        # whatever an earlier module left, which is the same class of untruth.
+        # Deleted here, before the doctor and staff-user rows, because it
+        # references both by foreign key.
+        s.query(StaffDoctorAssignment).filter(
+            StaffDoctorAssignment.organization_id == org_id).delete(
             synchronize_session=False)
         s.query(Notification).filter(
             Notification.organization_id == org_id).delete(
