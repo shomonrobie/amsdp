@@ -3753,3 +3753,88 @@ addendum records it; the `.md` count under `docs/` moves 221 → 222.
 
 <!-- §53 appended 2026-12-01. §1–§52 preserved unedited. -->
 
+
+## §54 — O-MP33-7 implemented: the announcement delivery record outlives its queue entry (2026-12-01)
+
+**Product Owner decision received.** *"I approve Option A in principle: make
+`queue_announcement_deliveries.queue_entry_id` nullable and change its foreign-key deletion behaviour to
+`ON DELETE SET NULL`. The objective is to preserve announcement delivery history when its associated queue entry is
+deleted."* Ten implementation conditions followed; implementation and permitted tests were authorised, with an
+explicit stop before applying the migration to the running Ubuntu database.
+
+**What was implemented.** Five files, and nothing else:
+
+| File | Size | What |
+|---|---:|---|
+| `backend/alembic/versions/c9a2f4b8d1e7_announcement_delivery_entry_set_null.py` | 11,673 B / 256 lines | new revision, `down_revision = 'b8e4c1a7d930'`; nullable column + `SET NULL` delete rule, both guarded by catalogue reads; downgrade refuses while a NULL reference exists |
+| `backend/common/models.py` | — | column nullable with `ondelete="SET NULL"` (`:1046–1049`); docstring records what a NULL means and cites **BR §39.8** (`:1024–1037`) |
+| `backend/queuing/announcements.py` | — | docstring (`:37–43`), `_delivery_view` note (`:155–158`), explicit `None`-safe doctor/assistant guard (`:200–210`) |
+| `backend/tests/test_announcement_delivery_reference_contract.py` | 11,084 B / 245 lines | **17** source/schema tests — **run here, all passing** |
+| `backend/tests/test_announcement_delivery_set_null.py` | 12,281 B / 275 lines | **6** PostgreSQL behavioural tests — **collected, unexecuted here** |
+
+**The ten conditions, satisfied and evidenced.**
+
+1. `organization_id` **NOT NULL**, untouched — asserted by `test_the_tenant_key_stayed_not_null`.
+2. `call_event_id` **NOT NULL** and still the table's only `UNIQUE` column — `test_the_claim_identity_is_unchanged`.
+3. The foreign-key **name is discovered** from `pg_constraint` (`conname`, `confdeltype`, joined through `conkey`),
+   never assumed — `test_the_foreign_key_name_is_discovered_not_assumed`.
+4. A guarded migration **and** a matching ORM change exist; both steps read the catalogue first
+   (`attnotnull`, `confdeltype`), so a second `upgrade head` is a no-op. The chain resolves to **one head**,
+   `c9a2f4b8d1e7`: `alembic heads` and `scripts/que-006-w3-voice-config/check_migration_graph.py` (22 revisions) agree,
+   and `test_the_chain_has_exactly_one_head` computes the same fact from the revision modules.
+5. The **downgrade refuses** while a NULL reference exists: `_refuse_if_orphans` raises *before* any DDL
+   (`test_the_downgrade_refuses_before_it_changes_anything`; behavioural half in the PostgreSQL module).
+6. **No retention or deletion mechanism:** the migration runs no data statement (`op.execute` absent, no
+   `DELETE FROM`/`TRUNCATE`, no delete/purge call), and no module in `backend/` deletes delivery rows
+   (`test_no_retention_or_deletion_path_was_added`, `test_no_module_deletes_delivery_rows`).
+7. The invented **W2 §5.3** citation is gone; `models.py` now cites **Business Rules §39.8**
+   (`test_the_retention_reference_points_at_the_business_rules`).
+8. Every reader re-read: `_delivery_view` reports `null` (never `""`), the claim path cannot write a NULL, the
+   duplicate lookup is keyed on `call_event_id`, and the doctor/assistant scope check answers the same non-disclosing
+   **404** when the entry is gone. The frontend never reads the field at all.
+9. Behavioural tests are written against a **disposable** organization per test; they are **unexecuted on this
+   workstation** because no disposable PostgreSQL is reachable and §13.5 forbids `amsdp`/`amsdp_demo`. They run on CI,
+   which owns a PostgreSQL 16 service and applies `alembic upgrade head` before pytest.
+10. **Nothing was applied.** No `alembic upgrade` was run anywhere; no database was touched; nothing was sent to the
+    Ubuntu host.
+
+**Tests actually run, with real results.** `python -m pytest tests/test_announcement_delivery_reference_contract.py -q`
+→ **17 passed in 0.79s**. `--collect-only` on the PostgreSQL module → **6 collected**. `alembic heads` →
+`c9a2f4b8d1e7 (head)`. `python -m py_compile` on all five files → clean. **No other suite was run**, and the PostgreSQL
+suite was **not** executed here.
+
+**Status, kept distinct.** IMPLEMENTED (files exist and are reachable) · TESTED (17 contract tests, chain and one head)
+· **UNEXECUTED** (the six PostgreSQL tests) · **NOT VERIFIED** and **NOT APPLIED** (the migration has never executed)
+· **NOT ACCEPTED**. **O-MP33-7 stays OPEN** until a CI run is green and an approved application confirms
+`confdeltype = 'n'` with `attnotnull = false`.
+
+
+
+**Decisions taken inside the approval, stated rather than assumed.** (a) A NULL reference is reported as `null`, not
+normalised to `""` — the brief's open question — because `null` says *the entry is gone* while `""` would conflate that
+with *no id was ever recorded*; nothing consumes the field, and a test pins it. (b) The claim path is unchanged: it
+always writes a live `queue_entry_id`, so only a later entry deletion can produce a NULL. (c) `idx_queue_announcement_entry`
+is untouched — a PostgreSQL B-tree already omits all-NULL keys. (d) The behavioural tests keep their reference rows
+(organization, branch, doctor, staff users) because `audit_events` references them and the trail is append-only.
+
+**Observation recorded, not fixed.** `backend/queuing/tests/test_queue.py:109–118` clears
+`queue_announcement_deliveries` **globally** in an autouse fixture, because its deliveries referred to entries it was
+about to delete. The new delete rule makes that workaround unnecessary, but the fixture belongs to the QUE-006/W2 work
+package, is test-scope only, and is deliberately untouched here. Recorded so the next reader knows why it exists and
+that it can now be retired deliberately.
+
+**Documents written.** `docs/implementation/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Implementation_Report_V1.0.md`
+(17,411 B / 213 lines) and **§14 appended to** the decision brief, which now records the approval, the ten conditions and
+their status; the brief is **26,408 B / 314 lines** (was 19,684 B / 242). No document was moved, renamed or deleted, so
+no migration-manifest entry arises. The `.md` count under `docs/` moves **222 → 223** for the new report.
+
+**Not done, and why.** No migration applied (condition 10) · no retention or deletion mechanism (condition 6) · no change
+to `purge_org` or any fixture · no response-shape change beyond a nullable field · no product behaviour re-pointed ·
+no push: the O-MP33-4 window run is dispatched against `4a16577`, and publishing this package first would move remote
+HEAD and void the SHA match that run is being waited for (register §52, same sequencing rule).
+
+**Report:** `docs/implementation/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Implementation_Report_V1.0.md`.
+Governance and skill compliance: report §9 — `.clinerules` §1, §2 (schema/migration and backend rows), §3, §6, §7, §9,
+§11, §12, §13, §14; **no skill installed or claimed**.
+
+<!-- §54 appended 2026-12-01. §1–§53 preserved unedited. -->

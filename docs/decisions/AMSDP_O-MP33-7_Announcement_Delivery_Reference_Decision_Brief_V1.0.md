@@ -1,7 +1,7 @@
 # AMSDP O-MP33-7 — Announcement Delivery Records, the Queue-Entry Reference, and the Retention Decision
 
 **Version 1.0 — 1 December 2026**
-**Status: DESIGN PROPOSAL — awaiting Product Owner approval. Nothing in it is implemented.**
+**Status: APPROVED IN PRINCIPLE by the Product Owner on 1 December 2026, and IMPLEMENTED as code and migration (§14) — UNVERIFIED against PostgreSQL and NOT applied to any database. O-MP33-7 remains OPEN.**
 **Author:** Cline (agent). **Supersedes:** nothing; this is the first document on the subject.
 
 ---
@@ -239,4 +239,76 @@ database half is awaiting CI; it is unaffected by this brief.
   code itself; no skill is claimed.
 - **Evidence standard**: every claim above is a file path with a line number read in this session. No test was run,
   because the brief changes no executable behaviour; the migration it describes is not written, so nothing here is
-  TESTED or VERIFIED and neither is claimed. **Status: PROPOSAL — awaiting approval.**
+  TESTED or VERIFIED and neither is claimed. **Status at the time of writing: PROPOSAL — awaiting approval;
+  superseded by §14 (approved in principle and implemented as code, still unverified).**
+
+---
+
+## 14. Product Owner decision (1 December 2026), and what was implemented against it
+
+**Decision, recorded faithfully:** *"I approve Option A in principle: make
+`queue_announcement_deliveries.queue_entry_id` nullable and change its foreign-key deletion behaviour to
+`ON DELETE SET NULL`. The objective is to preserve announcement delivery history when its associated queue entry is
+deleted."* Implementation was authorised, with permission to run permitted tests, and an explicit stop before
+applying the migration to the running Ubuntu database.
+
+The ten conditions, each with where it is satisfied and how far it is verified:
+
+| # | Condition | Where it is satisfied | Status |
+|---|---|---|---|
+| 1 | Preserve `organization_id` as NOT NULL | `models.py:1044` unchanged; the migration never touches it; `test_the_tenant_key_stayed_not_null` | IMPLEMENTED, TESTED (source) |
+| 2 | Preserve `call_event_id` and its uniqueness | `models.py:1035` unchanged; the `UNIQUE` constraint is untouched; `test_the_claim_identity_is_unchanged` | IMPLEMENTED, TESTED (source) |
+| 3 | Discover the actual FK name from catalogue metadata | `_FK_QUERY` reads `pg_constraint.conname`/`confdeltype` joined through `conkey` (`:126–135`), `_foreign_key` (`:164–186`); `test_the_foreign_key_name_is_discovered_not_assumed` | IMPLEMENTED, TESTED (source) |
+| 4 | Guarded Alembic migration + matching ORM change | `alembic/versions/c9a2f4b8d1e7_announcement_delivery_entry_set_null.py` (`down_revision = 'b8e4c1a7d930'`, one head, both steps read the catalogue first); `models.py:1046–1049` | IMPLEMENTED, TESTED (chain), **UNVERIFIED on PostgreSQL** |
+| 5 | Downgrade refuses while NULL `queue_entry_id` values exist | `_refuse_if_orphans` (`:195–209`) called first in `downgrade` (`:245`); `test_the_downgrade_refuses_before_it_changes_anything` | IMPLEMENTED, TESTED (source), behavioural **UNEXECUTED** |
+| 6 | No automatic retention or deletion mechanism | no data statement (`op.execute` absent) and no delete/purge call; `test_no_retention_or_deletion_path_was_added`, `test_no_module_deletes_delivery_rows` | HELD, TESTED (source) |
+| 7 | Correct the W2 §5.3 reference to Business Rules §39.8 | `models.py:1024–1025` cites **§39.8**; `test_the_retention_reference_points_at_the_business_rules` | FIXED, TESTED (source) |
+| 8 | Verify all affected readers and the doctor/assistant 404 | `announcements.py:155–158` (a NULL is reported as `null`, not `""`), `:200–210` (no entry ⇒ the same non-disclosing 404); behavioural proof `test_the_doctor_gets_the_non_disclosing_404_once_the_entry_is_gone` | IMPLEMENTED, TESTED (source), behavioural **UNEXECUTED** |
+| 9 | Behavioural tests on a **disposable** PostgreSQL database | `backend/tests/test_announcement_delivery_set_null.py` — six tests, a throwaway organization each, reference rows kept because `audit_events` needs them | **UNEXECUTED** here; runs on CI |
+| 10 | Do not run the migration against `amsdp` or deploy it without separate approval | no `alembic upgrade` was run at all; `alembic heads` is offline; nothing was sent to the Ubuntu host | HELD |
+
+**What changed, and nothing else** (sizes measured after the edits):
+
+- `backend/alembic/versions/c9a2f4b8d1e7_announcement_delivery_entry_set_null.py` — **11,673 B / 256 lines**, new.
+- `backend/common/models.py` — the column (`:1046–1049`) and the docstring (`:1024–1037`, which now also records what
+  a NULL reference means).
+- `backend/queuing/announcements.py` — the module docstring (`:37–43`), the `_delivery_view` note (`:155–158`) and the
+  explicit `None`-safe doctor/assistant guard (`:200–210`). No route, permission, audit action or response field was
+  added or removed.
+- `backend/tests/test_announcement_delivery_reference_contract.py` — **11,084 B / 245 lines**, 17 source/schema tests,
+  all passing on the workstation.
+- `backend/tests/test_announcement_delivery_set_null.py` — **12,281 B / 275 lines**, 6 PostgreSQL tests, unexecuted here.
+- **No** change to `tests/amsdp_test_support.py`, any fixture, the indexes, `organization_id`, `call_event_id`, the
+  claim SQL, the retention policy or the frontend.
+
+**Decisions taken inside the approval (agent, stated rather than assumed).**
+
+1. **`queue_entry_id` is reported as `null`, not normalised to `""`.** This brief left that open. `null` says "the
+   entry is gone"; `""` would conflate that with "no id was ever recorded". Nothing reads the field, so no consumed
+   behaviour changes, and the choice is pinned by a test.
+2. **The claim path is unchanged.** It still writes a real `queue_entry_id` (`announcements.py:282`); only a *later*
+   entry deletion can produce a NULL.
+3. **`idx_queue_announcement_entry` stays.** A PostgreSQL B-tree already omits all-NULL keys, and dropping it would
+   remove a lookup the live rows use.
+4. **The behavioural tests keep reference rows** (organization, branch, doctor, staff users) instead of deleting them,
+   because `audit_events` references them and the trail is append-only.
+
+**Status, in the §7 vocabulary of the evidence standard.**
+
+- **IMPLEMENTED** — the migration, the model column, the reader guard, the contract tests and the behavioural tests all
+  exist and are reachable in this tree.
+- **TESTED** — the 17 contract tests pass on the workstation (`17 passed`). The chain resolves to exactly one head,
+  `c9a2f4b8d1e7`, from two independent artefacts: `alembic heads`, and
+  `scripts/que-006-w3-voice-config/check_migration_graph.py` reporting 22 revisions with one head.
+- **UNEXECUTED** — the six PostgreSQL behavioural tests. No disposable database is reachable from this workstation and
+  `.clinerules` §13.5 forbids pointing them at `amsdp`/`amsdp_demo`; they run on CI, which owns a disposable
+  PostgreSQL service and applies `alembic upgrade head` before pytest.
+- **NOT VERIFIED**, **NOT ACCEPTED** and **NOT APPLIED** to any database — the migration has never executed anywhere.
+  **O-MP33-7 stays OPEN** until a CI run is green *and* a live catalogue read confirms `confdeltype = 'n'` with
+  `attnotnull = false` on a database where it was deliberately applied.
+
+**What this still does not do.** It creates no retention policy (BR §39.8 remains the rule: nothing is purged
+automatically), it re-points no product behaviour, and it does not close MP-33 — O-MP33-4's window run and O-MP33-6's
+CI half are still the open items.
+
+
