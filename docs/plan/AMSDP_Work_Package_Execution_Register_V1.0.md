@@ -3640,6 +3640,28 @@ here and was measured on CI instead. Publication: `aaa1961`, `555b14d`, `467ade3
 commit that carries this entry, which cannot record its own SHA. **MP-33 is not complete and nothing is ACCEPTED:**
 backend green, frontend green and regression coverage hold; the divergent-window proof does not.
 
+**§51.10 Run 75 broke the streak — a second clock band, not the concurrency id (2026-12-01, appended after the docs
+commit).** The commit recording §16 was documentation only, so run 75 (`1a35639`, begun **10:07 UTC**) measured the
+same product tree runs 72–74 had just passed, and it **failed one id**: `1 failed, 1740 passed, 3752 warnings in
+711.74s`, the id being
+`patient/tests/test_patient_facility_day.py::test_operational_today_follows_the_facility_zone_not_the_process_zone`
+with `AssertionError: (datetime.date(2026, 12, 2), datetime.date(2026, 11, 30))`. The cause is arithmetic, not
+behaviour: that test compares the facility date in `Pacific/Kiritimati` (UTC+14) with `Pacific/Midway` (UTC−11),
+which are **25 hours** apart, so the calendar gap is one day for 23 hours of the UTC day and **two days from 10:00 to
+11:00 UTC**; the module's docstring claimed "exactly one day at every instant of the year" and asserted
+`(east - west).days == 1`. `operational_today()` was correct in both zones (00:07 on 2 December; 23:07 on 30
+November). **A test defect of the O-MP33-4 family** — an assertion that read the wall clock — invisible to every run
+begun outside that hour. Fixed in `0200753` without weakening it: the hour-invariant property (`east > west`, gap one
+or two days) plus **two frozen-instant tests** pinning the exact dates at 06:00 UTC and at **10:07 UTC, the instant
+run 75 began**, and the docstring now records the false premise. `patient/tests/test_patient_facility_day.py` also
+joins `test_facility_clock.py`'s `DAY_COUPLED_FIXTURES`, so the AST guard covers the module that failed. **Run 76
+(`0200753`) is green in both jobs**, so the fix is VERIFIED on GitHub and the backend job is green again. Two
+consequences for the record: the priority concurrency id **did not reappear** in run 75, so the advisory lock of
+`5c5790d` held in a run that failed for an unrelated reason — evidence a green run could not have supplied; and "three
+consecutive greens" in §16.4 was a description, never a stability claim, because the fourth run of the same tree was
+red. Unchanged by this: **O-MP33-4's divergent-window proof (a run begun 18:00–24:00 UTC) is still missing**, and
+MP-33 is still not ACCEPTED.
+
 <!-- §51 appended 2026-12-01. §1–§50 preserved unedited. -->
 
 

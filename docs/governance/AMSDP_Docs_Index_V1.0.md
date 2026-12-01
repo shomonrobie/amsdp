@@ -5100,5 +5100,30 @@ the register **377,460 B / 3,651 lines** (§51.9 added), and this index **495,98
 appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was added, moved, renamed or deleted and
 no migration-manifest entry arises.
 
+**Fourth addendum, 1 December 2026 — run 75 broke the streak, and the streak was never the evidence.**
+
+- **Run 75** (`1a35639`, documentation only, begun **10:07 UTC**) measured the same product tree as the three greens
+  before it and **failed one id**: `1 failed, 1740 passed` —
+  `patient/tests/test_patient_facility_day.py::test_operational_today_follows_the_facility_zone_not_the_process_zone`,
+  `AssertionError: (date(2026, 12, 2), date(2026, 11, 30))`. The id was **not** the priority concurrency test.
+- **Cause: a false premise in a test, not a product defect.** `Pacific/Kiritimati` (UTC+14) and `Pacific/Midway`
+  (UTC−11) are **25 hours** apart, so their calendar dates are one day apart for 23 hours of the UTC day and **two
+  days from 10:00 to 11:00 UTC**. The test asserted `(east - west).days == 1` and its docstring claimed the gap was
+  one day at every instant. `operational_today()` answered correctly in both zones. **Same family as O-MP33-4**: an
+  assertion that read the wall clock, invisible to every run begun outside that hour.
+- **Fixed (`0200753`) by strengthening, not weakening**: the hour-invariant property (`east > west`, gap of one or two
+  days) plus **two frozen-instant tests** pinning the exact dates at 06:00 UTC and at **10:07 UTC — the instant run 75
+  began**. The module now also sits in `test_facility_clock.py`'s `DAY_COUPLED_FIXTURES`, so the AST guard covers the
+  file that failed. **Run 76 (`0200753`) is green in both jobs.**
+- **What run 75 proved instead**: the advisory lock of `5c5790d` held in a run that failed for an unrelated reason, so
+  the priority concurrency id did not reappear. That is stronger evidence than a green run, and it is the reason the
+  next step is a **deterministic** test rather than another sample.
+- **Read with**: report §16.10 and register §51.10. **MP-33 is still not complete**: backend green (run 76), frontend
+  green, regression coverage added — but **O-MP33-4's proof, a suite run begun 18:00–24:00 UTC, still does not
+  exist**, and nothing in this window is ACCEPTED.
+- **Sizes re-measured for this addendum**: report **58,330 B / 772 lines**, register **379,721 B / 3,673 lines**
+  (§51.9 and §51.10), this index **501,693 B / 5,129 lines** including this note. The `.md` count under `docs/` is
+  still **220**: no file was added, moved, renamed or deleted, so no migration-manifest entry arises.
+
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 

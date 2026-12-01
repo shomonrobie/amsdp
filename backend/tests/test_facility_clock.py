@@ -56,6 +56,9 @@ DAY_COUPLED_FIXTURES = (
     "tests/test_queue_priority.py",
     "tests/test_facility_doctor.py",
     "queuing/tests/test_queue.py",
+    # Run 75's failure, added after it happened: the module asserts facility dates
+    # for UTC+14 and UTC-11, and it read the process clock in the size of the gap.
+    "patient/tests/test_patient_facility_day.py",
 )
 
 

@@ -718,6 +718,55 @@ unknown number of them. It is recorded as **O-MP33-6** with the exact edit it ne
 
 The documentation commit carrying this section cannot record its own SHA; register §51.9 states the same.
 
+### 16.10 The fourth sample — run 75 failed, and it was not the concurrency id
+
+This subsection was appended after §16.9 was published, and §16.4 is left as it was written. That matters, because
+run 75 **refuted the argument §16.4 made**: 72, 73 and 74 were green, and the very next run of the *same* product
+tree was red.
+
+| Run | SHA | Begun (UTC) | Frontend | Backend | Ids | pytest tail |
+|---:|---|---|---|---|---:|---|
+| 75 | `1a35639` | 10:07 | success | **failure** | **1** | `1 failed, 1740 passed, 3752 warnings in 711.74s` |
+| 76 | `0200753` | 10:25 | success | **success** | **0** | — (green; the log needs authentication, §16.4) |
+
+The id was **not** the priority concurrency test:
+
+```
+FAILED patient/tests/test_patient_facility_day.py::test_operational_today_follows_the_facility_zone_not_the_process_zone
+  -- AssertionError: (datetime.date(2026, 12, 2), datetime.date(2026, 11, 30))
+```
+
+**The cause, in arithmetic.** That test compares the facility date in `Pacific/Kiritimati` (UTC+14) with
+`Pacific/Midway` (UTC−11). They are **25 hours** apart, so the gap between their calendar dates is **one day for 23
+hours of the UTC day and two days between 10:00 and 11:00 UTC** — in that hour the eastern zone has crossed midnight
+and the western one has not reached it. The module's docstring claimed the dates "differ by exactly one day at every
+instant of the year" and the assertion was `(east - west).days == 1`. Run 75 began at **10:07 UTC**, one minute into
+the band the assertion excluded. `operational_today()` was answering correctly both times: 00:07 on 2 December in
+Kiritimati, 23:07 on 30 November in Midway. **A test defect, of the same family as O-MP33-4** — an assertion that
+read the wall clock — and invisible to every run begun outside that hour, which every earlier run of the window was.
+
+**What this did not break.** The priority concurrency id did not reappear in run 75. The advisory lock held in a run
+that failed for an unrelated reason, which is the evidence the mechanism needed and a green run could not have given
+on its own.
+
+**The fix (`0200753`), and it is stronger than what it replaced.**
+
+- The hour-invariant property is asserted as the property: the eastern facility's date is always **ahead** of the
+  western one, and the gap is one or two days. That is what two offsets 25 hours apart actually imply.
+- Two **frozen-instant** tests pin the exact dates: 06:00 UTC (gap of one day) and **10:07 UTC — the instant run 75
+  began — with a gap of two**. The band that broke it is now covered instead of avoided.
+- The docstring states the false premise and why it was false, so the next reader does not restore it.
+- `patient/tests/test_patient_facility_day.py` is now in `test_facility_clock.py`'s `DAY_COUPLED_FIXTURES`, so the
+  AST guard that fails on a process-clock date read covers this module too.
+
+**Verified**: `py_compile`; 14 passed in the module (12 before, the two frozen tests are new); 28 passed across it and
+`test_facility_clock.py`; and **run 76 green in both jobs on GitHub**.
+
+**The standing lesson, restated because run 75 is its second instance.** A green streak is not stability. Runs 72–74
+were green and run 75 failed on the identical product tree, so the only evidence that holds is a test that answers
+the same way at every hour — which is why O-MP33-4 stays open until a run begun 18:00–24:00 UTC exists, and why the
+10:00–11:00 UTC band is now covered by frozen instants rather than by hoping CI starts elsewhere.
+
 **End of the third window.**
 
 **End of the MP-33 CI report.**
