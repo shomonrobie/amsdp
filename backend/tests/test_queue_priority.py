@@ -27,6 +27,7 @@ because a skipped test would let the report claim a coverage it does not have.
 import os
 import sys
 import threading
+import time
 import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -556,6 +557,60 @@ def test_two_concurrent_assignments_leave_a_unique_ordered_queue():
     positions = [position for _, position, _ in observed]
     assert sorted(positions) == [1, 2, 3], (observed, results)
     assert len(_audit("queue.priority.assign")) == 2
+
+
+def test_a_second_decision_on_the_same_queue_waits_for_the_first():
+    """The queue-day is locked for the *decision*, not only for its rows.
+
+    Run 71 is why this test exists.  Two threads were enough to prove the old
+    row-lock ordering could still let two decisions read the queue before either
+    wrote it (two entries left sharing position 1), and a green run would not
+    have said whether that had gone away.  This checks the guarantee directly:
+    one transaction holds the decision lock, a second one asks for it, and the
+    second's call does not return until the first lets go.
+    """
+    from queuing.priority import _serialise_queue_decisions
+
+    took_lock = threading.Event()
+    ready = threading.Event()
+    let_go = threading.Event()
+    events = {}
+
+    def hold():
+        with SessionFactory() as s:
+            row = s.query(QueueEntry).filter(QueueEntry.id == Q2).first()
+            _serialise_queue_decisions(s, row)
+            took_lock.set()
+            let_go.wait(timeout=15)
+            s.rollback()
+
+    def ask_second():
+        with SessionFactory() as s:
+            row = s.query(QueueEntry).filter(QueueEntry.id == Q3).first()
+            ready.set()
+            events["entered"] = time.monotonic()
+            _serialise_queue_decisions(s, row)      # same doctor and day: waits
+            events["returned"] = time.monotonic()
+            s.rollback()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        assert took_lock.wait(timeout=15), "the first transaction never locked"
+        second = threading.Thread(target=ask_second)
+        second.start()
+        assert ready.wait(timeout=15), "the second decision never started"
+        time.sleep(0.5)                    # it is inside the wait by now
+        blocked = "returned" not in events
+        events["released"] = time.monotonic()
+        let_go.set()
+        second.join(timeout=15)
+        holder.join(timeout=15)
+    finally:
+        let_go.set()
+    assert blocked, events
+    # It could not have returned before the holder let go.
+    assert events["returned"] >= events["released"], events
 
 
 def test_the_staff_list_reflects_the_new_order():

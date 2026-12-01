@@ -66,6 +66,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import text as sql_text
 
 from common.audit import record_audit
 from common.auth import AuthContext, branch_accessible, get_current_user
@@ -339,6 +340,40 @@ def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
     return entry
 
 
+#: Separates the parts of an advisory-lock key.  A control character cannot
+#: appear in an organization id, a doctor id or an ISO date, so the composed key
+#: is unambiguous.
+_ADVISORY_KEY_SEPARATOR = "\x1f"
+
+
+def _serialise_queue_decisions(session, entry: QueueEntry) -> None:
+    """Serialise priority decisions on one doctor's queue-day.
+
+    A transaction-scoped advisory lock on ``(organization, doctor, date)``: the
+    second decision for the same queue waits for the first to commit, whichever
+    rows happen to exist and whichever rows a statement happens to lock.
+
+    This exists because *row* locks turned out not to be enough.  Run 69 lost a
+    request to a deadlock (one caller was killed as the deadlock victim); the
+    ordered single statement fixed that, and run 71 then failed differently — two
+    decisions that each read the queue before either wrote it, leaving two
+    entries sharing position 1.  A promise that "two concurrent assignments leave
+    a unique, ordered queue" cannot rest on which rows a query plan happens to
+    hold; it needs a lock taken on the *decision*, before anything is read.
+
+    PostgreSQL releases it at the end of the transaction, so a refusal that
+    commits its denial row releases it too.  Nothing else in the service takes
+    this key, and no caller takes a second one, so it cannot form a cycle with
+    the row locks the rest of ``queuing`` uses.
+    """
+    key = _ADVISORY_KEY_SEPARATOR.join(
+        str(part) for part in (entry.organization_id, entry.doctor_id,
+                               entry.date))
+    session.execute(
+        sql_text("SELECT pg_advisory_xact_lock(hashtext(:key)::bigint)"),
+        {"key": key})
+
+
 def _lock_day_queue(session, entry: QueueEntry) -> list:
     """Lock every row of that doctor's day queue in one ordered statement.
 
@@ -413,6 +448,7 @@ def set_priority(entry_id: str, data: PriorityRequest,
     try:
         _require_reorder(session, auth)
         entry = _scoped_entry(session, auth, entry_id)
+        _serialise_queue_decisions(session, entry)
         locked = _lock_day_queue(session, entry)
         entry = next((row for row in locked if row.id == entry.id), None)
         if entry is None:
