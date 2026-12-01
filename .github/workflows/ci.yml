@@ -56,6 +56,11 @@ jobs:
       # Development mode keeps the documented local JWT fallback: no secret is
       # invented here and none is required for the suite.
       AMSDP_ENV: development
+      # The runner's clock is UTC today; pinning it states the fact the suite must
+      # not depend on. With TZ pinned, a test that reads the process clock instead
+      # of the facility clock fails on every run, not only on the runs that begin
+      # between 18:00 and 24:00 UTC (register section 50.16, O-MP33-4).
+      TZ: UTC
       PYTHONPATH: backend
 
     steps:
@@ -178,8 +183,10 @@ jobs:
                   continue
               message = match.group(3)
               # A *warning* has the same shape and is not a reason; the suite
-              # prints thousands of them in its warnings summary.
-              if "Warning" in message and "Error" not in message:
+              # prints thousands of them, named ...Warning or, like Pydantic's,
+              # ...DeprecatedSince20.
+              if (("Warning" in message or "Deprecat" in message)
+                      and "Error" not in message):
                   continue
               entry = "{0}:{1}: {2}".format(
                   match.group(1), match.group(2), short(message, KEEP))

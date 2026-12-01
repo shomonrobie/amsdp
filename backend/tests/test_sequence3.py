@@ -34,6 +34,7 @@ from common.notifications import outbox, worker
 from common.notifications import config as notif_config
 from common.notifications import hooks as notif_hooks
 from common.notifications.providers import ProviderResult
+from common.timeutil import operational_today
 
 from queuing.main import app as queue_app
 from appointment.main import app as appointment_app
@@ -52,7 +53,11 @@ BR2 = "sq3-br2"
 DOC2 = "sq3-doc2"
 PAT2 = "sq3-pat2"
 TZ = ZoneInfo("Asia/Dhaka")
-TODAY = date.today()
+# The facility's day, never the runner's.  Walk-in registration, the queue board
+# and the notification planner all date a visit with `operational_today()`; a
+# fixture that used `date.today()` dated it with the runner's UTC day instead,
+# and the two disagree between 18:00 and 24:00 UTC.
+TODAY = operational_today()
 
 #: role, organization, branch, [doctor_id]
 USERS = {

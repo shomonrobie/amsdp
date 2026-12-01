@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 from common.database import SessionFactory
+from common.timeutil import operational_today
 from common.models import (Organization, Branch, Doctor, Patient,
                            Appointment, QueueEntry, TrackingToken)
 from queuing.main import app
@@ -70,7 +71,11 @@ def _seeded_rows():
     """
     _ensure()
 
-TODAY = date.today()
+# The facility's day, never the runner's.  The board asks `operational_today()`
+# — Asia/Dhaka's date — while `date.today()` is the runner's UTC date.  The two
+# disagree between 18:00 and 24:00 UTC, and every run that reported the
+# day-boundary failures (60, 61, 64) began inside that window.
+TODAY = operational_today()
 
 
 def _queue(status: str, token: str, position: int, doctor=DOC_ID,

@@ -11,6 +11,13 @@ from common.models import (Organization, Branch, StaffUser, Doctor,
                            DoctorBranch, Patient, QueueEntry, Appointment,
                            QueueAnnouncementDelivery)
 from identity.models import _SECRET, _ALGO
+from common.timeutil import operational_today
+
+# The facility's day, never the runner's.  `/queue/enqueue` stamps a walk-in with
+# `operational_today()` — the organization's Asia/Dhaka date — so a board queried
+# with `date.today()` (the runner's UTC date) asks for a day no entry carries
+# once the two disagree, between 18:00 and 24:00 UTC.
+TODAY = operational_today()
 
 
 def _ensure_org():
@@ -94,7 +101,7 @@ def _mk_patient(session):
 def _mk_appointment(session, patient_id, status="CONFIRMED"):
     a = Appointment(id=str(uuid.uuid4()), organization_id="m5-org", branch_id="m5-branch",
                     patient_id=patient_id, doctor_id="m5-doc",
-                    appointment_date=date.today(),
+                    appointment_date=TODAY,
                     start_time="10:00", status=status, status_history=[],
                     token_number="T-TEST-001")
     session.add(a); session.commit(); return a
@@ -266,7 +273,7 @@ class TestReorder:
         r = client.post("/api/v1/queue/reorder", headers=_auth(t),
             json={"entry_ids": [e2["id"], e1["id"]], "reason": "test"})
         assert r.status_code == 200
-        q = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        q = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(t)).json()
         ent1 = next(x for x in q["entries"] if x["id"] == e1["id"])
         assert ent1["token"] == tok1
@@ -627,7 +634,7 @@ class TestQueueBranchAuthorization:
             self._ensure_branch(session, "m5-branch-2")
         finally:
             session.close()
-        today = date.today().isoformat()
+        today = TODAY.isoformat()
         base = f"/api/v1/queue?doctor_id=m5-doc&date={today}"
 
         # P0-2: caller-supplied branch_id for another branch is rejected (404).
@@ -647,7 +654,7 @@ class TestQueueBranchAuthorization:
                                           "org_admin", None)
         finally:
             session.close()
-        today = date.today().isoformat()
+        today = TODAY.isoformat()
         # org_admin retains organization-wide access across branches.
         r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={today}"
                        f"&branch_id=m5-branch-2",
@@ -771,7 +778,7 @@ class TestQueueBranchAuthorization:
                         headers=_auth(_token(receptionist)),
                         json={"entry_ids": [e2["id"], e1["id"]], "reason": "swap"})
         assert r.status_code == 200, r.text
-        q = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        q = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
                        headers=_auth(_token(receptionist))).json()
         pos = {x["id"]: x["position"] for x in q["entries"]}
         assert pos[e1["id"]] == 2 and pos[e2["id"]] == 1
@@ -952,7 +959,7 @@ class TestQueueDoctorAssistantOwnership:
         a = Appointment(id=str(uuid.uuid4()),
             organization_id="m5-org", branch_id="m5-branch",
             patient_id=patient_id, doctor_id=doctor_id,
-            appointment_date=date.today(), start_time="10:00",
+            appointment_date=TODAY, start_time="10:00",
             status=status, status_history=[], token_number="T-R3-001")
         session.add(a); session.commit(); return a
 
@@ -985,7 +992,7 @@ class TestQueueDoctorAssistantOwnership:
                             "exp": int((datetime.now(timezone.utc)
                                         + timedelta(hours=1)).timestamp())},
                            _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-b&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-b&date={TODAY.isoformat()}",
             headers=_auth(tok_a))
         assert r.status_code == 404, r.text
 
@@ -1008,7 +1015,7 @@ class TestQueueDoctorAssistantOwnership:
                             "exp": int((datetime.now(timezone.utc)
                                         + timedelta(hours=1)).timestamp())},
                            _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-c&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-c&date={TODAY.isoformat()}",
             headers=_auth(tok_c))
         assert r.status_code == 200, r.text
         body = r.json()
@@ -1093,7 +1100,7 @@ class TestQueueDoctorAssistantOwnership:
                                  "exp": int((datetime.now(timezone.utc)
                                              + timedelta(hours=1)).timestamp())},
                                 _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-h&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=rbac-r3-doc-h&date={TODAY.isoformat()}",
             headers=_auth(tok_asst_h))
         assert r.status_code == 200, r.text
         body = r.json()
@@ -1153,7 +1160,7 @@ class TestQueueHistoryBranchAuth:
             headers=_auth(_token(receptionist)),
             json={"doctor_id": "m5-doc", "patient_id": p.id,
                   "entry_source": "walk_in", "branch_id": "m5-branch"})
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id=m5-branch",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id=m5-branch",
             headers=_auth(_token(receptionist)))
         assert r.status_code == 200, r.text
 
@@ -1164,7 +1171,7 @@ class TestQueueHistoryBranchAuth:
             headers=_auth(_token(receptionist)),
             json={"doctor_id": "m5-doc", "patient_id": p.id,
                   "entry_source": "walk_in", "branch_id": "c1-br-2"})
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id=c1-br-2",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id=c1-br-2",
             headers=_auth(_token(receptionist)))
         assert r.status_code == 404, r.text
 
@@ -1179,7 +1186,7 @@ class TestQueueHistoryBranchAuth:
             headers=_auth(_token(receptionist)),
             json={"doctor_id": "m5-doc", "patient_id": p.id,
                   "entry_source": "walk_in", "branch_id": "c1-br-2"})
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(_token(receptionist)))
         assert r.status_code == 200, r.text
         body = r.json()
@@ -1202,7 +1209,7 @@ class TestQueueHistoryBranchAuth:
                           "exp": int((datetime.now(timezone.utc)
                                       + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id=c1-br-3",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id=c1-br-3",
             headers=_auth(tok))
         assert r.status_code == 200, r.text
 
@@ -1218,7 +1225,7 @@ class TestQueueHistoryBranchAuth:
             session.commit()
         finally:
             session.close()
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id={foreign_br}",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id={foreign_br}",
             headers=_auth(_token(receptionist)))
         assert r.status_code == 404, r.text
 
@@ -1237,7 +1244,7 @@ class TestQueueHistoryBranchAuth:
                           "role": "org_admin",
                           "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id={foreign_br}",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id={foreign_br}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1246,7 +1253,7 @@ class TestQueueHistoryBranchAuth:
                           "role": "org_admin",
                           "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={date.today().isoformat()}&branch_id=does-not-exist",
+        r = client.get(f"/api/v1/queue/history?doctor_id=m5-doc&date={TODAY.isoformat()}&branch_id=does-not-exist",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1265,7 +1272,7 @@ class TestQueueMissingDoctorAssignment:
                           "exp": int((datetime.now(timezone.utc)
                                       + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1280,7 +1287,7 @@ class TestQueueMissingDoctorAssignment:
                           "exp": int((datetime.now(timezone.utc)
                                       + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1296,7 +1303,7 @@ class TestQueueMissingDoctorAssignment:
         finally:
             session.close()
         tok = _token(doctor_user)
-        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 200, r.text
 
@@ -1406,7 +1413,7 @@ class TestQueueMultiDoctorAssignments:
         tok = _token(asst)
         for did in ["md-doc-a", "md-doc-b", "md-doc-c"]:
             r = client.get(f"/api/v1/queue?doctor_id={did}"
-                           f"&date={date.today().isoformat()}",
+                           f"&date={TODAY.isoformat()}",
                 headers=_auth(tok))
             assert r.status_code == 200, f"denied access to {did}: {r.text}"
             body = r.json()
@@ -1428,7 +1435,7 @@ class TestQueueMultiDoctorAssignments:
 
         tok = _token(asst)
         r = client.get(f"/api/v1/queue?doctor_id=md-doc-b"
-                       f"&date={date.today().isoformat()}",
+                       f"&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1461,11 +1468,11 @@ class TestQueueMultiDoctorAssignments:
                           "branch": "m5-branch", "role": "assistant"},
                          _SECRET, algorithm=_ALGO)
         r = client.get(f"/api/v1/queue?doctor_id=md-doc-b"
-                       f"&date={date.today().isoformat()}",
+                       f"&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
         r2 = client.get(f"/api/v1/queue?doctor_id=md-doc-a"
-                        f"&date={date.today().isoformat()}",
+                        f"&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r2.status_code == 200, r2.text
 
@@ -1481,7 +1488,7 @@ class TestQueueMultiDoctorAssignments:
                           "exp": int((datetime.now(timezone.utc)
                                       + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
-        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1496,7 +1503,7 @@ class TestQueueMultiDoctorAssignments:
         finally:
             session.close()
         tok = _token(u)
-        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={date.today().isoformat()}",
+        r = client.get(f"/api/v1/queue?doctor_id=m5-doc&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 200, r.text
 
@@ -1534,7 +1541,7 @@ class TestQueueMultiDoctorAssignments:
                                       + timedelta(hours=1)).timestamp())},
                          _SECRET, algorithm=_ALGO)
         r = client.get(f"/api/v1/queue?doctor_id=md-doc-a"
-                       f"&date={date.today().isoformat()}",
+                       f"&date={TODAY.isoformat()}",
             headers=_auth(tok))
         assert r.status_code == 404, r.text
 
@@ -1570,7 +1577,7 @@ class _AnnouncementFixture:
 
     def _read_entry(self, receptionist, entry_id):
         r = client.get(f"/api/v1/queue?doctor_id=m5-doc"
-                       f"&date={date.today().isoformat()}",
+                       f"&date={TODAY.isoformat()}",
                        headers=_auth(_token(receptionist)))
         assert r.status_code == 200, r.text
         return next(x for x in r.json()["entries"] if x["id"] == entry_id)

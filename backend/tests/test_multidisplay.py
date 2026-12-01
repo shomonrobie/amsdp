@@ -47,7 +47,9 @@ ROOM_1 = "mdisp-room-1"
 ROOM_2 = "mdisp-room-2"
 
 PAT = "mdisp-pat"
-TODAY = date.today()
+# The facility's day, never the runner's — same defect and same window as
+# test_dqds.py: the board asks `operational_today()`, the seed asked the runner.
+TODAY = operational_today()
 
 
 
