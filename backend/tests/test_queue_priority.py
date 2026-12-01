@@ -545,12 +545,17 @@ def test_two_concurrent_assignments_leave_a_unique_ordered_queue():
         rows = s.query(QueueEntry).filter(
             QueueEntry.organization_id == ORG,
             QueueEntry.doctor_id == DOC).all()
-        positions = sorted(row.position for row in rows)
-        assert len(set(positions)) == len(positions) == 3
-        assert positions == [1, 2, 3]
-        flagged = [row.id for row in rows if (row.priority_level or 0) > 0]
-        assert set(flagged) == {Q2, Q3}
-        assert len(_audit("queue.priority.assign")) == 2
+        # (id, position, priority_level) as stored, so a failure says what the
+        # queue actually looked like instead of only that it was not what the
+        # contract promises.
+        observed = sorted((row.id, row.position, row.priority_level or 0)
+                          for row in rows)
+    assert len(observed) == 3, (observed, results)
+    flagged = [entry_id for entry_id, _, level in observed if level > 0]
+    assert set(flagged) == {Q2, Q3}, (observed, results)
+    positions = [position for _, position, _ in observed]
+    assert sorted(positions) == [1, 2, 3], (observed, results)
+    assert len(_audit("queue.priority.assign")) == 2
 
 
 def test_the_staff_list_reflects_the_new_order():
