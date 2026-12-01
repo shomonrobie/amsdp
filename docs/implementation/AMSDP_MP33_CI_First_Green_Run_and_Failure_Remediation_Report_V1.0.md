@@ -565,4 +565,156 @@ candidate defect in its own right.
 
 **End of the second window.**
 
+## 16. Third window — O-MP33-5 diagnosed, the last id fixed twice, and the backend job green
+
+### 16.1 The three reasons were three different kinds of defect
+
+Run 67 left one module and three ids. Each was diagnosed from code and measurement **before** anything was edited,
+and each turned out to belong to a different class. None was weakened, skipped or marked xfail.
+
+1. **`-- assert 404 == 200` (`test_a_granted_doctor_may_prioritise_their_own_patient_only`) — a fixture defect.**
+   §15.8's hypothesis (1) was close but wrong in its mechanism: the refusal was not an *inherited* assignment but
+   the **absence** of one. Since **PO-RBAC-01** `staff_doctor_assignments` is the authoritative doctor scope;
+   `common/auth.py` reads the legacy `StaffUser.doctor_id` only when that table has no row for the user, and
+   migration `f8a1b2c3d4e5` backfilled the table from the legacy column. The table exists, so the legacy column is
+   never read: `_seed` wrote `doctor.doctor_id` alone, `assigned_doctor_ids` came back empty, and the route's
+   `can_access_doctor` answered **404 — correctly**, for a doctor with no assignment. Fixed in the fixture: `_seed`
+   now writes the assignment row (in `f8a1b2c3d4e5`'s shape) *and* the legacy column, and `_purge` deletes
+   assignment rows **before** the staff user and the doctor, so no later module inherits doctor scope — §15.8's
+   harness gap, closed for this module. No route changed and no assertion was relaxed. A new regression pins the
+   rule: `test_a_granted_doctor_without_an_assignment_still_sees_nothing` grants `queue.reorder`, revokes the
+   assignment, and requires **404**, an unchanged level, and exactly one `queue.priority.denied` audit row —
+   asserted on `row.target_id`, not only on the action name.
+2. **`-- [200]` (`test_two_concurrent_assignments_leave_a_unique_ordered_queue`) — a product defect**, and then a
+   second one behind it. §16.2 is the whole of it.
+3. **`-- ['P-001','P-002','P-003'] != ['P-003','P-001','P-002']` (`test_the_staff_list_reflects_the_new_order`) —
+   a test-isolation defect.** `test_flag_only_records_the_flag_and_moves_nobody` sets the product
+   `queue_config.priority_policy` to `flag_only` and nothing restored it, so this test and the one after it ran
+   under a policy that answers `200` and moves nobody. The same class as G2, in a different module, and found the
+   same way: by asking what the *previous* test left behind. `_reset_priority_policy()` now runs inside `_seed`
+   and pops `priority_policy` for both organizations the module uses.
+
+### 16.2 The concurrency id: a deadlock, then a lost update, then a lock on the decision
+
+Three runs were needed, and the middle one is the reason the last one is not accepted on its own.
+
+- **Run 69** failed with `[200]`: one thread never appended a result. Reading `set_priority` showed why —
+  `_locked_entry` locked the target row and `_active_queue` then locked the queue, so two callers took the same two
+  locks in **opposite** order and PostgreSQL killed one as the deadlock victim.
+- **`aaa1961`** replaced both with a lock-free scope read (`_scoped_entry`) followed by **one** `SELECT … FOR UPDATE`
+  over that doctor's whole day queue, ordered `position, created_at, id` — the order the contract test in
+  `test_queue_priority_contract.py` requires, kept deliberately.
+- **Run 71**, the first run to contain `aaa1961` (run 70 was cancelled by the following push), returned exactly
+  **one** id: the same test, a different failure — two `200`s and `assert 2 == 3` on the distinct positions. Two
+  entries left sharing position 1 is a **lost update**: both decisions read the queue before either wrote it. No
+  serialised execution can produce it, so the row lock was not serialising the *decision*.
+- **Run 72** went green on the same product code. That is exactly why run 72's green could not close the id: an id
+  that fails in 71 and passes in 72 on identical product code is intermittent, and a passing run does not say which
+  happened.
+- **`5c5790d`** serialises the decision instead of relying on which rows a plan happens to hold:
+  `_serialise_queue_decisions()` takes a **transaction-scoped advisory lock** on
+  `(organization_id, doctor_id, date)` before anything is read, and PostgreSQL releases it with the transaction, so
+  a refusal that commits its denial row releases it too. Nothing else in the service takes that key and no caller
+  takes a second one, so it cannot form a cycle with the row locks the rest of `queuing` uses; the ordered row lock
+  stays as the second line.
+- **The proof is a test, not a green run.**
+  `test_a_second_decision_on_the_same_queue_waits_for_the_first` holds the lock in one transaction, asks for it from
+  a second, and requires the second call to still be waiting after 0.5 s and not to return before the first rolls
+  back. On the pre-`5c5790d` code that assertion fails whatever the scheduler does, which is the property a green
+  run of an intermittent id cannot give.
+
+### 16.3 O-MP33-4 — the mechanism is pinned by a test; the divergent window is still unvisited
+
+Two window-only ids survived `1e629b6`, and neither was in a module it touched:
+
+- `test_facility_doctor.py::…::test_walk_in_takes_todays_chamber_and_degrades_without_one` picked its weekday from
+  `datetime.now().weekday()` — the **runner's** zone — while the chamber it looked for was keyed to the
+  **facility's** day. It now uses `operational_today(session, ORG).weekday()`.
+- `test_sequence4.py::…::test_appointment_check_in_allocates_from_the_shared_counter` imports `TODAY` from
+  `test_sequence3`, so `1e629b6` had already cured it; it needed no second edit, and saying otherwise would have
+  been a claim without a change.
+
+The new `backend/tests/test_facility_clock.py` (13 tests, no database) makes the coupling observable without waiting
+for the clock: it freezes `common.timeutil.datetime` and proves the facility date is the UTC date **+1** at 19:30 UTC
+— the divergent window — agrees at 06:00 UTC, changes at 17/18/23 UTC, and diverges the other way for a west-of-UTC
+facility (`Pacific/Midway`); an AST scan over the six day-coupled fixtures forbids `date.today()` and zone-less
+`datetime.now()`, and the module asserts `TZ: UTC` is still pinned in `ci.yml`.
+
+That is a deterministic test of the mechanism, **not** the proof this report has been asking for since §11: what is
+still missing is a suite run **begun between 18:00 and 24:00 UTC** with no day id in it. It cannot be manufactured
+at 09:00 UTC. The procedure is to dispatch or push on `hackathon-mvp` inside that window; until that exists,
+**O-MP33-4 is IMPLEMENTED and TESTED, and end-to-end PENDING.**
+
+### 16.4 The runs
+
+| Run | SHA | Frontend | Backend | Ids | What it measured |
+|---:|---|---|---|---:|---|
+| 69 | `4bd302e` | success | failure | 3 | G3 as published, plus the deadlock behind `[200]` |
+| 70 | `aaa1961` | cancelled | cancelled | — | superseded by `555b14d` before it finished; measures nothing |
+| 71 | `555b14d` | success | **failure** | **1** | the first run containing G3's three fixes: 3 → 1, and the survivor failed for a **new** reason (`2 == 3`) |
+| 72 | `467ade3` | success | **success** | **0** | green, but on diagnostic-only changes to the product |
+| 73 | `5c5790d` | success | **success** | **0** | green with the advisory lock **and** its deterministic test |
+
+Runs 72 and 73 are consecutive greens on two different commits, so the id is absent twice in a row and the second
+green contains the mechanism the first did not. Exact pytest tails are not quoted for 72 and 73: the job log needs
+authentication this session does not have, and the reason channel (§15.3) publishes only on failure — an invented
+tail would be worse than an absent one.
+
+### 16.5 The §15.5 table, updated
+
+| ID | Status after this window |
+|---|---|
+| **O-MP33-1** | **CLOSED for the backend job.** 68 → 31 → 3 → 1 → **0** (runs 64, 65, 67, 71, 73). The backend job is green |
+| **O-MP33-2** | **CLOSED** (unchanged — `67f8b6f` cap, `c3d0a42` reasons) |
+| **O-MP33-4** | **Mechanism fixed and pinned**: `1e629b6` + `555b14d` + `test_facility_clock.py`. **End-to-end PENDING** a run begun 18:00–24:00 UTC |
+| **O-MP33-5** | **CLOSED.** Three ids, three classes, all diagnosed before editing: fixture (`_seed`/`_purge` + new regression), product (deadlock, then lost update → advisory lock + deterministic test), test isolation (`_reset_priority_policy`) |
+| **O-MP33-6** | **NEW, OPEN.** `purge_org` in `tests/amsdp_test_support.py` still does not delete `staff_doctor_assignments`; only this module's own `_purge` does |
+| **O-MP33-3**, **O-F5-1**, **O-F5a-5**, **O-F1-1**, **O-F1-2** | OPEN (unchanged) |
+
+### 16.6 What is verified, and what is not
+
+- **VERIFIED on GitHub**: the backend job green in runs 72 and 73 (independent artefact: the workflow run list); the
+  frontend job green in both.
+- **VERIFIED by a test that cannot pass by luck**: the advisory lock serialises two decisions on one queue-day.
+- **TESTED locally**: `py_compile` on both files, the 46 `test_queue_priority_contract.py` tests (the `ORDER BY`
+  contract the lock must satisfy) and the 13 `test_facility_clock.py` tests — **59 passed**.
+- **NOT run here**: every database-backed module in this window's diff. There is no authorised test database on
+  this workstation (§13.5) and these modules purge fixed organizations, so CI is the instrument — which is why the
+  three ids were measured on runs 69–73 rather than claimed from a local run.
+- **ACCEPTED**: nothing. **MP-33 is not complete** as defined: three of its conditions hold (backend green,
+  frontend green, regression coverage), and two do not — the divergent-window proof (§16.3) and the register and
+  index entries that carry this window, which follow in the same commit as this section.
+
+### 16.7 The harness gap this window deliberately left open
+
+`purge_org` in `tests/amsdp_test_support.py` still never deletes `staff_doctor_assignments`. §15.8 found it and this
+window fixed the consequence only inside `test_queue_priority.py`'s `_purge`, because the shared helper's contract is
+consumed by many modules that cannot be executed here — changing it blind would trade one known defect for an
+unknown number of them. It is recorded as **O-MP33-6** with the exact edit it needs.
+
+### 16.8 Governance and skill compliance (`.clinerules` §6)
+
+- **Applicable governance**: §3 (non-negotiables — the 404 stays non-disclosing, denials stay audited, and the new
+  regression asserts the audit row), §7 (evidence grades, kept apart in §16.6), §9 (no destructive Git; nothing was
+  reset or cleaned), §11/§12 (read the index, then the report and the register; wrote back to `docs/`), §13.5 (no
+  destructive run against `amsdp`), §14 (one work package per commit, diff reviewed, `ls-remote` checked).
+- **Skills**: none installed in this workspace, as recorded in `.clinerules` §5 — no skill was used and none is
+  claimed.
+- **Deviations**: the DB-backed modules are unverified locally (§13.5); the divergent-window proof is outstanding;
+  `467ade3` was diagnostic-only and its green run is not treated as evidence of product behaviour; run 70 measured
+  nothing because it was superseded.
+
+### 16.9 Publication in this window
+
+| Commit | Subject | Files |
+|---|---|---|
+| `aaa1961` | `MP-33: fix the three remaining priority failures at source (O-MP33-5)` | `queuing/priority.py`, `tests/test_queue_priority.py` |
+| `555b14d` | `MP-33/O-MP33-4: fix the last window-only failure and prove the clock from frozen instants` | `tests/test_facility_doctor.py`, `tests/test_facility_clock.py` (new) |
+| `467ade3` | `MP-33: make the concurrency failure say what the queue looked like (diagnostic)` | `tests/test_queue_priority.py` |
+| `5c5790d` | `fix(queuing): serialise priority decisions on the queue-day, not on row luck` | `queuing/priority.py`, `tests/test_queue_priority.py` |
+
+The documentation commit carrying this section cannot record its own SHA; register §51.9 states the same.
+
+**End of the third window.**
+
 **End of the MP-33 CI report.**

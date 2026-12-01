@@ -5063,8 +5063,41 @@ renamed or deleted by the addendum, so no migration-manifest entry arises.
 
 **Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **42,085 B / 568
 lines**, the register **373,615 B / 3,616 lines** (§50.13–§50.16, §51.1–§51.8), and this index **495,981 B / 5,070
-lines before this note was appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was
-added, moved, renamed or deleted and no migration-manifest entry arises.
+lines before this note was appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was added,
+moved, renamed or deleted and no migration-manifest entry arises.
+
+**Third addendum, 1 December 2026 — the backend job goes green, and one id needed two fixes.**
+
+- **Run 71** (`555b14d`) is the first run containing O-MP33-5's three fixes (run 70, `aaa1961`, was cancelled by the
+  push that followed it) and returned **one** id where run 67 had three — the survivor failing for a **new** reason,
+  `assert 2 == 3` on the distinct positions. **Run 72** (`467ade3`) was green on the same product code, which is
+  precisely why a green run could not close an intermittent id. **Run 73** (`5c5790d`) is green with the mechanism
+  and its deterministic test: **backend and frontend both green, twice consecutively.** O-MP33-1 is closed for the
+  backend job — 68 → 31 → 3 → 1 → **0** (runs 64, 65, 67, 71, 73).
+- **O-MP33-5 CLOSED**, three ids and three different classes, each diagnosed before editing and none weakened: a
+  **fixture** defect (since PO-RBAC-01 `staff_doctor_assignments` is authoritative and `f8a1b2c3d4e5` backfilled it,
+  so a test writing only the legacy `doctor_id` had an empty effective scope and the route's 404 was *correct*), a
+  **product** defect (inverted lock order — deadlock victim — then, after `aaa1961`'s ordered single statement, a lost
+  update; `5c5790d` serialises the *decision* with a transaction-scoped advisory lock on
+  `(organization, doctor, date)` and keeps the ordered row lock as the second line), and a **test-isolation** defect
+  (`priority_policy = flag_only` left behind by an earlier test, as with G2).
+- **O-MP33-4 is not closed.** `555b14d` fixed the one genuinely window-only test left (`test_facility_doctor`'s
+  weekday now comes from `operational_today`; `test_sequence4` was already cured by `1e629b6` through `TODAY`), and
+  the new `backend/tests/test_facility_clock.py` (13 tests, no database) proves the mechanism from frozen instants —
+  19:30 UTC diverging, 06:00 UTC agreeing, the 17/18/23 UTC boundary, a west-of-UTC facility, plus an AST guard over
+  the six day-coupled fixtures and the `TZ: UTC` pin. The **run begun 18:00–24:00 UTC** remains the missing proof;
+  until it exists O-MP33-4 is IMPLEMENTED and TESTED, end-to-end **PENDING**.
+- **O-MP33-6 is new and open:** `purge_org` in `tests/amsdp_test_support.py` still does not delete
+  `staff_doctor_assignments`. Only `test_queue_priority.py`'s own `_purge` does, because the shared helper's contract
+  is consumed by modules that cannot be run from this workstation (`.clinerules` §13.5).
+- Read with: `docs/implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` §16 and
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §51.9. **MP-33 is still not complete and nothing is
+  ACCEPTED**: backend green, frontend green and regression coverage hold, the divergent-window proof does not.
+
+**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **54,354 B / 720 lines**,
+the register **377,352 B / 3,650 lines** (§51.9 added), and this index **495,981 B / 5,070 lines before this note was
+appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was added, moved, renamed or deleted and
+no migration-manifest entry arises.
 
 <!-- Revision 100 appended 2026-11-30; Revisions 1-99 untouched. -->
 

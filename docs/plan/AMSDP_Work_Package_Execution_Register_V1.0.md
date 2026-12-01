@@ -3605,6 +3605,40 @@ at line 177 shows positions do move. Measurement: read the three rows' `position
 but never `staff_doctor_assignments`, so doctor-scope tests can inherit an assignment exactly as the policy block
 did before `21d3513`.
 
+**§51.9 G3 closed — three ids, three classes, and the backend job green (third window).** Run 71 (`555b14d`), the
+first run to contain §51.8's three fixes (`aaa1961`'s own run 70 was cancelled by that push), returned **exactly one
+id** where run 67 had three — and it was a **new** reason on the same test: two `200`s and `assert 2 == 3` on the
+distinct positions. Each of the three original ids was diagnosed before editing and none was weakened:
+(a) the `404` was a **fixture defect, not the harness inheritance §51.8 suspected**: since PO-RBAC-01
+`staff_doctor_assignments` is authoritative and `f8a1b2c3d4e5` backfilled it, so `get_current_user` never falls back
+to the legacy column; `_seed` wrote only `doctor.doctor_id`, the effective scope was empty, and 404 was the *correct*
+answer. The fixture now writes the assignment row and the legacy column, `_purge` deletes assignments before the
+staff user and the doctor, and `test_a_granted_doctor_without_an_assignment_still_sees_nothing` pins the refusal
+(404, level unchanged, one `queue.priority.denied` row on `target_id`). (b) `[200]` was a **product defect**:
+`_locked_entry` then `_active_queue` took the same two locks in opposite order and PostgreSQL killed one caller as
+the deadlock victim; `aaa1961` replaced them with a lock-free scope read and one ordered `FOR UPDATE` over the day
+queue (`position, created_at, id`, as the contract test requires). (c) the unchanged order was **test-isolation**:
+`test_flag_only_records_the_flag_and_moves_nobody` left `queue_config.priority_policy = flag_only`, so the following
+tests moved nobody; `_reset_priority_policy()` now runs in `_seed`.
+**The fourth fix was the decisive one.** `aaa1961`'s two `200`s with two rows sharing position 1 is a lost update —
+both decisions read before either wrote — and run 72 went **green on the same product code**, which is why a green run
+could not close it. `5c5790d` takes a transaction-scoped advisory lock on `(organization_id, doctor_id, date)` before
+anything is read (`_serialise_queue_decisions`), keeps the ordered row lock as the second line, and adds
+`test_a_second_decision_on_the_same_queue_waits_for_the_first`, which fails on the old code whatever the scheduler
+does. **Runs 72 (`467ade3`) and 73 (`5c5790d`) were both green** — backend and frontend — so the id is absent twice
+consecutively and the second green carries the mechanism. O-MP33-1 is closed for the backend job (68 → 31 → 3 → 1 →
+0). **O-MP33-4** gained `555b14d` (`test_facility_doctor`'s weekday now comes from `operational_today`, and
+`test_sequence4` needed nothing because it imports `TODAY` from `test_sequence3`) plus
+`tests/test_facility_clock.py` (13 tests, no database: frozen instants at 19:30 and 06:00 UTC, the 17/18/23 UTC
+boundary, a west-of-UTC facility, an AST guard over the six day-coupled fixtures, the `TZ: UTC` pin) — the mechanism
+is TESTED, but the **run begun 18:00–24:00 UTC is still the missing proof**, so O-MP33-4 remains end-to-end PENDING.
+**O-MP33-6 is new and open:** `purge_org` still never deletes `staff_doctor_assignments`; only this module's `_purge`
+does, deliberately, because the shared helper cannot be re-run from this workstation (§13.5). Verified locally:
+`py_compile`, 46 contract tests and 13 clock tests (**59 passed**); every DB-backed module in the diff is unverified
+here and was measured on CI instead. Publication: `aaa1961`, `555b14d`, `467ade3`, `5c5790d`, plus the documentation
+commit that carries this entry, which cannot record its own SHA. **MP-33 is not complete and nothing is ACCEPTED:**
+backend green, frontend green and regression coverage hold; the divergent-window proof does not.
+
 <!-- §51 appended 2026-12-01. §1–§50 preserved unedited. -->
 
 
