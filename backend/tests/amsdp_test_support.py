@@ -313,8 +313,21 @@ def purge_org(org_id: str) -> None:
     audit trail references them.  Nothing outside *org_id* is touched.
     """
     with db_session() as s:
+        patient_ids = [row[0] for row in s.query(Patient.id).filter(
+            Patient.organization_id == org_id).all()]
         appointment_ids = [row[0] for row in s.query(Appointment.id).filter(
             Appointment.organization_id == org_id).all()]
+        if patient_ids:
+            # An appointment that names one of this organization's patients has
+            # to go with them even when it claims another organization: the
+            # foreign key is on the patient.  One such row left behind made the
+            # next purge fail, and every later test in that module then errored
+            # in setup — run 65's thirteen report-export errors, all of them
+            # ``appointments_patient_id_fkey``.
+            for (stray_id,) in s.query(Appointment.id).filter(
+                    Appointment.patient_id.in_(patient_ids)).all():
+                if stray_id not in appointment_ids:
+                    appointment_ids.append(stray_id)
         # Q1/Q4: capability grants are this suite's business rows too.  A grant
         # left behind would silently widen the next test's authority.
         s.query(StaffCapabilityGrant).filter(
@@ -346,6 +359,12 @@ def purge_org(org_id: str) -> None:
         s.query(Appointment).filter(
             Appointment.organization_id == org_id).delete(
             synchronize_session=False)
+        if appointment_ids:
+            # The stray rows named by the patient check above; their children are
+            # already deleted, so this cannot trip a foreign key of its own.
+            s.query(Appointment).filter(
+                Appointment.id.in_(appointment_ids)).delete(
+                synchronize_session=False)
         # MP-16: blocked periods are business rows of the organization and point
         # at schedules, so they go before the schedules they reference.
         s.query(ScheduleBlock).filter(

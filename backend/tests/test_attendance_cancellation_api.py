@@ -33,6 +33,7 @@ is what happens to a visit that is already overdue.
 no database is reachable they fail at fixture setup — they are *not* skipped,
 because a skipped test would let the report claim a coverage it does not have.
 """
+import copy
 import os
 import sys
 import uuid
@@ -45,7 +46,7 @@ from fastapi.testclient import TestClient
 
 from common.database import SessionFactory
 from common.models import Appointment, AuditEvent, Organization
-from common.timeutil import operational_today
+from common.timeutil import operational_now, operational_today
 
 from amsdp_test_support import (ensure_branch, ensure_doctor, ensure_org,
                                 ensure_patient, ensure_schedule,
@@ -78,8 +79,15 @@ def set_policy(**fields):
 def make_appointment(*, start_offset_minutes: int, status: str = "CONFIRMED",
                      patient_id: str = PAT, organization_id: str = ORG,
                      branch_id: str = BR, start_time: str = "09:00") -> str:
-    """Insert a visit whose start is *now* plus the offset, and return its id."""
-    now = datetime.now()
+    """Insert a visit whose start is *now* plus the offset, and return its id.
+
+    *Now* is the **facility's** wall clock (``operational_now``), because that is
+    the clock the service compares against (``attendance.py`` "compare like with
+    like").  ``datetime.now()`` is the runner's clock — UTC in CI — so an offset
+    of +60 minutes produced a visit six hours in the past as Dhaka reads it, and
+    a visit that "has not started" was reported as a potential no-show.
+    """
+    now = operational_now()
     start = now + timedelta(minutes=start_offset_minutes)
     appointment_id = f"att-{uuid.uuid4().hex[:10]}"
     with SessionFactory() as session:
@@ -136,6 +144,27 @@ def _world(client):
     yield
     purge_org(ORG)
     purge_org(ORG_B)
+
+
+@pytest.fixture(autouse=True)
+def _policy_is_restored():
+    """``set_policy`` writes organization state, so a test must not decide what
+    the next one reads.
+
+    Without this, ``no_show_grace_minutes=120`` written by one test was still in
+    force when a later test asserted the documented default of 15 — the
+    ``assert 120 == 15`` that run 65 reported twice.  Snapshot before, restore
+    after: the organization row is reference data that ``purge_org`` keeps.
+    """
+    with SessionFactory() as session:
+        org = session.query(Organization).filter(Organization.id == ORG).first()
+        saved = copy.deepcopy(org.config) if org is not None else None
+    yield
+    with SessionFactory() as session:
+        org = session.query(Organization).filter(Organization.id == ORG).first()
+        if org is not None and saved is not None:
+            org.config = copy.deepcopy(saved)
+            session.commit()
 
 
 # ---------------------------------------------------------------------------

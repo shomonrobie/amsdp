@@ -50,6 +50,11 @@ BRANCH_B = "w44-branch-b"
 DOCTOR = "w44-doctor"
 OTHER_DOCTOR = "w44-doctor-b"
 PATIENT = "w44-patient"
+# Rows that belong to the *other* organization.  A foreign-organization test
+# needs a foreign appointment that is otherwise well formed.
+OTHER_BRANCH = "w44-other-branch"
+OTHER_ORG_DOCTOR = "w44-other-doctor"
+OTHER_PATIENT = "w44-other-patient"
 
 SCREEN = "/api/v1/reports/operational"
 EXPORT = "/api/v1/reports/operational.csv"
@@ -64,6 +69,11 @@ def client():
     ensure_doctor(DOCTOR, ORG, name="Dr. Export", mobile="01700000401")
     ensure_doctor(OTHER_DOCTOR, ORG, name="Dr. Export B", mobile="01700000402")
     ensure_patient(PATIENT, ORG, name="Export Patient", mobile="01700000403")
+    ensure_branch(OTHER_BRANCH, OTHER_ORG)
+    ensure_doctor(OTHER_ORG_DOCTOR, OTHER_ORG, name="Dr. Export Other",
+                  mobile="01700000404")
+    ensure_patient(OTHER_PATIENT, OTHER_ORG, name="Other Patient",
+                   mobile="01700000405")
     ensure_user("w44_admin", "org_admin", ORG)
     ensure_user("w44_desk_a", "receptionist", ORG, BRANCH_A)
     # Holds platform capabilities only: authenticated, and deliberately without
@@ -81,14 +91,17 @@ def clean():
     # rows the purge keeps (org, branch, doctor, staff) are what the fixtures
     # above seeded once per module.
     ensure_patient(PATIENT, ORG, name="Export Patient", mobile="01700000403")
+    ensure_patient(OTHER_PATIENT, OTHER_ORG, name="Other Patient",
+                   mobile="01700000405")
     yield
 
 
 def _appointment(appt_id, *, status="BOOKED", source="reception",
-                 branch=BRANCH_A, day=DAY, org=ORG, doctor=DOCTOR):
+                 branch=BRANCH_A, day=DAY, org=ORG, doctor=DOCTOR,
+                 patient=PATIENT):
     with db_session() as s:
         s.add(Appointment(id=appt_id, organization_id=org, branch_id=branch,
-                          patient_id=PATIENT, doctor_id=doctor,
+                          patient_id=patient, doctor_id=doctor,
                           appointment_date=day, status=status,
                           booking_source=source, appointment_type="scheduled"))
         s.commit()
@@ -205,8 +218,14 @@ def test_an_administrator_sees_the_whole_organisation(client):
 
 
 def test_another_organisations_rows_never_enter_the_export(client):
+    # Foreign by *organization*, not by a malformed row: an appointment whose
+    # patient and branch belong to another organization is not a valid business
+    # row at all, and pointing one at this organization's patient left it behind
+    # for the next purge to trip over (run 65: thirteen teardown errors on
+    # ``appointments_patient_id_fkey``).
     _appointment("w44-a1")
-    _appointment("w44-x1", org=OTHER_ORG)
+    _appointment("w44-x1", org=OTHER_ORG, branch=OTHER_BRANCH,
+                 patient=OTHER_PATIENT, doctor=OTHER_ORG_DOCTOR)
     assert _figure(_export(client, date=DAY_TEXT).text,
                    "appointments", "total") == "1"
 

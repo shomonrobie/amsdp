@@ -35,6 +35,7 @@ acceptance criteria are about what the server stores and answers.
 no database is reachable they fail at fixture setup — they are *not* skipped,
 because a skipped test would let the report claim a coverage it does not have.
 """
+import copy
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -175,6 +176,40 @@ def _world(client):
     yield
     purge_org(ORG)
     purge_org(ORG_B)
+
+
+def _configs(org_ids):
+    """Snapshot ``organization.config`` for the named organizations."""
+    with SessionFactory() as session:
+        return {
+            org_id: copy.deepcopy(getattr(
+                session.query(Organization).filter(
+                    Organization.id == org_id).first(), "config", None))
+            for org_id in org_ids}
+
+
+@pytest.fixture(autouse=True)
+def _policy_is_restored():
+    """The overbooking block is organization state, so a test must not decide
+    what the next one reads.
+
+    ``set_policy`` *merges* its fields into the existing block, so a scope
+    written by one test stayed in force for every test after it.  That is run
+    65's ``overbooking_not_in_scope: … not permitted for this doctor`` on tests
+    that had configured a branch or a date scope, the ``422`` where an in-window
+    override expected ``201``, and the ceiling test finding overbooking already
+    enabled.  Snapshot before, restore after: the organization row is reference
+    data that ``purge_org`` keeps.
+    """
+    saved = _configs((ORG, ORG_B))
+    yield
+    with SessionFactory() as session:
+        for org_id, config in saved.items():
+            org = session.query(Organization).filter(
+                Organization.id == org_id).first()
+            if org is not None and config is not None:
+                org.config = copy.deepcopy(config)
+        session.commit()
 
 
 # ---------------------------------------------------------------------------
