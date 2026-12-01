@@ -3590,6 +3590,21 @@ recorded and no diagnosis yet — **O-MP33-5**. The backend job is still red, so
 **ACCEPTED remains: nothing**. The day-coupling fix's own proof (a run begun after 18:00 UTC) is still
 outstanding; runs 65–67 were all begun between 06:00 and 07:10 UTC, outside the divergent window.
 
+**§51.8 G3 first read (not a diagnosis).** Three hypotheses, each with the measurement that settles it.
+(a) The `404` on a granted doctor: `priority.set_priority` runs `_require_reorder` first (403 when `queue.reorder`
+is missing) and then `_locked_entry`, whose final check is `auth.can_access_doctor(entry.doctor_id)` for role
+`doctor`/`assistant`; `can_access_doctor` answers from `assigned_doctor_ids`, loaded by `common/auth.py:280-286`
+from `staff_doctor_assignments` **first** with the legacy `StaffUser.doctor_id` used only when that table has no
+row for the user. The test writes only the legacy column. Measurement: read `staff_doctor_assignments` for that
+staff user inside the test and print the resolved `assigned_doctor_ids`. (b) The concurrency id failed as
+`results == [200]` — one entry, so one thread never appended, i.e. an exception rather than a refusal; the
+`FOR UPDATE` path in `_locked_entry`/`_active_queue` is the suspect. Measurement: catch and record the thread's
+exception. (c) The order did not change although `queuing/main.py:289` orders by `position` and the sibling test
+at line 177 shows positions do move. Measurement: read the three rows' `position` between the POST and the GET.
+**Harness gap found while reading, for the next pass:** `purge_org` deletes `DoctorBranch` and capability grants
+but never `staff_doctor_assignments`, so doctor-scope tests can inherit an assignment exactly as the policy block
+did before `21d3513`.
+
 <!-- §51 appended 2026-12-01. §1–§50 preserved unedited. -->
 
 

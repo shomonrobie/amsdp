@@ -535,6 +535,34 @@ FAILED tests/test_queue_priority.py::test_the_staff_list_reflects_the_new_order 
 Three ids, one module, reasons recorded above and no diagnosis yet — **O-MP33-5**. The backend job is still red,
 so **MP-33 is still not complete** and nothing here is ACCEPTED.
 
+### 15.8 G3, first read — hypotheses with their measurements, not a diagnosis
+
+Three observations, read from the code; none of them is proven, and each names the measurement that would settle
+it.
+
+1. **The 404 on a granted doctor.** `priority.set_priority` calls `_require_reorder` *first* (403 when
+   `queue.reorder` is absent), and only then `_locked_entry`, whose last check is
+   `auth.can_access_doctor(entry.doctor_id)` for role `doctor`/`assistant`. `can_access_doctor` answers from
+   `assigned_doctor_ids`, which `common/auth.py:280-286` loads from `staff_doctor_assignments` **first** and only
+   falls back to the legacy `StaffUser.doctor_id` when that table has **no row** for the user. The test writes the
+   legacy column (`doctor.doctor_id = DOC`) and grants `queue.reorder`; it never writes an assignment row. So the
+   404 means the *effective* scope was empty — either an assignment row for that user already existed, or the
+   grant was not visible to the auth read. **Measurement:** read `staff_doctor_assignments` for that staff user
+   inside the test, before the call, and print `auth.assigned_doctor_ids` for the same identity.
+2. **The concurrency id.** `results.count(200) == 2` failed with `results == [200]` — one entry, not a refused
+   second one. A thread that raised before `results.append` produces exactly that, and `_locked_entry` /
+   `_active_queue` both take `FOR UPDATE`, which is where a lock timeout or deadlock would surface.
+   **Measurement:** catch and record the exception in the thread, then re-run; the message names the cause.
+3. **The order that did not change.** After a `200` assignment, `/api/v1/queue?doctor_id&date&branch_id` returned
+   the tokens in their old order, while `queuing/main.py:289` orders by `QueueEntry.position`. The sibling test at
+   line 177 asserts positions *do* change after the same call, so this is not "priority never moves rows".
+   **Measurement:** read `position` for the three rows between the POST and the GET.
+
+**One harness gap this read also found, recorded for the next pass:** `purge_org` deletes `DoctorBranch` and the
+capability grants but **never** `staff_doctor_assignments`, so a doctor-scope test can inherit an assignment written
+by an earlier test exactly as the policy block did before `21d3513`. That is a candidate cause for (1), and a
+candidate defect in its own right.
+
 **End of the second window.**
 
 **End of the MP-33 CI report.**

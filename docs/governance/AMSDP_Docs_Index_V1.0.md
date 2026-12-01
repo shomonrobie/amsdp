@@ -5057,10 +5057,12 @@ renamed or deleted by the addendum, so no migration-manifest entry arises.
   9 overbooking, 13 report-export errors — and **none new**; the trajectory is **68 → 31 → 3**. G1, G2 and G4 are
   therefore **fixed and VERIFIED on GitHub**. What remains is **G3**, three `test_queue_priority.py` ids with
   reasons recorded and no diagnosis — **O-MP33-5**. The backend job is still red, so MP-33 is **not complete**,
-  and the day-coupling fix still awaits a run begun after 18:00 UTC.
+  and the day-coupling fix still awaits a run begun after 18:00 UTC. G3's first read — three hypotheses, each with
+  the measurement that settles it, plus a harness gap (`purge_org` never deletes `staff_doctor_assignments`) — is
+  report §15.8 and register §51.8.
 
-**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **39,676 B / 540
-lines**, the register **372,130 B / 3,601 lines** (§50.13–§50.16, §51.1–§51.7), and this index **495,770 B / 5,068
+**Sizes re-measured for this addendum**, from the bytes of this commit: the MP-33 report **42,085 B / 568
+lines**, the register **373,615 B / 3,616 lines** (§50.13–§50.16, §51.1–§51.8), and this index **495,981 B / 5,070
 lines before this note was appended**. The `.md` count under `docs/` is **220** — unchanged, so no file was
 added, moved, renamed or deleted and no migration-manifest entry arises.
 
