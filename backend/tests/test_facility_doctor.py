@@ -28,8 +28,10 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from amsdp_test_support import (ensure_branch, ensure_org, ensure_patient,
-                                ensure_user, headers, load_app, purge_org, uniq)
+from amsdp_test_support import (db_session, ensure_branch, ensure_org,
+                                ensure_patient, ensure_user, headers, load_app,
+                                purge_org, uniq)
+from common.timeutil import operational_today
 
 ORG = "facility-doctor-org"
 BR = "facility-doctor-br"
@@ -930,8 +932,13 @@ class TestAppointmentLocation:
 
     def test_walk_in_takes_todays_chamber_and_degrades_without_one(self, svc):
         # A walk-in is registered for the operational "today", so the session it
-        # can land in is keyed on the wall clock's weekday.
-        day = datetime.now().weekday()
+        # can land in is keyed on the *facility's* weekday — not the runner's.
+        # Between 18:00 and 24:00 UTC the facility (Asia/Dhaka, UTC+6) is already
+        # on the next day, so a session published for the runner's weekday is a
+        # session no walk-in can reach: run 64, the run that began inside that
+        # window, failed exactly here while every run outside it passed.
+        with db_session() as session:
+            day = operational_today(session, ORG).weekday()
 
         with_chamber = _create_doctor(svc)
         schedule = _create_schedule(svc, with_chamber["id"])
