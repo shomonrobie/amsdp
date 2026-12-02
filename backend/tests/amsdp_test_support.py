@@ -22,6 +22,11 @@ seeding story):
   ``staff_users`` row, so the tests exercise the same dependency chain
   (``common.auth.get_current_user`` → role → permission) as production.  No test
   bypasses authorization.
+* **A purge confirms its target first** (F-3, approval A-3): :func:`purge_org`
+  calls ``common.test_safety.require("purge")`` and refuses a protected tenant id
+  before it deletes anything.  A run without ``AMSDP_TEST_MODE=destructive``,
+  a matching ``AMSDP_TEST_TARGET`` and ``AMSDP_TEST_CONFIRM`` therefore fails
+  loudly instead of deleting rows in whichever database the engine is bound to.
 
 Every helper writes through ``common.database.SessionFactory`` — the same engine
 the services use — so a passing test means the row is really in PostgreSQL.
@@ -41,6 +46,7 @@ import jwt                                                       # noqa: E402
 
 from common.auth import _ALGO, _SECRET                            # noqa: E402
 from common.database import SessionFactory                        # noqa: E402
+from common import test_safety                                    # noqa: E402
 from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
                            DoctorBranch, Notification, Organization, Patient,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
@@ -315,7 +321,17 @@ def purge_org(org_id: str) -> None:
 
     Reference rows (organization, branches, doctors, staff users) are kept: the
     audit trail references them.  Nothing outside *org_id* is touched.
+
+    Two checks run before a single row is deleted (F-3, approval A-3): the
+    database target must be confirmed (``AMSDP_TEST_MODE``/``_TARGET``/
+    ``_CONFIRM`` — see ``common/test_safety.py``), and *org_id* must not be a
+    protected tenant.  Both raise ``TargetRefused``: a refusal is an error, never
+    a skip.  Until this check existed, this helper deleted rows in whatever
+    database the shared engine happened to be bound to and would have deleted the
+    demo organisation's rows if a test had named it.
     """
+    test_safety.require("purge")
+    test_safety.refuse_protected_organization(org_id, operation="purge")
     with db_session() as s:
         patient_ids = [row[0] for row in s.query(Patient.id).filter(
             Patient.organization_id == org_id).all()]

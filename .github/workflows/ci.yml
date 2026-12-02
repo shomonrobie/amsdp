@@ -56,6 +56,19 @@ jobs:
       # Development mode keeps the documented local JWT fallback: no secret is
       # invented here and none is required for the suite.
       AMSDP_ENV: development
+      # Test-safety keys (approval A-3, F-5/F-7).  The suite deletes business rows
+      # through purge_org, so its destructive modules refuse to start without the
+      # three-key confirmation: AMSDP_TEST_MODE names the class of operation,
+      # AMSDP_TEST_TARGET must equal the DSN above character for character (no
+      # password, hence the form below), and AMSDP_TEST_CONFIRM repeats the
+      # database name.  They are honoured by backend/common/test_safety.py and
+      # enforced for the whole session by backend/conftest.py — without them the
+      # backend job exits 4 before the first test rather than skipping anything.
+      # The service container is ephemeral and is the only database this job can
+      # reach.
+      AMSDP_TEST_MODE: destructive
+      AMSDP_TEST_TARGET: postgresql://amsdp@127.0.0.1:5433/amsdp
+      AMSDP_TEST_CONFIRM: amsdp
       # The runner's clock is UTC today; pinning it states the fact the suite must
       # not depend on. With TZ pinned, a test that reads the process clock instead
       # of the facility clock fails on every run, not only on the runs that begin

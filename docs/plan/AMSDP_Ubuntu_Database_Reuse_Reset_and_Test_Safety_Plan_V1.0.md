@@ -813,3 +813,46 @@ narrows B-1's *target* question and leaves B-1's *transport* question exactly wh
 
 <!-- Plan only. Written 2026-11-29. No database connected, created, reset, migrated, seeded, dropped or read; no service restarted or rebuilt; nothing installed; nothing committed. Source claims cite file:line and were read in this window; runtime facts are owner-reported and attributed. Supersedes the separate-container recommendation by dated amendment, without deleting it. -->
 
+
+---
+
+## 12. Amendment — F-1…F-7 are implemented (2026-12-02, approval A-3)
+
+**This section supersedes five status statements above; it does not edit them.** §3.1's gate table,
+§5.4's state column, §5.7 ("None of F-1…F-7 exists"), §6.2's precondition 2 and §6.8 all state the
+position **as at 2026-11-29**, and they are preserved exactly as written — the register's precedent
+(its §58.3/§58.5) is preserve-then-supersede, never rewrite.
+
+**What changed.** The fail-safe harness of §5.3–§5.4 now exists, is wired into the three operations,
+and refuses in the direction it was designed to refuse. Implementation report:
+`docs/implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` (evidence in its §7).
+
+| Gate (§3.1) | Was | Now |
+|---|---|---|
+| **G-2** target confirmation before every destructive operation | not met | **met** — `purge` (`purge_org`), `reset` (`seed_demo.reset`), `seed` (`synthetic_scenario --apply`) |
+| **G-3** protected organisation ids refused | not met | **met** — `demo-org-001`, `scn-*`, and an empty id |
+| **G-4** two suites never run at once | not met | **met in code** (per-target run lock, dead-holder reclaim); *"no suite runs while a demo is being shown"* remains an **operating rule** — no code can know a demo is in progress |
+| **G-1**, **G-5** | — | **unchanged by this amendment** (G-1 was executed separately; G-5 is a review discipline) |
+
+**What this does *not* change.**
+
+* **A-6 is not approved.** The reset of §6 is still not authorised, and §6.2's remaining preconditions
+  (A-4 voice configuration, A-7 transport, agreed window) are untouched.
+* **§7's evidence preservation stands.** `amsdp_seq4_test`, `amsdp_prepush_test`, `amsdp_ci_repro` and
+  `amsdp_test` are still protected by the absence of any command naming them.
+* **PO-10 is still open.** `docker-compose.yml` still publishes `5433:5432` on all interfaces.
+* **The open questions Q-1…Q-8 are still open**, and none of them was answered by writing code.
+* **§5.5's prohibitions still bind**: `audit_events` append-only, `purge_org`'s scope narrowed and
+  never widened, production refusals still hard, refusals still errors rather than skips.
+
+**One residual gap, named rather than buried.** `seed_demo.seed()` — the non-reset write path — carries
+no `require()` call; F-2's scope was `reset()`. A module that calls `seed()` directly writes rows under
+whatever target is configured. That is a decision for the owner (guard it, or accept it), and it is
+recorded in the implementation report §8.5 so it is not mistaken for something this package covered.
+
+**Status language for this section.** F-1…F-7 are **IMPLEMENTED**, **TESTED** and, for the refusal
+paths, **VERIFIED** by execution against a reachable PostgreSQL target. **Not ACCEPTED**: acceptance is
+the Product Owner's, and the CI half of the evidence needs a push.
+
+<!-- Amendment appended 2026-12-02. §1–§11 preserved unedited, including the 2026-11-29 status block above. No database was connected, created, reset, migrated, seeded or dropped; no service restarted. -->
+

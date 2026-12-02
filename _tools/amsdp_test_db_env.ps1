@@ -10,8 +10,9 @@
     Windows, which is the one thing the documented procedure did not cover.
 
     It sets the same environment the CI backend job sets (`AMSDP_DATABASE_URL`,
-    `AMSDP_ENV=development`, `TZ=UTC`, `PYTHONPATH=backend`), so a local run and
-    a CI run differ only in where PostgreSQL lives.
+    `AMSDP_ENV=development`, `TZ=UTC`, `PYTHONPATH=backend`, and the three
+    test-safety keys `AMSDP_TEST_MODE`/`AMSDP_TEST_TARGET`/`AMSDP_TEST_CONFIRM`),
+    so a local run and a CI run differ only in where PostgreSQL lives.
 
     SAFETY, by construction:
 
@@ -129,10 +130,21 @@ $env:AMSDP_ENV         = 'development'
 $env:TZ                = 'UTC'
 $env:PYTHONPATH        = 'backend'
 
+# Test-safety keys (approval A-3, F-5/F-7).  The suite's destructive modules
+# refuse to run without all three, and backend/conftest.py refuses the whole
+# session before the first test when they are missing or disagree.  They are
+# derived from what this script has just chosen, so the operator never retypes the
+# DSN and the two location keys cannot drift apart.  AMSDP_TEST_TARGET carries no
+# password and is the same string common.test_safety derives from the URL above.
+$env:AMSDP_TEST_MODE    = 'destructive'
+$env:AMSDP_TEST_TARGET  = "postgresql://${DbUser}@${SshHost}:${Port}/${Database}"
+$env:AMSDP_TEST_CONFIRM = $Database
+
 Write-Host "AMSDP test environment prepared:" -ForegroundColor Green
 Write-Host "  database : $Database (dedicated test database)"
 Write-Host "  host     : ${SshHost}:${Port} (Ubuntu PostgreSQL, reached over TCP)"
 Write-Host "  user     : $DbUser (password read from the host .env; not printed)"
+Write-Host "  safety   : AMSDP_TEST_MODE=$($env:AMSDP_TEST_MODE) target and confirm set (no password in either)"
 Write-Host "  CI parity: AMSDP_ENV=development TZ=UTC PYTHONPATH=backend"
 
 function Invoke-TargetProbe {

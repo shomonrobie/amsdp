@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import argparse, random, uuid, bcrypt
 from datetime import datetime, timedelta, timezone
+from common import test_safety
 from common.database import SessionFactory
 from common.models import (
     Organization, Branch, FacilityFloor, FacilityDepartment, FacilityRoom,
@@ -1048,6 +1049,21 @@ def reset(session):
             "       Re-run with AMSDP_ALLOW_DESTRUCTIVE_SEED=1 to confirm.\n"
             "       The append-only audit trail (audit_events) is never touched."
         )
+    # F-2 / approval A-3: the flag above says *what* may be deleted, never
+    # *where* — it is one copy-pasteable sentence with no target in it.  The
+    # guard below is the target confirmation, and it is an addition, not a
+    # replacement: the production refusal and the flag above both stay (plan
+    # §5.5).  On refusal nothing has been deleted yet, because this line runs
+    # before the first DELETE.
+    try:
+        target = test_safety.require("reset")
+    except test_safety.TargetRefused as error:
+        sys.exit(
+            "ERROR: --reset refused by the test-safety guard.\n"
+            f"       {error}\n"
+            "       Nothing was deleted. See .env.example for the three keys."
+        )
+    print(f"  Reset target confirmed: {target['target']}")
     for table in RESET_ORDER:
         deleted = session.execute(text(f"DELETE FROM {table}")).rowcount
         print(f"  Cleared {table}: {deleted} row(s)")

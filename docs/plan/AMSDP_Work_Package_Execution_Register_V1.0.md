@@ -4377,3 +4377,104 @@ Every commit that records a SHA cannot state its own, so recording them section-
 
 
 
+
+---
+
+## §62 — 2026-12-02, approval A-3 discharged: the fail-safe harness exists, and deleting rows now requires three keys that name the target
+
+**The standing sentence this section retires.** Since §58.5 the register has said *"the F-1…F-7 fail-safe
+harness, protected-org list and run lock remain unwritten, and the interrupted whole-suite run is the concrete
+reason they are still owed."* That sentence is now history: F-1…F-7 are written, wired into the three operations
+that can delete or write rows, enforced for the whole session, and tested.
+
+### 62.1 What was built, in the plan's own numbering
+
+| # | File | What it does now |
+|---|---|---|
+| **F-1** | `backend/common/test_safety.py` (new, 295 lines) | `resolve()`/`require()`/`describe()`, `TargetRefused`, the protected-database and protected-tenant lists, and the `sqlite` policy — one decision point, fail-closed |
+| **F-2** | `backend/seed/seed_demo.py` (+16) | `reset()` calls `require("reset")` **before the first `DELETE`**; the production refusal and `AMSDP_ALLOW_DESTRUCTIVE_SEED` both stay |
+| **F-3** | `backend/tests/amsdp_test_support.py` (+16) | `purge_org()` confirms the target and refuses a protected tenant **before any query** |
+| **F-4** | `backend/seed/synthetic_scenario.py` (+16) | `--apply` calls `require("seed", target=…)` on top of its own `preflight()`; refusal exits **2** |
+| **F-5** | `backend/conftest.py` (+303) | session-level mode enforcement from the **operations collected**, mixed-class refusal, per-target run lock, dead-holder reclaim |
+| **F-6** | `backend/pytest.ini` (new) | `--strict-markers`; `destructive`/`schema`/`seed` registered |
+| **F-7** | `.env.example` (+28), `.github/workflows/ci.yml` (+13), `_tools/amsdp_test_db_env.ps1` (+14/−2) | the three keys documented, set in CI, and **derived** by the instrument from the database it chose |
+| Tests | `backend/tests/test_test_safety_guard.py` (new, 477), `backend/tests/test_purge_org_safety.py` (new, 69) | 52 tests, none skipped |
+
+**Tracked diff: 7 files, +406 / −2.** Four new files, 867 lines. No route, service, model, migration or
+permission was edited; `audit_events` is untouched and still append-only.
+
+### 62.2 Evidence — the counts, and the refusals that were *observed*
+
+| Selection | Result |
+|---|---|
+| `test_test_safety_guard.py` + `test_purge_org_safety.py` + 4 related modules | **136 passed** (3,676 warnings) in 22.23 s, exit 0 |
+| 12 database-free modules (batch of §58.3 neighbours) | **265 passed** in 3.93 s, exit 0 |
+| `test_purge_org_assignments.py` on `amsdp_test` (`c9a2f4b8d1e7`, proven in-connection by `-Verify`) | **3 passed** in 2.75 s |
+| `test_purge_org_assignments`, `test_denial_audit`, `test_schedule_audit_coverage`, `test_tracking_tokens` on `amsdp_test` | **43 passed** in 13.54 s, exit 0 |
+| the same purge module with the three keys removed and a reachable database | `no tests ran in 0.49 s`; `ERROR: … C-2 operation, so AMSDP_TEST_MODE=destructive is required; got 'off'`; **exit 4** |
+| the six-module selection `--collect-only -q`, keys removed, destructive module included | **50 collected** in 0.55 s, **exit 0** — collection executes nothing, so `test_collection_purity.py` still works |
+| `seed_demo.py --reset` (flag set, no keys) | `ERROR: --reset refused by the test-safety guard … Nothing was deleted.`; **exit 1** |
+| `synthetic_scenario --apply` (no keys) | `REFUSING: seed needs AMSDP_TEST_MODE=seed, got 'off' … nothing was written.`; **exit 2** |
+| both real key contracts (CI's, and the instrument's `192.168.68.108:5433/amsdp_test`) | accepted by `resolve()`/`require()`; resolved target contains **no password** (a stand-in password was planted to prove it); a deliberate `AMSDP_TEST_CONFIRM` mismatch is refused naming both databases |
+| the run lock: live holder / safe session beside it / dead holder / foreign host | blocked (exit 4) / blocked (exit 4) / **reclaimed and printed, 3 passed (exit 0)** / blocked naming `host=some-other-host` |
+| `E:\Temp\amsdp-test-run-*.lock` after all runs | **0** |
+
+
+### 62.3 The run lock, and the failure it exposed the moment it was used
+
+A full-suite run was stopped mid-collection in this window. Its lock file (pid recorded, process gone) then
+refused every later session for up to the 6-hour TTL — a fail-closed guard producing the worst possible
+lesson: *"delete the lock file"*. Fixed in the same window, and the fix is itself tested:
+
+| Before | After |
+|---|---|
+| a lock younger than the TTL always blocked, whatever had become of its owner | `_pid_alive()` + `_lock_is_abandoned()`: a lock whose recorded **pid on this host is gone** is reclaimed at once and the reclaim is printed |
+| a foreign host's lock and a live holder's lock both looked identical | liveness is judged **only** for this host; a foreign or unreadable lock is judged by age alone — a guard that guesses "dead" is a guard that steals a live run's lock |
+| a read-only session was blocked by an abandoned lock | an abandoned lock blocks nobody |
+
+`os.kill(pid, 0)` is deliberately not used for this: on Windows, Python routes any signal other than
+Ctrl-C/Ctrl-Break to `TerminateProcess`, so the POSIX liveness probe would have killed the run it asked about.
+`OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `GetExitCodeProcess` answers the same question without
+touching the process. Three tests pin the behaviour (dead holder reclaimed and re-stamped; live holder's lock
+never taken; foreign host judged by age), and the four cases were also **run against the real lock path**:
+a live holder blocked the destructive session (exit 4) and a `safe` session beside it (exit 4); a dead
+holder's lock was reclaimed with the reclaim printed and the three database tests then passed (exit 0); a
+foreign host's lock was blocked naming `host=some-other-host`. One measurement worth keeping: a lock
+hand-written by PowerShell 5.1's `Set-Content -Encoding UTF8` carries a BOM, so `json.load` refuses it, it
+reads as *unreadable* and is therefore treated as another host's lock and blocked until the TTL — the
+fail-closed direction, and one more reason the documented remedy is "re-run, or let it age out", never
+"hand-edit the lock".
+
+**One caveat the tests themselves revealed.** The guard's five lock tests drive the real hooks against a
+fixed pseudo-target, so its temp lock path is shared by every concurrent run: two selections started in
+parallel collided once in this window (1 failed, 51 passed) and both reruns one-after-another were green
+(47 alone, 52 together). The rule the guard exists to enforce — one suite at a time — is the fix; it is
+recorded in the implementation report §8.7 so a future red run of those five tests is read as concurrency,
+not as a regression.
+
+### 62.4 Publication
+
+| Item | Value |
+|---|---|
+| Work package | one: guard + three call sites + session enforcement + marker file + two operator contracts + tests + report + this section + Docs Index row |
+| Files | **15** — 10 modified (7 code/config, +406/−2; 3 governance documents) and 5 new (2 test modules 546 lines, `test_safety.py` 295, `pytest.ini` 26, the report) |
+| Diff | **+406 / −2** tracked code, 867 new code lines, plus the report and the plan's §12 amendment |
+| Commit / push | recorded to the Product Owner in the session report; `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp` verified equal after the push |
+| CI | **not yet observed for this package.** `ci.yml` now carries the three keys, so the first push after this section is what exercises the CI half of the harness. No green CI result is claimed for it here. |
+| `docs/` `.md` count | **225 → 226**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
+| §61's own SHA and run | carried here per §61.3: **`e3f540d`** (+ CI run 90 green, §61.2) — this section is the "substantive" successor §61.3 nominated |
+
+### 62.5 Where A-3 stands
+
+| Item | State |
+|---|---|
+| F-1…F-7 | **IMPLEMENTED · TESTED · VERIFIED** (refusal paths executed against a reachable target) |
+| G-2, G-3 (plan §3.1) | **met** |
+| G-4 | **met in code** for *two suites never overlap* (run lock); *"no suite during a demo"* stays an operating rule |
+| ACCEPTED | **Nothing.** Acceptance is the Product Owner's (§7) |
+| A-6 (reset window) | **not approved, not executed** — and its precondition 2 is now satisfied, which is the only thing this package changes about it |
+| Residual gap, named | `seed_demo.seed()` (the non-reset write path) carries no `require()` call — F-2's scope was `reset()`; report §8.5 |
+| Open | **O-1**, **O-2**, **PO-10**, Q-1…Q-8 of the plan, acceptance; and **CI's first run with the keys** |
+
+<!-- §62 appended 2026-12-02. §1–§61 preserved unedited. No database was created, reset, migrated, seeded or dropped; `amsdp` and `amsdp_demo` were not contacted; no secret quoted. -->
+

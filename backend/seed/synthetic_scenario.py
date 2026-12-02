@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from sqlalchemy.engine import make_url                           # noqa: E402
 
 from common import database                                      # noqa: E402
+from common import test_safety                                    # noqa: E402
 from common.models import (                                      # noqa: E402
     Appointment, Branch, Doctor, DoctorBranch, FacilityDepartment, FacilityFloor,
     FacilityRoom, Organization, Patient, QueueDisplay, QueueDisplayDoctor,
@@ -657,6 +658,21 @@ def main(argv=None):
               "  re-run the same command with --confirm-write once you are sure that "
               "target is disposable.")
         return 2
+
+    if args.apply:
+        # F-4 / approval A-3: *in addition to* preflight() above, never instead
+        # of it.  preflight() judges the target by name (a heuristic with a
+        # copy-pasteable override); this asks for the three-key confirmation that
+        # names the same target twice.  write_plan() itself is unchanged, so the
+        # writer's own tests keep their behaviour (plan §5.4).
+        try:
+            confirmed = test_safety.require("seed", target=args.target)
+        except test_safety.TargetRefused as error:
+            print(f"REFUSING: {error}\n"
+                  f"  target: {target['target']}\n"
+                  "  nothing was written. See .env.example for the three keys.")
+            return 2
+        print(f"Seed target confirmed: {confirmed['target']}")
 
     session = database.SessionFactory()
     try:

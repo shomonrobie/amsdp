@@ -1,0 +1,477 @@
+"""The test-safety guard — F-1…F-5, approval A-3, and its own refusal behaviour.
+
+Every case in plan §5.6 lives here except F-3's ``purge_org("demo-org-001")``,
+which is asserted in ``test_purge_org_safety.py`` because it must be proven through
+the helper that actually deletes rows.  Nothing in this module connects to a
+database: the guard's job is a decision about *strings* (the mode, the two
+location keys, the DSN, the organisation id), and a test that needed PostgreSQL to
+prove a refusal would be unable to run in the window where the refusal matters.
+
+The refusals are asserted as exceptions, never as skips: a guard whose test skips
+is a guard nobody has tested (``.clinerules`` §7).
+
+The session-level half is driven directly — ``conftest.pytest_collection_finish``
+called with a fake session — rather than by spawning a pytest child process: the
+hook's whole job happens before the first test, so a child process would prove the
+exit code and nothing about which selection triggered it.
+"""
+
+import json
+import os
+import socket
+import sys
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+from common import test_safety as guard
+
+# A guarded database (the decision's own case) and an ordinary dedicated test
+# database.  The password is a literal because it proves the point of the next
+# test: it must never appear in a refusal message.
+GUARDED_DSN = "postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/amsdp"
+GUARDED_TARGET = "postgresql://amsdp@127.0.0.1:5433/amsdp"
+TEST_DSN = "postgresql+psycopg2://amsdp:secret@192.168.68.108:5433/amsdp_test"
+TEST_TARGET = "postgresql://amsdp@192.168.68.108:5433/amsdp_test"
+
+
+def _allowed(dsn=TEST_DSN, *, mode="destructive", target=TEST_TARGET,
+             confirm="amsdp_test"):
+    """The three keys, all agreeing with *dsn* — the permitted case."""
+    return {"AMSDP_DATABASE_URL": dsn, guard.ENV_MODE: mode,
+            guard.ENV_TARGET: target, guard.ENV_CONFIRM: confirm}
+
+
+# ---------------------------------------------------------------------------
+# describe() / resolve(): the read path
+# ---------------------------------------------------------------------------
+
+def test_describe_names_the_target_without_the_password():
+    resolved = guard.describe(GUARDED_DSN)
+    assert resolved["target"] == GUARDED_TARGET
+    assert resolved["database"] == "amsdp"
+    assert resolved["host"] == "127.0.0.1"
+    assert resolved["port"] == 5433
+    assert resolved["username"] == "amsdp"
+    assert resolved["sqlite"] is False
+    assert "secret" not in resolved["target"]
+
+
+def test_describe_defaults_a_missing_port_to_5432():
+    resolved = guard.describe("postgresql://amsdp@db/amsdp")
+    assert resolved["target"] == "postgresql://amsdp@db:5432/amsdp"
+
+
+def test_describe_accepts_a_sqlite_scratch_database():
+    resolved = guard.describe("sqlite://")
+    assert resolved["sqlite"] is True
+    assert resolved["target"] == "sqlite::memory:"
+
+
+@pytest.mark.parametrize("dsn", ["", "not a url", "://nonsense",
+                                 "postgresql://amsdp@127.0.0.1:5433"])
+def test_describe_refuses_a_dsn_it_cannot_name(dsn):
+    with pytest.raises(guard.TargetRefused):
+        guard.describe(dsn)
+
+
+def test_describe_refuses_an_unknown_dialect():
+    with pytest.raises(guard.TargetRefused, match="dialect"):
+        guard.describe("mysql://amsdp@127.0.0.1/amsdp_test")
+
+
+def test_resolve_prefers_the_environment_dsn():
+    env = {"AMSDP_DATABASE_URL": TEST_DSN}
+    assert guard.resolve(env)["target"] == TEST_TARGET
+
+
+def test_resolve_falls_back_to_the_module_default():
+    resolved = guard.resolve({})
+    assert resolved["dialect"] == "postgresql"
+    assert resolved["database"]
+
+
+# ---------------------------------------------------------------------------
+# require(): the decision itself — plan §5.6 cases 1–11
+# ---------------------------------------------------------------------------
+
+def test_case_1_an_unset_mode_refuses_a_purge():
+    env = {"AMSDP_DATABASE_URL": TEST_DSN, guard.ENV_TARGET: TEST_TARGET,
+           guard.ENV_CONFIRM: "amsdp_test"}
+    with pytest.raises(guard.TargetRefused, match="AMSDP_TEST_MODE=destructive"):
+        guard.require("purge", env=env)
+
+
+def test_case_2_safe_mode_refuses_a_purge():
+    with pytest.raises(guard.TargetRefused, match="got 'safe'"):
+        guard.require("purge", env=_allowed(mode="safe"))
+
+
+def test_case_3_a_destructive_mode_without_the_target_key_is_refused():
+    env = _allowed()
+    del env[guard.ENV_TARGET]
+    with pytest.raises(guard.TargetRefused, match="AMSDP_TEST_TARGET is not set"):
+        guard.require("purge", env=env)
+
+
+def test_case_4_a_mismatched_target_key_is_refused():
+    # The key names the application database, the DSN names the test one: the
+    # exact mistake the two-key design exists to catch.
+    env = _allowed(dsn=TEST_DSN, target=GUARDED_TARGET, confirm="amsdp_test")
+    with pytest.raises(guard.TargetRefused, match="does not match the resolved"):
+        guard.require("purge", env=env)
+
+
+def test_case_5_a_confirm_key_naming_another_database_is_refused():
+    env = _allowed(confirm="amsdp")
+    with pytest.raises(guard.TargetRefused, match="resolved database is 'amsdp_test'"):
+        guard.require("purge", env=env)
+
+
+def test_case_5b_a_missing_confirm_key_is_refused():
+    env = _allowed()
+    del env[guard.ENV_CONFIRM]
+    with pytest.raises(guard.TargetRefused, match="AMSDP_TEST_CONFIRM is not set"):
+        guard.require("purge", env=env)
+
+
+def test_case_6_a_guarded_database_is_allowed_when_all_three_keys_agree():
+    resolved = guard.require("purge", env=_allowed(dsn=GUARDED_DSN,
+                                                   target=GUARDED_TARGET,
+                                                   confirm="amsdp"))
+    assert resolved["target"] == GUARDED_TARGET
+    assert guard.guard_level("amsdp") == "guarded"
+
+
+def test_case_7_a_protected_database_is_refused_even_with_every_key():
+    env = _allowed(dsn="postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/amsdp_demo",
+                   target="postgresql://amsdp@127.0.0.1:5433/amsdp_demo",
+                   confirm="amsdp_demo")
+    with pytest.raises(guard.TargetRefused, match="protected database"):
+        guard.require("purge", env=env)
+    assert guard.guard_level("amsdp_demo") == "protected"
+
+
+def test_case_8_production_is_refused_with_every_key_correct():
+    env = _allowed()
+    env["AMSDP_ENV"] = "production"
+    with pytest.raises(guard.TargetRefused, match="production"):
+        guard.require("purge", env=env)
+
+
+@pytest.mark.parametrize("dsn", ["", "not a url", "mysql://amsdp@h/amsdp_test"])
+def test_case_9_an_unusable_dsn_is_refused_and_never_defaulted(dsn):
+    env = _allowed(dsn=dsn)
+    with pytest.raises(guard.TargetRefused):
+        guard.require("purge", env=env)
+
+
+def test_case_10a_sqlite_is_refused_for_a_purge():
+    env = _allowed(dsn="sqlite:///scratch.db", target="sqlite:scratch.db",
+                   confirm="scratch.db")
+    with pytest.raises(guard.TargetRefused, match="read path only"):
+        guard.require("purge", env=env)
+
+
+def test_case_10b_sqlite_is_readable_and_seedable_with_the_keys():
+    env = _allowed(dsn="sqlite:///scratch.db", target="sqlite:scratch.db",
+                   confirm="scratch.db", mode="seed")
+    assert guard.resolve(env)["sqlite"] is True
+    assert guard.require("seed", env=env)["target"] == "sqlite:scratch.db"
+
+
+def test_case_11_a_refusal_never_prints_the_password():
+    env = _allowed(confirm="amsdp")
+    with pytest.raises(guard.TargetRefused) as refused:
+        guard.require("purge", env=env)
+    message = str(refused.value)
+    assert "secret" not in message
+    assert "amsdp@192.168.68.108:5433/amsdp_test" in message
+
+
+def test_an_unknown_operation_is_a_bug_not_a_pass():
+    """A misspelt operation name must not fall through to "allowed"."""
+    with pytest.raises(KeyError):
+        guard.require("purgee", env=_allowed())
+
+
+# ---------------------------------------------------------------------------
+# Protected organisation ids — F-3's tenant half
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("org_id", ["demo-org-001", "scn-001", "SCN-002",
+                                    "", None, "   "])
+def test_a_protected_organisation_id_is_recognised(org_id):
+    assert guard.is_protected_organization(org_id) is True
+    with pytest.raises(guard.TargetRefused, match="protected tenant"):
+        guard.refuse_protected_organization(org_id)
+
+
+def test_an_ordinary_organisation_id_is_not_protected():
+    assert guard.is_protected_organization("t-purge-abc123") is False
+    assert guard.refuse_protected_organization("t-purge-abc123") is None
+
+
+# ---------------------------------------------------------------------------
+# The session hook — F-5, driven directly instead of through a child pytest
+# ---------------------------------------------------------------------------
+
+HOOK_DSN = "postgresql+psycopg2://amsdp:secret@127.0.0.1:5991/amsdp_hook_test"
+HOOK_TARGET = "postgresql://amsdp@127.0.0.1:5991/amsdp_hook_test"
+
+
+def _hooks_module():
+    """The already-imported ``backend/conftest.py``, found by its path.
+
+    ``conftest`` is imported by pytest under a name that depends on how the run
+    was invoked, so the module object is located by file rather than by name — a
+    test that imported ``conftest`` by name would pass in one layout and fail in
+    the other without saying anything about the hook.
+    """
+    expected = Path(__file__).resolve().parents[1] / "conftest.py"
+    for module in list(sys.modules.values()):
+        path = getattr(module, "__file__", None)
+        if path and Path(path).resolve() == expected:
+            return module
+    raise AssertionError(f"{expected} was not imported by this session")
+
+
+@pytest.fixture
+def hooks():
+    """The hook module, with the run lock removed whatever the test does.
+
+    Tests in this module write lock files by hand (a dead holder, a live one, an
+    old one inside the TTL), so the fixture removes the target's file as well as
+    releasing the lock the hook itself took — otherwise one test's leftover file
+    becomes the next test's ``FileExistsError``.
+    """
+    module = _hooks_module()
+    try:
+        yield module
+    finally:
+        module._release_lock()
+        try:
+            os.remove(module._lock_path(HOOK_TARGET))
+        except OSError:
+            pass
+
+
+class _Item:
+    """The two attributes ``pytest_collection_finish`` reads from a test item."""
+
+    def __init__(self, module, markers=()):
+        self.module = module
+        self._markers = frozenset(markers)
+
+    def get_closest_marker(self, name):
+        return True if name in self._markers else None
+
+
+def _module(name, **attributes):
+    module = types.ModuleType(name)
+    for key, value in attributes.items():
+        setattr(module, key, value)
+    return module
+
+
+def _session(items, *, collectonly=False):
+    option = types.SimpleNamespace(collectonly=collectonly)
+    return types.SimpleNamespace(items=list(items),
+                                 config=types.SimpleNamespace(option=option))
+
+
+def _purge_module(name="fake_purging_module"):
+    return _module(name, purge_org=lambda org_id: None)
+
+
+def _support_module():
+    """``import amsdp_test_support as support`` — the second import style."""
+    return _module("fake_support", purge_org=lambda org_id: None)
+
+
+def test_a_module_holding_purge_org_is_classed_destructive(hooks):
+    direct = _module("direct", purge_org=lambda org_id: None)
+    through = _module("through", support=_support_module())
+    plain = _module("plain", helper=lambda: None)
+
+    assert hooks._holds_purge(direct) is True
+    assert hooks._holds_purge(through) is True
+    assert hooks._holds_purge(plain) is False
+    assert hooks._session_classes([_Item(direct)]) == {"destructive"}
+    assert hooks._session_classes([_Item(through)]) == {"destructive"}
+    assert hooks._session_classes([_Item(plain)]) == set()
+
+
+def test_the_declared_markers_are_classed_by_the_hook(hooks):
+    item = _Item(_module("declared"), markers=("seed",))
+    assert hooks._session_classes([item]) == {"seed"}
+    schema = _Item(_module("declaring_schema"), markers=("schema",))
+    assert hooks._session_classes([schema]) == {"schema"}
+
+
+def test_every_safety_marker_is_registered_in_pytest_ini(pytestconfig, hooks):
+    """F-6: the markers are declared, so a typo cannot silently exempt a module."""
+    declared = set()
+    for entry in pytestconfig.getini("markers"):
+        declared.add(entry.split(":", 1)[0].strip())
+    assert set(hooks.MARKER_MODES) <= declared, (
+        "every marker the session hook relies on must be registered in "
+        f"backend/pytest.ini; registered: {sorted(declared)}")
+    assert hooks.MARKER_MODES == {"destructive": "destructive",
+                                  "schema": "migrate", "seed": "seed"}, (
+        "the marker → mode mapping is the contract in plan §5.1")
+
+
+def test_a_destructive_selection_without_the_keys_is_refused(hooks, monkeypatch):
+    for name in (guard.ENV_MODE, guard.ENV_TARGET, guard.ENV_CONFIRM, "AMSDP_ENV"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+
+    with pytest.raises(pytest.UsageError, match="AMSDP_TEST_MODE=destructive"):
+        hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+
+def test_a_destructive_selection_in_the_wrong_mode_is_refused(hooks, monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "safe")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    with pytest.raises(pytest.UsageError, match="got 'safe'"):
+        hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+
+def test_a_mismatched_selection_is_refused_rather_than_guessed(hooks, monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    with pytest.raises(pytest.UsageError, match="mixes test-safety classes"):
+        hooks.pytest_collection_finish(_session([
+            _Item(_purge_module()), _Item(_module("seeder"), markers=("seed",))]))
+
+
+def test_a_matching_session_takes_and_then_releases_the_run_lock(hooks, monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+    path = hooks._lock_path(HOOK_TARGET)
+    assert not os.path.exists(path)
+
+    hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+    assert os.path.exists(path), "a destructive session must hold the run lock"
+    with open(path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    assert payload["target"] == HOOK_TARGET
+    assert payload["mode"] == "destructive"
+    assert "secret" not in json.dumps(payload)
+
+    hooks.pytest_sessionfinish(None, 0)
+    assert not os.path.exists(path), "the lock must not outlive the session"
+
+
+def test_a_second_destructive_session_cannot_take_the_same_target(hooks, monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+    hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+    with pytest.raises(pytest.UsageError, match="already using this target"):
+        hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+
+def test_a_read_only_session_is_refused_while_a_destructive_one_runs(hooks,
+                                                                    monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+    hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+    monkeypatch.setenv(guard.ENV_MODE, "safe")
+    with pytest.raises(pytest.UsageError, match="being purged"):
+        hooks.pytest_collection_finish(_session([_Item(_module("reader"))]))
+
+
+def test_a_stale_run_lock_is_reclaimed(hooks, monkeypatch):
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    path = hooks._lock_path(HOOK_TARGET)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"pid": 1, "target": HOOK_TARGET}, handle)
+    dead = time.time() - (hooks.LOCK_TTL_SECONDS + 60)
+    os.utime(path, (dead, dead))
+
+    hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+    assert os.path.exists(path)
+
+
+def test_a_lock_left_by_a_dead_process_is_reclaimed_immediately(hooks, monkeypatch):
+    """A killed run must not block the next one for the whole TTL."""
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    path = hooks._lock_path(HOOK_TARGET)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"pid": 999999, "host": socket.gethostname(),
+                   "target": HOOK_TARGET, "mode": "destructive"}, handle)
+
+    assert hooks._pid_alive(999999) is False
+    assert hooks._pid_alive(os.getpid()) is True
+    hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+    with open(path, encoding="utf-8") as handle:
+        assert json.load(handle)["pid"] == os.getpid()
+
+
+def test_a_lock_held_by_a_live_process_is_not_stolen(hooks, monkeypatch):
+    """The reclaim path must never take a lock from a run that is still going."""
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    path = hooks._lock_path(HOOK_TARGET)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"pid": os.getpid(), "host": socket.gethostname(),
+                   "target": HOOK_TARGET, "mode": "destructive"}, handle)
+
+    with pytest.raises(pytest.UsageError, match="already using this target"):
+        hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+
+def test_a_lock_from_another_machine_is_only_reclaimed_by_age(hooks):
+    """Liveness cannot be judged across hosts, so only the TTL applies."""
+    live_elsewhere = {"pid": 1, "host": "some-other-pc"}
+    assert hooks._lock_is_abandoned(live_elsewhere, 60) is False
+    assert hooks._lock_is_abandoned(live_elsewhere, hooks.LOCK_TTL_SECONDS + 1) is True
+    assert hooks._lock_is_abandoned({"pid": 999999, "host": socket.gethostname()},
+                                    60) is True
+
+
+def test_a_collection_only_run_needs_no_keys(hooks, monkeypatch):
+    """``--collect-only`` executes nothing, so it must stay usable without a DB."""
+    for name in (guard.ENV_MODE, guard.ENV_TARGET, guard.ENV_CONFIRM):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+
+    hooks.pytest_collection_finish(
+        _session([_Item(_purge_module())], collectonly=True))
+    assert not os.path.exists(hooks._lock_path(HOOK_TARGET))
