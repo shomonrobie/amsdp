@@ -5368,7 +5368,10 @@ corrections. The `.md` count under `docs/` moves **223 → 224** with one file a
   the running `amsdp` and to the migration chain head) and then run: **240 tests executed, 240 passed, 0 failed**,
   in five measured batches — purge-assignment + announcement-delivery `SET NULL` (9), denial audit (8), display admin +
   schedule-audit coverage + tracking tokens (45), queue priority + overbooking (62), report export + Wave 3 QR + Wave 3
-  queue lifecycle + dashboard + security (116).
+  queue lifecycle + dashboard + security (116). **Later in the same window**, §14 of the report appended a seventh batch —
+  T-10's fixture modules (`test_dqds`, `test_patient_age`, `test_queue_history`, `test_collection_purity`,
+  `test_identity`, `test_queue`) — **187 passed, 0 failed**, closing that plan's **G-1** *"execution-level evidence is
+  zero"* for the first time. Running total on the new target: **427 executed, 0 failed**.
 - **Measured, not preferred.** A whole-suite local run is **latency-bound** (21 tests in ~14 minutes at 5 % CPU; the
   `backend/tests`-only attempt reached 72 of ~1,200 in ~15 minutes) and was stopped deliberately. **CI remains the gate
   for the full suite**; this instrument serves the modules that need behavioural feedback during development.

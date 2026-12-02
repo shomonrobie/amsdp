@@ -4184,6 +4184,66 @@ Docs Index updated in the same task. **Skills: none installed (§5); none claime
 
 <!-- §58 appended 2026-12-02. §1–§57 preserved unedited. -->
 
+---
+
+## §59 — 2026-12-02, the first closure the new target bought: G-1 (T-10) is executed, not argued
+
+**Why this is a separate section.** §58 supplied the target and reported the 240 tests that the *register itself* listed as
+unexecuted. This section reports the first gap that was **not** on that list — one that had been carried since 27 November
+as an *"execution gap"* in a plan, against a run that was recorded as **not green**.
+
+### 59.1 The gap, in its own words
+
+`docs/testing/AMSDP_T10_Disposable_Database_Execution_Plan_V1.0.md` §1, **G-1**: the seven modules' import-time seeding
+moved into module-scoped `autouse` fixtures; *"Collection-level evidence is complete (`1,071 collected, 0 errors, no
+connection attempt`); **execution-level evidence is zero**."* The attempt that followed
+(`docs/implementation/AMSDP_OA1_Commit_and_T10_Execution_Report_V1.0.md` §1) is headed **"EXECUTED — Run A not green"**.
+So the fixtures behind commit `c6886cf` had never been observed passing, and T-10 rested on collection evidence plus code
+reading.
+
+### 59.2 The run
+
+Six of the eight test modules touched by `c6886cf` were absent from §58.3's batches. They were run as one batch, on
+`amsdp_test`, after the instrument's `-Verify` printed **`connected database = amsdp_test; alembic revision = c9a2f4b8d1e7`**:
+
+| Module | Collected | Passed |
+|---|---:|---:|
+| `tests/test_dqds.py` | 26 | 26 |
+| `tests/test_patient_age.py` | 13 | 13 |
+| `tests/test_queue_history.py` | 8 | 8 |
+| `tests/test_collection_purity.py` | 2 | 2 |
+| `identity/tests/test_identity.py` | 44 | 44 |
+| `queuing/tests/test_queue.py` | 94 | 94 |
+| **Total** | **187** | **187 passed · 0 failed · 0 error · 211.17 s** |
+
+Collected equals passed **exactly**, so nothing was skipped or silently not run, and the two collection-purity guards —
+the assertion that collection opens no connection — passed inside the same batch.
+
+### 59.3 What it establishes, and what it deliberately does not
+
+- **Establishes:** the module-scoped `autouse` fixtures execute and pass against a live schema at head. G-1 is closed by
+  observation, on a target whose identity was proved from inside the connection.
+- **Does not explain** the earlier *Run A not green*. That run used a different cluster (`127.0.0.1:55432`) and two
+  purpose-made disposable databases that no longer exist. Rewriting an old failure to look green is what §7 forbids; the
+  record stands.
+- **Does not ACCEPT anything.** The independent witness is **CI run 82**, whose backend job runs `python -m pytest -q`
+  from `backend/` (`ci.yml:113–116`) and therefore includes these six modules. Acceptance remains the Product Owner's.
+- **Corrects a stale line:** `docs/plan/AMSDP_Remaining_Verification_Plan_V1.0.md` §3 lists **G-2** (the `capability`
+  mutation control) as missing evidence. It was executed on 27 November — pre-mutation SHA-256, one-line deletion, target
+  guard, **2 failed in 3.53 s** — and recorded in the OA-1/T-10 report. The plan is dated and is not rewritten here.
+
+### 59.4 Running total, and publication
+
+| Item | Value |
+|---|---|
+| Executed locally on `amsdp_test` | **427** previously-unexecuted PostgreSQL-backed tests — 240 (§58.3) + 187 (§59.2) — **0 failed**, 753 s of test time |
+| Files this section touches | `docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` (**§14** appended), this register (**§59** appended) |
+| Application code / schema / application database | **Unchanged** |
+| Commit | self-referential under §14.1 step 9 — reported to the Product Owner in the session report |
+
+<!-- §59 appended 2026-12-02. §1–§58 preserved unedited. -->
+
+
 
 
 

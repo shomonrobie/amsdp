@@ -304,3 +304,57 @@ actually run (§10).
 - `docs/testing/AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` — the earlier execution-evidence record this one
   complements: that one preserved artefacts of runs against the host, this one establishes a repeatable isolated target.
 
+---
+
+## 14. First closure on the new target — G-1 (T-10) is now an execution, not a plan
+
+**What G-1 was.** `docs/testing/AMSDP_T10_Disposable_Database_Execution_Plan_V1.0.md` §1 states it plainly: *"The seven
+modules' import-time seeding was moved into module-scoped `autouse` fixtures … Collection-level evidence is complete
+(`1,071 collected, 0 errors, no connection attempt`); **execution-level evidence is zero**."* The report that recorded the
+attempt (`docs/implementation/AMSDP_OA1_Commit_and_T10_Execution_Report_V1.0.md` §1, §4) is headed **"EXECUTED — Run A
+not green"**. Those fixtures had therefore never been observed passing, and the refactor they belong to could only be
+argued from code.
+
+**What was executed.** The commit that performed the refactor (`c6886cf`, 9 files) touched eight test modules; six of them
+were **not** in the 240 reported in §5. Those six were run as one batch on `amsdp_test`, environment verified first
+(`current_database() = amsdp_test`, `alembic_version = c9a2f4b8d1e7`):
+
+```
+python -m pytest -q --tb=line tests\test_dqds.py tests\test_patient_age.py \
+    tests\test_queue_history.py tests\test_collection_purity.py \
+    identity\tests\test_identity.py queuing\tests\test_queue.py
+```
+
+| Module | Tests collected | Result |
+|---|---:|---|
+| `tests/test_dqds.py` | 26 | passed |
+| `tests/test_patient_age.py` | 13 | passed |
+| `tests/test_queue_history.py` | 8 | passed |
+| `tests/test_collection_purity.py` | 2 | passed |
+| `identity/tests/test_identity.py` | 44 | passed |
+| `queuing/tests/test_queue.py` | 94 | passed |
+| **Total** | **187** | **187 passed · 0 failed · 0 error — 211.17 s** |
+
+**The check inside the check.** Collected (187) equals passed (187) exactly, so no test was deselected, skipped or
+silently not run. The two collection-purity guards in that set also passed, which is the assertion that collection
+performs no database access — the property T-10 was raised to protect.
+
+**What this does and does not establish.**
+
+- It establishes that the module-scoped `autouse` fixtures **execute and pass against a live schema at head**. The gap
+  G-1 described is closed by observation.
+- It does **not** explain the earlier *Run A not green* result, and this report does not attempt to: that run was against
+  a different cluster (`127.0.0.1:55432`, two purpose-made disposable databases) that no longer exists. Editing history to
+  make an old failure look green is exactly what §7 of `.clinerules` forbids; the failure record stands as written.
+- It does **not** upgrade T-10 to ACCEPTED. The independent second witness is CI run 82, which runs the same modules in the
+  full suite; acceptance remains the Product Owner's.
+- G-2 (the `capability` mutation control) was **already executed** — `docs/implementation/AMSDP_OA1_Commit_and_T10_Execution_Report_V1.0.md`
+  records the pre-mutation hash, the one-line deletion, the target guard and **2 failed** in 3.53 s. `docs/plan/AMSDP_Remaining_Verification_Plan_V1.0.md`
+  §3 still lists it as missing evidence; that plan is dated 2026-11-27 and is superseded on this point by the report.
+
+**Running total on the new target.** 240 (§5) + 187 (§14) = **427 previously-unexecuted PostgreSQL-backed tests executed
+locally, 0 failed**, in 753 s of test time.
+
+<!-- §14 appended 2026-12-02. §1–§13 preserved unedited. -->
+
+
