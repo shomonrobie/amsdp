@@ -39,7 +39,7 @@ import common.timeutil as timeutil
 from common import test_safety
 from common.auth import AuthContext, _load_assigned_doctor_ids
 from common.database import SessionFactory
-from common.models import StaffDoctorAssignment, StaffUser
+from common.models import Patient, StaffDoctorAssignment, StaffUser
 from seed import seed_demo
 
 pytestmark = pytest.mark.seed
@@ -159,6 +159,56 @@ def test_an_agreed_target_reaches_the_write_path(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert f"Seed target confirmed: {SEED_TARGET}" in out
+
+
+def test_the_identity_refresh_restores_descriptive_fields_and_inserts_nothing(
+        monkeypatch, capsys):
+    """The opt-in refresh is how an existing demo database picks up better data.
+
+    The seed itself never overwrites an existing row, so improving the constants
+    would leave an already-seeded database behind.  ``--refresh-identity`` closes
+    that gap: it restores the seed's own descriptive values and changes nothing
+    else.  Proven by vandalising one staff name and one patient's age, then
+    refreshing and reading the rows back.
+    """
+    monkeypatch.setattr(seed_demo, "_demo_password",
+                        lambda username: "seed-test-placeholder")
+    seed_demo.seed()
+
+    session = SessionFactory()
+    try:
+        user = session.query(StaffUser).filter(
+            StaffUser.username == "receptionist",
+            StaffUser.organization_id == DEMO_ORG_ID).first()
+        assert user is not None
+        expected_name = next(s["display_name"] for s in seed_demo.DEMO_STAFF
+                             if s["username"] == "receptionist")
+        user.display_name = "Receptionist"          # the pre-M5 role label
+        patient = session.query(Patient).filter(
+            Patient.organization_id == DEMO_ORG_ID,
+            Patient.mobile == seed_demo.DEMO_PATIENTS[0]["mobile"]).first()
+        assert patient is not None
+        patient.age = None
+        session.commit()
+        before = session.query(Patient).count()
+
+        changed = seed_demo.refresh_identity(session)
+        session.expire_all()
+
+        assert changed >= 2, "the refresh did not report the rows it restored"
+        assert session.query(StaffUser).filter(
+            StaffUser.username == "receptionist",
+            StaffUser.organization_id == DEMO_ORG_ID).first().display_name == \
+            expected_name
+        assert session.query(Patient).filter(
+            Patient.mobile == seed_demo.DEMO_PATIENTS[0]["mobile"]).first().age == \
+            seed_demo.DEMO_PATIENTS[0]["age"]
+        assert session.query(Patient).count() == before, "the refresh added a row"
+
+        # Idempotent: a second refresh finds nothing to change.
+        assert seed_demo.refresh_identity(session) == 0
+    finally:
+        session.close()
 
 
 def test_seed_assigns_exactly_one_doctor_to_the_doctor_and_assistant(monkeypatch):

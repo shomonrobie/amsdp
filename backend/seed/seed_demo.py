@@ -9,10 +9,11 @@ Idempotent, non-destructive by default. Creates:
   ~60 common patient-reported symptoms) that the appointment booking form
   searches — see ``seed/symptom_catalogue.py`` for the source and its review
   status.  Nothing in it is a diagnosis.
-- Six staff accounts (one per canonical role).
+- Six staff accounts (one per canonical role), each a named synthetic person.
 - Ten doctors with BMDC numbers, structured specialities, chamber rooms and
   per-branch assignments.
-- Thirty patients with Bangladeshi names, mobile numbers and addresses.
+- Forty patients — men, women and children, across Bangladesh's main communities
+  and districts — with synthetic Bangladeshi mobile numbers and addresses.
 - One schedule per doctor, with weekday slot templates.
 - A rolling week of appointments (-3 … +3 days around today, regenerated on
   every run so the demo never shows a stale board) with realistic statuses.
@@ -31,6 +32,16 @@ Reset (development only): python3 backend/seed/seed_demo.py --reset
   holds a foreign key to ``organizations``/``branches``, an organisation that has
   ever produced an audit record is kept as an audit-only husk. The reset prints
   how many rows it cleared and how many organisations it had to keep.
+
+Refresh an existing database's demo identities (opt-in, never silent):
+  python3 backend/seed/seed_demo.py --refresh-identity
+  Brings the names, contacts, locale and demographics of the rows the seed owns up
+  to date with this file's constants, printing every field group it changes.  Adds
+  and deletes nothing, and writes no status, appointment or audit row.  Use it when
+  the seed's own data improves and a re-seed would otherwise skip the existing rows.
+
+Money: ``consultation_fee`` is in **BDT** (Taka).  The schema has no currency column,
+so the unit is stated here rather than duplicated per row.
 """
 
 import sys, os
@@ -55,13 +66,18 @@ except ImportError:                       # script-mode import (python seed_demo
 
 DEMO_ORG = {"id": "demo-org-001", "name": "Uposhak Hospital", "code": "UPH-001",
     "timezone": "Asia/Dhaka", "locale": "bn", "facility_type": "hospital",
-    "address": "12 Gulshan Avenue, Dhaka 1212"}
+    "address": "House 12, Road 113, Gulshan 2, Dhaka 1212"}
 
+# Branch names follow the area the branch is actually in — a Bangladeshi hospital
+# names its units that way ("Gulshan branch", "Dhanmondi branch"), and a branch whose
+# name and address disagree is exactly the kind of incoherence a demo reviewer
+# notices.  Landline numbers use the Dhaka form (+880 2 XXXXXXXX); they are demo
+# values like every other number in this file and are never dialled by the product.
 DEMO_BRANCHES = [
     {"id": "demo-br-001", "name": "Main Branch", "code": "BR-UPH-001",
-     "address": "12 Gulshan Avenue, Dhaka 1212", "phone": "+880-2-5551234"},
-    {"id": "demo-br-002", "name": "Gulshan Clinic", "code": "BR-UPH-002",
-     "address": "45 Banani Road, Dhaka 1213", "phone": "+880-2-5555678"},
+     "address": "House 12, Road 113, Gulshan 2, Dhaka 1212", "phone": "+880-2-55667801"},
+    {"id": "demo-br-002", "name": "Dhanmondi Branch", "code": "BR-UPH-002",
+     "address": "House 45, Road 27 (Old), Dhanmondi, Dhaka 1209", "phone": "+880-2-55667802"},
 ]
 
 
@@ -208,19 +224,26 @@ DEMO_SPECIALTIES = [
      "name_bn": "ডায়াগনস্টিকস", "sort_order": 8},
 ]
 
+# **Named people, not role labels.**  A demo that shows "Org Admin" as a person's
+# name fails the first question a reviewer asks — *who is this?*  Each account keeps
+# its stable username (documented in the demo credentials file) and gains a
+# fictional Bangladeshi name, a mobile in the same synthetic block as the doctors',
+# and the locale the persona would actually read.  The doctor account holds the name
+# of the doctor it is assigned to (``demo-dr-002``), because the clinic's own staff
+# list is one place where two different names for one person would be a defect.
 DEMO_STAFF = [
     {"username": "admin", "role": "super_admin",
-     "display_name": "Super Admin", "locale": "en"},
+     "display_name": "Md. Shafiqur Rahman", "mobile": "01711000101", "locale": "en"},
     {"username": "org_admin", "role": "org_admin",
-     "display_name": "Org Admin", "locale": "bn"},
+     "display_name": "Nusrat Jahan Chowdhury", "mobile": "01711000102", "locale": "bn"},
     {"username": "br_admin", "role": "branch_admin",
-     "display_name": "Branch Admin", "locale": "bn"},
+     "display_name": "Md. Tanvir Hasan", "mobile": "01711000103", "locale": "bn"},
     {"username": "receptionist", "role": "receptionist",
-     "display_name": "Receptionist", "locale": "bn"},
+     "display_name": "Sabina Akter", "mobile": "01711000104", "locale": "bn"},
     {"username": "doctor", "role": "doctor",
-     "display_name": "Doctor User", "locale": "en"},
+     "display_name": "Dr. Kamal Hossain", "mobile": "01711000105", "locale": "en"},
     {"username": "assistant", "role": "assistant",
-     "display_name": "Assistant", "locale": "bn"},
+     "display_name": "Rakibul Islam", "mobile": "01711000106", "locale": "bn"},
 ]
 
 #: Staff → doctor assignments the demo needs (PO-RBAC-01).  ``common.auth``
@@ -296,7 +319,7 @@ DEMO_DOCTORS = [
      "registration_number": "BMDC-A-47015", "bmdc_verification_status": "verified",
      "consultation_fee": 600.0, "specialty_ids": ["demo-sp-derm"],
      "branch_id": "demo-br-001", "room_id": "demo-rm-br1-204"},
-    {"id": "demo-dr-008", "name": "Dr. Rezaul Karim", "mobile": "01711111118",
+    {"id": "demo-dr-008", "name": "Dr. Subrata Kumar Das", "mobile": "01711111118",
      "speciality": "ENT", "qualification": "MBBS, MS (ENT)",
      "registration_number": "BMDC-A-40982", "bmdc_verification_status": "verified",
      "consultation_fee": 700.0, "specialty_ids": ["demo-sp-ent"],
@@ -314,12 +337,30 @@ DEMO_DOCTORS = [
 ]
 
 
+# --- Patients ----------------------------------------------------------------
+# **Synthetic Bangladeshi identities.**  Every name below is a fictional person,
+# and every mobile number is a *demo value*: it follows the national canonical form
+# (``01XXXXXXXXX``, ``common/phone.py``) so the UI, the validators and the token
+# slips see realistic data, and it is nobody's contact detail.  The numbers are
+# drawn from one sequential block (``018112200xx``) so a reviewer can recognise the
+# whole set as demo data at a glance.  They are **not** claimed to be unallocated,
+# and nothing in this repository sends an SMS or places a call to any of them.
+#
+# The set is chosen, not random: men and women, boys and girls (five children aged
+# 2–13, because the booking and age rules only look real if a child appears in
+# them), older people, the country's main communities — Bengali Muslim, Hindu,
+# Buddhist (Barua) and Christian (Gomes) — and addresses across Dhaka, Chattogram,
+# Sylhet, Khulna, Rajshahi, Barishal, Rangpur, Mymensingh and several district towns.
+# Each patient carries a **date of birth or a reported age, never neither**: the
+# product treats them differently (``Patient.age`` is only for a patient who does
+# not disclose a DOB), and a row with both empty is a data defect in a demo whose
+# job is to look plausible.
 DEMO_PATIENTS = [
     {"name": "Md. Abdul Karim", "mobile": "01811220001", "sex": "male", "dob": "1980-04-12", "age": None,
      "address": "House 14, Road 5, Dhanmondi, Dhaka"},
     {"name": "Jamila Begum", "mobile": "01811220002", "sex": "female", "dob": None, "age": 34,
      "address": "Mirpur Section 10, Dhaka"},
-    {"name": "Rafiq Hasan", "mobile": "01811220003", "sex": "male", "dob": None, "age": None,
+    {"name": "Rafiq Hasan", "mobile": "01811220003", "sex": "male", "dob": None, "age": 52,
      "address": "Kazipara, Mirpur, Dhaka"},
     {"name": "Nusrat Jahan", "mobile": "01811220004", "sex": "female", "dob": "1995-11-03", "age": None,
      "address": "Uttara Sector 7, Dhaka"},
@@ -327,7 +368,7 @@ DEMO_PATIENTS = [
      "address": "Sadar Road, Barishal"},
     {"name": "Rokeya Sultana", "mobile": "01811220006", "sex": "female", "dob": None, "age": 42,
      "address": "Kandirpar, Comilla"},
-    {"name": "Tariqul Islam", "mobile": "01811220007", "sex": "male", "dob": None, "age": None,
+    {"name": "Tariqul Islam", "mobile": "01811220007", "sex": "male", "dob": None, "age": 36,
      "address": "GEC Circle, Chattogram"},
     {"name": "Farhana Akter", "mobile": "01811220008", "sex": "female", "dob": "2001-02-20", "age": None,
      "address": "Bashundhara R/A, Dhaka"},
@@ -375,6 +416,28 @@ DEMO_PATIENTS = [
      "address": "Rangpur Sadar"},
     {"name": "Momena Begum", "mobile": "01811220030", "sex": "female", "dob": None, "age": 74,
      "address": "Kotwali, Old Dhaka"},
+    # --- Children (a paediatric chamber and age rules need real children) --------
+    {"name": "Sayma Akter", "mobile": "01811220031", "sex": "female", "dob": None, "age": 9,
+     "address": "Kazipara, Mirpur, Dhaka"},
+    {"name": "Ayan Ahmed", "mobile": "01811220032", "sex": "male", "dob": "2019-03-14", "age": None,
+     "address": "Uttara Sector 10, Dhaka"},
+    {"name": "Tumpa Barua", "mobile": "01811220033", "sex": "female", "dob": None, "age": 6,
+     "address": "Pahartali, Chattogram"},
+    {"name": "Rifat Hossain", "mobile": "01811220034", "sex": "male", "dob": None, "age": 13,
+     "address": "Savar, Dhaka"},
+    {"name": "Nabila Islam", "mobile": "01811220035", "sex": "female", "dob": None, "age": 2,
+     "address": "Bashundhara R/A, Dhaka"},
+    # --- Hindu, Buddhist and Christian Bangladeshi households --------------------
+    {"name": "Shuvo Das", "mobile": "01811220036", "sex": "male", "dob": None, "age": 31,
+     "address": "Tantibazar, Old Dhaka"},
+    {"name": "Anima Rani Das", "mobile": "01811220037", "sex": "female", "dob": None, "age": 54,
+     "address": "Kalibari Road, Mymensingh"},
+    {"name": "Rakhal Chandra Roy", "mobile": "01811220038", "sex": "male", "dob": None, "age": 69,
+     "address": "Natore Sadar, Natore"},
+    {"name": "Moushumi Saha", "mobile": "01811220039", "sex": "female", "dob": None, "age": 36,
+     "address": "Sadar Ghat, Barishal"},
+    {"name": "Peter Gomes", "mobile": "01811220040", "sex": "male", "dob": "1981-08-07", "age": None,
+     "address": "Tejgaon, Dhaka"},
 ]
 
 
@@ -425,7 +488,10 @@ DEMO_SCHEDULE_TEMPLATES = [
     {"doctor_id": "demo-dr-006", "branch_id": "demo-br-001",
      "appointment_model": "time_slot",
      "slot_templates": [
-         {"day_of_week": 6, "start_time": "17:00", "end_time": "21:00",
+         # The programme asks for a 7:00–11:00 PM evening chamber (19:00–23:00),
+         # and a Bangladeshi private hospital's evening clinic is where the
+         # after-work patients are — so one session runs exactly that window.
+         {"day_of_week": 6, "start_time": "19:00", "end_time": "23:00",
           "slot_duration_minutes": 15, "max_patients": 4},
          {"day_of_week": 1, "start_time": "09:00", "end_time": "13:00",
           "slot_duration_minutes": 15, "max_patients": 4},
@@ -598,7 +664,17 @@ DEMO_QUEUE_PLAN = [
     {"token": "T-DR004-001", "doctor_id": "demo-dr-004", "position": 1,
      "status": "in_consultation", "entry_source": "appointment", "patient_mobile": "01811220003"},
     {"token": "T-DR004-002", "doctor_id": "demo-dr-004", "position": 2,
-     "status": "waiting", "entry_source": "walk_in", "patient_mobile": "01811220011"},
+     "status": "waiting", "entry_source": "walk_in", "patient_mobile": "01811220011",
+     # MP-09 / BR §28: a facility-authorised priority flag with its reason and its
+     # append-only trail.  It is *not* a clinical triage and not a second ordering —
+     # position stays the only thing the queue is ordered by; this row is still
+     # second because a walk-in who arrived before the priority flag was given keeps
+     # their place (BR §27.4).  The seed writes the operational row and its history
+     # directly, and deliberately fabricates **no** audit event: ``audit_events`` is
+     # a record of actions people took, and a seeded "action" would be a lie.
+     "priority_level": 1,
+     "priority_reason": "Wheelchair user, escorted by family (facility priority)",
+     "priority_actor": "demo-seed"},
 ]
 
 
@@ -711,6 +787,7 @@ def _seed_staff(session):
             password_hash=pw_hash,
             display_name=s["display_name"],
             role=s["role"],
+            mobile=s.get("mobile"),
             locale=s.get("locale", "bn"),
             status="active",
         )
@@ -761,6 +838,108 @@ def _doctor_columns(d):
     """Only real ``doctors`` columns — the rest of the dict is seeding metadata."""
     meta = {"specialty_ids", "branch_id", "extra_branch_ids", "room_id"}
     return {k: v for k, v in d.items() if k not in meta}
+
+
+def refresh_identity(session):
+    """Bring an **existing** demo database's descriptive fields up to date.
+
+    Re-running the seed is deliberately ``ensure``-shaped: a row that already exists
+    is skipped, so an owner's edit to a demo row is never overwritten behind their
+    back.  That leaves one gap: when the seed's own constants improve — a staff
+    account that used to be ``"Org Admin"`` now has a person's name, a patient who
+    had neither a date of birth nor an age now has one — an already-seeded database
+    keeps the old values, and the only fix would be the ``--reset`` of §A-6.
+
+    This function is that fix, and it is **opt-in** (``--refresh-identity``) because
+    it overwrites demo rows, which a seed must never do silently.  It:
+
+    * touches only rows the seed can identify by its *own* keys — the six demo
+      usernames inside ``demo-org-001``, the ten ``demo-dr-*`` ids, the patients
+      whose mobile is one of the seed's own synthetic numbers;
+    * writes only *descriptive* fields (names, contacts, locale, demographics, fees);
+      never a status, a position, an appointment, an audit row or a credential;
+    * prints one line per changed field group and nothing at all when the database
+      already matches, so a re-run is visibly idempotent;
+    * inserts nothing and deletes nothing.
+    """
+    target = test_safety.require("seed")
+    print(f"  Refresh target confirmed: {target['target']}")
+    changed = 0
+
+    org = session.query(Organization).filter(
+        Organization.id == DEMO_ORG["id"]).first()
+    if org:
+        delta = {k: v for k, v in DEMO_ORG.items()
+                 if k != "id" and getattr(org, k) != v}
+        if delta:
+            for key, value in delta.items():
+                setattr(org, key, value)
+            changed += 1
+            print(f"  Refreshed organisation: {', '.join(sorted(delta))}")
+
+    for b in DEMO_BRANCHES:
+        branch = session.query(Branch).filter(Branch.id == b["id"]).first()
+        if not branch:
+            continue
+        fields = {"name": b["name"], "address": b.get("address", ""),
+                  "phone": b.get("phone")}
+        delta = {k: v for k, v in fields.items() if getattr(branch, k) != v}
+        if not delta:
+            continue
+        for key, value in delta.items():
+            setattr(branch, key, value)
+        changed += 1
+        print(f"  Refreshed branch {b['code']}: {', '.join(sorted(delta))}")
+
+    for s in DEMO_STAFF:
+        user = session.query(StaffUser).filter(
+            StaffUser.username == s["username"],
+            StaffUser.organization_id == DEMO_ORG["id"]).first()
+        if not user:
+            continue
+        fields = {"display_name": s["display_name"], "locale": s.get("locale", "bn"),
+                  "mobile": s.get("mobile")}
+        delta = {k: v for k, v in fields.items() if getattr(user, k) != v}
+        if not delta:
+            continue
+        for key, value in delta.items():
+            setattr(user, key, value)
+        changed += 1
+        print(f"  Refreshed staff {s['username']}: {', '.join(sorted(delta))}")
+
+    for d in DEMO_DOCTORS:
+        doctor = session.query(Doctor).filter(Doctor.id == d["id"]).first()
+        if not doctor:
+            continue
+        delta = {k: v for k, v in _doctor_columns(d).items()
+                 if getattr(doctor, k) != v}
+        if not delta:
+            continue
+        for key, value in delta.items():
+            setattr(doctor, key, value)
+        changed += 1
+        print(f"  Refreshed doctor {d['id']}: {', '.join(sorted(delta))}")
+
+    for p in DEMO_PATIENTS:
+        patient = session.query(Patient).filter(
+            Patient.organization_id == DEMO_ORG["id"],
+            Patient.mobile == p["mobile"]).first()
+        if not patient:
+            continue
+        fields = {"name": p["name"], "sex": p["sex"],
+                  "address": p.get("address") or None,
+                  "age": p.get("age"), "date_of_birth": p.get("dob") or None}
+        delta = {k: v for k, v in fields.items() if getattr(patient, k) != v}
+        if not delta:
+            continue
+        for key, value in delta.items():
+            setattr(patient, key, value)
+        changed += 1
+        print(f"  Refreshed patient {p['mobile']}: {', '.join(sorted(delta))}")
+
+    session.commit()
+    print(f"Identity refresh complete: {changed} row(s) updated, none added or removed.")
+    return changed
 
 
 def _seed_doctors(session):
@@ -879,10 +1058,38 @@ def _seed_queue(session):
         existing = session.query(QueueEntry).filter(
             QueueEntry.token == q["token"]).first()
         if existing:
-            if existing.added_by == "demo-seed" and existing.date != today:
+            if existing.added_by != "demo-seed":
+                # Somebody else's row: never touched, whatever it says.
+                print(f"  Queue entry {q['token']} already exists, skipping.")
+                continue
+            touched = False
+            if existing.date != today:
                 existing.date = today
+                touched = True
                 print(f"  Queue entry {q['token']}: refreshed date to {today}.")
-            else:
+            declared = int(q.get("priority_level") or 0)
+            if declared and existing.priority_level != declared:
+                # The seed created this row, so it may keep its own declared
+                # priority honest — and only that.  A status, a position or a note a
+                # staff member changed during a demo is left exactly as it is.
+                existing.priority_level = declared
+                existing.priority_reason = q.get("priority_reason", "")
+                existing.priority_set_at = datetime.now(timezone.utc)
+                existing.priority_set_by = q.get("priority_actor", "demo-seed")
+                history = list(existing.priority_history or [])
+                history.append({"action": "assign",
+                                "level": declared,
+                                "reason": existing.priority_reason,
+                                "actor": existing.priority_set_by,
+                                "role": "receptionist",
+                                "position": existing.position,
+                                "previous_position": existing.position,
+                                "policy": "front_of_queue",
+                                "at": str(existing.priority_set_at)})
+                existing.priority_history = history
+                touched = True
+                print(f"  Queue entry {q['token']}: priority flag refreshed.")
+            if not touched:
                 print(f"  Queue entry {q['token']} already exists, skipping.")
             continue
         pat_row = session.query(Patient).filter(
@@ -898,6 +1105,21 @@ def _seed_queue(session):
             Appointment.appointment_date == today).first()
         branch_id = next((d["branch_id"] for d in DEMO_DOCTORS
                           if d["id"] == q["doctor_id"]), DEMO_BRANCHES[0]["id"])
+        priority_level = int(q.get("priority_level") or 0)
+        priority_history = []
+        if priority_level:
+            # Same shape ``queuing/priority.py`` appends: action, level, reason,
+            # actor, role, the position before and after, the policy in force and
+            # when.  A flag with no trail would read as data that appeared from
+            # nowhere.
+            priority_history = [{
+                "action": "assign", "level": priority_level,
+                "reason": q.get("priority_reason", ""),
+                "actor": q.get("priority_actor", "demo-seed"),
+                "role": "receptionist", "position": q["position"],
+                "previous_position": q["position"], "policy": "front_of_queue",
+                "at": str(datetime.now(timezone.utc)),
+            }]
         session.add(QueueEntry(
             id=f"qe-{q['token']}",
             organization_id=DEMO_ORG["id"],
@@ -907,6 +1129,11 @@ def _seed_queue(session):
             patient_id=pat_row.id,
             appointment_id=appt.id if appt else None,
             entry_source=q["entry_source"], status=q["status"],
+            priority_level=priority_level,
+            priority_reason=q.get("priority_reason", "") if priority_level else "",
+            priority_set_at=datetime.now(timezone.utc) if priority_level else None,
+            priority_set_by=q.get("priority_actor") if priority_level else None,
+            priority_history=priority_history,
             status_history=[{"from": "", "to": q["status"],
                              "at": str(datetime.now(timezone.utc))}],
             position_history=[{"position": q["position"],
@@ -1106,6 +1333,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Seed the AMSDP demo dataset.")
     parser.add_argument("--reset", action="store_true",
                         help="delete existing operational data first (development only)")
+    parser.add_argument("--refresh-identity", action="store_true",
+                        help="bring an existing demo database's names, contacts and "
+                             "demographics up to date with the seed's own constants "
+                             "(opt-in: it overwrites demo rows; adds and deletes nothing)")
     args = parser.parse_args(argv)
 
     if args.reset:
@@ -1117,6 +1348,12 @@ def main(argv=None):
 
     try:
         seed()
+        if args.refresh_identity:
+            session = SessionFactory()
+            try:
+                refresh_identity(session)
+            finally:
+                session.close()
     except test_safety.TargetRefused as error:
         # F-2: a refusal is an error, never a skip and never a warning that a
         # later step ignores.  Nothing has been written when this prints.

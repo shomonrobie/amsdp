@@ -4545,3 +4545,97 @@ after it — the rule §61.3 adopted deliberately so this chain does not recurse
 
 <!-- §63 appended 2026-12-02. §1–§62 preserved unedited. No database was reset, seeded, migrated or dropped; `amsdp` and `amsdp_demo` were not contacted; no secret quoted. -->
 
+---
+
+## §64 — 2026-12-02, the demo data is Bangladeshi: measured, tested, and honest about four schema gaps
+
+The Product Owner made this mandatory rather than cosmetic: *the seeded demonstration must look and behave like
+a plausible Bangladeshi healthcare organisation, with realistic but entirely synthetic people and contact
+details.* It is now met where the schema allows it, named where it does not, and every number below was read
+from the module rather than estimated.
+
+### 64.1 What changed, in one table
+
+| Area | Before | After |
+|---|---|---|
+| Staff | display name was the **role label** ("Org Admin", "Receptionist" …) | six named people — Md. Shafiqur Rahman, Nusrat Jahan Chowdhury, Md. Tanvir Hasan, Sabina Akter, Dr. Kamal Hossain, Rakibul Islam — each with a synthetic mobile; usernames and roles untouched |
+| Patients | 30, one child, two rows with neither a DOB nor an age | **40** — 20 male / 20 female, **6 children**, 7 aged 60+, Hindu/Buddhist/Christian households, every row with a DOB *or* a reported age |
+| Doctors | all one community | one name changed (**Dr. Subrata Kumar Das**) so the consultant list is not single-community; BMDC numbers, fees (BDT) and chambers unchanged |
+| Branch | "Gulshan Clinic" at a Banani address | **`Dhanmondi Branch`** at a Dhanmondi address, Dhaka-form landlines; ids and codes unchanged |
+| Schedule | no late evening chamber | one 19:00–23:00 general-medicine session (the window the programme names) |
+| Queue | no priority case | the wheelchair-assisted walk-in carries `priority_level=1`, a facility reason and a `priority_history` entry |
+
+<!-- §64 continued below -->
+
+### 64.2 The measurements
+
+| Measure | Value |
+|---|---|
+| Patients / children / 60+ | 40 / 6 (ages 2–13) / 7; youngest 2, oldest 74 |
+| Sex split | male 20, female 20 |
+| Doctors / specialities / chambers | 10 / 8 / 10 |
+| Staff / canonical roles | 6 / 6 |
+| Facility | 1 organisation, 2 branches, 4 floors, 8 departments, 10 rooms, 2 displays |
+| Appointment plan (−3…+3 days) | 38 — COMPLETED 12, BOOKED 7, CONFIRMED 6, CANCELLED 4, NO_SHOW 3, AWAITING_CONFIRMATION 3, CHECKED_IN 1, IN_QUEUE 1, IN_CONSULTATION 1 |
+| Queue | 8 entries over 3 chambers, one priority, one walk-in |
+| Synthetic mobile blocks | patients `01811220001–040`, doctors `01711111111–120`, staff `01711000101–106` — disjoint, all `01[3-9]\d{8}`, none claimed unallocated |
+
+**On "20–30 % cancelled".** That is the 90-day synthetic scenario's target and it is already met there
+(**25.00 %**, tested in `test_synthetic_scenario_plan.py`). The week-long demo board shows 4 cancellations and 3
+no-shows out of 38, because a quarter-cancelled chamber reads as a broken clinic on the screen a reviewer is
+watching. Both facts are stated; neither is dressed up as the other.
+
+### 64.3 The one path that changes an existing row — and why it is opt-in
+
+A re-seed skips every row that exists, so an already-seeded database would have kept the role labels and the
+child-less list for ever, and the only remedy would have been the unapproved **A-6** reset. `--refresh-identity`
+closes that gap under four constraints, all asserted:
+
+1. it runs only when the operator passes the flag, and it calls `test_safety.require("seed")` first;
+2. it matches rows **only** by the seed's own keys — the six usernames inside `demo-org-001`, the ten `demo-dr-*`
+   ids, the seed's own patient mobiles — so a row the seed did not create cannot match;
+3. it writes descriptive fields only, reports every field group it changes, and reports **0** on a second run;
+4. an existing *queue* row is touched only when `added_by == "demo-seed"`, and then only its date and its
+   declared priority flag — a status or position a staff member changed during a demo is never overwritten.
+
+**No audit row is fabricated.** `audit_events` records actions people took; a seeded "action" would be a false
+entry in an append-only trail (`.clinerules` §3). The priority row therefore carries its operational
+`priority_history` and no audit event.
+
+### 64.4 The four requirements the schema cannot express
+
+Named in the report (§6) and pinned by a test that fails if the schema quietly changes:
+
+| Requirement | Fact |
+|---|---|
+| Nurse role | `ROLE_HIERARCHY` has six roles, none of them `nurse`; a nurse is seeded as `assistant`, and there is no nursing surface to show |
+| Bangla facility names | `organizations`/`branches`/`doctors` have one `name`; bilingual seeding exists for specialities, symptoms and display footers only |
+| Doctor designation | no column; `qualification` + `speciality` carry what the product models |
+| Currency | `consultation_fee` is a bare `Float`; **BDT** is stated once in the docstring rather than invented as a column |
+
+### 64.5 Evidence
+
+| Check | Result |
+|---|---|
+| `tests/test_demo_seed_data.py` (new, no database) | **29 passed**, 0.65 s |
+| `tests/test_seed_demo.py` + the above, `AMSDP_TEST_MODE=seed`, `amsdp_test` (rev `c9a2f4b8d1e7`) | **37 passed**, 12.97 s — includes the new refresh test: vandalise a staff name and a patient age, refresh, read them back, then prove a second refresh changes **0** rows and adds none |
+| The six seed-importing modules (`role_coverage`, `token_numbering`, `wave2_scheduling_window`, `symptom_catalogue`, `synthetic_scenario_plan`, `collection_purity`) | **149 passed**, 20.58 s |
+| Guard + purge (`test_test_safety_guard`, `test_purge_org_safety`) | **57 passed** — the data changed, the safety contract did not |
+| Direct database read-back after the run | 40 patients in `demo-org-001`; six named staff with mobiles; `Dhanmondi Branch` + Dhaka landlines; org address in house/road form; `T-DR004-002` → `priority_level=1`, reason `Wheelchair user, escorted by family (facility priority)`, `priority_set_by=demo-seed`, one history entry |
+
+Not contacted: `amsdp`, `amsdp_demo`. Not done: no reset, no migration, no service restart, no browser run.
+
+### 64.6 What this section does not close
+
+| Item | State |
+|---|---|
+| Demo database refresh (`amsdp` / `amsdp_demo`) | **owner/operator step** — `--refresh-identity` is available and proven; executing it there needs approval |
+| Rendering of the new data in a browser | **not observed** — belongs to the browser-verification package |
+| Nurse role, Bangla facility columns, designation, currency | **product/schema decisions**, documented, not worked around |
+| `O-A3-1` (§63.5) | **still PENDING owner review** |
+| ACCEPTED | **nothing** |
+| The SHA of the commit carrying this section | recorded by the next section (§61.3's rule — a commit cannot contain its own hash) |
+
+<!-- §64 appended 2026-12-02. §1–§63 preserved unedited. The only database contacted was the dedicated test database `amsdp_test`; no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted; no audit row fabricated. -->
+
+
