@@ -4457,10 +4457,12 @@ not as a regression.
 | Item | Value |
 |---|---|
 | Work package | one: guard + three call sites + session enforcement + marker file + two operator contracts + tests + report + this section + Docs Index row |
-| Files | **15** — 10 modified (7 code/config, +406/−2; 3 governance documents) and 5 new (2 test modules 546 lines, `test_safety.py` 295, `pytest.ini` 26, the report) |
-| Diff | **+406 / −2** tracked code, 867 new code lines, plus the report and the plan's §12 amendment |
-| Commit / push | recorded to the Product Owner in the session report; `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp` verified equal after the push |
-| CI | **not yet observed for this package.** `ci.yml` now carries the three keys, so the first push after this section is what exercises the CI half of the harness. No green CI result is claimed for it here. |
+| Files | **15** — 10 modified and 5 new. Measured from `git diff --cached --stat`: 7 code/config files **+406/−2** (`.env.example` 28, `ci.yml` 13, `_tools/amsdp_test_db_env.ps1` 16, `conftest.py` 303, `seed_demo.py` 16, `synthetic_scenario.py` 16, `amsdp_test_support.py` 16); 3 governance documents **+206** (Docs Index 62, the plan 43, this register 101); 5 new files **1,184 lines** (`test_test_safety_guard.py` 477, `test_safety.py` 295, `test_purge_org_safety.py` 69, `pytest.ini` 26, the report 317) |
+| Diff | **15 files changed, 1,796 insertions(+), 2 deletions(−)** — the two deletions are inside `_tools/amsdp_test_db_env.ps1`; no migration, no `.env`, no secret (§14.2) |
+| Commit | **`00f2702`** — `00f270259b9dc993a33a2dfbc4c909632cfdcacf` on `hackathon-mvp`; `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp` returned the same SHA after the push (`e3f540d..00f2702`) |
+| CI | **green, observed.** Run **46872860928** on `00f2702`: `Frontend — build and unit tests` **success**, `Backend — pytest on PostgreSQL 16` **success** (14 min 15 s). The backend job carries the three keys, so the full suite ran through the session guard, the run lock and every `purge_org` call — the CI half of the harness is proven, not assumed. Per-test count not quoted: the job log needs repository auth (API 403). |
+| `docs/` `.md` count | **225 → 226**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
+| §61's own SHA and run | carried here per §61.3: **`e3f540d`** (+ CI run 90 green, §61.2) — this section is the "substantive" successor §61.3 nominated |
 | `docs/` `.md` count | **225 → 226**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
 | §61's own SHA and run | carried here per §61.3: **`e3f540d`** (+ CI run 90 green, §61.2) — this section is the "substantive" successor §61.3 nominated |
 
@@ -4468,13 +4470,13 @@ not as a regression.
 
 | Item | State |
 |---|---|
-| F-1…F-7 | **IMPLEMENTED · TESTED · VERIFIED** (refusal paths executed against a reachable target) |
+| F-1…F-7 | **IMPLEMENTED · TESTED · VERIFIED** (refusal paths executed against a reachable target; full suite green in CI run 46872860928) |
 | G-2, G-3 (plan §3.1) | **met** |
 | G-4 | **met in code** for *two suites never overlap* (run lock); *"no suite during a demo"* stays an operating rule |
 | ACCEPTED | **Nothing.** Acceptance is the Product Owner's (§7) |
 | A-6 (reset window) | **not approved, not executed** — and its precondition 2 is now satisfied, which is the only thing this package changes about it |
 | Residual gap, named | `seed_demo.seed()` (the non-reset write path) carries no `require()` call — F-2's scope was `reset()`; report §8.5 |
-| Open | **O-1**, **O-2**, **PO-10**, Q-1…Q-8 of the plan, acceptance; and **CI's first run with the keys** |
+| Open | **O-1**, **O-2**, **PO-10**, Q-1…Q-8 of the plan, acceptance. CI's first run with the keys is **closed** — run 46872860928, green (§62.4) |
 
 <!-- §62 appended 2026-12-02. §1–§61 preserved unedited. No database was created, reset, migrated, seeded or dropped; `amsdp` and `amsdp_demo` were not contacted; no secret quoted. -->
 

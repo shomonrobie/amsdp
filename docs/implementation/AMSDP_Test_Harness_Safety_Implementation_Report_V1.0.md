@@ -16,11 +16,12 @@ credential is quoted here.
 |---|---|
 | **IMPLEMENTED** | `common/test_safety.py`, the three call sites (`purge_org`, `seed_demo.reset`, `synthetic_scenario --apply`), `backend/conftest.py`'s session enforcement and run lock, `backend/pytest.ini`, `.env.example`, the CI backend job, `_tools/amsdp_test_db_env.ps1` |
 | **TESTED** | 52 new guard tests (47 in `tests/test_test_safety_guard.py`, 5 in `tests/test_purge_org_safety.py`); 136 tests across six modules; 265 tests across twelve database-free modules; 43 database-backed tests through the guard against `amsdp_test` |
-| **VERIFIED** | a refusal with a **live, reachable** PostgreSQL target and the keys removed (exit 4, *no tests ran*); both CLI refusals executed with real exit codes (1 and 2); both real-world key contracts (`ci.yml`, `_tools/amsdp_test_db_env.ps1`) accepted by `resolve()`/`require()` with no password in the resolved target or any message; the run lock proven four ways — live holder blocks, safe session blocked beside a destructive one, dead holder reclaimed and printed, foreign host blocked (§7.4); `amsdp_test`/`c9a2f4b8d1e7` proven **from inside the connection** by the instrument's `-Verify` probe |
+| **VERIFIED** | a refusal with a **live, reachable** PostgreSQL target and the keys removed (exit 4, *no tests ran*); both CLI refusals executed with real exit codes (1 and 2); both real-world key contracts (`ci.yml`, `_tools/amsdp_test_db_env.ps1`) accepted by `resolve()`/`require()` with no password in the resolved target or any message; the run lock proven four ways — live holder blocks, safe session blocked beside a destructive one, dead holder reclaimed and printed, foreign host blocked (§7.4); `amsdp_test`/`c9a2f4b8d1e7` proven **from inside the connection** by the instrument's `-Verify` probe; **CI run 46872860928 on `00f2702` green in both jobs**, the backend job running the whole suite on PostgreSQL 16 with the three keys set (§11) |
 | **ACCEPTED** | **not claimed.** The Product Owner has approved the design (A-3); acceptance of the implementation is theirs to give |
 
-**What is *not* claimed:** the full suite was not run locally (CI remains the gate — §8.1), and no
-reset was executed (§8.4).
+**What is *not* claimed:** the full suite was not run **locally** (CI is the gate, and CI has now reported
+on this commit — §8.1, §11; its per-test count is not readable without repository auth, so the evidence is
+the job conclusion), and no reset was executed (§8.4).
 
 ---
 
@@ -224,8 +225,13 @@ exists today and will reject the first unregistered marker a future module intro
 
 ## 8. What was **not** done — stated, not implied
 
-1. **No full-suite local run.** Batching by module is the documented practice (register §58.5); the
-   full suite remains CI's gate. This work package therefore does not claim the whole suite is green.
+1. **No full-suite local run.** Batching by module remains the documented practice (register §58.5).
+   The gate it names did report, though: CI run **46872860928** on commit `00f2702` finished
+   **success** in both jobs — *Backend — pytest on PostgreSQL 16* (14 min 15 s) and
+   *Frontend — build and unit tests* — with the three keys in the backend job's `env:`, so the whole
+   suite passed through the session guard, the run lock and every `purge_org` call. What is still not
+   claimed is a **local** full-suite run, and the CI per-test count: the job log needs repository auth
+   (the API answered 403), so the evidence here is the job conclusion, not a `N passed` line.
 2. **No Ubuntu-side or Docker change.** `docker-compose.yml` still publishes `5433:5432` on all
    interfaces; PO-10 remains open and untouched (§13.2).
 3. **Session enforcement is a pytest-level guarantee, not a runtime one.** A process that imports
@@ -263,7 +269,7 @@ exists today and will reject the first unregistered marker a future module intro
 | Audit / data integrity | `saas-observability.md` (adapted), Business Rules Part X | `audit_events` is never deleted or rewritten; `reset()`'s audit-guarded delete of `organizations`/`branches` is preserved verbatim; every refusal says *nothing was done* |
 | Backend / application security | `saas-application-security.md` (adapted) | no route, dependency or permission function was touched; the guard fails closed and cross-tenant refusal stays non-disclosing |
 | Tests & verification | `.clinerules` §7, plan §5.5–§5.6 | a refusal is an error, never a `skip`/`xfail`; every claim above cites a run with its count |
-| Docker / CI | `saas-cicd-workflow.md` (adapted), §13 | CI **YAML edited, not executed** — this package's CI status is recorded honestly in §11 |
+| Docker / CI | `saas-cicd-workflow.md` (adapted), §13 | CI **executed**: run **46872860928** on `00f2702`, both jobs `success`, backend job 14 min 15 s on PostgreSQL 16 with the three keys — recorded in §11; no CI claim is made beyond the job conclusion |
 | Documentation | `.clinerules` §11 (location) and §12 (reading) | this report is in `docs/implementation/`; no document was moved, renamed or deleted; Docs Index updated in the same task; §11's owner-controlled files untouched |
 | Secrets | `.clinerules` §3, §12 | no credential is quoted; every message and target string is password-free, and that was **probed**, not assumed (§7.2) |
 
@@ -300,11 +306,11 @@ package, and nothing here authorises a reset.
 | Item | Value |
 |---|---|
 | Work package | one: the guard, the three call sites, session enforcement, the marker file, the two operator-facing contracts, and their tests |
-| Files touched at commit | **15** — 10 modified (7 code/config, +406/−2; 3 governance documents, +190) and 5 new (4 code/test files, 867 lines; this report) |
-| Diff | **+406 / −2** tracked for the code and config files, plus 867 new code/test lines; no migration, no `.env`, no secret (§14.2) |
+| Files touched at commit | **15** — 10 modified and 5 new. 7 code/config files **+406/−2**; 3 governance documents **+206**; 5 new files **1,184 lines** (546 in the two test modules, `test_safety.py` 295, `pytest.ini` 26, this report 317). Measured from `git diff --cached --stat` |
+| Diff | **15 files changed, 1,796 insertions(+), 2 deletions(−)**; no migration, no `.env`, no secret (§14.2) |
 | Tests | 52 new + 136 + 265 database-free, and 43 database-backed through the guard (§7) |
-| Commit | recorded in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §62 |
-| CI | **not yet run.** `.github/workflows/ci.yml` was edited to carry the three keys; no run in this window exercised it, so this package does not claim a green CI result. The next push is what proves the CI half. |
+| Commit | **`00f2702`** (`00f270259b9dc993a33a2dfbc4c909632cfdcacf`) pushed to `origin/hackathon-mvp`; local `rev-parse` and `ls-remote` agreed after the push. Recorded in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §62.4 |
+| CI | **green, observed.** Push `e3f540d..00f2702` triggered CI run **46872860928**: `Frontend — build and unit tests` **success** (38 s) and `Backend — pytest on PostgreSQL 16` **success** (14 min 15 s), the latter running the whole suite with `AMSDP_TEST_MODE=destructive`, `AMSDP_TEST_TARGET=postgresql://amsdp@127.0.0.1:5433/amsdp`, `AMSDP_TEST_CONFIRM=amsdp` — so the CI half of the harness is proven: the job would have exited 4 before the first test had the keys been wrong or missing. The per-test count is **not** quoted because the job log requires repository auth (API 403); the evidence is the job conclusion. |
 | `docs/` `.md` count | **225 → 226** (measured: 226), one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
 | Docs Index | one `implementation/` row added in `docs/governance/AMSDP_Docs_Index_V1.0.md`, Revision 101 |
 

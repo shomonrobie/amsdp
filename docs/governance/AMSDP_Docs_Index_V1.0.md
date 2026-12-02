@@ -1353,7 +1353,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_MP33_CI_First_Green_Run_and_Failure_Remediation_Report_V1.0.md` | 66,371 B / 895 lines | **Before quoting CI as green, red, unobservable or "believed fixed", and before touching `.github/workflows/ci.yml`** — MP-33 measured instead of asserted: the Actions API and check-run **annotations** are readable anonymously while the **job log answers 403**, so the workflow now republishes pytest's `FAILED`/`ERROR` ids as public annotations on failure only; the frontend job's three `cancelledByParent` failures were **missing `});`** in three test files (Node 22 fails, Node 24 silently finished the children), fixed without touching an assertion (**712 / 710 / 0 fail / 0 cancelled / 2 skipped** on both runtimes, first green frontend job in the programme); two product defects the first readable runs named — a doctor-name policy flag Pydantic was coercing (`"true"`, `"yes"`, `"on"`, `1`) and two routes demanding a `status` field their handlers ignore — plus a Windows-only path in a source guard that read the wrong file on Linux; and **four still-red families** (attendance/cancellation, overbooking, queue priority, report-export teardown) grouped with one hypothesis and one measurement each; **§19** records the 2026-12-02 window — O-MP33-7 accepted and its migration applied to `amsdp` under ten safeguards, with the host-sync open item. **MP-33 stays OPEN for the owner's acceptance only**; ACCEPTED: O-MP33-7 | — |
 | `implementation/AMSDP_O-MP33-6_Test_Harness_Authority_Row_Purge_Report_V1.0.md` | 13,695 B / 179 lines | **Before editing `tests/amsdp_test_support.purge_org`, adding a table to it, or trusting the suite's cross-test isolation** — O-MP33-6: the shared purge deleted capability grants, `doctor_branches`, queue, appointment, schedule and patient rows and **never** `staff_doctor_assignments`, which since PO-RBAC-01 *is* a staff member's effective doctor scope; the enumeration that separated the twelve unpurged org-scoped models into reference rows (correct), cascade children (correct), one missed authority row (the defect) and two fixture-owned tables; the one-delete fix with its `organization_id` filter; the ten-guard AST contract (`test_purge_org_contract.py`) and its three-mutation negative control (2 failed / 8 passed each time, helper restored byte-identically, SHA-256 `40b82e50…`); the three PostgreSQL tests (`test_purge_org_assignments.py`) that are **unexecuted on this workstation** and run on CI — **and did run there, green, in run 82** (§56/register, ninth addendum); and **O-MP33-7**, the latent `queue_announcement_deliveries` foreign key. **MP-33 is not closed by it; ACCEPTED: nothing** | — |
 | `implementation/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Implementation_Report_V1.0.md` | 24,118 B / 304 lines | **Before applying migration `c9a2f4b8d1e7`, changing `queue_announcement_deliveries`, or answering "why may a delivery have a NULL `queue_entry_id`"** — O-MP33-7 implemented under the Product Owner's approval in principle (2026-12-01): the guarded revision (catalogue-discovered FK name, `attnotnull`/`confdeltype` idempotency reads, `NULL`-refusing downgrade), the ORM change, the `None`-safe doctor/assistant 404, the corrected BR §39.8 citation, the **17 passing** contract tests and the **6 PostgreSQL behavioural tests, verified by CI run 82** (§10); **§11** records the 2026-12-02 acceptance and the application of the revision to `amsdp` (with runtime verification), superseding the "NOT APPLIED · NOT ACCEPTED" line the report's own header still preserves. **O-MP33-7 is closed** | — |
-| `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | 11 sections, ~19,500 B | **Before running any path that can delete or write AMSDP rows — `purge_org`, `seed_demo.py --reset`, `synthetic_scenario --apply` — or before removing `AMSDP_TEST_MODE` / `AMSDP_TEST_TARGET` / `AMSDP_TEST_CONFIRM` from a shell, `.env` or CI job** (approval **A-3**, plan F-1…F-7): the three-key contract and the exact fail-closed order (production, unknown dialect, unparseable DSN, missing/mismatched keys, protected database, protected organisation), why classification is derived from the **operation** rather than a marker (15 `purge_org` modules need no edit, and a new module cannot forget), the per-target run lock and the two failures it exposed — a killed run's lock blocking every session for the TTL, fixed by pid liveness with `OpenProcess`/`GetExitCodeProcess` rather than `os.kill(pid, 0)` (which on Windows would terminate the run it asks about), and an abandoned lock blocking read-only sessions; the observed refusals (**exit 4** in pytest, **1** from `--reset`, **2** from `--apply`), the 52 new tests plus 136/265/43 passes, what was deliberately **not** done (no full-suite local run, no reset, no migration, CI not yet observed for this package), and the one residual gap it names rather than hides: `seed_demo.seed()` carries no `require()` call | — |
+| `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | 11 sections, ~28,900 B | **Before running any path that can delete or write AMSDP rows — `purge_org`, `seed_demo.py --reset`, `synthetic_scenario --apply` — or before removing `AMSDP_TEST_MODE` / `AMSDP_TEST_TARGET` / `AMSDP_TEST_CONFIRM` from a shell, `.env` or CI job** (approval **A-3**, plan F-1…F-7): the three-key contract and the exact fail-closed order (production, unknown dialect, unparseable DSN, missing/mismatched keys, protected database, protected organisation), why classification is derived from the **operation** rather than a marker (15 `purge_org` modules need no edit, and a new module cannot forget), the per-target run lock and the two failures it exposed — a killed run's lock blocking every session for the TTL, fixed by pid liveness with `OpenProcess`/`GetExitCodeProcess` rather than `os.kill(pid, 0)` (which on Windows would terminate the run it asks about), and an abandoned lock blocking read-only sessions; the observed refusals (**exit 4** in pytest, **1** from `--reset`, **2** from `--apply`), the 52 new tests plus 136/265/43 passes, what was deliberately **not** done (no full-suite *local* run, no reset, no migration), the one residual gap it names rather than hides: `seed_demo.seed()` carries no `require()` call, and the CI evidence for it — run **46872860928** on `00f2702`, both jobs green with the three keys in the backend job | — |
 
 
 
@@ -5467,6 +5467,49 @@ revision were committed together and pushed to `origin/hackathon-mvp`; the commi
 recorded in register §62.4 and reported to the Product Owner in the session report, because §14.1 step 9 is
 self-referential. **Still owed across the programme:** **O-1**, **O-2**, **PO-10**, Q-1…Q-8 of the test-safety plan, CI's
 first run carrying the three keys, and Product Owner acceptance.
+### Revision 102 - 2026-12-02 (the A-3 harness is published and its CI half has reported — and three claims in Revision 101 are corrected with measured values)
+
+**What this revision registers.** Publication of the A-3 work package (`00f2702` on `origin/hackathon-mvp`), the
+first CI run that carries the three keys, and a re-measurement pass that replaced three numbers Revision 101
+carried from an earlier probe. No document was moved, renamed or deleted; Revision 101 is preserved unedited as
+the historical record, and where it disagrees with this revision **this revision wins**.
+
+**Documents appended (no file moved or renamed).**
+
+| Document | Change |
+|---|---|
+| `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | §7 timing rows re-measured; **§7.4 "The run lock, proven four ways"** added (the old `--strict-markers` section renumbered §7.5); §8 gains item 7 (the guard's own lock tests are unsafe beside a second pytest process); §9/§11 CI row now cites the green run |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §62.2 counts and exit codes, §62.3 the four lock probes plus the BOM finding and the concurrency caveat, §62.4 the commit SHA and the CI run, §62.5 CI closed |
+| this index | Revision 102 |
+
+**Corrections to Revision 101, with the measurement behind each.**
+
+| Revision 101 said | Measured | Why it moved |
+|---|---|---|
+| "3 governance documents" among 10 modified files, and "4 new files (867 lines)" | **15 files total**: 10 modified (7 code/config **+406/−2**; 3 governance documents **+206**) and **5** new files (**1,184 lines** — `test_test_safety_guard.py` 477, `test_safety.py` 295, `test_purge_org_safety.py` 69, `pytest.ini` 26, the report 317) | `git diff --cached --stat` before the commit: **15 files changed, 1,796 insertions(+), 2 deletions(−)**. The earlier "867 lines / 4 files" omitted `test_safety.py` and the report itself |
+| "tracked diff +406 / −2" as the whole change | **+406/−2 is the code/config share only**; the whole commit is **1,796/+2−** | the governance documents are documentation, not code — the two rows now state separate figures |
+| "No CI run is claimed for this package … the first push after it is what exercises the CI half" | **superseded.** CI run **46872860928** on `00f2702`: `Frontend — build and unit tests` **success** (38 s), `Backend — pytest on PostgreSQL 16` **success** (14 min 15 s) with `AMSDP_TEST_MODE=destructive` / `AMSDP_TEST_TARGET=postgresql://amsdp@127.0.0.1:5433/amsdp` / `AMSDP_TEST_CONFIRM=amsdp` in the job's `env:` | the push happened. The backend job therefore ran the **whole** suite through the session guard, the run lock and every `purge_org` call. The per-test count is not quoted: the job log requires repository auth (API **403**), so the evidence is the job conclusion, which is a second independent artefact (`.clinerules` §7 *VERIFIED*) |
+
+**The run lock, and the way it was proven.** Four probes planted locks at the real `_lock_path()` for the resolved
+target and then ran a real selection: a **live pid** on this host blocked a destructive run (**exit 4**, *no tests
+ran*) and blocked a `safe` session beside it; a **dead pid** on this host was reclaimed, printed
+(`reclaimed an abandoned AMSDP run lock at …`) and the run proceeded (**exit 0**, 3 passed); a **foreign host**
+was blocked by age alone (**exit 4**). Afterwards the temp filter returned **0** lock files — including the runs
+that refused. One measured detail is now documented: a lock written by PowerShell 5.1's
+`Set-Content -Encoding UTF8` carries a **BOM**, `json.load` refuses it, and `_read_lock` therefore treats it as
+another host's lock and blocks until the TTL — fail-closed, and a second reason the remedy is "re-run or let it
+age out", never "hand-edit the lock".
+
+**A limitation the tests themselves exposed.** The guard's five lock tests drive the real hooks against a fixed
+pseudo-target (`postgresql://amsdp@127.0.0.1:5991/amsdp_hook_test`), so every concurrent pytest process shares
+that lock path: two selections started in parallel collided once (**1 failed, 51 passed**) and every sequential
+rerun was green (**47** alone, **52** together). Recorded as report §8.7 and register §62.3 so a future red run of
+those five tests is read as concurrency, not as a regression.
+
+**Still owed across the programme.** **O-1**, **O-2**, **PO-10**, Q-1…Q-8 of the test-safety plan, and Product
+Owner acceptance. CI's first run carrying the three keys is **closed** (run 46872860928, green). **Nothing is
+ACCEPTED.**
+
 
 
 
