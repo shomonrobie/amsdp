@@ -3,10 +3,11 @@
 **Implementation report — Version 1.0 — 1 December 2026**
 **Author:** Cline (agent). **Decision of record:** Product Owner, 1 December 2026, Option A *approved in principle*
 (`docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` §14).
-**Status: IMPLEMENTED · TESTED · **VERIFIED** by CI run 82 (`a569ce2`), which applied the migration to its disposable
-PostgreSQL 16 service and passed all six behavioural tests. **NOT APPLIED** to `amsdp` or any long-lived database —
-that is a separate owner decision (approval condition 10) — and **NOT ACCEPTED**. O-MP33-7 stays OPEN on authority,
-not on evidence; see §10.**
+**Status: IMPLEMENTED · TESTED · VERIFIED (CI run 82) · ACCEPTED by the Product Owner (2 December 2026) · APPLIED to
+the Ubuntu-hosted `amsdp` development/demo database (2 December 2026, `b8e4c1a7d930 → c9a2f4b8d1e7`) ·
+runtime-VERIFIED there (§11). The status line this replaces read "NOT APPLIED … NOT ACCEPTED"; that was accurate until
+the owner's decisions of 2 December 2026, is preserved in §10, and is superseded by §11. Nothing here is a production
+deployment or a production-readiness claim.**
 
 ---
 
@@ -260,3 +261,44 @@ passed too. That closes O-MP33-6's evidence gap as well; it does not make MP-33 
 **Not touched, by design:** `backend/tests/amsdp_test_support.py` (and therefore `purge_org`), every fixture, both
 existing indexes, `organization_id`, `call_event_id` and its `UNIQUE` constraint, the claim SQL, the audit actions, the
 frontend, and any retention policy.
+
+---
+
+## 11. Product Owner decisions, and the application this report now has to account for (2 December 2026)
+
+**Decision 1 — acceptance.** The Product Owner accepted O-MP33-7 on the documented implementation and CI evidence.
+Recorded grades: **IMPLEMENTED · TESTED · VERIFIED · ACCEPTED**. `APPLIED` was named separately, and the owner said in
+terms that acceptance must not imply the migration had been applied.
+
+**Decision 2 — application.** The owner authorised applying **`c9a2f4b8d1e7` to the existing Ubuntu-hosted `amsdp`**
+development/demo database under ten safeguards, terminating with "Stop and report if the live schema differs unexpectedly
+or any preflight check fails" and "Do not perform a downgrade."
+
+It was executed on 2 December 2026 and it succeeded. The full evidence — every safeguard answered individually, the
+backup digest, the before/after catalogue, the rolled-back behavioural probe, the smoke tests, the preserved row counts,
+and the host divergences that were reported instead of repaired — is in
+`docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md`.
+
+**Statuses after this section** — §6, §10 and the table above stand as the record of earlier moments and are not edited:
+
+| Dimension | Before §11 | Now |
+|---|---|---|
+| Implementation | IMPLEMENTED | IMPLEMENTED |
+| Tests | TESTED | TESTED (unchanged: 17 contract + 6 behavioural, the latter in CI) |
+| CI verification | VERIFIED (run 82) | VERIFIED (run 82) |
+| Product Owner acceptance | NOT ACCEPTED | **ACCEPTED** — 2 December 2026 |
+| Applied to `amsdp` | NOT APPLIED | **APPLIED** — revision `c9a2f4b8d1e7`, live |
+| Runtime verification on `amsdp` | none | **VERIFIED** — §6/§7/§8/§9 of the deployment record |
+| Production readiness | not claimed | **still not claimed** |
+
+**One code change was made after the application, and it is comment-only.** The migration's module docstring said the
+owner's approval "covers *implementing* it, not applying it to the Ubuntu host". That sentence was true when written and
+is now false. Because the revision is already applied and its identity must not move, the file was **not rewritten**: a
+dated status note was appended to the docstring, the original text was left in place, and no DDL was touched.
+`python -m py_compile` on the file exits `0`, and the 17 contract tests still pass (`17 passed in 2.69s`).
+
+**What this report still does not claim.** No production deployment, no production readiness, and no claim that the
+running Ubuntu images carry this code — they do not; they predate `f8672ff` and are forward-compatible with the schema,
+which is why the smoke tests were meaningful and also why they proved the *old* code against the *new* schema.
+
+<!-- §11 appended 2026-12-02. §1–§10 preserved unedited. -->

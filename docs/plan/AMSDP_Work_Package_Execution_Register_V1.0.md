@@ -3915,4 +3915,126 @@ the decision brief **§15**; `docs/implementation/AMSDP_MP33_CI_First_Green_Run_
 
 <!-- §56 appended 2026-12-01. §1–§55 preserved unedited. -->
 
+## §57 — 2026-12-02, O-MP33-7 accepted and its migration applied to `amsdp`: the delivery record now outlives its queue entry on the database of record
+
+**Two owner decisions, deliberately kept apart.** The Product Owner accepted O-MP33-7 on the documented implementation and
+CI evidence (**IMPLEMENTED · TESTED · VERIFIED · ACCEPTED**) and, separately, authorised applying `c9a2f4b8d1e7` to the
+Ubuntu-hosted `amsdp` development/demo database under ten safeguards. The owner's words: acceptance must not imply the
+migration is applied. This section therefore records **acceptance**, **application** and **runtime verification** as three
+distinct facts, and §56's "NOT APPLIED · NOT ACCEPTED" is preserved above as the record of the earlier moment.
+
+### 57.1 Acceptance (Decision 1)
+
+| Grade | Basis |
+|---|---|
+| IMPLEMENTED | five files in `f8672ff`; `c9a2f4b8d1e7` is `head` |
+| TESTED | 17 contract tests local; 6 behavioural tests + the 36 new tests in CI run 82 (1780 passed, 0 skipped) |
+| VERIFIED | CI run 82 applied the revision to a disposable PostgreSQL 16 and read `confdeltype = 'n'` back |
+| **ACCEPTED** | **Product Owner, 2 December 2026** |
+
+### 57.2 Application (Decision 2) — every safeguard answered
+
+The run was executed on the Ubuntu host (`shomonrobie-H81M-DS2`, `192.168.68.108`) driven from the Windows workstation
+over SSH (`.clinerules` §13).
+
+| # | Safeguard | Evidence |
+|---|---|---|
+| 1 | Branch, clean tree, synchronised remote | `hackathon-mvp`; `git status --short` empty; `HEAD = f8672ffb…` = `origin/hackathon-mvp` (`git ls-remote`) |
+| 2 | Fresh backup, **verified** | `/home/shomonrobie/amsdp-backups/amsdp_amsdp_20261202-130556.sql.gz`, 1,708,032 B, `sha256 50a3102e402d4b29ff988690654d8d3b072155e722e10851711f4e0bf913f16b`, `gzip -t` OK, 34 `CREATE TABLE` / 34 `COPY`, contains the **pre-migration** FK (no delete rule, 0 occurrences of `SET NULL`) and `alembic_version = b8e4c1a7d930` |
+| 3 | Current revision is `b8e4c1a7d930` | read through the db container before any write — **exact match** |
+| 4 | Live FK and nullability inspected | `queue_entry_id` `attnotnull = t`; FK `queue_announcement_deliveries_queue_entry_id_fkey` `confdeltype = 'a'`; siblings `'a'`; 4 indexes; table **0 rows** |
+| 5 | Apply **only** `c9a2f4b8d1e7` | `INFO Running upgrade b8e4c1a7d930 -> c9a2f4b8d1e7, announcement_delivery_entry_set_null`; the target is `head`, so an explicit target cannot pull another revision in |
+| 6 | Verify new revision and `SET NULL` | `alembic_version = c9a2f4b8d1e7`; `attnotnull = f`; `confdeltype = 'n'` = `ON DELETE SET NULL`, same constraint name; siblings still `'a'`; **4 indexes unchanged** |
+| 7 | Non-destructive smoke tests | 8/8 readiness `200` (8110–8117), frontend `3100` `200`, queuing `/openapi.json` `200`, protected GETs `/api/v1/queue`, `/api/v1/queue/history`, `/api/v1/queue/displays` all **`401`** non-disclosing, no traceback matched in the logs |
+| 8 | Preserve synthetic data | organizations **421**, patients **2 963**, queue_entries **12**, branches **265**, appointments **642**, staff_users **1 725** — identical before and after; deliveries still **0** |
+| 9 | No reset/reseed/drop/unrelated change | no downgrade, no reseed, no service rebuild, recreation or restart; the host Git checkout was **not** modified |
+| 10 | Stop and report on divergence | schema matched expectation, so not triggered; the *host checkout* divergence in §57.4 was **reported, not repaired** |
+
+**How it was applied without touching the running stack.** The services are baked images and the host checkout is behind,
+so the exact commit under test was delivered as a verified snapshot (`git archive f8672ff backend`, local and remote
+`sha256 106da4a5…b06b3`, 2,990,080 B) extracted to `/tmp/amsdp-c9a2`, and Alembic ran from it with the host's existing
+venv (`alembic 1.20.1`, SQLAlchemy `2.1.8`, psycopg2 `2.9.13`) against
+`postgresql+psycopg2://amsdp:***@127.0.0.1:5433/amsdp` — loopback on the host, password from the gitignored `.env`,
+masked in every output. **No container was rebuilt, recreated or restarted; no image replaced; no `.env` content or secret
+appears in any report.** A second `upgrade c9a2f4b8d1e7` emitted no `Running upgrade` line: the migration is idempotent
+in practice, not only in design. **No downgrade was run.**
+
+### 57.3 Runtime verification — the rule exercised on the live database, and rolled back
+
+A catalogue read proves the DDL; it does not prove the behaviour. The delete rule was therefore exercised on `amsdp`
+inside an explicit transaction that was **rolled back** — non-destructive by construction, and the rollback is proven,
+not assumed:
+
+```
+BEFORE: delivery qad_om33_probe -> has_entry = t   call_event_id = qce:qe_om33_probe:0
+DELETE 1 from queue_entries  (the delete a NO ACTION rule refused before this migration)
+AFTER : delivery qad_om33_probe -> fk_nulled = t   call_event_id = qce:qe_om33_probe:0
+ROLLBACK -> probe_orgs = 0, probe_patients = 0, probe_deliveries = 0; live counts 421 / 2963 / 12 unchanged
+```
+
+The queue-entry delete **succeeds**, the delivery row **survives**, its reference is **NULL**, and `call_event_id` still
+carries the entry identity — the exact property the decision of §53 was made to preserve. **`amsdp` is VERIFIED for this
+migration**, which is a stronger grade than CI could give and a narrower one than "production".
+
+A by-product: the same catalogue read that listed `queue_entry_id` among the NOT NULL, no-default columns before the run
+no longer lists it afterwards. One constraint changed; nothing else did.
+
+### 57.4 Divergence found on the host — reported, not repaired
+
+The host Git checkout is **not** at the published head and is **not** clean: `HEAD = ed7239f…`, an ancestor of
+`f8672ff` **41 commits behind**; ` M backend/queuing/slip.py`; two untracked documents
+(`AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`).
+
+- The uncommitted `slip.py` is the local form of the launcher-import fallback **already published** as `2392b20`; `HEAD`'s
+  copy contains the same `except ImportError` branch, so the modification carries no work absent from the published tree.
+  It was still left exactly as found: `.clinerules` §9/§14.2 forbid destroying another's uncommitted work to tidy a tree,
+  and `git checkout --` would have done exactly that.
+- The two untracked documents exist only on the host. They were **not** touched, moved or imported into this repository;
+  their ownership and destination is an open item for the owner, not a decision this register can take.
+- **Operational consequence, stated plainly:** the host checkout has no `c9a2f4b8d1e7` revision file, so `alembic current`
+  run *from that checkout* cannot resolve the live revision until it is brought forward. The database is at
+  `c9a2f4b8d1e7`; the tree is not. This is checkout lag, not schema drift.
+- **Recommendation, needing its own approval:** one authorised window to bring the host forward (the host has **no**
+  GitHub credentials, so a bundle or an owner-side pull is required), then `docker compose build` + `up` and a readiness
+  sweep. Until then the database is one revision ahead of the running code — safe, because the change is
+  forward-compatible, but not tidy.
+
+### 57.5 Statuses after §57 — MP-33 put to the Product Owner
+
+| Item | Status | Remaining act |
+|---|---|---|
+| **O-MP33-7** | IMPLEMENTED · TESTED · VERIFIED · **ACCEPTED** · **APPLIED** · runtime-VERIFIED | **closed** |
+| **O-MP33-6** | IMPLEMENTED · TESTED · VERIFIED · **NOT ACCEPTED** | owner signature |
+| **O-MP33-1…O-MP33-5** | closed (§51–§56) | none |
+| **MP-33** | **OPEN — for Product Owner review** | acceptance decision only; **nothing remains on evidence** |
+
+**Not claimed:** production readiness, production deployment, or that the running Ubuntu images carry this code. They do
+not — they predate `f8672ff`, which is why the smoke tests were meaningful and why they proved the *older* code against
+the *newer* schema (the direction a forward-only migration must guarantee). The new code's proof is CI run 82.
+
+### 57.6 One code change after the application — comment-only, and deliberately minimal
+
+The revision's module docstring stated that the owner's approval "covers *implementing* it, not applying it to the Ubuntu
+host". True when written, false after §57.2. Because the revision is applied and its identity must not move, the file was
+**not rewritten**: a dated status note was appended to the docstring, the original text kept, and **no DDL touched**.
+Verification: `python -m py_compile` exits `0`; `pytest tests/test_announcement_delivery_reference_contract.py -q` →
+**17 passed in 2.69s**.
+
+### 57.7 Documents, governance, and publication
+
+- **Created:** `docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md` — the full
+  deployment record (13 sections, every safeguard, every reading). `docs/` `.md` count **223 → 224**.
+- **Appended, never rewritten:** O-MP33-7 implementation report **§11** (and its status header, which now states the
+  supersession of its own earlier line); decision brief **§16**; MP-33 CI report **§19**; this **§57**; Docs Index
+  **tenth addendum**. §56's "NOT APPLIED · NOT ACCEPTED" stands as written.
+- **Governance (`.clinerules` §4):** *deployment/database access* — §13 (two machines, ports, synthetic-data safeguards,
+  discover-before-you-operate, no destructive test against `amsdp`), §14.1–§14.2, runbook **Amendment A-1**;
+  *schema/migrations* — `saas-multitenant-data.md` §4–§5 adapted, BR §39.8, forward-only idempotent rule (§3);
+  *audit/integrity* — `saas-observability.md` adapted: verification wrote nothing, so **no audit row was fabricated**;
+  *documentation* — §11 location and §12 reading policy. **Skills: none installed (§5); none claimed.**
+- **Publication:** committed and pushed per §14.1; the commit SHA and this section's evidence are recorded here at the
+  moment of publication, and the Docs Index tenth addendum carries the same record.
+
+<!-- §57 appended 2026-12-02. §1–§56 preserved unedited. -->
+
 

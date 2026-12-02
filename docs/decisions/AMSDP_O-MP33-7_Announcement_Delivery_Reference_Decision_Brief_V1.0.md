@@ -338,5 +338,37 @@ every new test executed and passed — including `test_the_live_catalogue_carrie
 after and a backup per the runbook — remains a separate decision that needs the Product Owner's explicit approval, and
 nothing in this brief or that run grants it.
 
+---
+
+## 16. Product Owner decision (2 December 2026): accepted, then applied — the two are not the same fact
+
+§15 ended by saying the only open thing was authority. The owner supplied it the same day, in two separate decisions,
+and kept them separate on purpose.
+
+**Decision 1 — acceptance.** O-MP33-7 is **ACCEPTED** on the documented implementation and CI evidence. The recorded
+grades are **IMPLEMENTED · TESTED · VERIFIED · ACCEPTED**, and the owner instructed that **`APPLIED` remain a separate
+status** — acceptance must not be read as "the migration has been applied".
+
+**Decision 2 — authorisation to apply.** Applied to the Ubuntu-hosted `amsdp` development/demo database under ten
+safeguards: confirm branch/clean tree/synchronised remote; create **and verify** a fresh backup; confirm the current
+revision is `b8e4c1a7d930`; inspect the live foreign key and column nullability; apply **only** `c9a2f4b8d1e7`; verify
+the new revision and `ON DELETE SET NULL` in PostgreSQL; run non-destructive application smoke tests; preserve all
+existing synthetic data; no reset, reseed, drop or unrelated change; stop and report on any unexpected schema or failed
+preflight. No downgrade.
+
+**Outcome, recorded rather than asserted:** the run was executed on **2 December 2026** and every safeguard was met.
+Live revision `b8e4c1a7d930 → c9a2f4b8d1e7`; `attnotnull = f`; `confdeltype = 'n'`; four indexes unchanged; the two
+sibling foreign keys still `'a'`; a second `upgrade` was a no-op; row counts identical (421 / 2 963 / 12); the delete rule
+was exercised on the live database inside a **rolled-back** transaction and left the delivery row with
+`queue_entry_id IS NULL` and `call_event_id = qce:qe_om33_probe:0`; 8/8 services ready, three protected GETs `401`, no
+error in the logs, no container restarted. Evidence:
+`docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md`.
+
+**What the brief's §12 ("what this brief does not do") still holds.** This document never wrote the migration and never
+applied it; §14 records the implementation decision, §15 the CI evidence, §16 the acceptance and the application. The
+brief remains a design record, and no migration, schema object or row was changed by it.
+
+<!-- §16 appended 2026-12-02. §1–§15 preserved unedited. -->
+
 
 

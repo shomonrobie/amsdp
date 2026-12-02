@@ -839,6 +839,57 @@ decisions to apply `c9a2f4b8d1e7` (and the two earlier pending revisions) to the
 
 **End of the fifth window.**
 
+---
+
+## 19. Sixth window — acceptance, and the migration applied to the database of record (2 December 2026)
+
+**Why this section exists.** §18 closed with "MP-33 remains OPEN, now on authority rather than evidence". The owner
+supplied the authority the same day, in two decisions, and the deployment was executed. This section records both, and
+keeps the two facts apart exactly as the owner asked.
+
+**Decision 1 — acceptance.** O-MP33-7 is **ACCEPTED**: IMPLEMENTED · TESTED · VERIFIED · ACCEPTED. `APPLIED` was held as
+a separate status.
+
+**Decision 2 — application.** `c9a2f4b8d1e7` was authorised for the Ubuntu-hosted `amsdp` development/demo database under
+ten safeguards, with an explicit "do not downgrade" and "stop and report" instruction.
+
+| Safeguard | Evidence on the host |
+|---|---|
+| Branch/clean/synchronised | `hackathon-mvp`, clean tree, `HEAD = f8672ff = origin/hackathon-mvp` |
+| Backup created **and verified** | `amsdp_amsdp_20261202-130556.sql.gz`, 1,708,032 B, `sha256 50a3102e…f16b`, `gzip -t` OK, contains the pre-migration FK and `b8e4c1a7d930` |
+| Pre-revision `b8e4c1a7d930` | read before the run, matched exactly |
+| Live FK and nullability inspected | `confdeltype = 'a'`, `attnotnull = t`, discovered FK name, 0 rows |
+| Only `c9a2f4b8d1e7` applied | `Running upgrade b8e4c1a7d930 -> c9a2f4b8d1e7`; repeat run a no-op |
+| New revision + `SET NULL` verified | `alembic_version = c9a2f4b8d1e7`; `confdeltype = 'n'`; `attnotnull = f`; 4 indexes unchanged; siblings still `'a'` |
+| Non-destructive smoke tests | 8/8 readiness `200`, frontend `200`, `/openapi.json` `200`, three protected GETs `401`, no error in logs, no container restarted |
+| Data preserved | organizations 421, patients 2 963, queue_entries 12, branches 265, appointments 642, staff_users 1 725 — identical |
+| Nothing else changed | no reseed/reset/drop; no rebuild, recreation or restart; host Git checkout untouched |
+
+The behavioural half was proven too, inside a rolled-back transaction on the live database: the queue-entry delete now
+**succeeds** where `NO ACTION` used to refuse it, and the delivery row survives with `queue_entry_id IS NULL` and
+`call_event_id = qce:qe_om33_probe:0`. Rollback left zero probe rows and unchanged live counts.
+
+**What this window also found and did not hide.** The host Git checkout is **41 commits behind** the published head and
+carries one uncommitted `slip.py` (byte-equivalent to the already-published fix `2392b20`) plus two untracked deployment
+documents. None was repaired: the code reached Alembic as a verified snapshot instead, and the divergence is reported
+as an open item with the operational consequence stated — `alembic current` run *from that checkout* cannot resolve the
+live revision until it is brought forward.
+
+**Statuses now.**
+
+- **O-MP33-7:** IMPLEMENTED · TESTED · VERIFIED · **ACCEPTED** · **APPLIED** (revision `c9a2f4b8d1e7`) · runtime-VERIFIED.
+- **O-MP33-6:** IMPLEMENTED · TESTED · VERIFIED · **NOT ACCEPTED** — waiting on signature only.
+- **O-MP33-1…O-MP33-5:** closed.
+- **MP-33:** **OPEN, for Product Owner review.** Nothing remains on evidence; only the acceptance decision does.
+
+**No production claim.** `amsdp` is the development/demo database of record and the running images predate `f8672ff`;
+this window is not a release, and MP-33 is not called production-ready.
+
+**Where it is recorded:** `docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md`
+(the full record), the O-MP33-7 report **§11**, the decision brief **§16**, register **§57**, Docs Index tenth addendum.
+
+**End of the sixth window.**
+
 **End of the MP-33 CI report.**
 
 

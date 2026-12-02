@@ -89,6 +89,19 @@ that authored it: no disposable PostgreSQL instance is reachable there and
 (``alembic current`` first, ``_tools/pg_backup.sh`` before any upgrade), and the
 Product Owner's approval covers *implementing* it, not applying it to the Ubuntu
 host.
+
+Status note, 2026-12-02 (appended; the paragraph above is kept as written, because
+it records what was true when the revision was authored)
+--------------------------------------------------------
+The Product Owner **has since authorised and accepted** the application.  On
+2026-12-02 this revision was applied to the Ubuntu-hosted ``amsdp`` database under
+ten named safeguards: a verified backup, ``alembic current`` before and after
+(``b8e4c1a7d930 -> c9a2f4b8d1e7``), a second ``upgrade`` proving idempotency, a
+catalogue re-read (``attnotnull = false``, ``confdeltype = 'n'``, four indexes
+unchanged, both sibling FKs still ``'a'``), a rolled-back behavioural probe, and
+non-destructive smoke tests.  No downgrade was run.  The revision identities above
+are unchanged; only this note was added, and no DDL in this file was touched.
+Evidence: ``docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md``.
 """
 
 from typing import Sequence, Union
