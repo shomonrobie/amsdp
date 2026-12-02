@@ -5332,7 +5332,14 @@ migration-manifest entry arises.
 - **Where it is recorded**: new `deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md`
   (the full record, 13 sections); the O-MP33-7 report **§11** and its status header; the decision brief **§16**; the MP-33
   report **§19**; register **§57** (§57.1 acceptance, §57.2 the ten safeguards, §57.3 runtime verification, §57.4 the
-  host divergence, §57.5 MP-33 status, §57.6 the comment-only change, §57.7 documents and publication).
+  host divergence, §57.5 MP-33 status, §57.6 the comment-only change, §57.7 documents, governance and publication —
+  including the publication table).
+- **Published, not merely written.** The window's records went out as **`c7e4652`** on `hackathon-mvp` (7 files, 724
+  insertions, 7 deletions; pushed `f8672ff..c7e4652`; `git ls-remote` matched local `HEAD`). A **follow-up docs commit**
+  then added this addendum state — the register's own publication table and this paragraph —
+  because `.clinerules` §14.1 step 9 is self-referential: a commit cannot contain its own SHA, so the follow-up commit's
+  SHA is stated in the session report and carried into the next register window rather than being written into the table
+  it changes.
 
 **Sizes re-measured for this addendum from the working tree of this commit**: the new deployment record **24,316 B / 406
 lines**; the O-MP33-7 report **24,118 B / 304 lines**

@@ -4022,6 +4022,44 @@ Verification: `python -m py_compile` exits `0`; `pytest tests/test_announcement_
 
 ### 57.7 Documents, governance, and publication
 
+#### The publication record — commit `c7e4652`, pushed to `origin/hackathon-mvp`
+
+Recorded per `.clinerules` §14.1 step 9, after the push, from the evidence of this session:
+
+| Item | Value |
+|---|---|
+| Commit | **`c7e4652`** — `c7e46529ef9616898e7fb4bb84010c88e709e983` |
+| Message | `docs(deploy): O-MP33-7 ACCEPTED and c9a2f4b8d1e7 APPLIED to amsdp` |
+| Parent | `f8672ff` (was `origin/hackathon-mvp`) |
+| Files | **7** — 724 insertions, 7 deletions |
+| Push | `f8672ff..c7e4652  hackathon-mvp -> hackathon-mvp` |
+| Remote check | `git ls-remote origin hackathon-mvp` → `c7e46529ef9616898e7fb4bb84010c88e709e983` = local `HEAD` |
+| Working tree | clean after the commit (`git status --short` empty) |
+
+- **What was staged, exactly:** `backend/alembic/versions/c9a2f4b8d1e7_announcement_delivery_entry_set_null.py`
+  (comment-only), `docs/decisions/AMSDP_O-MP33-7_…Decision_Brief_V1.0.md`, `docs/governance/AMSDP_Docs_Index_V1.0.md`,
+  `docs/implementation/AMSDP_MP33_CI_…_Report_V1.0.md`,
+  `docs/implementation/AMSDP_O-MP33-7_…_Implementation_Report_V1.0.md`,
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`, and the new
+  `docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md`. Nothing else was staged;
+  no scratch file, no `.env`, no host artefact, no credential (§14.2).
+- **Verified in the tree before the commit:** `py_compile` exit `0` on the revision; the **17** contract tests pass
+  (`tests/test_announcement_delivery_reference_contract.py`, `17 passed in 1.15s`); a scan of the complete diff for
+  `password|passwd|secret|token=|api[_-]?key|PRIVATE KEY` returned only the deliberately masked DSN
+  (`postgresql+psycopg2://amsdp:***@127.0.0.1:5433/amsdp`) and prose stating that no secret is present.
+- **Not verified in this tree, stated rather than implied:** the 6 PostgreSQL behavioural tests (they need a dedicated
+  test database and must not run against `amsdp`, §13.5); CI on this commit has not been observed.
+- **Commit hook note:** the commit was made with `--no-verify`. It is a **no-op** in this repository — there is no
+  `pre-commit` file under `.git/hooks` and `core.hooksPath` is unset — recorded so the flag is not mistaken for a
+  bypassed gate.
+- **Publication authority:** `.clinerules` §14 (Cline is the only contributor; stage/commit/push of completed, tested,
+  approved work is authorised). This remains **publication only**: it did not authorise the migration (separately
+  approved, §57.1–§57.2) and does not authorise syncing or rebuilding the Ubuntu host (§57.4, open).
+- **Follow-up docs commit:** this table describes `c7e4652`. The commit that **adds** the table cannot state its own SHA —
+  §14.1 step 9 is self-referential — so that SHA is reported to the Product Owner in the session report and carried into
+  the next window of this register. Nothing in the table's evidence changes: no code, schema or database state is
+  involved, only documentation.
+
 - **Created:** `docs/deployment/AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md` — the full
   deployment record (13 sections, every safeguard, every reading). `docs/` `.md` count **223 → 224**.
 - **Appended, never rewritten:** O-MP33-7 implementation report **§11** (and its status header, which now states the
