@@ -1411,6 +1411,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md` | 8,608 B / 193 lines | **Before touching the Ubuntu host or `amsdp` for the new demo dataset** — the plan only (nothing executed), what changes and what does not, the precondition list, the measured “before” state of `amsdp`, the six steps (read-only baseline, backup, deploy, seed with the three keys, `--report` + `verify_demo_login.sh` acceptance, record), rollback (a restore, never a reset), the risk table, and the three approvals **D-1…D-3** still required | — |
+| `AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | 28,330 B / 366 lines | **Before executing any part of the refresh plan, and before trusting its rebuild/rollback claims** — the proposal only (nothing executed): the measured host preflight (§2, all six blocks), the plan's **seven defects D-P1…D-P7** (the host cannot fetch — `Permission denied (publickey)`, exit 128, so a git bundle is required; `git pull` unusable; `--refresh-identity` **required**; eight backend images must be rebuilt, not `queuing` alone; rollback names a tool that restores into `amsdp_restore_test`; the 420 test tenants every query must filter out), the eight questions answered (§4), the eleven gated steps P0…P11 (§5), what the seed adds versus what it leaves alone (§6), rollback stated honestly (§7), the A1–A10 acceptance checks (§8) and approvals **D-4…D-8** (§9) | — |
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -1425,8 +1426,9 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | File | Size | Read when | Owner |
 |---|---:|---|---|
-| `AMSDP_Demo_Credentials_V1.0.md` | 3,106 | Running or describing a demo login. Contains credentials — cite the file, never paste secrets into reports or logs | R |
-| `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 31,037 B / 568 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, the PostgreSQL report still pending) | — |
+| `AMSDP_Demo_Credentials_V1.0.md` | 3,106 | Running or describing a demo login. Contains credentials — cite the file, never paste secrets into reports or logs. **Historical**: reconciled to the multi-branch dataset by `AMSDP_Demo_Credentials_V1.1.md` (approval D-3); preserved byte-identical, never edited | R |
+| `AMSDP_Demo_Credentials_V1.1.md` | 10,401 B / 136 lines | **Running or describing a multi-branch demo login** — all **29** accounts (username, role, organisation `demo-org-001`, branch `UPH-001`…`UPH-005`, doctor scope, persona), one consolidated row per account, and **zero password values** (the demonstration password comes from the host `.env` via `AMSDP_DEMO_PASSWORD`); also records that the six legacy per-account override keys no longer match the 23 new accounts, and which accounts must be demonstrated for each role | — |
+| `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 32,385 B / 466 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, the PostgreSQL report still pending) | — |
 | `AMSDP_Hackathon_Demo_Runbook.md` | 11,794 | Walking through the demo flow end to end | — |
 | `AMSDP_Limitations_Report_V1.0.md` | 5,119 | Stating honestly what does not work — the canonical source for limitation claims | R |
 | `AMSDP_API_Integration_Report_V1.0.md` | 4,807 | Frontend↔backend integration status | — |
@@ -5682,5 +5684,42 @@ them; step 5 of the refresh plan prints them on the host); a browser walk-throug
 to the Ubuntu host, `amsdp`, `amsdp_demo` or the demo password (**none was made**). The owner-controlled
 `demo/AMSDP_Demo_Credentials_V1.0.md` was **not** modified; reconciling it with the new guide is approval **D-3**.
 No file was moved, renamed or deleted, and **nothing is ACCEPTED**.
+
+---
+
+### Revision 108 - 2026-12-02 (D-3 discharged in a V1.1 credentials file; the Ubuntu host measured read-only; the refresh plan found defective in seven places)
+
+**What this revision registers.** The credentials reconciliation the previous revision deferred to D-3, the guide
+corrections that go with it, and a deployment proposal built on a **read-only** measurement of the actual Ubuntu
+host. No deployment was performed: no fetch, no merge, no backup, no seed, no image build, no container recreation,
+no `.env` edit, no password change, no database write.
+
+| Document | Where | Effect |
+|---|---|---|
+| `demo/AMSDP_Demo_Credentials_V1.1.md` | **new** | All **29** accounts (username, role, organisation, branch, doctor scope, persona) with **zero password values**; the demonstration password is described as coming from the host `.env`, never written down |
+| `demo/AMSDP_Demo_Credentials_V1.0.md` | unchanged | **Owner-controlled.** Preserved byte-identical; now marked historical in the `demo/` table above |
+| `demo/AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | corrected | §12.8 points at V1.1; a false claim ("the seed exits before opening a session") replaced with what happens — it aborts *inside* `_seed_staff`, after earlier work was committed |
+| `deployment/AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | **new** | The proposal only: measured preflight, **seven plan defects D-P1…D-P7**, the eight questions answered, eleven gated steps P0…P11, what the seed adds versus leaves alone, honest rollback, A1–A10 acceptance checks, approvals **D-4…D-8** |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §67 | The work package, the PASS/FAIL password check, the preflight findings and the evidence level of each claim |
+
+**What the measurement changed.** Three of the plan's six steps cannot be executed as written: the host's
+`git ls-remote origin` exits **128** (`Permission denied (publickey)`), so a **git bundle** is the only transport;
+the checkout is **59 commits** behind `d506e6b` with one modified file (`backend/queuing/slip.py`, hash-identical to
+the incoming blob) and two untracked documents; and `AMSDP_DEMO_PASSWORD` is **absent** from the host `.env`
+(**FAIL**), so the seed would abort part-way. `alembic_version` already equals the head `c9a2f4b8d1e7`, so **no
+migration is required**. `backend/common/` is baked into all **eight** backend images, so eight services must be
+rebuilt, not the one `amsdp_rebuild.sh --check` names. `amsdp` also carries **420 unrelated test organisations**;
+every acceptance query must filter `demo-org-001` or the numbers will be misread. `--refresh-identity` is
+**required**, proved by `demo-br-002` still being called "Gulshan Clinic".
+
+**What this revision refuses to claim.** That the multi-branch dataset exists on PostgreSQL (it does not — only the
+SQLite/self-check run has printed those numbers); that `verify_demo_login.sh` passes 29 accounts on the host (its
+copy is still the single-branch script, and 23 of the accounts do not exist yet); that the host runs `d506e6b`
+(it does not); and that any acceptance check A1–A10 has a result. Each of A1–A10 is a check, not a finding.
+
+**Open.** Approvals **D-4** (configure the shared password and retire the six legacy overrides — blocking),
+**D-5** (bundle transfer, fast-forward, backup, eight-image rebuild), **D-6** (seed with `--refresh-identity`),
+**D-7** (record the execution), **D-8** (a live `amsdp` restore, only if something must be undone at data level).
+Nothing is ACCEPTED. No file was moved, renamed or deleted.
 
 

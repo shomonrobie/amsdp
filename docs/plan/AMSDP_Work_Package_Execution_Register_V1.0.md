@@ -4810,3 +4810,80 @@ What that makes independently verified rather than locally claimed:
 
 What it does **not** verify: the dataset *report's* numbers on PostgreSQL (only the SQLite run printed those) —
 that is step 5 of the refresh plan; a browser walk-through; and any live change.
+
+---
+
+## §67 — Credentials reconciled to 29 accounts, and the Ubuntu host measured (planning only, nothing executed) — 2026-12-02
+
+**Work package.** Owner instruction, 2026-12-02: reconcile the credentials document to the full 29-account
+multi-branch dataset, review the refresh plan against the real host, run a **read-only** preflight, and deliver a
+deployment proposal for `d506e6b` — then **stop for approval**. No pull, no database write, no password change, no
+rebuild, no restart, no deployment.
+
+### 67.1 What was produced
+
+| Artefact | Where | Status |
+|---|---|---|
+| Demo credentials, expanded to all 29 accounts | `demo/AMSDP_Demo_Credentials_V1.1.md` | **new**; 29 rows, zero password values; V1.0 left byte-identical (owner-controlled) |
+| Operator guide corrections | `demo/AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | §12.8 now points at V1.1; a wrong claim about *when* the seed aborts is corrected |
+| Deployment proposal | `deployment/AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | **new**; preflight, seven plan defects, eleven gated steps, acceptance table, approvals D-4…D-8 |
+
+The guide's incorrect claim, precisely: it said a seed without `AMSDP_DEMO_PASSWORD` "exits before opening a
+session". It does not — `_seed_staff` aborts *inside* the session, **after** the organisation, branches, doctors and
+patients have been committed. Re-running after fixing `.env` is therefore safe (the seed is ensure-shaped), but the
+document must not tell an operator that a failed attempt left nothing behind.
+
+### 67.2 The password check — PASS/FAIL only, no value read aloud
+
+| Key | Present in the host `.env` | Result |
+|---|---|---|
+| `AMSDP_DEMO_PASSWORD` | **no** | **FAIL** — the seed would abort at the 23rd missing-account hash |
+| six legacy `AMSDP_DEMO_PASSWORD_<USERNAME>` overrides | yes, values do not match the 23 new accounts | insufficient |
+
+Nothing was printed, changed or committed; the values were never echoed. Making this pass is **D-4**.
+
+### 67.3 Preflight — read-only, every finding measured on the host
+
+* `git ls-remote origin` exits **128** (`Permission denied (publickey)`; the remote is SSH). **The host cannot
+  fetch**, so the plan's `git pull` step is not executable as written — a **git bundle** is the transport.
+* Checkout `hackathon-mvp` @ **`ed7239f`**, **59 commits behind** `d506e6b`; the local `origin/hackathon-mvp` ref is
+  stale at the same commit; 0 stashes.
+* One modified tracked file, `backend/queuing/slip.py`, whose `git hash-object` is **byte-identical** to
+  `d506e6b:backend/queuing/slip.py` — so the local edit contributes nothing and the file can be restored with
+  `git checkout -- <that one path>` after a patch is saved. Two untracked documents collide with nothing.
+* `alembic_version` = **`c9a2f4b8d1e7`** = the head of `d506e6b` ⇒ **no migration is required**.
+* Rebuild scope: the 59 commits touch `backend/common/models.py` and four service modules; `backend/common/` is baked
+  into **all eight** backend images ⇒ eight services must be rebuilt. `amsdp_rebuild.sh --check` proposes `queuing`
+  only, because it cannot see commits it has not fetched. The frontend is **not** rebuilt (tests only).
+* `amsdp` holds **421 organisations / 265 branches / 601 doctors / 2 963 patients / 1 725 staff accounts / 642
+  appointments / 12 queue rows**. The demo tenant alone: **2 branches** (`demo-br-002` still named *"Gulshan Clinic"*,
+  not Dhanmondi), 10 doctors, 30 patients, **6 staff**, 48 appointments, **0 queue rows for today**. Every acceptance
+  query must filter `demo-org-001`, and `--refresh-identity` is **required** for the rename.
+* Disk `/home` 469 GB free; 10/10 containers up and healthy (identity + six services built 2026-11-26,
+  appointment/queuing/frontend 2026-11-30); ports 3100 / 8110–8117 / 5433.
+
+### 67.4 Seven defects found in the refresh plan
+
+**D-P1** the host cannot fetch ⇒ the plan's `git pull` step is not executable; **D-P2** the one dirty file and two
+untracked documents need a preservation step the plan does not have; **D-P3** `.env` is not in the process
+environment, so the seed needs `set -a; . ./.env; set +a` or the DSN carries no password and stops matching the
+pin; **D-P4** the shared password key is absent — the blocking precondition (**D-4**); **D-P5** the rebuild
+understates the change: `backend/common/` is baked into **eight** images, not `queuing` alone, and no frontend code
+changed; **D-P6** the plan's rollback names `pg_restore_test.sh`, which restores into `amsdp_restore_test`, **not**
+`amsdp` — the two are not the same act; **D-P7** the plan never mentions the 420 test tenants, so its acceptance
+numbers will look wrong unless every query filters `demo-org-001`. All seven are written into §3 of the proposal
+with the evidence for each, and each is answered by a step in §5.
+
+### 67.5 Evidence status — deliberately low
+
+| Claim | Level | Why |
+|---|---|---|
+| Credentials V1.1 lists 29 accounts, no password values | TESTED (grep for value-shaped strings returns 0) | — |
+| Host state (commit, revision, counts, images, ports, disk) | VERIFIED (read on the host, not inferred) | — |
+| Password configured for the dataset | **FAIL** (measured) | D-4 |
+| The multi-branch dataset exists on `amsdp` | **not claimed** | only the SQLite/self-check run printed it; the write path awaits D-6 |
+| The host is updated | **not claimed** | it was not |
+
+**Nothing was executed.** No fetch, no merge, no backup, no seed, no image build, no container recreation, no
+`.env` edit, no database write, no password change. No file was moved, renamed or deleted. Nothing is ACCEPTED.
+Approvals **D-4…D-8** are open in §9 of the proposal.

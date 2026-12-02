@@ -184,7 +184,7 @@ repository, in this guide, in a report or in a log.
 | Where is it configured? | The gitignored `.env` file at the repository root, key `AMSDP_DEMO_PASSWORD` |
 | Is there a per-account override? | Yes, optionally: `AMSDP_DEMO_PASSWORD_<USERNAME>` (upper case, e.g. `AMSDP_DEMO_PASSWORD_DR_FATIMA`) takes precedence over the shared value. The demo needs none |
 | How does the seed use it? | It hashes the value with bcrypt for each account. On a re-run it re-hashes every account from the environment, which is how a rotation takes effect |
-| What if it is missing? | The seed exits with an error **before opening a session**; nothing is written |
+| What if it is missing? | For a **new** account the seed aborts (and aborts the run) as soon as it reaches that account — which is *after* the session is open and after existing accounts have already been committed one by one. Nothing is half-created, but a run that stops there has already refreshed the six pre-existing accounts' password hashes and branch/doctor scope. **Set the key before running**, do not rely on the abort to be a no-op. `.clinerules` and §11 of the refresh plan record the corrected reading; the earlier "before opening a session" claim was wrong |
 | What if it is a placeholder? | `replace-me`, `changeme`, `password`, `secret` and similar are refused, as is anything shorter than 8 characters. `.env.example` ships `replace-me` precisely so a forgotten edit is loud rather than silent |
 | How do I rotate it? | Change the value in `.env`, re-run the seed (§11). Every account is re-hashed in that one run — the rotation is all-or-nothing by design |
 | How do I prove it works before a demo? | `_tools/verify_demo_login.sh` signs in every account through the same endpoint the browser uses and prints OK/FAIL with role and HTTP status (never the password or the token) |
@@ -532,11 +532,17 @@ dataset stays until an owner-approved reset.
 
 ### 12.8 Credentials document status
 
-`docs/demo/AMSDP_Demo_Credentials_V1.0.md` is Product-Owner-controlled
-(`.clinerules` §11): this work package may read and cite it but must not modify it.
-It documents the six historical accounts and remains accurate for those six; the other
-23 accounts exist only in §4 of this guide. Reconciling the two documents is a Product
-Owner decision (open item in the implementation report).
+`docs/demo/AMSDP_Demo_Credentials_V1.1.md` is now the credentials document of record and
+lists all 29 accounts (username, role, organisation, branch, doctor scope) with **no
+password anywhere**; approval **D-3** commissioned it on 2026-12-02 and it is cited from
+§4 rather than duplicating the password scheme.
+
+`docs/demo/AMSDP_Demo_Credentials_V1.0.md` is Product-Owner-controlled (`.clinerules`
+§11) and was **not modified**: it is retained unmodified as history. It documents the six
+historical accounts and the five password values it printed; those values are dead, because
+every seed run re-hashes all 29 accounts from `.env`. Read V1.0 as precedent, never as
+current credentials.
+
 
 ### 12.9 What is not verified here
 
