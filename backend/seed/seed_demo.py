@@ -65,6 +65,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import argparse, random, uuid, bcrypt
 from datetime import datetime, timedelta, timezone
+from sqlalchemy import or_
 from common import test_safety
 from common.database import SessionFactory
 from common.models import (
@@ -1862,7 +1863,9 @@ def _prune_stale_demo_rows(session, appointments, queues):
     an appointment still referenced by yesterday's queue row would fail. Only rows
     stamped :data:`SEED_ACTOR` are considered, and the audit trail is not touched.
     Appointment-owned rows that cannot be nulled (tracking tokens, symptom records)
-    go with their appointment — see :func:`_delete_appointment_children`.
+    go with their appointment — see :func:`_delete_appointment_children` — but an
+    appointment a **demonstration user's** queue entry still references is kept and
+    reported rather than deleted.
     """
     wanted_queue = {_queue_entry_id(entry) for entry in queues}
     stale = [row for row in session.query(QueueEntry).filter(
@@ -1879,6 +1882,19 @@ def _prune_stale_demo_rows(session, appointments, queues):
         Appointment.organization_id == DEMO_ORG["id"],
         Appointment.created_by == SEED_ACTOR).all()
         if row.id not in wanted_appointments]
+    # An appointment a demonstration user checked in is kept, not pruned: their
+    # queue entry holds a foreign key to it, and "the seed prunes only its own
+    # rows" means the check-in outranks a tidy week.  Observed on the Ubuntu host
+    # (2026-12-03): deleting such an appointment raised ForeignKeyViolation.
+    protected = {entry.appointment_id for entry in session.query(QueueEntry).filter(
+        QueueEntry.organization_id == DEMO_ORG["id"],
+        QueueEntry.appointment_id.isnot(None),
+        or_(QueueEntry.added_by.is_(None), QueueEntry.added_by != SEED_ACTOR)).all()}
+    kept = [row for row in stale if row.id in protected]
+    stale = [row for row in stale if row.id not in protected]
+    if kept:
+        print(f"  Appointments: {len(kept)} stale demo row(s) kept — a "
+              "demonstration queue entry still references them.")
     if stale:
         _delete_appointment_children(session, [row.id for row in stale])
     for row in stale:

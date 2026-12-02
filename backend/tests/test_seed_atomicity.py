@@ -233,6 +233,57 @@ def test_pruning_a_seeded_appointment_takes_its_tokens_and_symptoms(monkeypatch)
         session.close()
 
 
+def test_a_demonstration_check_in_protects_its_appointment(monkeypatch):
+    """The seed never deletes a row a demonstration user created.
+
+    A queue entry added by a real staff account holds a foreign key to the
+    appointment it came from.  Pruning that appointment would either fail (FK) or
+    destroy the user's row, so the appointment is kept and reported instead.
+    """
+    maker = _scratch(monkeypatch)
+    seed_demo.seed()
+
+    session = maker()
+    try:
+        appointment = session.query(Appointment).filter(
+            Appointment.organization_id == seed_demo.DEMO_ORG["id"],
+            Appointment.created_by == seed_demo.SEED_ACTOR).first()
+        appointment_id = appointment.id
+        session.add(TrackingToken(appointment_id=appointment_id,
+                                  token_hash="c" * 64, token_prefix="QWERTYUI",
+                                  status="active"))
+        session.add(QueueEntry(
+            organization_id=seed_demo.DEMO_ORG["id"],
+            branch_id=appointment.branch_id, doctor_id=appointment.doctor_id,
+            date=appointment.appointment_date, position=1, token="HUMAN-001",
+            patient_id=appointment.patient_id, appointment_id=appointment_id,
+            added_by="0bc1ae3e-fb54-42eb-878a-c67d64c1d0fe"))
+        session.commit()
+    finally:
+        session.close()
+
+    monkeypatch.setattr(seed_demo, "plan_appointments", lambda today: [])
+    monkeypatch.setattr(seed_demo, "plan_queues",
+                        lambda today, appointments=None: [])
+
+    seed_demo.seed()
+
+    session = maker()
+    try:
+        assert session.query(Appointment).filter(
+            Appointment.id == appointment_id).count() == 1, \
+            "the seed deleted an appointment a demonstration user had checked in"
+        assert session.query(QueueEntry).filter(
+            QueueEntry.appointment_id == appointment_id).count() == 1
+        assert session.query(TrackingToken).filter(
+            TrackingToken.appointment_id == appointment_id).count() == 1
+        assert session.query(Appointment).filter(
+            Appointment.created_by == seed_demo.SEED_ACTOR).count() == 1, \
+            "every other stale row should still have been pruned"
+    finally:
+        session.close()
+
+
 def test_the_staff_writer_holds_no_commit_of_its_own():
     """Static guard: the loop that refreshes 29 hashes committed per account."""
     tree = ast.parse(open(seed_demo.__file__, encoding="utf-8").read())
