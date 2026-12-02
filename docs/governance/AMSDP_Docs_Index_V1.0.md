@@ -5396,6 +5396,18 @@ corrections. The `.md` count under `docs/` moves **223 → 224** with one file a
   package's execution record is **§58** of `plan/AMSDP_Work_Package_Execution_Register_V1.0.md`; as §14.1 step 9 is
   self-referential, the SHA of the docs commit that adds §58 is reported to the Product Owner in the session report
   rather than inside itself.
+- **Publication trail and CI verification (appended 2026-12-02, after the pushes completed).** Three commits carried this
+  work package: **`82e76a9`** (instrument + report + this registration), **`42e8265`** (register §58), **`c8f2639`**
+  (register §59, report §14, the running total above). Local `HEAD`, the remote branch and the working tree all agree at
+  `c8f26396eb4c7a8b1bfaf8cb54a724f5929f29b9`. **CI run 89** (head `c8f2639`) completed **success on both jobs** —
+  frontend 09:50:37Z, backend *pytest on PostgreSQL 16* 10:00:41Z — with **no pytest failure annotation** attached; the
+  check run's only annotation is a Node 20 deprecation warning. The job log is **not** anonymously readable (HTTP 403), so
+  the CI verdict is **aggregate**, exactly as the report's §15.3 states. Runs **87 and 88 were cancelled** by
+  `ci.yml:23–25` (`concurrency` + `cancel-in-progress: true`) when the docs commits were pushed minutes after the code
+  commit: a cancelled run carries **no verdict** and is cited as neither pass nor failure, and run 89's tree is a
+  descendant of both, so run 89 is the run of record. The process rule adopted — *let the code run finish before pushing
+  its docs, or push both together* — is recorded in register §60.2. **Still owed:** the F-1…F-7 test-safety gates, **O-1**,
+  **O-2**, **PO-10**, and Product Owner acceptance. Nothing is ACCEPTED.
 
 
 

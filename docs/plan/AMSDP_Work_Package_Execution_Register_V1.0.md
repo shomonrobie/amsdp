@@ -4243,6 +4243,86 @@ the assertion that collection opens no connection — passed inside the same bat
 
 <!-- §59 appended 2026-12-02. §1–§58 preserved unedited. -->
 
+---
+
+## §60 — 2026-12-02, the publication trail closed and CI run 89 verified both jobs green
+
+**Why this section exists.** §58.7 promised that the SHA of its own commit would be *"reported to the Product Owner in the
+session report and carried into §59"*. It was reported to the Product Owner, but §59 did not carry it. This section
+discharges the promise in the register's own idiom — a **new** section, not a rewrite of §58 or §59 — and adds the
+verification neither could contain: the CI verdict for the tree they produced.
+
+### 60.1 Three commits, and the SHA each one could not state
+
+| Commit | Subject | What it carries | Why the SHA had to wait |
+|---|---|---|---|
+| **`82e76a9`** | `feat(tools): isolated test-database harness; 240 unexecuted backend tests now pass locally` | instrument, new report, Docs Index row + annex | self-referential — recorded in §58.7 |
+| **`42e8265`** | `docs(register): section 58 records the test-database work package, commit 82e76a9 and two corrected questions` | register §58, Docs Index annex | self-referential — recorded here |
+| **`c8f2639`** | `docs: T-10 gap G-1 closed by execution - 187 fixture-module tests pass on amsdp_test` | register §59, report §14, Docs Index running total | self-referential — recorded here |
+
+Read back after the final push: `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp` are both
+`c8f26396eb4c7a8b1bfaf8cb54a724f5929f29b9`, and `git status --short` is empty. Local, remote and working tree agree.
+
+### 60.2 A cancelled run is neither a pass nor a failure — and this window produced two
+
+`ci.yml:23–25` declares `concurrency: group: ci-${{ github.ref }}` with `cancel-in-progress: true`. Pushing the two docs
+commits minutes after the code commit therefore cancelled their predecessors:
+
+| Run | Head | Conclusion | Meaning |
+|---:|---|---|---|
+| 85 | `c7e4652` | cancelled | superseded by 86 — no verdict |
+| 86 | `a93a594` | **success** | the pre-work tree |
+| 87 | `82e76a9` | cancelled | superseded by 88 — **no verdict** |
+| 88 | `42e8265` | cancelled | superseded by 89 — **no verdict** |
+| 89 | `c8f2639` | **success** | **the run of record for this work package** |
+
+Run 89's tree is a linear descendant of `82e76a9` and `42e8265`, so it contains everything the two cancelled runs would
+have tested; nothing in this work package escaped CI. **Process rule adopted from the finding:** push the code commit, let
+its run finish, then push the docs — or push both together. A cancelled run is never cited as evidence in either
+direction, and the next work package will not cancel its own evidence to save a minute.
+
+### 60.3 What run 89 actually said — and at what resolution
+
+| Evidence | Value |
+|---|---|
+| Run conclusion | **success** (`run_number` 89, `head_sha` `c8f26396eb4c7a8b1bfaf8cb54a724f5929f29b9`) |
+| Frontend job | *Frontend — build and unit tests* — **success**, 09:50:00Z → 09:50:37Z |
+| Backend job | *Backend — pytest on PostgreSQL 16* — **success**, 09:50:00Z → 10:00:41Z |
+| Failure annotations | **None.** The check run carries one annotation only: a warning that `actions/checkout@v4` and `actions/setup-python@v5` target Node 20 |
+| Per-module counts | **Not transcribed** — `/actions/jobs/143369036473/logs` returns **HTTP 403** without an authenticated token. The CI verdict used here is **aggregate**, and it is labelled as aggregate rather than dressed up as a per-module transcript |
+
+The backend job's `python -m pytest -q --tb=line` (`ci.yml:116`) runs the whole suite from `backend/`, so the modules
+§58.3 and §59.2 executed locally were inside it. Run 82 (2026-12-01, head `a569ce2`) was the witness those sections cited;
+run 89 extends the same witness to the **post-work** tree, which is the one that now matters.
+
+### 60.4 Status changes this section makes
+
+- **§58.7's outstanding SHA promise: discharged** (`42e8265`, and `c8f2639` for §59).
+- **§58.3's 240 tests and §59.2's 187 tests: second witness present** at aggregate resolution. They were TESTED before
+  this section; they are now TESTED *and* independently witnessed. **Nothing is ACCEPTED**, and the full suite is still
+  **not executed locally** — the qualification in §58.5 stands exactly as written.
+- **Guard negative controls re-executed against the committed instrument**, not the working copy: `-Database amsdp` →
+  `REFUSED: 'amsdp' is a protected database.` and `-Database amsdp_demo` → the same refusal. Both occur **before** any
+  credential is read. This confirms the safeguard recorded in §58.2 survives publication unchanged.
+- **No application code, schema, migration, application database or compose file was touched by §60.** Three Markdown
+  files only.
+
+### 60.5 The gap that is now the next work package
+
+`amsdp_test` remains a **persistent, shared** target. The F-1…F-7 gates in
+`docs/plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md` — fail-safe harness, protected-organization
+list, run lock, per-run disposable database — are still **designed and not written**, and the interrupted whole-suite run
+in §58.5 is the concrete reason. Every batch reported in §58.3 and §59.2 ran to completion, so neither section depended on
+them; the next work package on this theme is the harness itself, not another batch of modules.
+
+### 60.6 Publication of this section
+
+Three files: this register (**§60** appended), the test-database report (**§15** appended), and the Docs Index annex (one
+closing bullet). No file was rewritten. §14.1 step 9 applies again — the SHA of the commit that adds §60 cannot appear
+inside §60; it is stated to the Product Owner in the session report and will be carried into §61.
+
+<!-- §60 appended 2026-12-02. §1–§59 preserved unedited. -->
+
 
 
 

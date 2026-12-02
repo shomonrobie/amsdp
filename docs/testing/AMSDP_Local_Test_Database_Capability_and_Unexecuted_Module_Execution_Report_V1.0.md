@@ -357,4 +357,104 @@ locally, 0 failed**, in 753 s of test time.
 
 <!-- §14 appended 2026-12-02. §1–§13 preserved unedited. -->
 
+---
+
+## 15. Publication and the second witness — CI run 89 is green on both jobs (2026-12-02)
+
+**Why this section exists.** §12 deferred the commit SHA to a later record (`.clinerules` §14.1 step 9), and §10 graded
+the 240 tests *"TESTED; VERIFIED for CI-covered modules"* against **CI run 82** — a run that predates the instrument.
+This section closes both: it records the three commits of this work package with their SHAs, and it states what the CI
+run that actually covered them said.
+
+### 15.1 The publication trail, with SHAs
+
+| Commit | Subject | Content |
+|---|---|---|
+| **`82e76a9`** | `feat(tools): isolated test-database harness; 240 unexecuted backend tests now pass locally` | `_tools/amsdp_test_db_env.ps1` (new), this report (new), Docs Index (+43) — 3 files, 528 insertions, 0 deletions |
+| **`42e8265`** | `docs(register): section 58 records the test-database work package, commit 82e76a9 and two corrected questions` | register §58, Docs Index annex |
+| **`c8f2639`** | `docs: T-10 gap G-1 closed by execution - 187 fixture-module tests pass on amsdp_test` | this report §14, register §59, Docs Index running total |
+
+Verified after the last push: `git rev-parse HEAD` = `c8f26396eb4c7a8b1bfaf8cb54a724f5929f29b9`;
+`git ls-remote origin hackathon-mvp` = the same full SHA; `git status --short` empty. Local, remote and working tree agree.
+
+### 15.2 A cancelled run is not a verdict — found by looking
+
+`.github/workflows/ci.yml:23–25` declares
+
+```yaml
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+so each push to `hackathon-mvp` cancels the in-flight run on the same ref. Because the two docs commits were pushed
+minutes after the code commit, their predecessors' runs were cancelled:
+
+| Run | Head | Conclusion |
+|---:|---|---|
+| 85 | `c7e4652` | cancelled (superseded by 86) |
+| 86 | `a93a594` | **success** |
+| 87 | `82e76a9` | cancelled (superseded by 88) |
+| 88 | `42e8265` | cancelled (superseded by 89) |
+| 89 | `c8f2639` | **success** |
+
+**Read correctly:** a cancelled run carries **no test verdict** — neither a pass nor a failure, and it must never be cited
+as either. **Read usefully:** run 89 ran on the tree at `c8f2639`, a linear descendant of `82e76a9` and `42e8265`, so its
+tree already contains everything those two runs would have tested. Run 89 is therefore the run of record for this work
+package. It is reported plainly so that nobody later mistakes 87 and 88 for red runs — and so the next work package pushes
+its docs **after** the code run finishes, or in the same push, instead of cancelling its own evidence.
+
+### 15.3 Run 89 — both jobs green
+
+| Job | Started | Completed | Conclusion |
+|---|---|---|---|
+| Frontend — build and unit tests | 2026-12-02T09:50:00Z | 09:50:37Z | **success** |
+| Backend — pytest on PostgreSQL 16 | 2026-12-02T09:50:00Z | 10:00:41Z | **success** |
+
+The backend job runs `python -m pytest -q --tb=line` from `backend/` (`ci.yml:116`) against its own PostgreSQL 16 service,
+after `alembic upgrade head` — the whole suite, which contains every module named in §5 and §14. Its *Report pytest
+failures as annotations* step (`ci.yml:135`) produced **no test-failure annotation**; the only annotation attached to that
+check run is a warning that `actions/checkout@v4` and `actions/setup-python@v5` still target Node 20.
+
+**What could not be transcribed, and why it is said anyway.** The job **log** requires authenticated access — fetching
+`/actions/jobs/143369036473/logs` anonymously returns **HTTP 403**. So the CI verdict here is **aggregate** (run green,
+zero failure annotations), not a per-module count. The per-module counts in §5 and §14 come from the local runs, which are
+the first witness; CI's contribution is the independent second one, at aggregate resolution. Nothing more is claimed.
+
+### 15.4 The guard, re-proved on the committed file
+
+The negative controls were re-run against the **committed** instrument rather than the working copy, with the same result:
+
+```
+ps> . ..\_tools\amsdp_test_db_env.ps1 -Database amsdp
+REFUSED: 'amsdp' is a protected database. This script only targets a dedicated test database.
+ps> . ..\_tools\amsdp_test_db_env.ps1 -Database amsdp_demo
+REFUSED: 'amsdp_demo' is a protected database. This script only targets a dedicated test database.
+```
+
+Both refusals occur **before** any credential is read, which is the property §3.2 claims.
+
+### 15.5 Grading after the second witness
+
+| Item | Before | After run 89 | Basis |
+|---|---|---|---|
+| The 240 tests of §5 | TESTED; VERIFIED for CI-covered modules | **unchanged in name, firmer in basis** | Local per-module counts + a green CI run over a tree containing them |
+| The 187 tests of §14 (T-10 G-1) | TESTED | **TESTED + independently witnessed at aggregate resolution** | Same |
+| Q-3, W6.6, demo-data independence | VERIFIED | **unchanged** | Unaffected by CI |
+| Anything ACCEPTED | nothing | **nothing** | Acceptance is the Product Owner's (§7) |
+
+The evidence standard (§7) is met at the level it can be met: a green CI run over the exact tree is a second, independent
+artefact. It does not make the full suite **executed locally**, and it does not make anything ACCEPTED.
+
+### 15.6 Still owed after this window
+
+1. **F-1…F-7** — the fail-safe harness, protected-organization list and run lock (§11, item 3). `amsdp_test` is still a
+   persistent shared target; this is now a concrete next work package, not a footnote.
+2. **O-1** — the dataset redistribution decision (Product Owner).
+3. **O-2** — whether to correct register Q-3 in place (Product Owner, minor).
+4. **PO-10** — the `5433:5432` exposure decision; untouched.
+5. **Acceptance** — of the instrument, this report and the register sections, by the Product Owner.
+
+<!-- §15 appended 2026-12-02. §1–§14 preserved unedited. -->
+
 
