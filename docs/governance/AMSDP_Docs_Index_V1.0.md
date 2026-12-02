@@ -5387,9 +5387,12 @@ corrections. The `.md` count under `docs/` moves **223 → 224** with one file a
 - **Sizes and counts.** New report **23,314 B / 306 lines**; this index gains one `testing/` row and this annex. The
   `.md` count under `docs/` moves **224 → 225** with one file added and none moved, renamed or deleted, so **no
   migration-manifest entry is due**.
-- **Publication.** `.clinerules` §14 workflow: the instrument, the report and this registration are one work package;
-  the commit SHA is stated in the following commit's annex and in the session report, because a commit cannot contain
-  its own SHA (§14.1 step 9).
+- **Publication.** `.clinerules` §14 workflow: the instrument, the report and this registration were committed together as
+  **`82e76a9`** (`528 insertions, 0 deletions`, three files) and pushed to `origin/hackathon-mvp`
+  (`a93a594..82e76a9`; remote read back as `82e76a97d928d413954c1d64044a210e5db3cf7e`, equal to local `HEAD`). The work
+  package's execution record is **§58** of `plan/AMSDP_Work_Package_Execution_Register_V1.0.md`; as §14.1 step 9 is
+  self-referential, the SHA of the docs commit that adds §58 is reported to the Product Owner in the session report
+  rather than inside itself.
 
 
 

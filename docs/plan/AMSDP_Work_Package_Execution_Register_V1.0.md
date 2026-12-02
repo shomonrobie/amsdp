@@ -4075,4 +4075,115 @@ Recorded per `.clinerules` §14.1 step 9, after the push, from the evidence of t
 
 <!-- §57 appended 2026-12-02. §1–§56 preserved unedited. -->
 
+---
+
+## §58 — 2026-12-02, the "unexecuted" blocker is lifted: 240 PostgreSQL-backed tests now run locally, and two register questions are corrected
+
+**What changed in status language, and why it matters.** Every report in this register since M2 has ended with the same
+sentence — *"PostgreSQL-backed modules remain **unexecuted** (§13.5), and are reported as unexecuted, never as passing"*.
+That sentence was always a statement about **the absence of an approved target**, never about failing code. This window
+supplies the target and retires the sentence for the modules named in §58.3.
+
+### 58.1 The target, proven rather than assumed
+
+| Fact | Evidence |
+|---|---|
+| Which database | `select current_database()` through the new instrument's `-Verify` probe → **`amsdp_test`** |
+| Which revision | `select version_num from alembic_version` in the same probe → **`c9a2f4b8d1e7`** |
+| Whether that is head | Equal to the Alembic chain head *and* to the running `amsdp` revision applied under §57.2 |
+| What it was before | The stale revision `f7d2b4c6e8a1`, brought to head **only** by a forward-only `alembic upgrade head` against `amsdp_test` |
+| Application databases | `amsdp` and `amsdp_demo` were **not** touched, migrated, seeded or dropped in this window |
+
+### 58.2 The instrument, and its safeguards
+
+`_tools/amsdp_test_db_env.ps1` (179 lines, new) prepares a Windows PowerShell session with the **same environment the CI
+backend job sets** (`AMSDP_DATABASE_URL`, `AMSDP_ENV=development`, `TZ=UTC`, `PYTHONPATH=backend`), so a local run and a CI
+run differ only in where PostgreSQL lives.
+
+| Safeguard | Mechanism |
+|---|---|
+| Cannot aim at the database of record | Name contract `amsdp[A-Za-z0-9_]*_test`; `amsdp`, `amsdp_demo`, `postgres`, `template0`, `template1` refused **by name, before any credential is read**. Negative controls executed: `-Database amsdp` → REFUSED, `-Database amsdp_demo` → REFUSED |
+| The guard is not the only guard | `-Verify` asserts `current_database()` **inside the server** and exits non-zero on mismatch |
+| No secret leaves the process | `POSTGRES_PASSWORD` is read from the host's gitignored `.env` over SSH into a process variable — never printed, written to a file, passed as an argument or committed (§3, §12) |
+| No mutation by default | Only environment variables are set; `-Migrate` is opt-in and forward-only |
+| Failure is loud | Two silent-failure classes were found and fixed during construction: PowerShell's **CRLF on native stdin** (the remote `grep` saw `.env\r` and failed) and `$ErrorActionPreference='Stop'` turning native **stderr** into a terminating error. Both are documented in the script |
+
+### 58.3 Execution evidence — five measured batches
+
+| Batch | Modules | Result | Wall time |
+|---|---|---|---:|
+| 1 | `test_purge_org_assignments`, `test_announcement_delivery_set_null` | **9 passed** | 27.09 s |
+| 2 | `test_denial_audit` | **8 passed** | 6.83 s |
+| 3 | `test_display_admin`, `test_schedule_audit_coverage`, `test_tracking_tokens` | **45 passed** | 57.62 s |
+| 4 | `test_queue_priority`, `test_overbooking_api` | **62 passed** | 382.74 s |
+| 5 | `test_report_export_api`, `test_wave3_qr_workflow`, `test_wave3_queue_lifecycle`, `test_dashboard`, `test_security` | **116 passed** | 68.16 s |
+| | **Total** | **240 passed · 0 failed · 0 error** | 542.44 s |
+
+This closes, behaviourally, the "6 PostgreSQL behavioural tests unexecuted" line in §57.4 and the equivalent lines in the
+purge-assignment, denial-audit, display-admin, tracking-token and Wave 3 reports. It does **not** make them VERIFIED on
+its own: the independent witness remains **CI run 82**, which runs the same modules against its own PostgreSQL service.
+
+**Supersession, not rewriting.** This register has never rewritten a past section, and §56's "NOT APPLIED · NOT ACCEPTED"
+standing beside §57 is the precedent. The earlier `UNEXECUTED` lines — in §4, the M2–M6 entries and the Wave reports —
+are therefore **preserved exactly as written**; this section is the current status for the modules named in §58.3, and
+later sections of this register supersede them on the same principle.
+
+### 58.4 Two register questions corrected by measurement — not by preference
+
+**Q-3 (BanglaNameSense provenance).** §4 records a *"provenance mismatch"* and concludes the dataset was *"either
+regenerated deliberately … or corrupted"*. **That diagnosis is refuted:**
+
+| Artefact | Bytes | SHA-256 |
+|---|---:|---|
+| Working-tree file as stored | 84,111 | `6f69a0ef…7779` |
+| Same file, CRLF normalised to LF | 80,517 | `ac037c24…e51e` ← **the digest recorded in `dataset.js`** |
+| Upstream `~/bangla_name_sense/bangla_name_sense.json` (`ls -l`) | 80,517 | — |
+
+The mismatch is `core.autocrlf=true` on a Windows checkout — a byte-level line-ending change with **no content change** —
+and the shipped test already hashes the LF-canonical form for exactly this reason. **No hash was updated** (the
+anti-pattern MP-33 forbids) and **no Product Owner decision is required** for Q-3's dataset half.
+
+**W6.6 (dataset licence).** The licence **cannot be established**: the upstream README's own `## License and dataset
+rights` section says the project licence is *"Not yet selected"* and its checklist still carries `[ ] Confirm dataset
+authorship, provenance, and license`. The programme's prescribed conservative mitigation is nevertheless **already
+satisfied**: a case-insensitive search of `backend/seed/*.py` finds **no** dataset reference, so the demo's synthetic
+patients do not consume the unlicensed dataset. The residual is a **publication** question raised as **O-1** in the new
+report (§58.5) and left to the Product Owner; no dataset was replaced.
+
+### 58.5 What was **not** verified — stated, not implied
+
+- **No full-suite local run.** A whole-suite run reached **21 tests in ~14 minutes at 5 % CPU** (latency-bound, not
+  compute-bound), and a `backend/tests`-only attempt reached **72 of ~1,200 in ~15 minutes**; both were stopped
+  deliberately. **CI remains the gate for the full suite.** Anyone repeating this should batch by module, as §58.3 does.
+- **No service-level suites** (`backend/*/tests/`) were executed locally in this window.
+- **Nothing is ACCEPTED.** No production readiness is claimed. `amsdp_test` is a **persistent** shared target, not a
+  per-run disposable database — the F-1…F-7 fail-safe harness, protected-org list and run lock remain unwritten, and the
+  interrupted whole-suite run is the concrete reason they are still owed.
+- **PO-10 untouched:** `docker-compose.yml` still publishes `5433:5432` on all interfaces; neither the compose file nor
+  the host firewall was changed.
+
+### 58.6 Governance (`.clinerules` §4)
+
+*Environment/database access* — §13 and §13.5 (synthetic data is not a disposable database; no destructive test against
+`amsdp`/`amsdp_demo`); *schema/migrations* — `saas-multitenant-data.md` §4–§5 adapted, forward-only idempotent rule (§3);
+*audit/integrity* — `saas-observability.md` adapted, the append-only audit trail belongs to `amsdp` and was not touched;
+*backend/security* — `saas-application-security.md` adapted, exercised only; *documentation* — §11 location, §12 reading,
+Docs Index updated in the same task. **Skills: none installed (§5); none claimed.**
+
+### 58.7 Publication
+
+| Item | Value |
+|---|---|
+| Work package | one: the instrument, the execution record, and the Docs Index registration |
+| Files | **3** — `_tools/amsdp_test_db_env.ps1` (new, 179 lines), `docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` (new, 306 lines), `docs/governance/AMSDP_Docs_Index_V1.0.md` (+43 lines: one `testing/` row, one annex) |
+| Diff | **528 insertions, 0 deletions**; no application code, no migration, no `.env`, no secret (§14.2) |
+| Commit | **`82e76a9`** — `feat(tools): isolated test-database harness; 240 unexecuted backend tests now pass locally` |
+| Push | `a93a594..82e76a9  hackathon-mvp -> hackathon-mvp`; `git ls-remote origin hackathon-mvp` = `82e76a97d928d413954c1d64044a210e5db3cf7e` = local `HEAD` |
+| `docs/` `.md` count | **224 → 225**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
+| This section's own commit | §14.1 step 9 is self-referential — the commit that adds this table cannot state its own SHA. That SHA is reported to the Product Owner in the session report and carried into §59 |
+
+<!-- §58 appended 2026-12-02. §1–§57 preserved unedited. -->
+
+
+
 
