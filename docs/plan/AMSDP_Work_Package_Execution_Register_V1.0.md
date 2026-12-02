@@ -4463,8 +4463,6 @@ not as a regression.
 | CI | **green, observed.** Run **46872860928** on `00f2702`: `Frontend — build and unit tests` **success**, `Backend — pytest on PostgreSQL 16` **success** (14 min 15 s). The backend job carries the three keys, so the full suite ran through the session guard, the run lock and every `purge_org` call — the CI half of the harness is proven, not assumed. Per-test count not quoted: the job log needs repository auth (API 403). |
 | `docs/` `.md` count | **225 → 226**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
 | §61's own SHA and run | carried here per §61.3: **`e3f540d`** (+ CI run 90 green, §61.2) — this section is the "substantive" successor §61.3 nominated |
-| `docs/` `.md` count | **225 → 226**, one file added, none moved, renamed or deleted → **no migration-manifest entry due** |
-| §61's own SHA and run | carried here per §61.3: **`e3f540d`** (+ CI run 90 green, §61.2) — this section is the "substantive" successor §61.3 nominated |
 
 ### 62.5 Where A-3 stands
 
