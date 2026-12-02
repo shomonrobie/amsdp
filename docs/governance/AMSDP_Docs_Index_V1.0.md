@@ -1412,6 +1412,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 |---|---:|---|---|
 | `AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md` | 8,608 B / 193 lines | **Before touching the Ubuntu host or `amsdp` for the new demo dataset** — the plan only (nothing executed), what changes and what does not, the precondition list, the measured “before” state of `amsdp`, the six steps (read-only baseline, backup, deploy, seed with the three keys, `--report` + `verify_demo_login.sh` acceptance, record), rollback (a restore, never a reset), the risk table, and the three approvals **D-1…D-3** still required | — |
 | `AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | 28,330 B / 366 lines | **Before executing any part of the refresh plan, and before trusting its rebuild/rollback claims** — the proposal only (nothing executed): the measured host preflight (§2, all six blocks), the plan's **seven defects D-P1…D-P7** (the host cannot fetch — `Permission denied (publickey)`, exit 128, so a git bundle is required; `git pull` unusable; `--refresh-identity` **required**; eight backend images must be rebuilt, not `queuing` alone; rollback names a tool that restores into `amsdp_restore_test`; the 420 test tenants every query must filter out), the eight questions answered (§4), the eleven gated steps P0…P11 (§5), what the seed adds versus what it leaves alone (§6), rollback stated honestly (§7), the A1–A10 acceptance checks (§8) and approvals **D-4…D-8** (§9) | — |
+| `AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md` | 27,019 B / 421 lines | **Before trusting that the Ubuntu demo environment is deployed, and before demonstrating on it** — the execution record for D-4…D-7: the three bundles and their verified fast-forwards (`ed7239f`→`d47f1a4`→`6a7772d`→`f50e48d`), the preserved owner files with SHA-256 (and the corrected `slip.py` premise), the verified 1.7 MB backup, the **no-migration** proof, the eight-image rebuild, the shared-password configuration, the two seed defects found live and fixed (`6a7772d`, `f50e48d`) with the rollback measured after each, the org-scoped counts before/after, **29/29 logins**, the five deviations, rollback that was documented but not run, the practical login guide, and what it refuses to claim (no browser walk-through, no QR camera test, no CI awaited) | — |
+
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -4698,6 +4700,8 @@ generates `http://192.168.68.108:3100/track/<token>` (no `localhost`); `/track/x
 eight services' `StartedAt` unchanged; `alembic_version` `e1b7c4a9d236` before **and** after. Live probe exit `1`,
 one finding (F-1, expected), `/track/x` **served** → **F-2 closed**.
 
+
+
 **Status:** F-5a configuration **VERIFIED in the image**; **O-F5a-9 CLOSED**; **O-3 VERIFIED**; **O-F5a-6 and
 O-F5a-7 CLOSED**; **F-1** still open and expected (the two pending migrations stay unapplied); **O-F5a-5** still
 open (demo project); **O-F5a-8** (`..env.swp`) **not found** at this read and **not** removed by this task; **F-5**
@@ -5722,4 +5726,44 @@ copy is still the single-branch script, and 23 of the accounts do not exist yet)
 **D-7** (record the execution), **D-8** (a live `amsdp` restore, only if something must be undone at data level).
 Nothing is ACCEPTED. No file was moved, renamed or deleted.
 
+---
 
+### Revision 109 - 2026-12-03 (D-4…D-7 executed: the Ubuntu host now runs the 29-account multi-branch demo, and two seed defects it exposed were fixed)
+
+**What this revision registers.** The deployment the previous revision proposed and the owner approved. Unlike
+every revision since 106, this one records **work performed on a live host and a live database** — under
+approvals D-4, D-5, D-6 and D-7, plus the owner's mandatory seed-safety correction. D-8 (a live restore) was not
+needed and was not used.
+
+| Document | Where | Effect |
+|---|---|---|
+| `deployment/AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md` | **new** | The evidence record: bundles and fast-forwards, preservation with SHA-256, the verified backup, the no-migration proof, the eight-image rebuild, the shared-password configuration, the two live seed defects and their fixes, the rollback measured after each, org-scoped counts before/after, 29/29 logins, deviations DV-1…DV-6, rollback not executed, the login guide, and the non-claims |
+| `deployment/AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | unchanged | **The plan.** Its §5 steps P0–P11 were followed; the deviations are recorded, not retro-fitted into the plan |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§68** | The work package, the two fixes, the measured rollbacks and the evidence level of every claim |
+| `backend/seed/seed_demo.py` | changed (`d47f1a4`, `6a7772d`, `f50e48d`) | Credentials validated before a session; one transaction per run; the prune takes an appointment's tokens and symptom records with it, and keeps any appointment a staff check-in still references |
+| `backend/tests/test_seed_config_preflight.py`, `backend/tests/test_seed_atomicity.py` | **new** | 7 + 8 tests: missing/placeholder/short passwords refused before a session opens; `RuntimeError` and `SystemExit` rollbacks; a failing re-seed leaves the first commit untouched; the refresh shares the seed's transaction; the prune's two failure modes |
+
+**What changed on the host.** `ed7239f` → `d47f1a4` → `6a7772d` → `f50e48d` (fast-forward only; the host cannot
+fetch, so three git bundles over `scp`). Eight backend images rebuilt and recreated — **not** the one
+`amsdp_rebuild.sh --check` names, and **not** the frontend. No migration: `alembic_version` equalled the single
+head `c9a2f4b8d1e7` before and after. `AMSDP_DEMO_PASSWORD` set once and the six legacy overrides retired (12-line
+`.env` → 7, mode 600 preserved), without the value ever being printed. `demo-org-001` now holds **29 staff,
+14 doctors, 60 patients, 6 branches, 1 789 appointments** (1 778 planned across 2026-09-05…12-10) and **48 queue
+rows, 23 for today**; the other **420** organisations did not move. **All 29 accounts signed in** through the
+frontend proxy.
+
+**Why two more fixes were needed — and why that is the point.** The seed's partial-write risk was real: the first
+live attempt died mid-prune with `NotNullViolation` (a tracking token on a pruned appointment) and the second with
+`ForeignKeyViolation` (a staff check-in's queue entry). Both **rolled back completely** — the demo tenant's counts
+were identical after each — which is exactly the property `d47f1a4` added and
+`backend/tests/test_seed_atomicity.py` pins. The two fixes are small, tested and schema-free.
+
+**What this revision refuses to claim.** A human browser walk-through (P10 is owner action: the record proves
+HTTP 200 and 29 authenticated logins, not that anyone clicked through); a phone-camera QR scan; CI on the three
+commits (pushed, not awaited — their evidence is local tests plus the live run); any restore; and anything inside
+the other 420 tenants beyond their counts being unchanged. DV-6 is open: the demo tenant now has **two branches
+called "Uttara Branch"** (the seeded `BR-UPH-003` and a staff-created `BR_UPH-003`), both preserved because
+deleting either is not the seed's decision.
+
+**Open.** **P10** browser smoke (owner); **DV-6** duplicate branch name (owner decision); **D-8** a live `amsdp`
+restore (only if ever wanted). Nothing is ACCEPTED. No file was moved, renamed or deleted.

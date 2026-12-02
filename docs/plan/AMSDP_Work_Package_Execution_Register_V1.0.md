@@ -3886,6 +3886,8 @@ https://github.com/shomonrobie/amsdp/actions/runs/46736377606 — `push`, **`a56
 | Evidence | Value |
 |---|---|
 | `Apply migrations` step | **success** at 20:19:59Z — `alembic upgrade head` applied **`c9a2f4b8d1e7`** to the CI PostgreSQL 16 service |
+
+
 | Backend job | **1780 passed**, 3,752 warnings, 949.79 s (15:49), **zero failures, zero skips** |
 | Frontend job | success in 36 s |
 | Arithmetic | previous green baseline **1744** + the package's **36** new tests = **1780** — so every new test executed |
@@ -4895,3 +4897,66 @@ note that names the tip changes the tip. The wording is therefore now **tip-agno
 says to bundle `ed7239f..hackathon-mvp` by name (**60 or more** commits, not a literal `d506e6b`) and to read the
 packaged SHA in P0 and A1 instead of hard-coding one. CI was **not** awaited for these commits: they change
 documentation only and execute no code path.
+
+---
+
+## §68 — D-4…D-7 executed: the Ubuntu host now runs the 29-account multi-branch demo, and two seed defects it exposed were fixed — 2026-12-03
+
+**What the owner approved.** D-4 (configure the shared demonstration password and retire the six legacy
+overrides), D-5 (bundle transport, fast-forward, backup, eight-image rebuild), D-6 (seed with
+`--refresh-identity`) and D-7 (record the execution), plus a mandatory **seed-safety correction** before the live
+seed. D-8 (a live restore) was not needed and was not used.
+
+**What was executed, and what it cost.** The host could not fetch (`git ls-remote` exit 128, publickey), so three
+git bundles carried 63 + 1 + 1 commits; every merge was `--ff-only`. Host `ed7239f` → `d47f1a4` → `6a7772d` →
+`f50e48d` (= `origin/hackathon-mvp`). The host's own work was preserved first
+(`/home/shomonrobie/amsdp-preserved/20261202T183402Z/`), including the modified `backend/queuing/slip.py`, which —
+contrary to the preflight — was **not** identical to `HEAD` but to the incoming tip (commit `2392b20`); the
+post-merge blob equals the preserved copy exactly. A 1.7 MB `--clean` dump was taken and verified
+(`gzip -t` OK, SHA-256 `7a7fd58c…`). **No migration was required or run**: `alembic_version` = the single head
+`c9a2f4b8d1e7` before and after. All **eight** backend images were rebuilt and recreated (not `queuing` alone —
+`--check` reports "nothing to rebuild" after a merge because it diffs the worktree), and the frontend was not
+rebuilt because no frontend source changed. 10/10 services healthy.
+
+**The seed-safety correction (§2 of the instruction), delivered as `d47f1a4`.** `validate_configuration()` resolves
+all **29** credentials *before* `SessionFactory()`, so a bad `.env` now opens nothing, hashes nothing and writes
+nothing, and one refusal names every unusable account without printing a value. `_seed_staff()` no longer commits
+per account (it flushes), so `seed()` holds the single commit for the whole run, catches `BaseException` (the
+credential refusals are `SystemExit`, which `except Exception` never saw), and folds `--refresh-identity` into the
+same transaction. Proven by `backend/tests/test_seed_config_preflight.py` (7 tests, `SessionFactory` poisoned so a
+regression cannot pass) and `backend/tests/test_seed_atomicity.py` (SQLite scratch: injected `RuntimeError` and
+`SystemExit` rollbacks, a failing re-seed that leaves the first commit — including its credential rotation —
+untouched, and the refresh inside the seed's transaction).
+
+**Two live defects the correction exposed, and their fixes.** Both aborted the seed on PostgreSQL and **both left
+the database byte-for-byte unchanged** — the rollback measured, not asserted (demo tenant counts identical after
+each: 1 org / 3 branches / 10 doctors / 30 patients / 6 staff / 48 appointments / 9 queue rows).
+
+| Fix | Defect | Resolution |
+|---|---|---|
+| `6a7772d` | Pruning a previous day's seeded appointment made SQLAlchemy null `tracking_tokens.appointment_id` (`NOT NULL`, no `ON DELETE`) → `NotNullViolation`; `appointment_symptoms` has the same shape | The prune deletes the appointment's own token and symptom rows first. No schema change, no migration |
+| `f50e48d` | One queue entry **created by a real staff account** referenced a stale seeded appointment → `ForeignKeyViolation` | The seed keeps and reports such an appointment instead of deleting it; nothing is destroyed |
+
+**Result on the host.** `demo-org-001` went from 6 staff / 10 doctors / 30 patients / 3 branches / 48 appointments
+to **29 staff / 14 doctors / 60 patients / 6 branches / 1 789 appointments** (1 778 planned over 2026-09-05 …
+2026-12-10), with **48 queue rows, 23 of them for today** (`waiting 6, called 5, in_consultation 5, completed 5,
+skipped 1, cancelled 1`) and `demo-br-002` renamed **Dhanmondi Branch** by the identity refresh (12 rows updated).
+The other **420** organisations did not move: 421 before, 421 after; every whole-database delta (+3 branches,
++4 doctors, +30 patients, +23 staff) is the demo tenant's. **All 29 accounts signed in** through the frontend proxy
+(`_tools/verify_demo_login.sh`: 29 × `OK HTTP 200`, correct role each) using the single shared password, which was
+never printed, never written to a document and never committed.
+
+**Deviations.** DV-1 the `slip.py` premise above; DV-2 the two defects; DV-3 `--check`'s blind spot; DV-4 the
+dataset is 1 778 appointments, not a week; DV-5 the seed report's two non-empty integrity checks are staff-booked
+rows (10 appointments outside schedule, 3 serial collisions on 2026-11-16 — each a staff booking against a seeded
+one), traced row by row; DV-6 the tenant now has **two branches called "Uttara Branch"** (seeded `BR-UPH-003` and
+staff-created `BR_UPH-003`) — both preserved, **open item for the owner**.
+
+**Evidence level.** IMPLEMENTED and VERIFIED: merge, backup, rebuild, seed, counts, 29 logins, 10/10 health, LAN
+reachability. **Not claimed:** a human browser walk-through (P10, owner action), a phone-camera QR scan, CI on the
+three commits (pushed, not awaited), and any restore. **Nothing is ACCEPTED.**
+
+**Publication.** `d47f1a4`, `6a7772d` and `f50e48d` pushed to `origin/hackathon-mvp`
+(`git ls-remote` = `git rev-parse HEAD`). The record is
+`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md`; Docs Index **Revision 109** carries
+this work package.
