@@ -4708,6 +4708,27 @@ three fields that always carry a value (a staff name, a doctor name, a patient n
 reads all three back; locally **8 passed**. This is recorded rather than quietly amended because it is the CI gate
 doing its job on a claim this register had already made: the refresh path works, and the *test* around it did not.
 
+### 65.5 The run that proves the reconciliation — CI **46897679935**, both jobs green
+
+Pushed `b65d3ff`; CI run **46897679935** completed **success**:
+
+| Job | Result |
+|---|---|
+| `Backend — pytest on PostgreSQL 16` | **success**, 14:00:53Z → 14:15:56Z (**15 min 03 s**), running **two** pytest steps as designed: `-m "not seed"` under `AMSDP_TEST_MODE=destructive`, then `-m seed` under `AMSDP_TEST_MODE=seed` |
+| `Frontend — build and unit tests` | **success**, 38 s |
+
+So the things this section could only claim as implemented are now **verified by an independent artefact**:
+
+* the **two-step CI split** works on a fresh PostgreSQL service container — the `seed` class ran as its own
+  process, which is what §12.2/§63 required and what no local run could prove;
+* the **demo-data changes** pass on a database built from scratch (40 patients, six named staff, the renamed
+  branch, the priority queue row) — the failure mode §65.4 described cannot recur silently;
+* the **seed guard** held: the seed step ran with the three keys and would have exited 4 without them;
+* and the reconciliation in §65.1 is backed by a whole-suite run on a machine that is not this one.
+
+The earlier failure (`46889289540`) and the cancelled run (`46897221437`, superseded by `b65d3ff`) are both
+recorded above rather than hidden; a cancelled run carries no verdict.
+
 <!-- §65 appended 2026-12-02. §1–§64 preserved unedited. All tests cited were executed in this window against the dedicated test database `amsdp_test` (or with no database, where stated); no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted. -->
 
 

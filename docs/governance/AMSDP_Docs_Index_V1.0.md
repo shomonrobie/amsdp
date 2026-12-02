@@ -5629,3 +5629,22 @@ test at all. It does not mark anything ACCEPTED. It does not call the abandoned 
 it does not present CI's green run as a local one.
 
 
+### Revision 106 - 2026-12-02 (the two-step CI split is verified, and a failure it caused is recorded rather than erased)
+
+**What this revision registers.** The CI run that turned three "implemented, not verified" claims into verified
+ones, and the one real defect that run caught first.
+
+| Run | Commit | Verdict |
+|---|---|---|
+| **46897679935** | `b65d3ff` | **success — both jobs.** Backend **15 min 03 s**, running the suite as **two** pytest steps (`-m "not seed"` under `destructive`, then `-m seed` under `seed`); frontend 38 s |
+| 46889289540 | `7a75a73` | **failure**, one test: `test_seed_demo.py` — the new refresh test asserted on a field that is already empty for that patient on a fresh database. The test was wrong, not the code; fixed in `b65d3ff` |
+| 46897221437 | `5bff188` | **cancelled** by `cancel-in-progress` when `b65d3ff` was pushed — **no verdict** |
+
+**What is now CI-verified rather than locally asserted:** the two-step test-safety split (a `seed`-class process
+really does run beside the destructive class without either contaminating the other), the demo seed's new
+Bangladeshi data on a database built from scratch, and the `seed()` write guard with the three keys present.
+
+**Documents appended.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §65.4 (the failure and its diagnosis)
+and §65.5 (the green run); this index, Revision 106. No file was moved, renamed or deleted; **nothing is ACCEPTED**.
+
+
