@@ -406,8 +406,13 @@ preserved copy**. Nothing was lost.
 | `6a7772d..f50e48d` | Fast-forward (prune protection, §8.2) |
 
 Final host `HEAD` = `f50e48df2a2803df1722841ce7168ac767bfea24` = `origin/hackathon-mvp` (verified from the
-workstation with `git ls-remote`). `backend/seed/seed_demo.py` on the host is blob
+workstation with `git ls-remote`), and `backend/seed/seed_demo.py` on the host is blob
 `25dda93a038e41aedde0212bb92a72a87fee84d0` — the packaged blob.
+
+**Code tip versus documentation commits.** The **deployed images were built from the code at `f50e48d`**, and that
+is the commit the seed ran from. Every commit after it in this repository changes documentation only (this record,
+the register, the index); they are fast-forwarded to the host for completeness and change no image, no service and
+no row. Any later tip therefore describes the same running system.
 
 | Containers | 10/10 up and healthy; ports 3100, 8110–8117, 5433 |
 | Database, whole | 421 organisations · 265 branches · 601 doctors · 2 963 patients · 1 725 staff users |
