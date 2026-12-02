@@ -22,6 +22,10 @@
 | 4. Deployment proposal | §5–§8 below | **not executed** |
 | 5. Approval | — | **waiting** |
 
+> **Publication note.** This proposal and `AMSDP_Demo_Credentials_V1.1.md` were committed as
+> **`6019b1a`** on top of `d506e6b` — documentation only, nothing executable. The paragraph below
+> the P1 command records what that means for the transfer range and for A1.
+
 **Password check, reported as PASS/FAIL only:** the host `.env` does **not** contain the
 specified shared demonstration password (**FAIL**), and it carries six per-account override
 keys whose values are **not** that password, which the seed gives precedence over the shared
@@ -239,8 +243,16 @@ git bundle verify E:\Temp\amsdp-ed7239f-d506e6b.bundle
 scp E:\Temp\amsdp-ed7239f-d506e6b.bundle shomonrobie@192.168.68.108:/tmp/
 ```
 
-The bundle carries exactly the range `ed7239f..d506e6b` and declares `ed7239f` as its
+The bundle carries exactly the range `ed7239f..hackathon-mvp` and declares `ed7239f` as its
 prerequisite — a commit the host already has. Nothing is pushed anywhere.
+
+> **Tip note (added after this proposal was published).** The proposal was written against
+> `d506e6b`, then its own documents were committed on top of it: **the branch tip is now
+> `6019b1a`**, one documentation-only commit with no executable change. Use `ed7239f..hackathon-mvp`
+> rather than a literal `d506e6b`, and expect **60** commits, not 59. Every conclusion above holds
+> unchanged: the same eight `backend/` files are touched by the code commits, `frontend/` still
+> changes only in tests, `alembic_version` is still head, and A1's expected SHA becomes whichever
+> tip the bundle carried (record it in P0, before the merge, rather than hard-coding this value).
 
 ### P2 — preserve the host's local files (before touching the tree)
 
@@ -420,7 +432,7 @@ restore. A restore is needed only if a write is wrong, and then only with D-8.
 
 | # | Check | Passes when |
 |---|---|---|
-| A1 | `git rev-parse HEAD` | `d506e6b6d05244bc1eab1fcedd8f630ae1edbbce` |
+| A1 | `git rev-parse HEAD` | the SHA the bundle carried — `d506e6b…` as measured, or `6019b1a…` if the bundle was cut after this proposal's own documents were published (§5 P1 note). Read it in P0, do not hard-code |
 | A2 | `git status --porcelain` | only the two preserved untracked documents |
 | A3 | `alembic current` / `upgrade head` | `c9a2f4b8d1e7`, and `upgrade` prints nothing |
 | A4 | `docker compose ps` | 10/10 `healthy`, eight backend images rebuilt after P7 |
