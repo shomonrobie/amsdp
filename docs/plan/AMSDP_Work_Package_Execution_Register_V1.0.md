@@ -4889,8 +4889,9 @@ with the evidence for each, and each is answered by a step in §5.
 Approvals **D-4…D-8** are open in §9 of the proposal.
 
 **Publication.** The five files were committed as **`6019b1a`** (`d506e6b..6019b1a`, documentation only) and
-pushed to `origin/hackathon-mvp`; `git ls-remote origin hackathon-mvp` returns `6019b1a…`, matching `git rev-parse
-HEAD`, and the working tree is clean. Because the tip moved, the deployment proposal's transfer range is now
-`ed7239f..hackathon-mvp` (**60** commits) rather than a literal `d506e6b`, and its A1 check reads the packaged SHA in
-P0 instead of hard-coding one — both noted in the proposal itself. CI was **not** awaited for this commit: it changes
-documentation only and runs no code path.
+pushed to `origin/hackathon-mvp`, verified by `git ls-remote` matching `git rev-parse HEAD` with a clean tree. A
+second documentation-only commit (`8daa8f8`) corrected the tip note this paragraph belongs to, since committing a
+note that names the tip changes the tip. The wording is therefore now **tip-agnostic**: the deployment proposal
+says to bundle `ed7239f..hackathon-mvp` by name (**60 or more** commits, not a literal `d506e6b`) and to read the
+packaged SHA in P0 and A1 instead of hard-coding one. CI was **not** awaited for these commits: they change
+documentation only and execute no code path.

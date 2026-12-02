@@ -22,9 +22,11 @@
 | 4. Deployment proposal | §5–§8 below | **not executed** |
 | 5. Approval | — | **waiting** |
 
-> **Publication note.** This proposal and `AMSDP_Demo_Credentials_V1.1.md` were committed as
-> **`6019b1a`** on top of `d506e6b` — documentation only, nothing executable. The paragraph below
-> the P1 command records what that means for the transfer range and for A1.
+> **Publication note.** This proposal and `AMSDP_Demo_Credentials_V1.1.md` were committed on top of
+> `d506e6b` as **documentation-only** commits — `6019b1a` first, and the note you are reading is
+> itself one more. So the branch tip is **not** a fixed SHA: cut the bundle from `hackathon-mvp`
+> by name, record the packaged SHA in P0, and never hard-code one. The paragraph below the P1
+> command says the same thing for the transfer range and for A1.
 
 **Password check, reported as PASS/FAIL only:** the host `.env` does **not** contain the
 specified shared demonstration password (**FAIL**), and it carries six per-account override
@@ -247,12 +249,12 @@ The bundle carries exactly the range `ed7239f..hackathon-mvp` and declares `ed72
 prerequisite — a commit the host already has. Nothing is pushed anywhere.
 
 > **Tip note (added after this proposal was published).** The proposal was written against
-> `d506e6b`, then its own documents were committed on top of it: **the branch tip is now
-> `6019b1a`**, one documentation-only commit with no executable change. Use `ed7239f..hackathon-mvp`
-> rather than a literal `d506e6b`, and expect **60** commits, not 59. Every conclusion above holds
-> unchanged: the same eight `backend/` files are touched by the code commits, `frontend/` still
-> changes only in tests, `alembic_version` is still head, and A1's expected SHA becomes whichever
-> tip the bundle carried (record it in P0, before the merge, rather than hard-coding this value).
+> `d506e6b`, and its own documents were then committed on top of it — `6019b1a` and later. Those
+> are **documentation-only** commits with no executable change. So use `ed7239f..hackathon-mvp`
+> rather than a literal `d506e6b`, and expect **60 or more** commits. Every conclusion above holds
+> unchanged: the same `backend/` files are touched by the code commits, `frontend/` still changes
+> only in tests, `alembic_version` is still head, and A1's expected SHA is whichever tip the bundle
+> carried — record it in P0, before the merge, rather than hard-coding a value from this page.
 
 ### P2 — preserve the host's local files (before touching the tree)
 
