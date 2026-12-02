@@ -101,8 +101,10 @@ questions about every collected test:
    (`support.purge_org(...)`)?
 
 Either answer makes the session destructive. That is why no existing module needed a new marker:
-**15 of the 52 modules under `backend/tests/`** reference `purge_org` (counted by reading every file in
-this window), and every one of them is now destructive without being edited. A marker-only rule would
+**15 of the 52 Python files under `backend/tests/`** reference `purge_org` (counted by reading every file in
+this window: 51 `test_*.py` modules plus the shared `amsdp_test_support.py` helper — `purge_org` is defined
+in the helper, so the helper counts, and 14 `test_*.py` files call it), and every one of them is now
+destructive without being edited. A marker-only rule would
 have required 15 hand edits and would have made the rule something a new module can *forget*; deriving
 it from the operation cannot be forgotten.
 
