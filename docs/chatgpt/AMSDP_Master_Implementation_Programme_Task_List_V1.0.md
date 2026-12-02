@@ -181,7 +181,18 @@ This wave directly serves the owner's hackathon requirement. Build repeatable sy
 > — no usable endpoint on this host (`5432`/`5433`/`5434` closed; `55432` accepts TCP but never completes the
 > handshake). The write path is TESTED on SQLite only and PostgreSQL enforcement stays **UNVERIFIED**; the Ubuntu
 > demo database was deliberately not used as a substitute. Report:
-> `docs/implementation/AMSDP_W1.1_Closeout_and_W1.3_Role_Coverage_Implementation_Report_V1.0.md`.
+> **Status 2026-12-02 (WP-03) — the deployed demo environment, not only the synthetic scenario.**
+> The programme's W1.1–W1.3 items above describe the **synthetic 90-day scenario** (three organisations, six
+> branches, `scn-*` ids). The owner's separate instruction of 2026-12-02 asked for the *demo* dataset itself to be a
+> complete multi-branch Bangladeshi environment, so `seed_demo.py` now creates one organisation with a **head office
+> and four operating branches**, **29 role-accurate logins including one per doctor**, 14 doctors, 60 patients, a
+> **97-day** appointment window and a per-doctor queue — verified on an isolated SQLite scratch database
+> (**78 tests passed**; 1 770 appointments; every integrity and duplicate check zero; a second seed adds nothing).
+> It is **not deployed**: the live refresh awaits owner approvals **D-1…D-3** in
+> `docs/deployment/AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md`, and PostgreSQL execution of the new
+> dataset is recorded as unverified until that run happens. Guide:
+> `docs/demo/AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md`; report:
+> `docs/implementation/AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md`; register §66.
 
 ---
 

@@ -1,23 +1,39 @@
-"""AMSDP Demonstration Seed Script - M1/M4, demo dataset refresh.
+"""AMSDP Demonstration Seed Script - M1/M4, multi-branch demo dataset.
 
-Idempotent, non-destructive by default. Creates:
+Idempotent, non-destructive by default. Creates one realistic Bangladeshi
+hospital group with a headquarters and four operating branches:
 
-- One demo organization with two branches.
-- A facility structure per branch: floors, departments, rooms.
+- **One demo organization** (``Uposhak Hospital``), with a head-office branch for
+  organisation-wide administration and oversight plus four operating branches
+  (Gulshan Main, Dhanmondi, Uttara, Chattogram).  Every branch carries a real
+  Bangladeshi address and a landline in the Dhaka or Chattogram form.
+- A facility structure per operating branch: floors, departments, rooms (the
+  head office has none — it is an administration address, not a chamber).
 - An organization speciality catalogue (Bangla + English names).
 - A bilingual, curated symptom catalogue (Bangla + English names and synonyms,
   ~60 common patient-reported symptoms) that the appointment booking form
   searches — see ``seed/symptom_catalogue.py`` for the source and its review
   status.  Nothing in it is a diagnosis.
-- Six staff accounts (one per canonical role), each a named synthetic person.
-- Ten doctors with BMDC numbers, structured specialities, chamber rooms and
-  per-branch assignments.
-- Forty patients — men, women and children, across Bangladesh's main communities
-  and districts — with synthetic Bangladeshi mobile numbers and addresses.
-- One schedule per doctor, with weekday slot templates.
-- A rolling week of appointments (-3 … +3 days around today, regenerated on
-  every run so the demo never shows a stale board) with realistic statuses.
-- Today's queue for the two busiest doctors.
+- **Twenty-nine staff accounts** covering every supported role and every branch:
+  super administrator, two organisation administrators (one of them the head of
+  hospital operations), a branch administrator, a receptionist and a medical
+  assistant for each operating branch, and **one login for every doctor**.
+  Each account is a named synthetic person with the branch (and, for a doctor or
+  an assistant, the doctor scope) the role actually needs.
+- **Fourteen doctors** with BMDC numbers, structured specialities, chamber rooms
+  and per-branch assignments (one doctor works at two branches).
+- **Sixty patients** — men, women, boys and girls, elderly people, across
+  Bangladesh's main communities and districts — with synthetic Bangladeshi
+  mobile numbers and addresses.
+- One schedule per doctor and branch, with weekday slot templates that include
+  morning, afternoon and the 19:00–23:00 evening chamber.
+- **Ninety calendar days of appointments** (89 past days, today, then a 7-day
+  booking horizon), generated from those templates on every run so the demo
+  never shows a stale board, with realistic statuses per day.
+- **Today's live queue for every doctor on duty**, plus queue history for every
+  doctor's most recent clinic, so waiting / called / serving / completed /
+  skipped / cancelled are all demonstrable — and every entry is linked to a
+  real appointment unless it is a walk-in, which the product supports.
 
 Run: python3 backend/seed/seed_demo.py
   The ordinary run is guarded too (F-2 / approval A-3): it needs the three-key
@@ -54,9 +70,11 @@ from common.database import SessionFactory
 from common.models import (
     Organization, Branch, FacilityFloor, FacilityDepartment, FacilityRoom,
     Specialty, StaffUser, Doctor, DoctorBranch, DoctorSpecialty, Patient,
-    Schedule, Appointment, QueueEntry, SymptomCatalog, StaffDoctorAssignment,
-    QueueDisplay,
+    Schedule, Appointment, QueueEntry, QueueSequence, SymptomCatalog,
+    StaffDoctorAssignment, QueueDisplay,
 )
+from common.queue_tokens import (numbering_prefix, prefix_collisions,
+                                 resolve_numbering, token_for)
 from common.timeutil import operational_today
 try:
     from seed.symptom_catalogue import DEMO_SYMPTOMS, demo_symptom_rows
@@ -64,21 +82,70 @@ except ImportError:                       # script-mode import (python seed_demo
     from symptom_catalogue import DEMO_SYMPTOMS, demo_symptom_rows
 
 
+#: bcrypt cost factor for a freshly hashed demo credential.  12 is the deployment
+#: default; the scratch-database test lowers it rather than spending a minute
+#: hashing synthetic accounts, exactly as ``seed/synthetic_scenario.py`` does.
+BCRYPT_ROUNDS = 12
+
+
 DEMO_ORG = {"id": "demo-org-001", "name": "Uposhak Hospital", "code": "UPH-001",
     "timezone": "Asia/Dhaka", "locale": "bn", "facility_type": "hospital",
     "address": "House 12, Road 113, Gulshan 2, Dhaka 1212"}
 
-# Branch names follow the area the branch is actually in — a Bangladeshi hospital
-# names its units that way ("Gulshan branch", "Dhanmondi branch"), and a branch whose
-# name and address disagree is exactly the kind of incoherence a demo reviewer
-# notices.  Landline numbers use the Dhaka form (+880 2 XXXXXXXX); they are demo
-# values like every other number in this file and are never dialled by the product.
+#: Doctor ids in one place: the organisation's token-numbering configuration and
+#: the demo's own doctors have to agree, so both read this.
+DEMO_DOCTOR_IDS = tuple(f"demo-dr-{serial:03d}" for serial in range(1, 15))
+
+#: Per-doctor token prefixes (MP-11 / finding F-W1-01).
+#:
+#: ``token_for()`` derives a prefix from ``doctor_id[:6]``, which is ``DEMO-D``
+#: for **every** demo doctor — fourteen chambers issuing ``T-DEMO-D-001`` on the
+#: same morning.  The product already supports per-doctor overrides
+#: (``organizations.config["token_numbering"]``), so the demo configures them:
+#: every seeded token is then both readable on a slip and byte-identical to what
+#: ``allocate_daily_token()`` would issue for the same booking.  This
+#: *incidentally* reproduces the token strings the pre-multi-branch demo already
+#: printed for the main branch (``T-DR002-001``), so no issued slip changes.
+DEMO_TOKEN_PREFIXES = {doctor_id: f"DR{doctor_id[-3:]}"
+                       for doctor_id in DEMO_DOCTOR_IDS}
+
+DEMO_ORG["config"] = {"token_numbering": {
+    "mode": "daily", "scope": "doctor", "serial_width": 3,
+    "doctor_prefixes": DEMO_TOKEN_PREFIXES}}
+
+#: Branch names follow the area the branch is actually in — a Bangladeshi hospital
+#: names its units that way ("Gulshan branch", "Dhanmondi branch"), and a branch whose
+#: name and address disagree is exactly the kind of incoherence a demo reviewer
+#: notices.  Landline numbers use the Dhaka form (+880 2 XXXXXXXX) or the
+#: Chattogram form (+880 31 XXXXXXX); they are demo values like every other number
+#: in this file and are never dialled by the product.
+#:
+#: ``kind`` is the one thing the schema has no column for: ``headquarters`` marks
+#: the administrative address the organisation is registered at.  It is stored in
+#: ``branches.config`` (never as a new tenant column) and is what the demo guide
+#: and the dataset report key on.
 DEMO_BRANCHES = [
+    {"id": "demo-br-hq", "name": "Head Office — Gulshan", "code": "BR-UPH-HQ",
+     "address": "House 12, Road 113, Gulshan 2, Dhaka 1212",
+     "phone": "+880-2-55667800", "kind": "headquarters"},
     {"id": "demo-br-001", "name": "Main Branch", "code": "BR-UPH-001",
-     "address": "House 12, Road 113, Gulshan 2, Dhaka 1212", "phone": "+880-2-55667801"},
+     "address": "House 12, Road 113, Gulshan 2, Dhaka 1212",
+     "phone": "+880-2-55667801", "kind": "branch"},
     {"id": "demo-br-002", "name": "Dhanmondi Branch", "code": "BR-UPH-002",
-     "address": "House 45, Road 27 (Old), Dhanmondi, Dhaka 1209", "phone": "+880-2-55667802"},
+     "address": "House 45, Road 27 (Old), Dhanmondi, Dhaka 1209",
+     "phone": "+880-2-55667802", "kind": "branch"},
+    {"id": "demo-br-003", "name": "Uttara Branch", "code": "BR-UPH-003",
+     "address": "Plot 21, Road 7, Sector 4, Uttara, Dhaka 1230",
+     "phone": "+880-2-55667803", "kind": "branch"},
+    {"id": "demo-br-004", "name": "Chattogram Branch", "code": "BR-UPH-004",
+     "address": "104 Agrabad Commercial Area, Agrabad, Chattogram 4100",
+     "phone": "+880-31-2556784", "kind": "branch"},
 ]
+
+#: Convenience views: the head office and the branches that actually see patients.
+HQ_BRANCH_ID = "demo-br-hq"
+OPERATING_BRANCH_IDS = tuple(b["id"] for b in DEMO_BRANCHES
+                             if b["kind"] != "headquarters")
 
 
 # --- Facility structure (AMSDP-FACILITY-DOCTOR-01) ---------------------------
@@ -96,6 +163,16 @@ DEMO_FLOORS = [
      "code": "BR1-2", "level": 2, "description": "Diagnostics, imaging and procedures"},
     {"id": "demo-fl-br2-0", "branch_id": "demo-br-002", "name": "Ground Floor",
      "code": "BR2-G", "level": 0, "description": "Clinic chambers and waiting lounge"},
+    {"id": "demo-fl-br2-1", "branch_id": "demo-br-002", "name": "First Floor",
+     "code": "BR2-1", "level": 1, "description": "Evening chambers and diagnostics"},
+    {"id": "demo-fl-br3-0", "branch_id": "demo-br-003", "name": "Ground Floor",
+     "code": "BR3-G", "level": 0, "description": "Reception, pharmacy and general chambers"},
+    {"id": "demo-fl-br3-1", "branch_id": "demo-br-003", "name": "First Floor",
+     "code": "BR3-1", "level": 1, "description": "Cardiology and diagnostic chambers"},
+    {"id": "demo-fl-br4-0", "branch_id": "demo-br-004", "name": "Ground Floor",
+     "code": "BR4-G", "level": 0, "description": "Out-patient chambers and child health"},
+    {"id": "demo-fl-br4-1", "branch_id": "demo-br-004", "name": "First Floor",
+     "code": "BR4-1", "level": 1, "description": "Orthopaedic and plaster room"},
 ]
 
 DEMO_DEPARTMENTS = [
@@ -115,6 +192,16 @@ DEMO_DEPARTMENTS = [
      "code": "BR2-MED", "description": "Evening general medicine clinic"},
     {"id": "demo-dp-br2-gyn", "branch_id": "demo-br-002", "name": "Gynecology & Obstetrics",
      "code": "BR2-GYN", "description": "Gynae clinic"},
+    {"id": "demo-dp-br2-ortho", "branch_id": "demo-br-002", "name": "Orthopedics",
+     "code": "BR2-ORTHO", "description": "Orthopaedic follow-up clinic"},
+    {"id": "demo-dp-br3-med", "branch_id": "demo-br-003", "name": "General Medicine",
+     "code": "BR3-MED", "description": "General medicine and diabetes follow-up"},
+    {"id": "demo-dp-br3-card", "branch_id": "demo-br-003", "name": "Cardiology",
+     "code": "BR3-CARD", "description": "Out-patient cardiology and ECG"},
+    {"id": "demo-dp-br4-ped", "branch_id": "demo-br-004", "name": "Pediatrics",
+     "code": "BR4-PED", "description": "Child health and immunisation advice"},
+    {"id": "demo-dp-br4-ortho", "branch_id": "demo-br-004", "name": "Orthopedics",
+     "code": "BR4-ORTHO", "description": "Bone, joint and plaster clinic"},
 ]
 
 
@@ -159,6 +246,30 @@ DEMO_ROOMS = [
      "department_id": "demo-dp-br2-gyn", "name": "Chamber 102", "code": "BR2-102",
      "room_type": "consultation", "capacity": 1,
      "description": "Gynae chamber"},
+    {"id": "demo-rm-br2-201", "branch_id": "demo-br-002", "floor_id": "demo-fl-br2-1",
+     "department_id": "demo-dp-br2-ortho", "name": "Chamber 201", "code": "BR2-201",
+     "room_type": "consultation", "capacity": 1,
+     "description": "Orthopaedic chamber and plaster room"},
+    {"id": "demo-rm-br3-101", "branch_id": "demo-br-003", "floor_id": "demo-fl-br3-0",
+     "department_id": "demo-dp-br3-med", "name": "Chamber 101", "code": "BR3-101",
+     "room_type": "consultation", "capacity": 1,
+     "description": "General medicine chamber, morning and afternoon shifts"},
+    {"id": "demo-rm-br3-102", "branch_id": "demo-br-003", "floor_id": "demo-fl-br3-0",
+     "department_id": "demo-dp-br3-med", "name": "Chamber 102", "code": "BR3-102",
+     "room_type": "consultation", "capacity": 1,
+     "description": "Evening general medicine chamber"},
+    {"id": "demo-rm-br3-201", "branch_id": "demo-br-003", "floor_id": "demo-fl-br3-1",
+     "department_id": "demo-dp-br3-card", "name": "Chamber 201", "code": "BR3-201",
+     "room_type": "consultation", "capacity": 1,
+     "description": "Cardiology chamber with ECG machine"},
+    {"id": "demo-rm-br4-101", "branch_id": "demo-br-004", "floor_id": "demo-fl-br4-0",
+     "department_id": "demo-dp-br4-ped", "name": "Chamber 101", "code": "BR4-101",
+     "room_type": "consultation", "capacity": 1,
+     "description": "Paediatric chamber with a child-friendly waiting area"},
+    {"id": "demo-rm-br4-201", "branch_id": "demo-br-004", "floor_id": "demo-fl-br4-1",
+     "department_id": "demo-dp-br4-ortho", "name": "Chamber 201", "code": "BR4-201",
+     "room_type": "consultation", "capacity": 1,
+     "description": "Orthopaedic chamber next to the plaster room"},
 ]
 
 # --- Public queue displays (MP-35 / MP-38 / MD-01, MD-12, MD-17) --------------
@@ -199,6 +310,22 @@ DEMO_DISPLAYS = [
         "show_estimated_wait": True,
         "show_waiting_count": True,
     },
+    {
+        # A second branch's board: the demonstration has to show that a board is
+        # branch configuration, not a global setting.
+        "id": "demo-disp-br2-main",
+        "branch_id": "demo-br-002",
+        "name": "Dhanmondi Waiting Lounge",
+        "code": "br2-lounge",
+        "language": "bn",
+        "scope_type": "branch",
+        "department_id": None,
+        "room_id": None,
+        "footer_text": "আপনার টোকেন সঙ্গে রাখুন",
+        "show_room": True,
+        "show_estimated_wait": False,
+        "show_waiting_count": True,
+    },
 ]
 
 
@@ -226,48 +353,190 @@ DEMO_SPECIALTIES = [
 
 # **Named people, not role labels.**  A demo that shows "Org Admin" as a person's
 # name fails the first question a reviewer asks — *who is this?*  Each account keeps
-# its stable username (documented in the demo credentials file) and gains a
-# fictional Bangladeshi name, a mobile in the same synthetic block as the doctors',
-# and the locale the persona would actually read.  The doctor account holds the name
-# of the doctor it is assigned to (``demo-dr-002``), because the clinic's own staff
-# list is one place where two different names for one person would be a defect.
+# its stable username (documented in the demo guide) and carries a fictional
+# Bangladeshi name, a mobile in the same synthetic block as the doctors', and the
+# locale the persona would actually read.
+#
+# The table is the whole role map in one place:
+#
+# * **Head office** — the platform administrator (``super_admin``), the
+#   organisation administrator (``org_admin``, org-wide by the role matrix) and the
+#   head of hospital operations, also ``org_admin``: the matrix has no separate
+#   "HQ administrator" role, so HQ oversight is expressed with the only org-wide
+#   administrative role that exists rather than by inventing one.
+# * **Each operating branch** — a ``branch_admin``, a ``receptionist`` and a
+#   medical ``assistant``.  ``branch_admin`` is branch-scoped by the auth layer
+#   (``common.auth.branch_accessible``), which is exactly what a branch manager is.
+# * **Every doctor** — one ``doctor`` account, displayed under that doctor's own
+#   name (two names for one person would be a defect), scoped to that doctor
+#   through ``staff_doctor_assignments``.
+#
+# The historical six accounts (``admin``, ``org_admin``, ``br_admin``,
+# ``receptionist``, ``doctor``, ``assistant``) are preserved with their usernames
+# and are the head-office and main-branch personas, so the documented demo logins
+# keep working.
 DEMO_STAFF = [
+    # --- Head office: organisation-wide administration and oversight -----------
     {"username": "admin", "role": "super_admin",
-     "display_name": "Md. Shafiqur Rahman", "mobile": "01711000101", "locale": "en"},
+     "display_name": "Md. Shafiqur Rahman", "mobile": "01711000101", "locale": "en",
+     "branch_id": HQ_BRANCH_ID},
     {"username": "org_admin", "role": "org_admin",
-     "display_name": "Nusrat Jahan Chowdhury", "mobile": "01711000102", "locale": "bn"},
+     "display_name": "Nusrat Jahan Chowdhury", "mobile": "01711000102", "locale": "bn",
+     "branch_id": HQ_BRANCH_ID},
+    {"username": "hq_admin", "role": "org_admin",
+     "display_name": "Farhana Rashid", "mobile": "01711000103", "locale": "en",
+     "branch_id": HQ_BRANCH_ID},
+    # --- Main Branch (Gulshan) -------------------------------------------------
     {"username": "br_admin", "role": "branch_admin",
-     "display_name": "Md. Tanvir Hasan", "mobile": "01711000103", "locale": "bn"},
+     "display_name": "Md. Tanvir Hasan", "mobile": "01711000104", "locale": "bn",
+     "branch_id": "demo-br-001"},
     {"username": "receptionist", "role": "receptionist",
-     "display_name": "Sabina Akter", "mobile": "01711000104", "locale": "bn"},
-    {"username": "doctor", "role": "doctor",
-     "display_name": "Dr. Kamal Hossain", "mobile": "01711000105", "locale": "en"},
+     "display_name": "Sabina Akter", "mobile": "01711000105", "locale": "bn",
+     "branch_id": "demo-br-001"},
     {"username": "assistant", "role": "assistant",
-     "display_name": "Rakibul Islam", "mobile": "01711000106", "locale": "bn"},
+     "display_name": "Rakibul Islam", "mobile": "01711000106", "locale": "bn",
+     "branch_id": "demo-br-001", "doctor_id": "demo-dr-002"},
+    # --- Dhanmondi Branch ------------------------------------------------------
+    {"username": "dhanmondi_admin", "role": "branch_admin",
+     "display_name": "Shahidul Alam", "mobile": "01711000107", "locale": "bn",
+     "branch_id": "demo-br-002"},
+    {"username": "dhanmondi_reception", "role": "receptionist",
+     "display_name": "Ayesha Siddika", "mobile": "01711000108", "locale": "bn",
+     "branch_id": "demo-br-002"},
+    {"username": "dhanmondi_assistant", "role": "assistant",
+     "display_name": "Md. Jashim Uddin", "mobile": "01711000109", "locale": "bn",
+     "branch_id": "demo-br-002", "doctor_id": "demo-dr-004"},
+    # --- Uttara Branch ---------------------------------------------------------
+    {"username": "uttara_admin", "role": "branch_admin",
+     "display_name": "Kazi Nazrul Islam", "mobile": "01711000110", "locale": "bn",
+     "branch_id": "demo-br-003"},
+    {"username": "uttara_reception", "role": "receptionist",
+     "display_name": "Sumaiya Islam", "mobile": "01711000111", "locale": "bn",
+     "branch_id": "demo-br-003"},
+    {"username": "uttara_assistant", "role": "assistant",
+     "display_name": "Tanjina Akter", "mobile": "01711000112", "locale": "bn",
+     "branch_id": "demo-br-003", "doctor_id": "demo-dr-011"},
+    # --- Chattogram Branch -----------------------------------------------------
+    {"username": "chattogram_admin", "role": "branch_admin",
+     "display_name": "A.K.M. Rafiqul Islam", "mobile": "01711000113", "locale": "bn",
+     "branch_id": "demo-br-004"},
+    {"username": "chattogram_reception", "role": "receptionist",
+     "display_name": "Moushumi Chowdhury", "mobile": "01711000114", "locale": "bn",
+     "branch_id": "demo-br-004"},
+    {"username": "chattogram_assistant", "role": "assistant",
+     "display_name": "Md. Imran Hossain", "mobile": "01711000115", "locale": "bn",
+     "branch_id": "demo-br-004", "doctor_id": "demo-dr-013"},
+    # --- One doctor login per doctor (username → the doctor it belongs to) -----
+    {"username": "dr_fatima", "role": "doctor", "doctor_id": "demo-dr-001",
+     "display_name": "Dr. Fatima Begum", "mobile": "01711000116", "locale": "bn",
+     "branch_id": "demo-br-001"},
+    {"username": "doctor", "role": "doctor", "doctor_id": "demo-dr-002",
+     "display_name": "Dr. Kamal Hossain", "mobile": "01711000117", "locale": "en",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_shahnaz", "role": "doctor", "doctor_id": "demo-dr-003",
+     "display_name": "Dr. Shahnaz Rahman", "mobile": "01711000118", "locale": "bn",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_anwar", "role": "doctor", "doctor_id": "demo-dr-004",
+     "display_name": "Dr. Anwar Hossain", "mobile": "01711000119", "locale": "bn",
+     "branch_id": "demo-br-002"},
+    {"username": "dr_salma", "role": "doctor", "doctor_id": "demo-dr-005",
+     "display_name": "Dr. Salma Khatun", "mobile": "01711000120", "locale": "bn",
+     "branch_id": "demo-br-002"},
+    {"username": "dr_mizanur", "role": "doctor", "doctor_id": "demo-dr-006",
+     "display_name": "Dr. Mizanur Rahman", "mobile": "01711000121", "locale": "bn",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_nasrin", "role": "doctor", "doctor_id": "demo-dr-007",
+     "display_name": "Dr. Nasrin Akter", "mobile": "01711000122", "locale": "bn",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_subrata", "role": "doctor", "doctor_id": "demo-dr-008",
+     "display_name": "Dr. Subrata Kumar Das", "mobile": "01711000123", "locale": "en",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_sabrina", "role": "doctor", "doctor_id": "demo-dr-009",
+     "display_name": "Dr. Sabrina Chowdhury", "mobile": "01711000124", "locale": "bn",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_tanvir", "role": "doctor", "doctor_id": "demo-dr-010",
+     "display_name": "Dr. Tanvir Ahmed", "mobile": "01711000125", "locale": "en",
+     "branch_id": "demo-br-001"},
+    {"username": "dr_farhana", "role": "doctor", "doctor_id": "demo-dr-011",
+     "display_name": "Dr. Farhana Yasmin", "mobile": "01711000126", "locale": "bn",
+     "branch_id": "demo-br-003"},
+    {"username": "dr_rezaul", "role": "doctor", "doctor_id": "demo-dr-012",
+     "display_name": "Dr. Rezaul Karim", "mobile": "01711000127", "locale": "bn",
+     "branch_id": "demo-br-003"},
+    {"username": "dr_ayesha", "role": "doctor", "doctor_id": "demo-dr-013",
+     "display_name": "Dr. Ayesha Siddika", "mobile": "01711000128", "locale": "bn",
+     "branch_id": "demo-br-004"},
+    {"username": "dr_absar", "role": "doctor", "doctor_id": "demo-dr-014",
+     "display_name": "Dr. Nurul Absar", "mobile": "01711000129", "locale": "bn",
+     "branch_id": "demo-br-004"},
 ]
 
 #: Staff → doctor assignments the demo needs (PO-RBAC-01).  ``common.auth``
 #: derives doctor scope from ``staff_doctor_assignments`` and, once that table
 #: exists, refuses the legacy ``staff_users.doctor_id`` fallback — so without
-#: these rows the seeded doctor account sees no queue at all.  Exactly one
-#: doctor per account: the seed grants nothing beyond the demo path (MP-05).
-DEMO_STAFF_DOCTOR_ASSIGNMENTS = [
-    {"username": "doctor", "doctor_id": "demo-dr-002"},
-    {"username": "assistant", "doctor_id": "demo-dr-002"},
-]
+#: these rows a doctor or assistant account reaches no queue at all.  The rows are
+#: **derived** from :data:`DEMO_STAFF` (one active assignment per account that
+#: names a ``doctor_id``), so a new doctor cannot be added without its scope.
+def _staff_doctor_assignments():
+    return [{"username": s["username"], "doctor_id": s["doctor_id"]}
+            for s in DEMO_STAFF if s.get("doctor_id")]
+
+
+DEMO_STAFF_DOCTOR_ASSIGNMENTS = _staff_doctor_assignments()
 
 
 # Demo staff passwords are NOT stored in this repository.  Each account's
 # password is read from AMSDP_DEMO_PASSWORD_<USERNAME> (for example
 # AMSDP_DEMO_PASSWORD_ADMIN) and falls back to a single shared
-# AMSDP_DEMO_PASSWORD.  Put them in the gitignored .env file — see
-# .env.example — and run this script through _tools/init_demo_env.sh.
+# AMSDP_DEMO_PASSWORD — which is how one demonstration password is applied to
+# every seeded account.  Put it in the gitignored .env file — see .env.example —
+# and run this script through _tools/init_demo_env.sh.
+
+#: Values that are an instruction to replace, not a password.  ``.env.example``
+#: ships ``replace-me`` so that a forgotten edit is visible; without this guard the
+#: seed hashed that placeholder verbatim and produced accounts whose "password" is
+#: printed in the repository — a demo that looks seeded and cannot be signed into
+#: safely.
+PLACEHOLDER_PASSWORDS = frozenset({
+    "replace-me", "replace_me", "replaceme", "changeme", "change-me", "change_me",
+    "placeholder", "your-password-here", "password", "secret", "todo",
+})
+
+#: Shortest password the seed will hash.  This is not a product policy: it is the
+#: floor below which a "demonstration password" is not a credential at all.
+MIN_DEMO_PASSWORD_LENGTH = 8
 
 
 def _configured_password(username: str):
-    """Return the configured demo password for an account, or None when unset."""
-    return (os.environ.get(f"AMSDP_DEMO_PASSWORD_{username.upper()}")
-            or os.environ.get("AMSDP_DEMO_PASSWORD"))
+    """Return the configured demo password for an account, or None when unset.
+
+    Refuses — with the same loud, secret-free ``SystemExit`` as a missing value — a
+    placeholder or a value shorter than :data:`MIN_DEMO_PASSWORD_LENGTH`.  The check
+    lives here, in the one place both the create path and the re-hash path read, so
+    neither can store a placeholder.
+    """
+    value = (os.environ.get(f"AMSDP_DEMO_PASSWORD_{username.upper()}")
+             or os.environ.get("AMSDP_DEMO_PASSWORD"))
+    if value is None or value == "":
+        return None
+    if value.strip().lower() in PLACEHOLDER_PASSWORDS:
+        sys.exit(
+            f"ERROR: the demo password configured for staff account '{username}' "
+            "is a placeholder, not a credential.\n"
+            "       Set AMSDP_DEMO_PASSWORD (or "
+            f"AMSDP_DEMO_PASSWORD_{username.upper()}) in the gitignored .env file "
+            "to a real demonstration password.\n"
+            "       Nothing was written."
+        )
+    if len(value) < MIN_DEMO_PASSWORD_LENGTH:
+        sys.exit(
+            f"ERROR: the demo password configured for staff account '{username}' is "
+            f"shorter than {MIN_DEMO_PASSWORD_LENGTH} characters.\n"
+            "       Set a real demonstration password in the gitignored .env file "
+            "(see .env.example).\n"
+            "       Nothing was written."
+        )
+    return value
 
 
 def _demo_password(username: str) -> str:
@@ -302,7 +571,7 @@ DEMO_DOCTORS = [
      "speciality": "Orthopedics", "qualification": "MBBS, MS (Ortho)",
      "registration_number": "BMDC-A-39902", "bmdc_verification_status": "verified",
      "consultation_fee": 1000.0, "specialty_ids": ["demo-sp-ortho"],
-     "branch_id": "demo-br-002", "room_id": "demo-rm-br2-101"},
+     "branch_id": "demo-br-002", "room_id": "demo-rm-br2-201"},
     {"id": "demo-dr-005", "name": "Dr. Salma Khatun", "mobile": "01711111115",
      "speciality": "Gynecology", "qualification": "MBBS, FCPS (OBGYN)",
      "registration_number": "BMDC-A-42661", "bmdc_verification_status": "verified",
@@ -334,6 +603,28 @@ DEMO_DOCTORS = [
      "registration_number": "BMDC-A-43760", "bmdc_verification_status": "pending_verification",
      "consultation_fee": 1000.0, "specialty_ids": ["demo-sp-card"],
      "branch_id": "demo-br-001", "room_id": "demo-rm-br1-201"},
+    # --- Uttara Branch (demo-br-003) ------------------------------------------
+    {"id": "demo-dr-011", "name": "Dr. Farhana Yasmin", "mobile": "01711111121",
+     "speciality": "General Medicine", "qualification": "MBBS, FCPS (Medicine)",
+     "registration_number": "BMDC-A-51248", "bmdc_verification_status": "verified",
+     "consultation_fee": 800.0, "specialty_ids": ["demo-sp-med"],
+     "branch_id": "demo-br-003", "room_id": "demo-rm-br3-101"},
+    {"id": "demo-dr-012", "name": "Dr. Rezaul Karim", "mobile": "01711111122",
+     "speciality": "Cardiology", "qualification": "MBBS, MD (Cardiology)",
+     "registration_number": "BMDC-A-52877", "bmdc_verification_status": "verified",
+     "consultation_fee": 1200.0, "specialty_ids": ["demo-sp-card"],
+     "branch_id": "demo-br-003", "room_id": "demo-rm-br3-201"},
+    # --- Chattogram Branch (demo-br-004) --------------------------------------
+    {"id": "demo-dr-013", "name": "Dr. Ayesha Siddika", "mobile": "01711111123",
+     "speciality": "Pediatrics", "qualification": "MBBS, DCH",
+     "registration_number": "BMDC-A-53901", "bmdc_verification_status": "verified",
+     "consultation_fee": 700.0, "specialty_ids": ["demo-sp-ped"],
+     "branch_id": "demo-br-004", "room_id": "demo-rm-br4-101"},
+    {"id": "demo-dr-014", "name": "Dr. Nurul Absar", "mobile": "01711111124",
+     "speciality": "Orthopedics", "qualification": "MBBS, MS (Ortho)",
+     "registration_number": "BMDC-A-54662", "bmdc_verification_status": "verified",
+     "consultation_fee": 1000.0, "specialty_ids": ["demo-sp-ortho"],
+     "branch_id": "demo-br-004", "room_id": "demo-rm-br4-201"},
 ]
 
 
@@ -438,116 +729,255 @@ DEMO_PATIENTS = [
      "address": "Sadar Ghat, Barishal"},
     {"name": "Peter Gomes", "mobile": "01811220040", "sex": "male", "dob": "1981-08-07", "age": None,
      "address": "Tejgaon, Dhaka"},
+    # --- The wider catchment: Chattogram, Sylhet, Rajshahi divisions ------------
+    {"name": "Md. Ismail Hossain", "mobile": "01811220041", "sex": "male", "dob": None, "age": 47,
+     "address": "Kazir Dewri, Chattogram"},
+    {"name": "Nasima Begum", "mobile": "01811220042", "sex": "female", "dob": None, "age": 58,
+     "address": "Rayer Bazar, Dhaka"},
+    {"name": "Ashraf Ali", "mobile": "01811220043", "sex": "male", "dob": "1953-01-22", "age": None,
+     "address": "Sadar Road, Rangpur"},
+    {"name": "Shahana Parvin", "mobile": "01811220044", "sex": "female", "dob": None, "age": 24,
+     "address": "Badda, Dhaka"},
+    {"name": "Sumon Barua", "mobile": "01811220045", "sex": "male", "dob": None, "age": 33,
+     "address": "Rangamati Sadar, Rangamati"},
+    {"name": "Joya Rani Das", "mobile": "01811220046", "sex": "female", "dob": None, "age": 41,
+     "address": "Kalibari, Mymensingh"},
+    {"name": "Rehana Begum", "mobile": "01811220047", "sex": "female", "dob": None, "age": 66,
+     "address": "Kotwali, Cumilla"},
+    {"name": "Arif Mahmud", "mobile": "01811220048", "sex": "male", "dob": None, "age": 19,
+     "address": "Uttara Sector 3, Dhaka"},
+    # --- More children, because a paediatric chamber must not look empty --------
+    {"name": "Nafisa Akter", "mobile": "01811220049", "sex": "female", "dob": None, "age": 11,
+     "address": "Mirpur Section 2, Dhaka"},
+    {"name": "Tahmid Hasan", "mobile": "01811220050", "sex": "male", "dob": None, "age": 4,
+     "address": "Mohammadpur, Dhaka"},
+    {"name": "Imran Kabir", "mobile": "01811220059", "sex": "male", "dob": None, "age": 9,
+     "address": "Chandgaon, Chattogram"},
+    # --- Older patients and the rest of the catchment --------------------------
+    {"name": "Abdur Rashid", "mobile": "01811220051", "sex": "male", "dob": None, "age": 63,
+     "address": "Shibganj, Chapainawabganj"},
+    {"name": "Christina Rozario", "mobile": "01811220052", "sex": "female", "dob": None, "age": 37,
+     "address": "Luxmibazar, Dhaka"},
+    {"name": "Mamunur Rashid", "mobile": "01811220053", "sex": "male", "dob": None, "age": 29,
+     "address": "Feni Sadar, Feni"},
+    {"name": "Salma Parvin", "mobile": "01811220054", "sex": "female", "dob": None, "age": 50,
+     "address": "Sreepur, Gazipur"},
+    {"name": "Jahangir Alam", "mobile": "01811220055", "sex": "male", "dob": None, "age": 45,
+     "address": "Satkhira Sadar, Satkhira"},
+    {"name": "Kulsum Begum", "mobile": "01811220056", "sex": "female", "dob": None, "age": 80,
+     "address": "Bhola Sadar, Bhola"},
+    {"name": "Rashed Khan", "mobile": "01811220057", "sex": "male", "dob": None, "age": 26,
+     "address": "Narsingdi Sadar, Narsingdi"},
+    {"name": "Tania Sultana", "mobile": "01811220058", "sex": "female", "dob": None, "age": 21,
+     "address": "Savar, Dhaka"},
+    {"name": "Shanta Rani Saha", "mobile": "01811220060", "sex": "female", "dob": None, "age": 22,
+     "address": "Kotwali, Rajshahi"},
 ]
 
 
 # --- Schedules ---------------------------------------------------------------
-# Weekday clinics only: Friday is the weekly holiday in Bangladesh and Saturday
-# is a half day, so no chamber publishes slots then.  The generator below still
-# creates a few off-template phone bookings on those days, because that is
-# exactly what a real reception desk does.
+# Chambers follow a real Bangladeshi out-patient week: Friday is the weekly
+# holiday, so no branch publishes a daytime clinic then — but the **evening
+# chamber** (19:00–23:00) does run on Friday at two branches, because that is when
+# private practice in Bangladesh is busiest and because a demo must show a live
+# board whichever day it is started on.  Saturday is a working day here, not a
+# weekend, so it carries clinics too.
+#
+# Every template names the chamber its sessions use.  ``slot_templates`` holds only
+# the product's own fields (``common/slots.normalise_template`` reads those); the
+# room is seed-side metadata that becomes ``DoctorBranch.room_id`` and each
+# appointment's chamber snapshot.
 DEMO_SCHEDULE_TEMPLATES = [
-    {"doctor_id": "demo-dr-001", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-001", "doctor_id": "demo-dr-001", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-201", "appointment_model": "time_slot",
      "slot_templates": [
          {"day_of_week": 0, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 2, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-002", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-002", "doctor_id": "demo-dr-002", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-101", "appointment_model": "time_slot",
      "slot_templates": [
-         {"day_of_week": 0, "start_time": "09:00", "end_time": "14:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+         # The flagship doctor persona (username ``doctor``): a popular consultant
+         # who really does run a daily chamber, including the Friday evening one.
+         # It is deliberate — whichever day the demonstration is given, the
+         # doctor's own login lands on a live board rather than an empty one.
+         {"day_of_week": 0, "start_time": "09:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 1, "start_time": "14:00", "end_time": "18:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 2, "start_time": "09:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 3, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 4, "start_time": "19:00", "end_time": "22:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 5, "start_time": "09:00", "end_time": "12:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 6, "start_time": "10:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-003", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-003", "doctor_id": "demo-dr-003", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-202", "appointment_model": "time_slot",
      "slot_templates": [
          {"day_of_week": 0, "start_time": "10:00", "end_time": "14:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 3, "start_time": "10:00", "end_time": "14:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-004", "branch_id": "demo-br-002",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-004", "doctor_id": "demo-dr-004", "branch_id": "demo-br-002",
+     "room_id": "demo-rm-br2-201", "appointment_model": "time_slot",
      "slot_templates": [
          {"day_of_week": 0, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 3},
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 2, "start_time": "15:00", "end_time": "19:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-005", "branch_id": "demo-br-002",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-005", "doctor_id": "demo-dr-005", "branch_id": "demo-br-002",
+     "room_id": "demo-rm-br2-102", "appointment_model": "time_slot",
      "slot_templates": [
          {"day_of_week": 0, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 3},
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 1, "start_time": "10:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-006", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    # The doctor who works at two branches: the same person, two chambers, two
+    # rooms — which is why an appointment's chamber is resolved from its *session*.
+    {"id": "sched-demo-dr-006", "doctor_id": "demo-dr-006", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-102", "appointment_model": "time_slot",
      "slot_templates": [
-         # The programme asks for a 7:00–11:00 PM evening chamber (19:00–23:00),
-         # and a Bangladeshi private hospital's evening clinic is where the
-         # after-work patients are — so one session runs exactly that window.
-         {"day_of_week": 6, "start_time": "19:00", "end_time": "23:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
-         {"day_of_week": 1, "start_time": "09:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
-         {"day_of_week": 2, "start_time": "17:00", "end_time": "21:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+         {"day_of_week": 1, "start_time": "17:00", "end_time": "21:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         # 19:00-23:00: the evening window the programme names explicitly.
+         {"day_of_week": 5, "start_time": "19:00", "end_time": "23:00",
+          "slot_duration_minutes": 15, "max_patients": 2},
      ]},
-    {"doctor_id": "demo-dr-007", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-006-br2", "doctor_id": "demo-dr-006", "branch_id": "demo-br-002",
+     "room_id": "demo-rm-br2-101", "appointment_model": "time_slot",
+     "slot_templates": [
+         {"day_of_week": 0, "start_time": "09:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+     ]},
+    {"id": "sched-demo-dr-007", "doctor_id": "demo-dr-007", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-204", "appointment_model": "time_slot",
      "slot_templates": [
          {"day_of_week": 1, "start_time": "10:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 2, "start_time": "10:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-008", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-008", "doctor_id": "demo-dr-008", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-203", "appointment_model": "time_slot",
      "slot_templates": [
-         {"day_of_week": 6, "start_time": "10:00", "end_time": "13:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+         {"day_of_week": 5, "start_time": "10:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 3, "start_time": "16:00", "end_time": "20:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-009", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-009", "doctor_id": "demo-dr-009", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-204", "appointment_model": "time_slot",
      "slot_templates": [
-         {"day_of_week": 0, "start_time": "15:00", "end_time": "19:00",
-          "slot_duration_minutes": 15, "max_patients": 3},
-         {"day_of_week": 2, "start_time": "15:00", "end_time": "19:00",
-          "slot_duration_minutes": 15, "max_patients": 3},
+         {"day_of_week": 6, "start_time": "15:00", "end_time": "19:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 1, "start_time": "15:00", "end_time": "19:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
-    {"doctor_id": "demo-dr-010", "branch_id": "demo-br-001",
-     "appointment_model": "time_slot",
+    {"id": "sched-demo-dr-010", "doctor_id": "demo-dr-010", "branch_id": "demo-br-001",
+     "room_id": "demo-rm-br1-102", "appointment_model": "time_slot",
      "slot_templates": [
-         {"day_of_week": 1, "start_time": "09:00", "end_time": "12:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+         {"day_of_week": 0, "start_time": "09:00", "end_time": "12:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
          {"day_of_week": 3, "start_time": "09:00", "end_time": "12:00",
-          "slot_duration_minutes": 15, "max_patients": 4},
+          "slot_duration_minutes": 15, "max_patients": 1},
+     ]},
+    {"id": "sched-demo-dr-011", "doctor_id": "demo-dr-011", "branch_id": "demo-br-003",
+     "room_id": "demo-rm-br3-101", "appointment_model": "time_slot",
+     "slot_templates": [
+         {"day_of_week": 6, "start_time": "09:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 1, "start_time": "09:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+     ]},
+    {"id": "sched-demo-dr-012", "doctor_id": "demo-dr-012", "branch_id": "demo-br-003",
+     "room_id": "demo-rm-br3-201", "appointment_model": "time_slot",
+     "slot_templates": [
+         {"day_of_week": 2, "start_time": "19:00", "end_time": "23:00",
+          "slot_duration_minutes": 20, "max_patients": 1},
+         {"day_of_week": 5, "start_time": "19:00", "end_time": "23:00",
+          "slot_duration_minutes": 20, "max_patients": 1},
+         # Friday evening clinic: the weekly holiday still has its evening chamber.
+         {"day_of_week": 4, "start_time": "19:00", "end_time": "23:00",
+          "slot_duration_minutes": 20, "max_patients": 1},
+     ]},
+    {"id": "sched-demo-dr-013", "doctor_id": "demo-dr-013", "branch_id": "demo-br-004",
+     "room_id": "demo-rm-br4-101", "appointment_model": "time_slot",
+     "slot_templates": [
+         {"day_of_week": 6, "start_time": "10:00", "end_time": "14:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 2, "start_time": "10:00", "end_time": "14:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 4, "start_time": "16:00", "end_time": "20:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+     ]},
+    {"id": "sched-demo-dr-014", "doctor_id": "demo-dr-014", "branch_id": "demo-br-004",
+     "room_id": "demo-rm-br4-201", "appointment_model": "time_slot",
+     "slot_templates": [
+         {"day_of_week": 0, "start_time": "16:00", "end_time": "20:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
+         {"day_of_week": 3, "start_time": "10:00", "end_time": "13:00",
+          "slot_duration_minutes": 15, "max_patients": 1},
      ]},
 ]
 
 
 # --- Appointment plan --------------------------------------------------------
-# A chamber's board is a *week*, not a single day: yesterday's completed visits,
-# today's live queue and the rest of the week's confirmed bookings.  The plan is
-# generated from the templates above on every run, from a fixed seed, so the
-# demo shows a realistic board whatever day it is run on — and never a stale one.
-DEMO_DAY_PROFILES = [
-    (-3, ["COMPLETED", "COMPLETED", "COMPLETED", "NO_SHOW", "COMPLETED", "CANCELLED"]),
-    (-2, ["COMPLETED", "COMPLETED", "CANCELLED", "COMPLETED", "NO_SHOW"]),
-    (-1, ["COMPLETED", "COMPLETED", "COMPLETED", "COMPLETED", "NO_SHOW", "CANCELLED"]),
-    (0, ["COMPLETED", "IN_CONSULTATION", "CHECKED_IN", "IN_QUEUE", "CONFIRMED",
-         "CONFIRMED", "BOOKED", "AWAITING_CONFIRMATION", "CANCELLED"]),
-    (1, ["CONFIRMED", "CONFIRMED", "BOOKED", "BOOKED", "AWAITING_CONFIRMATION"]),
-    (2, ["CONFIRMED", "BOOKED", "BOOKED", "AWAITING_CONFIRMATION"]),
-    (3, ["BOOKED", "BOOKED", "CONFIRMED"]),
-]
+# The programme's demonstration scenario is **ninety calendar days** of
+# appointments across every doctor and branch: 89 past days so the reports and
+# dashboards have history, today so the board is live, and a 7-day booking horizon
+# so the reception desk always has somewhere to book into.  The window rolls with
+# the facility's operational day, so a re-seed never leaves a stale board.
+DEMO_HISTORY_DAYS = 89
+DEMO_HORIZON_DAYS = 7
+DEMO_WINDOW_DAYS = DEMO_HISTORY_DAYS + 1 + DEMO_HORIZON_DAYS      # 97 calendar days
+
+#: How many patients one clinic session on one day may hold: the generator draws a
+#: count between these bounds (bounded again by the number of published slots), so
+#: an empty chamber and a busy one both appear.
+DEMO_SESSION_FILL = (2, 5)
+
+#: Status mix for a day that has already happened: mostly completed visits, with
+#: the no-shows and cancellations a front desk genuinely counts.
+DEMO_STATUS_MIX_PAST = {"COMPLETED": 78, "NO_SHOW": 12, "CANCELLED": 10}
+
+#: Status mix for the rest of today's appointments, after the ladder below.
+DEMO_STATUS_MIX_TODAY = {"CONFIRMED": 30, "BOOKED": 25, "AWAITING_CONFIRMATION": 20,
+                         "NO_SHOW": 10, "CANCELLED": 15}
+
+#: Status mix for a future day: nothing has happened yet, so no clinical outcome.
+DEMO_STATUS_MIX_FUTURE = {"CONFIRMED": 45, "BOOKED": 30,
+                          "AWAITING_CONFIRMATION": 20, "RESCHEDULED": 5}
+
+#: The first four appointments of **every** doctor's day, in the order they happen:
+#: one visit finished, one patient in the chair, one patient waiting and one already
+#: checked in at the desk.  This is what makes each doctor's own screen show the
+#: whole workflow — and each of those four owns a queue entry, so the queue and the
+#: appointment never disagree about what happened.
+DEMO_TODAY_LADDER = ("COMPLETED", "IN_CONSULTATION", "IN_QUEUE", "CHECKED_IN")
+
+#: The queue status that belongs to each of the ladder's appointment statuses.
+QUEUE_STATUS_BY_APPOINTMENT = {
+    "COMPLETED": "completed",
+    "IN_CONSULTATION": "in_consultation",
+    "IN_QUEUE": "waiting",
+    "CHECKED_IN": "called",
+}
+
+#: Queue states the demonstration must be able to show.  Asserted by the plan
+#: tests and reported by the dataset report; ``cancelled`` is an appointment
+#: cancelled *after* check-in, which is how a front desk really produces it.
+DEMO_QUEUE_STATES_REQUIRED = ("waiting", "called", "skipped", "in_consultation",
+                              "completed", "cancelled")
 
 #: Booking channel per status — reception books face to face, the portal and the
 #: phone leave different traces in the log.
@@ -555,128 +985,320 @@ DEMO_SOURCE_BY_STATUS = {
     "COMPLETED": "reception", "NO_SHOW": "reception", "CANCELLED": "phone",
     "CHECKED_IN": "reception", "IN_CONSULTATION": "reception",
     "IN_QUEUE": "reception", "CONFIRMED": "phone", "BOOKED": "portal",
-    "AWAITING_CONFIRMATION": "portal",
+    "AWAITING_CONFIRMATION": "portal", "RESCHEDULED": "phone",
 }
-
-#: Used when a date has no published template (weekend phone bookings, which the
-#: appointment API also accepts at capacity 1 — see the calendar's "O-R" note).
-OFF_TEMPLATE_TIMES = ["10:00", "10:30", "11:00", "11:30", "12:00", "16:00", "16:30"]
 
 
 def _minutes(hhmm):
     return int(hhmm[:2]) * 60 + int(hhmm[3:5])
 
 
+def _schedule_entries(doctor_id=None, branch_id=None):
+    """The seed's schedule templates, optionally narrowed to one doctor/branch."""
+    return [t for t in DEMO_SCHEDULE_TEMPLATES
+            if (doctor_id is None or t["doctor_id"] == doctor_id)
+            and (branch_id is None or t["branch_id"] == branch_id)]
+
+
+def _sessions_on(doctor_id, day):
+    """Every clinic session *doctor_id* holds on *day*, in time order.
+
+    Returns ``[{schedule_id, branch_id, room_id, start_time, end_time,
+    slot_duration_minutes, max_patients}]``.  The list is empty on a day the doctor
+    does not work — and an appointment is **only ever generated for a session that
+    exists**, so no booking lands outside published availability.
+    """
+    sessions = []
+    for entry in _schedule_entries(doctor_id=doctor_id):
+        for template in entry["slot_templates"]:
+            if template["day_of_week"] != day.weekday():
+                continue
+            sessions.append({
+                "schedule_id": entry["id"],
+                "branch_id": entry["branch_id"],
+                "room_id": entry["room_id"],
+                "start_time": template["start_time"],
+                "end_time": template["end_time"],
+                "slot_duration_minutes": template.get("slot_duration_minutes", 15),
+                "max_patients": template.get("max_patients", 1),
+            })
+    return sorted(sessions, key=lambda s: (s["start_time"], s["branch_id"]))
+
+
+def _session_slots(session):
+    """Published slot start times inside one session (``HH:MM``)."""
+    step = session["slot_duration_minutes"]
+    return [f"{minute // 60:02d}:{minute % 60:02d}"
+            for minute in range(_minutes(session["start_time"]),
+                                _minutes(session["end_time"]), step)]
+
+
 def _slot_times(doctor_id, day):
     """Published slot start times for one doctor on one date (possibly empty)."""
-    entry = next((t for t in DEMO_SCHEDULE_TEMPLATES if t["doctor_id"] == doctor_id), None)
-    if not entry:
-        return []
     times = []
-    for template in entry["slot_templates"]:
-        if template["day_of_week"] != day.weekday():
-            continue
-        step = template["slot_duration_minutes"]
-        for minute in range(_minutes(template["start_time"]), _minutes(template["end_time"]), step):
-            times.append(f"{minute // 60:02d}:{minute % 60:02d}")
+    for session in _sessions_on(doctor_id, day):
+        times.extend(_session_slots(session))
     return times
 
 
 def _doctor_room(doctor_id):
+    """The doctor's primary chamber."""
     return next(d["room_id"] for d in DEMO_DOCTORS if d["id"] == doctor_id)
 
 
 def _slot_capacity(doctor_id, day):
-    for template in next(
-            (t["slot_templates"] for t in DEMO_SCHEDULE_TEMPLATES
-             if t["doctor_id"] == doctor_id), []):
-        if template["day_of_week"] == day.weekday():
-            return template.get("max_patients", 4)
-    return 1
+    """Seats a slot holds for this doctor on this day (0 when not working)."""
+    sessions = _sessions_on(doctor_id, day)
+    return max((s["max_patients"] for s in sessions), default=0)
+
+
+def _day_rng(doctor_id, day, purpose):
+    """A deterministic generator for one (doctor, day, purpose).
+
+    Seeded by a *string*, so the draw does not depend on process state, dictionary
+    order or the order the caller visits doctors in: the same day generates the
+    same board whatever else the seed does, and changing one doctor's draw cannot
+    shift another's.
+    """
+    return random.Random(f"demo-{purpose}:{doctor_id}:{day.isoformat()}")
+
+
+def _weighted_statuses(rng, mix, count):
+    population = list(mix)
+    weights = [mix[status] for status in population]
+    return rng.choices(population, weights=weights, k=count)
 
 def plan_appointments(today):
-    """Build the demo week: one dict per appointment, deterministic for a date."""
-    rng = random.Random(20261116)
+    """Build the 97-day board: one dict per appointment, deterministic for a date.
+
+    Every appointment is derived from a *session the doctor actually publishes* on
+    that weekday, so nothing is booked outside availability, outside the doctor's
+    assigned branch, or into a room the session does not use.  The patient is drawn
+    from the demo population by a fixed stride (no patient is in two chambers at
+    the same time on the same day), and the five-digit serial is the order of the
+    day, which is also the source of the token.
+    """
     room_index = {r["id"]: r for r in DEMO_ROOMS}
     floor_index = {f["id"]: f for f in DEMO_FLOORS}
     dept_index = {d["id"]: d for d in DEMO_DEPARTMENTS}
-    doctors = [d["id"] for d in DEMO_DOCTORS]
     patients = [p["mobile"] for p in DEMO_PATIENTS]
     plan = []
-    patient_cursor = 0
+    #: (date, slot) -> patient indexes already booked at that moment, so one
+    #: patient is never in two chambers at the same time — a defect a reviewer
+    #: would spot immediately in a "today's board" view.
+    taken_at_slot = {}
 
-    for offset, statuses in DEMO_DAY_PROFILES:
+    for offset in range(-DEMO_HISTORY_DAYS, DEMO_HORIZON_DAYS + 1):
         day = today + timedelta(days=offset)
-        # (doctor_id, start_time) -> bookings placed, so no slot exceeds the
-        # template's max_patients.
-        used = {}
-        for index, status in enumerate(statuses):
-            for doctor_id in rng.sample(doctors, len(doctors)):
-                capacity = _slot_capacity(doctor_id, day)
-                for slot in (_slot_times(doctor_id, day) or OFF_TEMPLATE_TIMES):
-                    key = (doctor_id, slot)
-                    if used.get(key, 0) >= capacity:
-                        continue
-                    used[key] = used.get(key, 0) + 1
-                    room = room_index[_doctor_room(doctor_id)]
-                    plan.append({
-                        "id": f"demo-appt-{day.isoformat()}-{index:02d}",
-                        "date": day,
-                        "doctor_id": doctor_id,
-                        "branch_id": room["branch_id"],
-                        "start_time": slot,
-                        "status": status,
-                        "booking_source": DEMO_SOURCE_BY_STATUS.get(status, "reception"),
-                        "appointment_type": "scheduled",
-                        "patient_mobile": patients[patient_cursor % len(patients)],
-                        "room_id": room["id"],
-                        "room_name": room["name"],
-                        "floor_id": room["floor_id"],
-                        "floor_name": floor_index[room["floor_id"]]["name"],
-                        "department_id": room["department_id"],
-                        "department_name": dept_index[room["department_id"]]["name"],
-                    })
-                    patient_cursor += 1
-                    break
-                else:
+        for number, doctor in enumerate(DEMO_DOCTORS):
+            doctor_id = doctor["id"]
+            sessions = _sessions_on(doctor_id, day)
+            if not sessions:
+                continue
+
+            rng = _day_rng(doctor_id, day, "appt")
+            bookings = []
+            for session in sessions:
+                slots = _session_slots(session)
+                if not slots:
                     continue
-                break
+                low, high = DEMO_SESSION_FILL
+                wanted = rng.randint(low, high)
+                if offset == 0:
+                    # Today is the live board: give every doctor on duty enough
+                    # appointments for the workflow (and for the four ladder
+                    # states) even in a short chamber.
+                    wanted = max(wanted, min(len(slots), 6))
+                wanted = min(len(slots), wanted)
+                for slot in sorted(rng.sample(slots, wanted)):
+                    bookings.append((session, slot))
+            if not bookings:
+                continue
+
+            if offset < 0:
+                statuses = _weighted_statuses(rng, DEMO_STATUS_MIX_PAST, len(bookings))
+            elif offset > 0:
+                statuses = _weighted_statuses(rng, DEMO_STATUS_MIX_FUTURE, len(bookings))
+            else:
+                ladder = list(DEMO_TODAY_LADDER)[:len(bookings)]
+                rest = len(bookings) - len(ladder)
+                extras = _weighted_statuses(rng, DEMO_STATUS_MIX_TODAY, rest) if rest else []
+                # Every doctor's own day shows the outcomes a day really produces:
+                # a cancellation and a no-show, not only the live states.
+                if extras:
+                    extras[0] = "CANCELLED"
+                if len(extras) > 1:
+                    extras[1] = "NO_SHOW"
+                statuses = ladder + extras
+
+            # A fixed stride through the patient list, offset per doctor and day:
+            # deterministic, varied, and never the same patient twice at once.
+            base = number * 5 + day.toordinal()
+            for index, ((session, slot), status) in enumerate(zip(bookings, statuses)):
+                room = room_index[session["room_id"]]
+                serial = index + 1
+                taken = taken_at_slot.setdefault((day, slot), set())
+                position = (base + index * 11) % len(patients)
+                while position in taken:
+                    position = (position + 1) % len(patients)
+                taken.add(position)
+                plan.append({
+                    "id": f"demo-appt-{day.isoformat()}-{doctor_id[8:]}-{serial:02d}",
+                    "date": day,
+                    "doctor_id": doctor_id,
+                    "branch_id": session["branch_id"],
+                    "schedule_id": session["schedule_id"],
+                    "start_time": slot,
+                    "serial": serial,
+                    "token": token_for(doctor_id, serial,
+                                       DEMO_TOKEN_PREFIXES[doctor_id]),
+                    "status": status,
+                    "booking_source": DEMO_SOURCE_BY_STATUS.get(status, "reception"),
+                    "appointment_type": "scheduled",
+                    "patient_mobile": patients[position],
+                    "room_id": room["id"],
+                    "room_name": room["name"],
+                    "floor_id": room["floor_id"],
+                    "floor_name": floor_index[room["floor_id"]]["name"],
+                    "department_id": room["department_id"],
+                    "department_name": dept_index[room["department_id"]]["name"],
+                })
     return plan
 
 
-# Today's live queue: what the doctor persona should see on login — a patient in
-# the chair, two waiting, one finished, plus one walk-in that never booked.
-DEMO_QUEUE_PLAN = [
-    {"token": "T-DR002-001", "doctor_id": "demo-dr-002", "position": 1,
-     "status": "waiting", "entry_source": "appointment", "patient_mobile": "01811220002"},
-    {"token": "T-DR002-002", "doctor_id": "demo-dr-002", "position": 2,
-     "status": "in_consultation", "entry_source": "appointment", "patient_mobile": "01811220009"},
-    {"token": "T-DR002-003", "doctor_id": "demo-dr-002", "position": 3,
-     "status": "waiting", "entry_source": "walk_in", "patient_mobile": "01811220012"},
-    {"token": "T-DR002-004", "doctor_id": "demo-dr-002", "position": 4,
-     "status": "completed", "entry_source": "appointment", "patient_mobile": "01811220006"},
-    {"token": "T-DR001-001", "doctor_id": "demo-dr-001", "position": 1,
-     "status": "waiting", "entry_source": "appointment", "patient_mobile": "01811220001"},
-    {"token": "T-DR001-002", "doctor_id": "demo-dr-001", "position": 2,
-     "status": "completed", "entry_source": "appointment", "patient_mobile": "01811220005"},
-    # A third chamber with a live queue, so whichever doctor a demo user picks
-    # first already has work on screen instead of an empty board.
-    {"token": "T-DR004-001", "doctor_id": "demo-dr-004", "position": 1,
-     "status": "in_consultation", "entry_source": "appointment", "patient_mobile": "01811220003"},
-    {"token": "T-DR004-002", "doctor_id": "demo-dr-004", "position": 2,
-     "status": "waiting", "entry_source": "walk_in", "patient_mobile": "01811220011",
-     # MP-09 / BR §28: a facility-authorised priority flag with its reason and its
-     # append-only trail.  It is *not* a clinical triage and not a second ordering —
-     # position stays the only thing the queue is ordered by; this row is still
-     # second because a walk-in who arrived before the priority flag was given keeps
-     # their place (BR §27.4).  The seed writes the operational row and its history
-     # directly, and deliberately fabricates **no** audit event: ``audit_events`` is
-     # a record of actions people took, and a seeded "action" would be a lie.
-     "priority_level": 1,
-     "priority_reason": "Wheelchair user, escorted by family (facility priority)",
-     "priority_actor": "demo-seed"},
-]
+def _last_clinic_day(doctor_id, today):
+    """The most recent day (within a week) this doctor held a clinic, or None."""
+    for back in range(0, 7):
+        day = today - timedelta(days=back)
+        if _sessions_on(doctor_id, day):
+            return day
+    return None
 
+
+def _queue_rows_for_doctor(doctor_id, today, by_doctor_day):
+    """The appointment-backed queue rows one doctor should own.
+
+    On a day the doctor is working, the four ladder appointments (completed /
+    in consultation / waiting / called) become queue entries; on any other day the
+    doctor's most recent clinic contributes up to three completed visits, so the
+    queue report and the doctor's history are never empty.  A queue entry is only
+    ever created for an appointment whose status justifies it — a no-show is not
+    in the queue, and neither is a cancellation that never checked in.
+    """
+    day = _last_clinic_day(doctor_id, today)
+    if day is None:
+        return [], None
+    rows = sorted(by_doctor_day.get((doctor_id, day), []),
+                  key=lambda a: (a["start_time"], a["serial"]))
+    if day == today:
+        wanted = [a for a in rows if a["status"] in QUEUE_STATUS_BY_APPOINTMENT][:4]
+        statuses = [QUEUE_STATUS_BY_APPOINTMENT[a["status"]] for a in wanted]
+    else:
+        wanted = [a for a in rows if a["status"] == "COMPLETED"][:3]
+        statuses = ["completed"] * len(wanted)
+    return [{
+        "doctor_id": doctor_id,
+        "branch_id": appointment["branch_id"],
+        "date": day,
+        "status": status,
+        "entry_source": "appointment",
+        "appointment_id": appointment["id"],
+        "patient_mobile": appointment["patient_mobile"],
+        "priority_level": 0,
+    } for appointment, status in zip(wanted, statuses)], day
+
+
+def _add_walk_ins(plan, today, patients):
+    """Two walk-ins on today's board: one priority flag, never a triage.
+
+    MP-09 / BR §28: the flag records a facility decision (a wheelchair user
+    escorted by family) and never a clinical assessment.  The seed writes the
+    operational row and its own trail and deliberately fabricates **no** audit
+    event — ``audit_events`` records actions people took, and a seeded "action"
+    would be a lie.
+    """
+    on_duty = []
+    for entry in plan:
+        if entry["date"] == today and entry["doctor_id"] not in on_duty:
+            on_duty.append(entry["doctor_id"])
+    for index, doctor_id in enumerate(on_duty[:2]):
+        used = {entry["patient_mobile"] for entry in plan
+                if entry["doctor_id"] == doctor_id}
+        mobile = next((m for m in patients if m not in used), None)
+        branch_id = next((entry["branch_id"] for entry in plan
+                          if entry["doctor_id"] == doctor_id), None)
+        if not mobile or not branch_id:
+            continue
+        walk_in = {"doctor_id": doctor_id, "branch_id": branch_id, "date": today,
+                   "status": "called" if index == 0 else "waiting",
+                   "entry_source": "walk_in", "appointment_id": None,
+                   "patient_mobile": mobile, "priority_level": 0}
+        if index == 1:
+            walk_in["priority_level"] = 1
+            walk_in["priority_reason"] = ("Wheelchair user, escorted by family "
+                                          "(facility priority)")
+        plan.append(walk_in)
+    return plan
+
+
+def plan_queues(today, appointments=None):
+    """Today's live queue for every doctor on duty, plus each doctor's last clinic.
+
+    Every entry belongs to a real appointment unless it is a walk-in, and a walk-in
+    is a first-class flow the product supports (BR §25).  The six states the
+    demonstration must show are guaranteed rather than hoped for: a ``skipped``
+    call comes from a missed turn and a ``cancelled`` entry from an appointment
+    cancelled after check-in — exactly how a front desk produces them.
+
+    Positions and tokens are assigned per (doctor, date) in creation order using
+    the canonical allocator's formatting, so the seeded queue and the running
+    application number the same way.
+    """
+    appointments = plan_appointments(today) if appointments is None else appointments
+    by_doctor_day = {}
+    for appointment in appointments:
+        by_doctor_day.setdefault(
+            (appointment["doctor_id"], appointment["date"]), []).append(appointment)
+
+    plan = []
+    for doctor in DEMO_DOCTORS:
+        rows, _day = _queue_rows_for_doctor(doctor["id"], today, by_doctor_day)
+        plan.extend(rows)
+    plan = _add_walk_ins(plan, today, [p["mobile"] for p in DEMO_PATIENTS])
+
+    today_rows = [entry for entry in plan if entry["date"] == today]
+    if "skipped" not in {entry["status"] for entry in today_rows}:
+        for entry in today_rows:
+            if entry["status"] == "called":
+                entry["status"] = "skipped"
+                entry["skipped_from"] = "called"
+                break
+    if "cancelled" not in {entry["status"] for entry in plan if entry["date"] == today}:
+        cancelled = [a for a in appointments
+                     if a["date"] == today and a["status"] == "CANCELLED"]
+        if cancelled:
+            appointment = cancelled[0]
+            plan.append({
+                "doctor_id": appointment["doctor_id"],
+                "branch_id": appointment["branch_id"],
+                "date": today,
+                "status": "cancelled",
+                "entry_source": "appointment",
+                "appointment_id": appointment["id"],
+                "patient_mobile": appointment["patient_mobile"],
+                "priority_level": 0,
+                "cancelled_after_check_in": True,
+            })
+
+    counters = {}
+    for entry in plan:
+        key = (entry["doctor_id"], entry["date"])
+        counters[key] = counters.get(key, 0) + 1
+        entry["position"] = counters[key]
+        entry["serial"] = counters[key]
+        entry["token"] = token_for(entry["doctor_id"], counters[key],
+                                   DEMO_TOKEN_PREFIXES[entry["doctor_id"]])
+    return plan
 
 
 def seed():
@@ -702,11 +1324,12 @@ def seed():
     session = SessionFactory()
     try:
         _seed_org(session)
+        _seed_token_numbering(session)
         _seed_branch(session)
         _seed_floors(session)
         _seed_departments(session)
         _seed_rooms(session)
-        # MP-35: the two demo boards a facility can copy — after the rooms and
+        # MP-35: the demo boards a facility can copy — after the rooms and
         # departments they scope to, before anything reads the queue.
         _seed_displays(session)
         _seed_specialties(session)
@@ -714,13 +1337,15 @@ def seed():
         _seed_symptoms(session)
         _seed_doctors(session)
         _seed_staff(session)
-        # PO-RBAC-01 / MP-05: the doctor and assistant accounts need explicit
-        # doctor scope, or the seeded doctor login reaches no queue.
+        # PO-RBAC-01 / MP-05: every doctor and assistant account needs explicit
+        # doctor scope, or its login reaches no queue.
         _seed_staff_doctor_assignments(session)
         _seed_patients(session)
         _seed_schedules(session)
-        _seed_appointments(session)
-        _seed_queue(session)
+        # Neither writer may run before both plans exist: the appointment plan is
+        # pruned against the queue plan, so a stale queue row can never hold a
+        # foreign key to an appointment this run is about to remove.
+        _seed_operational_week(session)
         session.commit()
         print("Seed complete.")
     except Exception:
@@ -728,6 +1353,22 @@ def seed():
         raise
     finally:
         session.close()
+
+
+def _utf8_console():
+    """Let a Windows console print Bangla instead of dying on cp1252.
+
+    The speciality catalogue, the display footers and the branch names contain
+    Bangla text.  A cp1252 console raises ``UnicodeEncodeError`` on the first such
+    print — which aborted the seed half-way through, *after* rows had been written.
+    Reconfiguration is best-effort and changes nothing where stdout is already
+    UTF-8 (CI, Docker, a Linux host).
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            continue
 
 
 def _seed_org(session):
@@ -740,49 +1381,113 @@ def _seed_org(session):
     print("Created organization:", DEMO_ORG["code"])
 
 
+def _seed_token_numbering(session):
+    """Make the demo's per-doctor token prefixes part of the facility's config.
+
+    ``token_for()`` falls back to ``doctor_id[:6]``, which is the same for all
+    fourteen demo doctors, so seeded tokens would all read ``T-DEMO-D-001``.  The
+    product already supports per-doctor overrides, and this writes them where the
+    allocator reads them — the same keys ``allocate_daily_token()`` uses at
+    check-in, so a slip printed from the seed and a slip printed later agree.
+
+    Additive and never destructive: an organisation that already carries a
+    ``token_numbering`` block keeps it.  If that block makes two doctors share a
+    prefix, the seed refuses rather than writing ambiguous tokens.
+    """
+    org = session.query(Organization).filter(
+        Organization.id == DEMO_ORG["id"]).first()
+    if org is None:
+        return
+    config = dict(org.config or {})
+    numbering = config.get("token_numbering")
+    if numbering is None:
+        numbering = DEMO_ORG["config"]["token_numbering"]
+        config["token_numbering"] = numbering
+        org.config = config
+        print("  Token numbering: per-doctor prefixes configured (T-DR001-001 ...)")
+    settings = resolve_numbering(numbering)
+    collisions = prefix_collisions(DEMO_DOCTOR_IDS, settings)
+    if collisions:
+        sys.exit(
+            "ERROR: this organisation's token numbering gives more than one demo "
+            "doctor the same prefix, so demo tokens would be ambiguous:\n"
+            f"       {collisions}\n"
+            "       Set a per-doctor prefix in organizations.config"
+            "['token_numbering']['doctor_prefixes'], or remove the overrides so the "
+            "seed can write them.\n"
+            "       Nothing was written."
+        )
+
+
 def _seed_branch(session):
     for b in DEMO_BRANCHES:
+        config = {"kind": b["kind"]}
         existing = session.query(Branch).filter(Branch.id == b["id"]).first()
         if existing:
-            print(f"  Branch '{b['name']}' already exists, skipping.")
+            if (existing.config or {}).get("kind") != b["kind"]:
+                merged = dict(existing.config or {})
+                merged["kind"] = b["kind"]
+                existing.config = merged
+                print(f"  Branch '{b['name']}' exists — kind recorded as {b['kind']}.")
+            else:
+                print(f"  Branch '{b['name']}' already exists, skipping.")
             continue
         branch = Branch(organization_id=DEMO_ORG["id"],
             id=b["id"], name=b["name"], code=b["code"],
-            address=b.get("address", ""), phone=b.get("phone"))
+            address=b.get("address", ""), phone=b.get("phone"), config=config)
         session.add(branch)
-        print(f"  Created branch: {b['code']}")
+        print(f"  Created branch: {b['code']} ({b['kind']})")
 
 
 def _seed_staff(session):
+    branch_ids = {b["id"] for b in DEMO_BRANCHES}
     for s in DEMO_STAFF:
+        branch_id = s.get("branch_id", DEMO_BRANCHES[0]["id"])
         existing = session.query(StaffUser).filter(
             StaffUser.username == s["username"]
         ).first()
         if existing:
             changed = False
-            if s["role"] == "doctor" and not existing.doctor_id:
-                existing.doctor_id = "demo-dr-002"
+            # Branch and doctor scope are *configuration* the account cannot work
+            # without, so they follow the seed's table — but only while the row is
+            # still one of the seed's own (its branch is a demo branch).  A role is
+            # never rewritten here: changing a person's role is an administrator
+            # decision, not something a re-seed may do behind their back.
+            if existing.branch_id != branch_id and existing.branch_id in branch_ids:
+                existing.branch_id = branch_id
                 changed = True
+                print(f"  Staff '{s['username']}': branch set to {branch_id}.")
+            if existing.doctor_id != s.get("doctor_id"):
+                existing.doctor_id = s.get("doctor_id")
+                changed = True
+                print(f"  Staff '{s['username']}': doctor scope set to "
+                      f"{s.get('doctor_id')}.")
+            if existing.role != s["role"]:
+                print(f"  Staff '{s['username']}': role is {existing.role!r}, the seed "
+                      f"expects {s['role']!r} — left unchanged.")
             # Re-running the seed refreshes the hash from the environment, so a
             # rotated demo password in .env takes effect without touching the DB
             # by hand (the seed stays idempotent: same env → same credential).
             configured = _configured_password(s["username"])
             if configured:
                 existing.password_hash = bcrypt.hashpw(
-                    configured.encode(), bcrypt.gensalt()).decode()
+                    configured.encode(),
+                    bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode()
                 changed = True
-                print(f"  Staff '{s['username']}' exists — password hash refreshed from environment.")
+                print(f"  Staff '{s['username']}' exists — password hash refreshed "
+                      "from environment.")
             if changed:
                 session.commit()
             else:
                 print(f"  Staff '{s['username']}' already exists, skipping.")
             continue
-        pw_hash = bcrypt.hashpw(_demo_password(s["username"]).encode(), bcrypt.gensalt()).decode()
+        pw_hash = bcrypt.hashpw(_demo_password(s["username"]).encode(),
+                                bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode()
         user = StaffUser(
             id=str(uuid.uuid4()),
             organization_id=DEMO_ORG["id"],
-            branch_id=DEMO_BRANCHES[0]["id"],
-            doctor_id="demo-dr-002" if s["role"] == "doctor" else None,
+            branch_id=branch_id,
+            doctor_id=s.get("doctor_id"),
             username=s["username"],
             password_hash=pw_hash,
             display_name=s["display_name"],
@@ -792,7 +1497,7 @@ def _seed_staff(session):
             status="active",
         )
         session.add(user)
-        print(f"  Created staff: {s['username']} ({s['role']})")
+        print(f"  Created staff: {s['username']} ({s['role']} @ {branch_id})")
 
 
 def _seed_staff_doctor_assignments(session):
@@ -983,16 +1688,15 @@ def _seed_schedules(session):
         if existing:
             print(f"  Schedule for {t['doctor_id']} @ {t['branch_id']} exists, skipping.")
             continue
-        sched = Schedule(
-            id=f"sched-{t['doctor_id']}",
+        session.add(Schedule(
+            id=t["id"],
             doctor_id=t["doctor_id"],
             organization_id=DEMO_ORG["id"],
             branch_id=t["branch_id"],
             appointment_model=t["appointment_model"],
             slot_templates=t["slot_templates"],
             status="active",
-        )
-        session.add(sched)
+        ))
         print(f"  Created schedule: {t['doctor_id']} @ {t['branch_id']}")
 
 
@@ -1005,142 +1709,196 @@ def _demo_today(session):
     return operational_today(session, DEMO_ORG["id"])
 
 
-def _seed_appointments(session):
-    """Seed the generated week.  Stale demo rows from an earlier run (different
-    dates) are removed first, so re-running never stacks two weeks of boards."""
-    today = _demo_today(session)
-    plan = plan_appointments(today)
+#: ``created_by`` / ``added_by`` marker on every row this seed writes, so the seed
+#: can recognise (and prune only) its own rows: an appointment a receptionist made
+#: during a demonstration carries their username and is never touched.
+SEED_ACTOR = "demo-seed"
 
-    wanted_ids = {a["id"] for a in plan}
-    stale = session.query(Appointment).filter(
-        Appointment.organization_id == DEMO_ORG["id"],
-        Appointment.created_by == "demo-seed").all()
+
+def _queue_entry_id(entry):
+    """A stable id for one seeded queue entry: token plus date.
+
+    The token alone is not unique — ``T-DR002-001`` is issued every day — so the
+    id carries the date, and a re-run on a later day leaves the earlier day's row
+    identifiable as stale rather than overwriting it.
+    """
+    return f"qe-{entry['token']}-{entry['date'].isoformat()}"
+
+
+def _prune_stale_demo_rows(session, appointments, queues):
+    """Remove this seed's own rows that the current plan no longer contains.
+
+    Queue entries go first: they hold a foreign key to appointments, so deleting
+    an appointment still referenced by yesterday's queue row would fail. Only rows
+    stamped :data:`SEED_ACTOR` are considered, and the audit trail is not touched.
+    """
+    wanted_queue = {_queue_entry_id(entry) for entry in queues}
+    stale = [row for row in session.query(QueueEntry).filter(
+        QueueEntry.organization_id == DEMO_ORG["id"],
+        QueueEntry.added_by == SEED_ACTOR).all() if row.id not in wanted_queue]
     for row in stale:
-        if row.id not in wanted_ids:
-            session.delete(row)
-            print(f"  Appointment {row.id}: stale demo row removed.")
+        session.delete(row)
+    if stale:
+        print(f"  Queue entries: {len(stale)} stale demo row(s) removed.")
+        session.flush()
 
-    serial_by_doctor_day = {}
-    for a in plan:
-        if session.query(Appointment).filter(Appointment.id == a["id"]).first():
-            print(f"  Appointment {a['id']} already exists, skipping.")
+    wanted_appointments = {a["id"] for a in appointments}
+    stale = [row for row in session.query(Appointment).filter(
+        Appointment.organization_id == DEMO_ORG["id"],
+        Appointment.created_by == SEED_ACTOR).all()
+        if row.id not in wanted_appointments]
+    for row in stale:
+        session.delete(row)
+    if stale:
+        print(f"  Appointments: {len(stale)} stale demo row(s) removed.")
+        session.flush()
+
+
+def _write_appointments(session, appointments):
+    """Insert the appointments the plan does not already have. Idempotent."""
+    existing = {row_id for (row_id,) in session.query(Appointment.id).filter(
+        Appointment.organization_id == DEMO_ORG["id"],
+        Appointment.created_by == SEED_ACTOR).all()}
+    patients = {patient.mobile: patient.id for patient in session.query(Patient).filter(
+        Patient.organization_id == DEMO_ORG["id"]).all()}
+
+    created = 0
+    for appointment in appointments:
+        if appointment["id"] in existing:
             continue
-        pat_row = session.query(Patient).filter(
-            Patient.organization_id == DEMO_ORG["id"],
-            Patient.mobile == a["patient_mobile"]).first()
-        if not pat_row:
-            print(f"  Appointment {a['id']}: patient row missing, skipping.")
+        patient_id = patients.get(appointment["patient_mobile"])
+        if not patient_id:
+            print(f"  Appointment {appointment['id']}: patient row missing, skipping.")
             continue
-        serial_key = (a["doctor_id"], a["date"])
-        serial = serial_by_doctor_day.get(serial_key, 0) + 1
-        serial_by_doctor_day[serial_key] = serial
+        day = appointment["date"]
+        booked_at = f"{(day - timedelta(days=2)).isoformat()}T10:00:00+06:00"
+        status_at = f"{day.isoformat()}T{appointment['start_time']}:00+06:00"
+        history = [{"from": "", "to": "BOOKED", "at": booked_at}]
+        if appointment["status"] != "BOOKED":
+            history.append({"from": "BOOKED", "to": appointment["status"],
+                            "at": status_at})
         session.add(Appointment(
-            id=a["id"], organization_id=DEMO_ORG["id"], branch_id=a["branch_id"],
-            patient_id=pat_row.id, doctor_id=a["doctor_id"],
-            appointment_date=a["date"], start_time=a["start_time"],
-            serial_number=serial, appointment_type=a["appointment_type"],
-            booking_source=a["booking_source"], status=a["status"],
-            status_history=[{"from": "", "to": a["status"],
-                             "at": str(datetime.now(timezone.utc))}],
-            token_number=f"T-{a['doctor_id'][-3:].upper()}-{serial:03d}",
-            notes="",
-            room_id=a["room_id"], room_name=a["room_name"],
-            floor_id=a["floor_id"], floor_name=a["floor_name"],
-            department_id=a["department_id"], department_name=a["department_name"],
-            created_by="demo-seed",
+            id=appointment["id"], organization_id=DEMO_ORG["id"],
+            branch_id=appointment["branch_id"], patient_id=patient_id,
+            doctor_id=appointment["doctor_id"],
+            appointment_date=day, start_time=appointment["start_time"],
+            serial_number=appointment["serial"],
+            appointment_type=appointment["appointment_type"],
+            booking_source=appointment["booking_source"],
+            status=appointment["status"], status_history=history,
+            token_number=appointment["token"], notes="",
+            schedule_id=appointment["schedule_id"],
+            room_id=appointment["room_id"], room_name=appointment["room_name"],
+            floor_id=appointment["floor_id"], floor_name=appointment["floor_name"],
+            department_id=appointment["department_id"],
+            department_name=appointment["department_name"],
+            created_by=SEED_ACTOR,
         ))
-        print(f"  Created appointment: {a['id']} ({a['status']} {a['start_time']})")
+        created += 1
+        if created % 500 == 0:
+            session.flush()
+    session.flush()
+    print(f"  Appointments: {created} created, {len(appointments)} in the plan.")
 
 
-def _seed_queue(session):
-    today = _demo_today(session)
-    for q in DEMO_QUEUE_PLAN:
-        existing = session.query(QueueEntry).filter(
-            QueueEntry.token == q["token"]).first()
-        if existing:
-            if existing.added_by != "demo-seed":
-                # Somebody else's row: never touched, whatever it says.
-                print(f"  Queue entry {q['token']} already exists, skipping.")
-                continue
-            touched = False
-            if existing.date != today:
-                existing.date = today
-                touched = True
-                print(f"  Queue entry {q['token']}: refreshed date to {today}.")
-            declared = int(q.get("priority_level") or 0)
-            if declared and existing.priority_level != declared:
-                # The seed created this row, so it may keep its own declared
-                # priority honest — and only that.  A status, a position or a note a
-                # staff member changed during a demo is left exactly as it is.
-                existing.priority_level = declared
-                existing.priority_reason = q.get("priority_reason", "")
-                existing.priority_set_at = datetime.now(timezone.utc)
-                existing.priority_set_by = q.get("priority_actor", "demo-seed")
-                history = list(existing.priority_history or [])
-                history.append({"action": "assign",
-                                "level": declared,
-                                "reason": existing.priority_reason,
-                                "actor": existing.priority_set_by,
-                                "role": "receptionist",
-                                "position": existing.position,
-                                "previous_position": existing.position,
-                                "policy": "front_of_queue",
-                                "at": str(existing.priority_set_at)})
-                existing.priority_history = history
-                touched = True
-                print(f"  Queue entry {q['token']}: priority flag refreshed.")
-            if not touched:
-                print(f"  Queue entry {q['token']} already exists, skipping.")
+def _write_queue(session, queues, today):
+    """Insert today's queue and each doctor's last clinic. Idempotent.
+
+    A queue row is only written for an appointment the database actually holds —
+    a walk-in is the sole exception, because the product supports a walk-in
+    without a booking (BR §25) and the row says ``entry_source="walk_in"``.
+    """
+    existing = {row_id for (row_id,) in session.query(QueueEntry.id).filter(
+        QueueEntry.organization_id == DEMO_ORG["id"],
+        QueueEntry.added_by == SEED_ACTOR).all()}
+    patients = {patient.mobile: patient.id for patient in session.query(Patient).filter(
+        Patient.organization_id == DEMO_ORG["id"]).all()}
+    appointments = {row_id for (row_id,) in session.query(Appointment.id).filter(
+        Appointment.organization_id == DEMO_ORG["id"]).all()}
+
+    created = 0
+    stamp = str(datetime.now(timezone.utc))
+    for entry in queues:
+        row_id = _queue_entry_id(entry)
+        if row_id in existing:
             continue
-        pat_row = session.query(Patient).filter(
-            Patient.organization_id == DEMO_ORG["id"],
-            Patient.mobile == q["patient_mobile"]).first()
-        if not pat_row:
-            print(f"  Queue entry {q['token']}: patient row missing, skipping.")
+        patient_id = patients.get(entry["patient_mobile"])
+        if not patient_id:
+            print(f"  Queue entry {row_id}: patient row missing, skipping.")
             continue
-        appt = session.query(Appointment).filter(
-            Appointment.organization_id == DEMO_ORG["id"],
-            Appointment.patient_id == pat_row.id,
-            Appointment.doctor_id == q["doctor_id"],
-            Appointment.appointment_date == today).first()
-        branch_id = next((d["branch_id"] for d in DEMO_DOCTORS
-                          if d["id"] == q["doctor_id"]), DEMO_BRANCHES[0]["id"])
-        priority_level = int(q.get("priority_level") or 0)
+        if entry["appointment_id"] and entry["appointment_id"] not in appointments:
+            print(f"  Queue entry {row_id}: appointment row missing, skipping.")
+            continue
+        level = int(entry.get("priority_level") or 0)
         priority_history = []
-        if priority_level:
-            # Same shape ``queuing/priority.py`` appends: action, level, reason,
-            # actor, role, the position before and after, the policy in force and
-            # when.  A flag with no trail would read as data that appeared from
-            # nowhere.
+        if level:
             priority_history = [{
-                "action": "assign", "level": priority_level,
-                "reason": q.get("priority_reason", ""),
-                "actor": q.get("priority_actor", "demo-seed"),
-                "role": "receptionist", "position": q["position"],
-                "previous_position": q["position"], "policy": "front_of_queue",
-                "at": str(datetime.now(timezone.utc)),
+                "action": "assign", "level": level,
+                "reason": entry.get("priority_reason", ""),
+                "actor": SEED_ACTOR, "role": "receptionist",
+                "position": entry["position"],
+                "previous_position": entry["position"],
+                "policy": "flag_only", "at": stamp,
             }]
         session.add(QueueEntry(
-            id=f"qe-{q['token']}",
-            organization_id=DEMO_ORG["id"],
-            branch_id=branch_id,
-            doctor_id=q["doctor_id"],
-            date=today, position=q["position"], token=q["token"],
-            patient_id=pat_row.id,
-            appointment_id=appt.id if appt else None,
-            entry_source=q["entry_source"], status=q["status"],
-            priority_level=priority_level,
-            priority_reason=q.get("priority_reason", "") if priority_level else "",
-            priority_set_at=datetime.now(timezone.utc) if priority_level else None,
-            priority_set_by=q.get("priority_actor") if priority_level else None,
+            id=row_id, organization_id=DEMO_ORG["id"],
+            branch_id=entry["branch_id"], doctor_id=entry["doctor_id"],
+            date=entry["date"], position=entry["position"], token=entry["token"],
+            patient_id=patient_id, appointment_id=entry["appointment_id"],
+            entry_source=entry["entry_source"], status=entry["status"],
+            priority_level=level,
+            priority_reason=entry.get("priority_reason", "") if level else "",
+            priority_set_at=datetime.now(timezone.utc) if level else None,
+            priority_set_by=SEED_ACTOR if level else None,
             priority_history=priority_history,
-            status_history=[{"from": "", "to": q["status"],
-                             "at": str(datetime.now(timezone.utc))}],
-            position_history=[{"position": q["position"],
-                               "at": str(datetime.now(timezone.utc))}],
-            added_by="demo-seed",
+            status_history=[{"from": "", "to": entry["status"], "at": stamp}],
+            position_history=[{"position": entry["position"], "at": stamp}],
+            added_by=SEED_ACTOR,
         ))
-        print(f"  Created queue entry: {q['token']}")
+        created += 1
+    session.flush()
+    _sync_queue_sequences(session, queues)
+    print(f"  Queue: {created} created, {len(queues)} in the plan "
+          f"(today is {today.isoformat()}).")
+
+
+def _sync_queue_sequences(session, queues):
+    """Point each daily token counter at the highest serial the seed issued.
+
+    ``allocate_daily_token`` reads ``queue_sequences.last_value``; without this row
+    the next check-in would issue ``T-DR002-001`` a second time for the same doctor
+    and day — the collision SEQ4-TOKEN-P1 exists to prevent.  The counter is only
+    ever raised, never lowered, so a re-run that plans fewer entries cannot let an
+    already-issued token be issued again.
+    """
+    highest = {}
+    for entry in queues:
+        key = (entry["doctor_id"], entry["date"])
+        highest[key] = max(highest.get(key, 0), entry["position"])
+    for (doctor_id, day), serial in highest.items():
+        row = session.query(QueueSequence).filter(
+            QueueSequence.doctor_id == doctor_id,
+            QueueSequence.date == day).first()
+        if row is None:
+            session.add(QueueSequence(doctor_id=doctor_id, date=day,
+                                      last_value=serial))
+        elif row.last_value < serial:
+            row.last_value = serial
+    session.flush()
+
+
+def _seed_operational_week(session):
+    """Write the appointment window and the queue that belongs to it.
+
+    Both plans are built *before* anything is pruned, so a stale queue row can
+    never hold a foreign key to an appointment this run removes.
+    """
+    today = _demo_today(session)
+    appointments = plan_appointments(today)
+    queues = plan_queues(today, appointments)
+    _prune_stale_demo_rows(session, appointments, queues)
+    _write_appointments(session, appointments)
+    _write_queue(session, queues, today)
 
 
 
@@ -1266,13 +2024,18 @@ def _seed_symptoms(session):
 #: (``.clinerules`` §3) and the migration head must survive the reset.
 RESET_ORDER = [
     "notifications", "tracking_tokens", "queue_sequences", "queue_entries",
-    # Recorded symptoms are children of the appointment (AMSDP-SYMPTOM-01).
-    "appointment_symptoms", "appointments",
+    # Public boards scope to a branch/department/room, so they must go before the
+    # facility tree they point at (MP-35).
+    "queue_display_doctors", "queue_displays",
+    # Recorded symptoms and claimed seats are children of the appointment
+    # (AMSDP-SYMPTOM-01, owner decision Q2).
+    "appointment_symptoms", "slot_allocations", "appointments",
     "schedule_sessions", "schedules", "doctor_specialties",
     "doctor_branches", "login_attempts", "patients",
     # MP-05: an assignment references both a staff row and a doctor row, so it
-    # must go before either parent or the reset fails on the foreign key.
-    "staff_doctor_assignments", "staff_users", "doctors",
+    # must go before either parent or the reset fails on the foreign key.  A
+    # capability grant references a staff row for the same reason.
+    "staff_doctor_assignments", "staff_capability_grants", "staff_users", "doctors",
     "facility_rooms", "facility_departments", "facility_floors",
     "specialties", "symptom_catalog",
 ]
@@ -1337,7 +2100,21 @@ def main(argv=None):
                         help="bring an existing demo database's names, contacts and "
                              "demographics up to date with the seed's own constants "
                              "(opt-in: it overwrites demo rows; adds and deletes nothing)")
+    parser.add_argument("--report", action="store_true",
+                        help="read the target database and print the demo dataset "
+                             "report (counts, per-branch and per-doctor coverage, "
+                             "duplicate and referential-integrity checks); writes "
+                             "nothing and requires no test-safety keys")
     args = parser.parse_args(argv)
+    _utf8_console()
+
+    if args.report:
+        from seed.demo_dataset_report import print_report
+        session = SessionFactory()
+        try:
+            return print_report(session)
+        finally:
+            session.close()
 
     if args.reset:
         session = SessionFactory()
@@ -1365,9 +2142,13 @@ def main(argv=None):
 
     print("\nDemo accounts (passwords come from .env — never from this script):")
     print("  Login URL: http://localhost:3100/")
+    print(f"  {len(DEMO_STAFF)} accounts across {len(DEMO_BRANCHES)} branches "
+          f"({len(DEMO_DOCTORS)} doctor logins)")
     for s in DEMO_STAFF:
-        print(f"    {s['role']:20s}  {s['username']:16s}")
-    print("  Password source: AMSDP_DEMO_PASSWORD_<USERNAME> (see .env.example)")
+        print(f"    {s['role']:13s} {s['username']:22s} {s.get('branch_id', ''):13s} "
+              f"{s.get('doctor_id', '')}")
+    print("  Password source: AMSDP_DEMO_PASSWORD (one shared demonstration "
+          "password) or AMSDP_DEMO_PASSWORD_<USERNAME> — see .env.example")
 
 
 if __name__ == "__main__":

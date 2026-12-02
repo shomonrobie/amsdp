@@ -4731,4 +4731,60 @@ recorded above rather than hidden; a cancelled run carries no verdict.
 
 <!-- §65 appended 2026-12-02. §1–§64 preserved unedited. All tests cited were executed in this window against the dedicated test database `amsdp_test` (or with no database, where stated); no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted. -->
 
+## §66 — The demo environment becomes a multi-branch Bangladeshi hospital group (2026-12-02)
 
+### 66.1 What the owner asked for
+
+A complete, realistic, interconnected Bangladeshi healthcare demonstration environment: one organisation with a
+headquarters and every branch, usable logins for every supported role (including one per doctor), realistic
+Bangladeshi patients, clinical demonstration data for every doctor at every branch (schedules, appointments with
+several statuses, queue entries with tokens), the programme's operating scenario, repeatable and non-destructive
+seeding, and Markdown documentation — with **no** live deployment, no live password change and no write to the
+Ubuntu `amsdp` database in the implementation package.
+
+### 66.2 What was delivered
+
+| Area | Result |
+|---|---|
+| Organisation | `demo-org-001` Uposhak Hospital — 1 head office (`demo-br-hq`, `kind: headquarters`) + 4 operating branches (Main/Gulshan, Dhanmondi, Uttara, Chattogram), 13 departments, 8 floors, 16 chambers, 3 public display boards |
+| Logins | **29 active accounts**: 1 `super_admin`, 2 `org_admin` (one is head of operations), 4 `branch_admin`, 4 `receptionist`, 4 `assistant`, **14 doctor logins** — each with the branch and doctor scope its role needs (`staff_doctor_assignments`, 18 rows) |
+| Credentials | One shared `AMSDP_DEMO_PASSWORD` from the gitignored `.env`; per-account override optional; **placeholders and sub-8-character values are refused** before a session opens; every stored hash verified by `bcrypt.checkpw` in the tests |
+| Patients | 60 (30 female / 30 male), age bands 0–12 (8) · 13–17 (1) · 18–39 (22) · 40–59 (18) · 60–79 (10) · 80+ (1), one synthetic mobile block, 20+ districts, four communities, no NID, no patient login |
+| Doctors | 14, each with speciality, qualification, chamber, branch assignment (one at two branches), and 2–7 weekly sessions |
+| Appointments | **1 770 across 97 distinct days** (89 past + today + 7 ahead), generated only inside published sessions; all ten statuses present |
+| Queue | 45 rows — today's live board for every doctor on duty (completed / in consultation / waiting / called), history for every doctor off duty, a skipped call, a cancelled-after-check-in entry, 2 walk-ins; tokens canonical (`T-DR002-001`), `queue_sequences` advanced |
+| Tooling | `seed_demo.py --report` (read-only), `seed/demo_dataset_report.py`, `seed/demo_scratch_selfcheck.py`, `_tools/verify_demo_login.sh` now covering every seeded account |
+| Documentation | `docs/demo/AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md`, `docs/deployment/AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md`, `docs/implementation/AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md`, Docs Index Revision 107, and a status note on the programme's W1.3 |
+
+### 66.3 Evidence executed in this work package
+
+| Run | Result |
+|---|---|
+| `pytest tests/test_demo_seed_data.py tests/test_demo_multibranch_plan.py tests/test_demo_dataset_scratch.py -q` | **78 passed in 2.35 s** |
+| `pytest --collect-only -q` (whole backend suite) | **1 895 collected in 1.64 s** — no import error, no DB connection at collection |
+| `python seed/demo_scratch_selfcheck.py` | `SELF-CHECK PASSED: second run added nothing; no integrity or duplicate defect.` |
+| The report it printed | 5 branches (1 HQ) · 29 accounts (29 active) · 18 assignments · 14 doctors · 60 patients · 1 770 appointments / 97 days · 45 queue rows (27 today, 2 walk-in) · six queue states today · **0** integrity defects · **0** duplicates |
+
+### 66.4 Safety properties preserved (and one strengthened)
+
+* The three-key test-safety guard, the `AMSDP_ENV=production` refusal, `AMSDP_ALLOW_DESTRUCTIVE_SEED` for
+  `--reset` and the audit-trail protection are **unchanged**.
+* The seed prunes **only** rows it stamped `demo-seed` (`created_by` / `added_by`); a staff-created appointment or
+  queue row is never touched, and no audit event is created or deleted.
+* **Strengthened:** the seed now refuses a placeholder or short demo password. `.env.example` previously shipped six
+  `replace-me` values that the seed would hash verbatim — a demo whose password was printed in the repository. The
+  example now carries one shared key and the refusal is tested.
+* `RESET_ORDER` gained `queue_displays`, `queue_display_doctors`, `slot_allocations` and `staff_capability_grants`,
+  which its deletes previously left behind (a latent FK failure in `--reset`, not exercised here).
+
+### 66.5 Decisions, deviations and open items
+
+* **Deviations D-1…D-7** are listed in the implementation report §5.4 (one organisation instead of three; HQ staff
+  as `org_admin`; the flagship doctor working daily; no seeded `slot_allocations`; the owner-controlled credentials
+  sheet untouched; no PostgreSQL run; no fabricated audit event for the priority flag).
+* **Not claimed:** PostgreSQL execution, a browser walk-through, any live change.
+* **Awaiting the owner:** **D-1** deploy + refresh `amsdp`; **D-2** whether `--refresh-identity` is included;
+  **D-3** reconciling `docs/demo/AMSDP_Demo_Credentials_V1.0.md` with the new guide. Until D-1, the live demo
+  environment is exactly as it was.
+
+<!-- §66 appended 2026-12-02. §1–§65 preserved unedited. No reset, migration, seed or drop was performed against `amsdp`, `amsdp_demo` or `amsdp_test`; every write in this work package went to a temporary SQLite database created by the test or the self-check. No secret quoted. -->

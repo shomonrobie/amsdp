@@ -206,36 +206,58 @@ def test_branches_floors_departments_and_rooms_are_internally_consistent():
 def test_branch_names_and_addresses_agree():
     """A branch called "Dhanmondi" at a Banani address is an incoherence."""
     for branch in seed_demo.DEMO_BRANCHES:
+        if branch["kind"] != "branch":
+            # The head office is an administrative address ("Head Office —
+            # Gulshan"), not an area-named clinic: there is no area to match.
+            continue
         area = branch["name"].replace(" Branch", "").strip()
         if area == "Main":
             continue
         assert area.lower() in branch["address"].lower(), (branch["name"],
-                                                          branch["address"])
+                                                         branch["address"])
+
+
+def test_the_headquarters_is_an_administration_address_without_chambers():
+    headquarters = [b for b in seed_demo.DEMO_BRANCHES if b["kind"] == "headquarters"]
+    assert len(headquarters) == 1, headquarters
+    hq_id = headquarters[0]["id"]
+    assert not [r for r in seed_demo.DEMO_ROOMS if r["branch_id"] == hq_id], (
+        "the head office must not hold consultation chambers")
+    assert len(seed_demo.OPERATING_BRANCH_IDS) == 4
 
 
 def test_every_queue_entry_points_at_a_seeded_patient_and_doctor():
     patients = {p["mobile"] for p in seed_demo.DEMO_PATIENTS}
     doctors = {d["id"] for d in seed_demo.DEMO_DOCTORS}
-    tokens = [q["token"] for q in seed_demo.DEMO_QUEUE_PLAN]
-    assert len(tokens) == len(set(tokens)), "duplicate token in the demo queue"
-    for entry in seed_demo.DEMO_QUEUE_PLAN:
+    plan = seed_demo.plan_queues(PLAN_DAY)
+    tokens = [(q["doctor_id"], q["date"], q["token"]) for q in plan]
+    assert len(tokens) == len(set(tokens)), "duplicate token for one doctor/day"
+    for entry in plan:
         assert entry["patient_mobile"] in patients, entry["token"]
         assert entry["doctor_id"] in doctors, entry["token"]
-        assert entry["status"] in {"waiting", "in_consultation", "completed",
-                                   "called", "skipped"}, entry["token"]
-        assert entry["entry_source"] in {"appointment", "walk_in"}, entry["token"]
+        assert entry["status"] in set(seed_demo.DEMO_QUEUE_STATES_REQUIRED), entry
+        assert entry["entry_source"] in {"appointment", "walk_in"}, entry
+        # A queue row that is not a walk-in must name the appointment it serves.
+        assert (entry["appointment_id"] is not None) == (
+            entry["entry_source"] == "appointment"), entry
 
 
-def test_the_queue_positions_are_unique_per_doctor():
+def test_the_queue_positions_are_unique_per_doctor_and_day():
     seen = {}
-    for entry in seed_demo.DEMO_QUEUE_PLAN:
-        key = (entry["doctor_id"], entry["position"])
-        assert key not in seen, f"{entry['doctor_id']} has two rows at position {key[1]}"
+    for entry in seed_demo.plan_queues(PLAN_DAY):
+        key = (entry["doctor_id"], entry["date"], entry["position"])
+        assert key not in seen, f"{entry['doctor_id']} has two rows at {key[2]}"
         seen[key] = entry["token"]
 
 
+def test_the_six_queue_states_the_programme_requires_are_planned():
+    states = {entry["status"] for entry in seed_demo.plan_queues(PLAN_DAY)
+              if entry["date"] == PLAN_DAY}
+    assert set(seed_demo.DEMO_QUEUE_STATES_REQUIRED) <= states, sorted(states)
+
+
 def test_a_priority_entry_carries_its_reason_and_its_trail():
-    flagged = [q for q in seed_demo.DEMO_QUEUE_PLAN if q.get("priority_level")]
+    flagged = [q for q in seed_demo.plan_queues(PLAN_DAY) if q.get("priority_level")]
     assert flagged, "the demo should show at least one facility priority entry"
     for entry in flagged:
         assert entry["priority_level"] == 1, "BR §28: priority is 0 or 1, not a scale"
@@ -300,13 +322,27 @@ def test_no_slot_is_booked_beyond_its_published_capacity():
             f"{doctor_id} on {day} has {booked} bookings in one slot")
 
 
-def test_appointment_times_are_on_the_half_hour_and_inside_the_day():
+def test_appointment_times_start_on_a_published_slot_inside_the_day():
+    """Every start time is a slot of the doctor's own session, never invented."""
     for appointment in _plan():
         hhmm = appointment["start_time"]
         assert re.match(r"^\d{2}:\d{2}$", hhmm), hhmm
-        hour, minute = int(hhmm[:2]), int(hhmm[3:])
-        assert minute % 30 == 0, hhmm
-        assert 8 <= hour <= 22, hhmm
+        hours, minutes = int(hhmm[:2]), int(hhmm[3:])
+        assert 8 <= hours <= 22, hhmm
+        assert hhmm in seed_demo._slot_times(
+            appointment["doctor_id"], appointment["date"]), (
+            appointment["doctor_id"], appointment["date"], hhmm)
+        assert minutes % 5 == 0, hhmm
+
+
+def test_no_appointment_is_placed_on_a_day_the_doctor_does_not_work():
+    """A doctor's availability is the schedule, not the generator's convenience."""
+    for appointment in _plan():
+        sessions = seed_demo._sessions_on(
+            appointment["doctor_id"], appointment["date"])
+        assert sessions, (appointment["doctor_id"], appointment["date"])
+        assert any(session["branch_id"] == appointment["branch_id"]
+                   for session in sessions), appointment
 
 
 def test_the_evening_window_the_programme_asks_for_is_published():
@@ -337,10 +373,13 @@ def test_every_seeded_row_has_a_stable_natural_key():
         len(seed_demo.DEMO_DOCTORS)
     assert len({s["username"] for s in seed_demo.DEMO_STAFF}) == \
         len(seed_demo.DEMO_STAFF)
-    assert len({q["token"] for q in seed_demo.DEMO_QUEUE_PLAN}) == \
-        len(seed_demo.DEMO_QUEUE_PLAN)
+    assert len({t["id"] for t in seed_demo.DEMO_SCHEDULE_TEMPLATES}) == \
+        len(seed_demo.DEMO_SCHEDULE_TEMPLATES)
     appointment_ids = [a["id"] for a in _plan()]
     assert len(appointment_ids) == len(set(appointment_ids))
+    queue_ids = [(q["doctor_id"], q["date"], q["position"])
+                 for q in seed_demo.plan_queues(PLAN_DAY)]
+    assert len(queue_ids) == len(set(queue_ids))
 
 
 # ---------------------------------------------------------------------------

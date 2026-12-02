@@ -1304,6 +1304,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | File | Size | Read when | Owner |
 |---|---:|---|---|
+| `AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | 17,129 B / 211 lines | **Before believing any claim about the demo dataset, or before the Ubuntu refresh** — the requirement-to-delivery table (instruction §1–§10), the real test runs (**78 passed in 2.35 s**; 1 895 collected), the read-back counts (1 organisation, 5 branches, 29 accounts, 14 doctors, 60 patients, 1 770 appointments over 97 days, 45 queue rows), the clean integrity/duplicate blocks, the zero-row second run, the files changed, the eight design decisions, the governance and skill-compliance statement with **seven recorded deviations**, the open items and the verdict (**IMPLEMENTED, TESTED, VERIFIED on SQLite; PostgreSQL and browser unverified; nothing ACCEPTED**) | — |
 | `AMSDP_SEQ_02_COMPLETION_REPORT.md` | 21,344 | Touching patient queue visibility (DQDS) | — |
 | `AMSDP_SEQ_03_COMPLETION_REPORT.md` | 30,485 | Touching missed-turn recovery, scheduling or the notification outbox | — |
 | `AMSDP_SEQ_03_IMPLEMENTATION_ASSESSMENT.md` | 15,329 | Judging whether SEQ-03 claims hold up | — |
@@ -1409,6 +1410,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | File | Size | Read when | Owner |
 |---|---:|---|---|
+| `AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md` | 8,608 B / 193 lines | **Before touching the Ubuntu host or `amsdp` for the new demo dataset** — the plan only (nothing executed), what changes and what does not, the precondition list, the measured “before” state of `amsdp`, the six steps (read-only baseline, backup, deploy, seed with the three keys, `--report` + `verify_demo_login.sh` acceptance, record), rollback (a restore, never a reset), the risk table, and the three approvals **D-1…D-3** still required | — |
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -1424,6 +1426,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Demo_Credentials_V1.0.md` | 3,106 | Running or describing a demo login. Contains credentials — cite the file, never paste secrets into reports or logs | R |
+| `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 31,192 B / 564 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, SQLite-only verification) | — |
 | `AMSDP_Hackathon_Demo_Runbook.md` | 11,794 | Walking through the demo flow end to end | — |
 | `AMSDP_Limitations_Report_V1.0.md` | 5,119 | Stating honestly what does not work — the canonical source for limitation claims | R |
 | `AMSDP_API_Integration_Report_V1.0.md` | 4,807 | Frontend↔backend integration status | — |
@@ -5646,5 +5649,33 @@ Bangladeshi data on a database built from scratch, and the `seed()` write guard 
 
 **Documents appended.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §65.4 (the failure and its diagnosis)
 and §65.5 (the green run); this index, Revision 106. No file was moved, renamed or deleted; **nothing is ACCEPTED**.
+
+
+### Revision 107 - 2026-12-02 (the demo environment becomes a multi-branch Bangladeshi hospital group)
+
+**What this revision registers.** A new demonstration dataset: one organisation with a head office and four
+operating branches, twenty-nine role-accurate logins (including one per doctor), sixty synthetic patients, a
+97-day appointment window and a per-doctor queue — plus the documents that describe it and the plan that has not
+yet been executed.
+
+| Document | Where | Effect |
+|---|---|---|
+| `demo/AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | **new** | The operator guide: organisation, HQ, branches, roles, 29 usernames (no password values), doctors, schedules, patients, appointments/queue coverage, role-by-role demo script, seed commands, limitations |
+| `deployment/AMSDP_Demo_Data_Refresh_and_Deployment_Plan_V1.0.md` | **new** | The plan only — nothing executed; six steps, acceptance table, rollback, risks, and approvals **D-1…D-3** |
+| `implementation/AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | **new** | Requirement → delivery table, evidence, design decisions, governance/skill compliance with seven recorded deviations, open items, verdict |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §66 | The work package, its evidence and its open items |
+| `chatgpt/AMSDP_Master_Implementation_Programme_Task_List_V1.0.md` | W1.3 status note | The programme record now points at the demo dataset and the refresh plan |
+
+**Evidence, as executed.** `78 passed in 2.35 s` across three test modules (32 data-contract, 25 specification,
+21 written-dataset); `1 895 tests collected` with no database connection during collection; and
+`demo_scratch_selfcheck.py` reporting **1 organisation · 5 branches · 29 accounts (all active) · 18 doctor
+assignments · 14 doctors · 60 patients · 1 770 appointments over 97 days · 45 queue rows (27 today) · every
+integrity and duplicate check 0 · the second run adding nothing**.
+
+**What this revision refuses to claim.** PostgreSQL execution of the dataset (**unverified** — the run was on an
+isolated SQLite scratch database); a browser walk-through of the demo script; and any change to the Ubuntu host,
+`amsdp`, `amsdp_demo` or the demo password (**none was made**). The owner-controlled
+`demo/AMSDP_Demo_Credentials_V1.0.md` was **not** modified; reconciling it with the new guide is approval **D-3**.
+No file was moved, renamed or deleted, and **nothing is ACCEPTED**.
 
 
