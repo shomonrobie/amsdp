@@ -22,6 +22,7 @@ import socket
 import sys
 import time
 import types
+import uuid
 from pathlib import Path
 
 import pytest
@@ -154,6 +155,35 @@ def test_case_7_a_protected_database_is_refused_even_with_every_key():
     assert guard.guard_level("amsdp_demo") == "protected"
 
 
+DEMO_DSN = "postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/amsdp_demo"
+DEMO_TARGET = "postgresql://amsdp@127.0.0.1:5433/amsdp_demo"
+
+
+def test_case_7b_the_demo_database_may_be_seeded_with_every_key():
+    """The approved demo build seeds it (`_tools/init_demo_env.sh`), so a seed passes.
+
+    Before the refusal was scoped to the deleting operations, this case was also
+    refused — which made the documented demo build impossible.  The rule that
+    matters (the demo is never a *test* target) is unchanged and is the next test.
+    """
+    env = _allowed(dsn=DEMO_DSN, target=DEMO_TARGET, confirm="amsdp_demo",
+                   mode="seed")
+    assert guard.require("seed", env=env)["database"] == "amsdp_demo"
+
+
+def test_case_7c_the_demo_database_is_still_refused_for_a_reset():
+    env = _allowed(dsn=DEMO_DSN, target=DEMO_TARGET, confirm="amsdp_demo")
+    with pytest.raises(guard.TargetRefused, match="protected database"):
+        guard.require("reset", env=env)
+
+
+def test_case_7d_the_protected_operations_are_exactly_the_deleting_ones():
+    """A new operation cannot quietly become delete-free or delete-permitted."""
+    assert guard.PROTECTED_REFUSED == guard.SQLITE_REFUSED == {"purge", "reset"}
+    assert set(guard.PROTECTED_REFUSED) <= set(guard.REQUIRED_MODE)
+    assert {"seed", "migrate"}.isdisjoint(guard.PROTECTED_REFUSED)
+
+
 def test_case_8_production_is_refused_with_every_key_correct():
     env = _allowed()
     env["AMSDP_ENV"] = "production"
@@ -218,8 +248,20 @@ def test_an_ordinary_organisation_id_is_not_protected():
 # The session hook — F-5, driven directly instead of through a child pytest
 # ---------------------------------------------------------------------------
 
-HOOK_DSN = "postgresql+psycopg2://amsdp:secret@127.0.0.1:5991/amsdp_hook_test"
-HOOK_TARGET = "postgresql://amsdp@127.0.0.1:5991/amsdp_hook_test"
+HOOK_HOST = "127.0.0.1:5991"
+
+#: Every pseudo-target this process has handed out.  The fixture asserts against
+#: it, so a refactor that dropped the random suffix turns red on the *second* test
+#: that uses the fixture instead of waiting for a concurrent run to collide.
+_ISSUED_TARGETS = set()
+
+
+def _unique_hook_target():
+    """``(database, target, dsn)`` for a pseudo-target nothing else has used."""
+    database = f"amsdp_hook_test_{uuid.uuid4().hex[:12]}"
+    return (database,
+            f"postgresql://amsdp@{HOOK_HOST}/{database}",
+            f"postgresql+psycopg2://amsdp:secret@{HOOK_HOST}/{database}")
 
 
 def _hooks_module():
@@ -239,23 +281,62 @@ def _hooks_module():
 
 
 @pytest.fixture
+def hook_target():
+    """A pseudo-target no other test — and no other pytest process — can name.
+
+    Report §8.7: every lock test in this module used one fixed pseudo-target, so
+    its lock file was a *shared* file.  Two pytest processes running this module
+    at once (``-n``, two terminals, a CI matrix) therefore fought over the same
+    ``%TEMP%/amsdp-test-run-<digest>.lock``: one process held it while the other
+    asserted it did not exist, and the failure said nothing about the guard.  The
+    lock path is derived from a hash of the target, so a per-test database name
+    removes the shared resource instead of serialising the suite — the tests keep
+    their meaning and stop depending on what else is running.
+
+    The teardown removes that target's lock file, so a test that leaves one
+    behind cannot become the next test's ``FileExistsError`` either.
+    """
+    module = _hooks_module()
+    database, target, dsn = _unique_hook_target()
+    assert database not in _ISSUED_TARGETS, (
+        "the isolation fixture handed out a duplicate pseudo-target — the lock "
+        "file would be shared again and this module would be unsafe beside a "
+        "second pytest process")
+    _ISSUED_TARGETS.add(database)
+    try:
+        yield types.SimpleNamespace(target=target, dsn=dsn, database=database)
+    finally:
+        module._release_lock()
+        try:
+            os.remove(module._lock_path(target))
+        except OSError:
+            pass
+
+
+def _configure(monkeypatch, hook_target, *, mode="destructive"):
+    """Point the session at *hook_target* with all three keys agreeing."""
+    monkeypatch.setenv("AMSDP_DATABASE_URL", hook_target.dsn)
+    monkeypatch.setenv(guard.ENV_MODE, mode)
+    monkeypatch.setenv(guard.ENV_TARGET, hook_target.target)
+    monkeypatch.setenv(guard.ENV_CONFIRM, hook_target.database)
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+
+@pytest.fixture
 def hooks():
-    """The hook module, with the run lock removed whatever the test does.
+    """The hook module, with the session's run lock released whatever the test does.
 
     Tests in this module write lock files by hand (a dead holder, a live one, an
-    old one inside the TTL), so the fixture removes the target's file as well as
-    releasing the lock the hook itself took — otherwise one test's leftover file
-    becomes the next test's ``FileExistsError``.
+    old one inside the TTL), so the fixture also releases the lock the hook itself
+    took — otherwise one test's leftover file becomes the next test's
+    ``FileExistsError``.  Removing the *file* is ``hook_target``'s job, because
+    only that fixture knows which target the test used.
     """
     module = _hooks_module()
     try:
         yield module
     finally:
         module._release_lock()
-        try:
-            os.remove(module._lock_path(HOOK_TARGET))
-        except OSError:
-            pass
 
 
 class _Item:
@@ -324,52 +405,44 @@ def test_every_safety_marker_is_registered_in_pytest_ini(pytestconfig, hooks):
         "the marker → mode mapping is the contract in plan §5.1")
 
 
-def test_a_destructive_selection_without_the_keys_is_refused(hooks, monkeypatch):
+def test_a_destructive_selection_without_the_keys_is_refused(hooks, monkeypatch,
+                                                            hook_target):
     for name in (guard.ENV_MODE, guard.ENV_TARGET, guard.ENV_CONFIRM, "AMSDP_ENV"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv("AMSDP_DATABASE_URL", hook_target.dsn)
 
     with pytest.raises(pytest.UsageError, match="AMSDP_TEST_MODE=destructive"):
         hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
 
 
-def test_a_destructive_selection_in_the_wrong_mode_is_refused(hooks, monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "safe")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+def test_a_destructive_selection_in_the_wrong_mode_is_refused(hooks, monkeypatch,
+                                                             hook_target):
+    _configure(monkeypatch, hook_target, mode="safe")
 
     with pytest.raises(pytest.UsageError, match="got 'safe'"):
         hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
 
 
-def test_a_mismatched_selection_is_refused_rather_than_guessed(hooks, monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+def test_a_mismatched_selection_is_refused_rather_than_guessed(hooks, monkeypatch,
+                                                              hook_target):
+    _configure(monkeypatch, hook_target)
 
     with pytest.raises(pytest.UsageError, match="mixes test-safety classes"):
         hooks.pytest_collection_finish(_session([
             _Item(_purge_module()), _Item(_module("seeder"), markers=("seed",))]))
 
 
-def test_a_matching_session_takes_and_then_releases_the_run_lock(hooks, monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
-    path = hooks._lock_path(HOOK_TARGET)
+def test_a_matching_session_takes_and_then_releases_the_run_lock(hooks, monkeypatch,
+                                                                hook_target):
+    _configure(monkeypatch, hook_target)
+    path = hooks._lock_path(hook_target.target)
     assert not os.path.exists(path)
 
     hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
     assert os.path.exists(path), "a destructive session must hold the run lock"
     with open(path, encoding="utf-8") as handle:
         payload = json.load(handle)
-    assert payload["target"] == HOOK_TARGET
+    assert payload["target"] == hook_target.target
     assert payload["mode"] == "destructive"
     assert "secret" not in json.dumps(payload)
 
@@ -377,12 +450,9 @@ def test_a_matching_session_takes_and_then_releases_the_run_lock(hooks, monkeypa
     assert not os.path.exists(path), "the lock must not outlive the session"
 
 
-def test_a_second_destructive_session_cannot_take_the_same_target(hooks, monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+def test_a_second_destructive_session_cannot_take_the_same_target(hooks, monkeypatch,
+                                                                 hook_target):
+    _configure(monkeypatch, hook_target)
     hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
 
     with pytest.raises(pytest.UsageError, match="already using this target"):
@@ -390,12 +460,9 @@ def test_a_second_destructive_session_cannot_take_the_same_target(hooks, monkeyp
 
 
 def test_a_read_only_session_is_refused_while_a_destructive_one_runs(hooks,
-                                                                    monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+                                                                    monkeypatch,
+                                                                    hook_target):
+    _configure(monkeypatch, hook_target)
     hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
 
     monkeypatch.setenv(guard.ENV_MODE, "safe")
@@ -403,16 +470,12 @@ def test_a_read_only_session_is_refused_while_a_destructive_one_runs(hooks,
         hooks.pytest_collection_finish(_session([_Item(_module("reader"))]))
 
 
-def test_a_stale_run_lock_is_reclaimed(hooks, monkeypatch):
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+def test_a_stale_run_lock_is_reclaimed(hooks, monkeypatch, hook_target):
+    _configure(monkeypatch, hook_target)
 
-    path = hooks._lock_path(HOOK_TARGET)
+    path = hooks._lock_path(hook_target.target)
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump({"pid": 1, "target": HOOK_TARGET}, handle)
+        json.dump({"pid": 1, "target": hook_target.target}, handle)
     dead = time.time() - (hooks.LOCK_TTL_SECONDS + 60)
     os.utime(path, (dead, dead))
 
@@ -420,18 +483,15 @@ def test_a_stale_run_lock_is_reclaimed(hooks, monkeypatch):
     assert os.path.exists(path)
 
 
-def test_a_lock_left_by_a_dead_process_is_reclaimed_immediately(hooks, monkeypatch):
+def test_a_lock_left_by_a_dead_process_is_reclaimed_immediately(hooks, monkeypatch,
+                                                               hook_target):
     """A killed run must not block the next one for the whole TTL."""
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+    _configure(monkeypatch, hook_target)
 
-    path = hooks._lock_path(HOOK_TARGET)
+    path = hooks._lock_path(hook_target.target)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump({"pid": 999999, "host": socket.gethostname(),
-                   "target": HOOK_TARGET, "mode": "destructive"}, handle)
+                   "target": hook_target.target, "mode": "destructive"}, handle)
 
     assert hooks._pid_alive(999999) is False
     assert hooks._pid_alive(os.getpid()) is True
@@ -440,18 +500,15 @@ def test_a_lock_left_by_a_dead_process_is_reclaimed_immediately(hooks, monkeypat
         assert json.load(handle)["pid"] == os.getpid()
 
 
-def test_a_lock_held_by_a_live_process_is_not_stolen(hooks, monkeypatch):
+def test_a_lock_held_by_a_live_process_is_not_stolen(hooks, monkeypatch,
+                                                    hook_target):
     """The reclaim path must never take a lock from a run that is still going."""
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
-    monkeypatch.setenv(guard.ENV_MODE, "destructive")
-    monkeypatch.setenv(guard.ENV_TARGET, HOOK_TARGET)
-    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_hook_test")
-    monkeypatch.delenv("AMSDP_ENV", raising=False)
+    _configure(monkeypatch, hook_target)
 
-    path = hooks._lock_path(HOOK_TARGET)
+    path = hooks._lock_path(hook_target.target)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump({"pid": os.getpid(), "host": socket.gethostname(),
-                   "target": HOOK_TARGET, "mode": "destructive"}, handle)
+                   "target": hook_target.target, "mode": "destructive"}, handle)
 
     with pytest.raises(pytest.UsageError, match="already using this target"):
         hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
@@ -466,12 +523,42 @@ def test_a_lock_from_another_machine_is_only_reclaimed_by_age(hooks):
                                     60) is True
 
 
-def test_a_collection_only_run_needs_no_keys(hooks, monkeypatch):
+def test_a_collection_only_run_needs_no_keys(hooks, monkeypatch, hook_target):
     """``--collect-only`` executes nothing, so it must stay usable without a DB."""
     for name in (guard.ENV_MODE, guard.ENV_TARGET, guard.ENV_CONFIRM):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("AMSDP_DATABASE_URL", HOOK_DSN)
+    monkeypatch.setenv("AMSDP_DATABASE_URL", hook_target.dsn)
 
     hooks.pytest_collection_finish(
         _session([_Item(_purge_module())], collectonly=True))
-    assert not os.path.exists(hooks._lock_path(HOOK_TARGET))
+    assert not os.path.exists(hooks._lock_path(hook_target.target))
+
+
+def test_two_targets_never_share_a_lock_file(hooks, hook_target):
+    """Report §8.7's actual fault: the lock file is per *target*, not per suite.
+
+    The path is a hash of the target, so two runs against different databases
+    must never collide — which is what makes a per-test pseudo-target sufficient
+    isolation.  If this ever fails, the digest has stopped distinguishing
+    targets and every other test in this module is unsafe beside a second run.
+    """
+    other = hook_target.target.replace(hook_target.database,
+                                       hook_target.database + "_other")
+    assert hooks._lock_path(hook_target.target) != hooks._lock_path(other)
+
+
+def test_the_isolation_helper_is_random_and_correctly_shaped():
+    """200 calls, 200 distinct targets — a constant would fail here.
+
+    The fixture keeps its own assertion (``_ISSUED_TARGETS``); this proves the
+    generator it uses cannot repeat, which is the property that makes the lock
+    file private to one test in one process.
+    """
+    drawn = {_unique_hook_target() for _ in range(200)}
+    assert len(drawn) == 200
+    for database, target, dsn in drawn:
+        assert database.startswith("amsdp_hook_test_")
+        assert len(database) == len("amsdp_hook_test_") + 12
+        assert target == f"postgresql://amsdp@{HOOK_HOST}/{database}"
+        assert dsn.endswith("/" + database)
+        assert "secret" in dsn          # a credential the refusal must never print

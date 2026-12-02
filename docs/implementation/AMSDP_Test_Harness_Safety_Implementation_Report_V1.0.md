@@ -242,21 +242,23 @@ exists today and will reject the first unregistered marker a future module intro
    `purge_org` itself refuses.
 4. **No reset, reseed or migration was executed.** A-6 (the reset window) is still unapproved, and the
    plan's §6 preconditions include this work package, not the reverse.
-5. **`seed_demo.seed()` — the non-reset write path — is not guarded by a `require()` call.** F-2's scope
-   was `reset()`; a module that calls `seed()` directly writes rows under whatever target is
-   configured. It is listed here as a known, deliberately deferred gap for the owner to decide on, not
-   as something this package silently accepted.
-6. **The `schema` and `seed` markers have no users yet.** They are registered so that a module which
-   *does* need the C-3/C-4 mode can declare it; today's migration- and seed-adjacent tests either read
-   files or use SQLite scratch engines, and pass without them.
-7. **The guard's own lock tests are not safe to run beside a second pytest process.** They drive the real
-   hooks against a fixed pseudo-target (`postgresql://amsdp@127.0.0.1:5991/amsdp_hook_test`), so its
-   lock path in the system temp directory is shared by every concurrent run: one process can see the
-   other's live pid and read it as "already using this target". This was observed once, in this window,
-   when two selections were started in parallel — 1 failed, 51 passed — and it is not reproducible when
-   the selections run one after another (47 passed alone, 52 passed together, twice). The rule the guard
-   exists to enforce is the fix: one suite at a time. It is recorded here so a future red run of those five
-   tests is diagnosed as concurrency rather than as a regression.
+5. **`seed_demo.seed()` — the non-reset write path — was not guarded by a `require()` call.**
+   F-2's scope was `reset()`; a module that calls `seed()` directly wrote rows under whatever target was
+   configured. **Closed 2026-12-02 — see §12.1.** It was listed here as a known, deliberately deferred gap
+   rather than as something this package silently accepted.
+6. **The `schema` and `seed` markers had no users.** They were registered so that a module which *does*
+   need the C-3/C-4 mode can declare it. **Half-closed 2026-12-02:** `tests/test_seed_demo.py` is now
+   `@pytest.mark.seed` because it inserts seeded rows (§12.2). The `schema` marker still has no user —
+   today's migration-adjacent tests read files or use SQLite scratch engines and pass without it.
+7. **The guard's own lock tests were not safe to run beside a second pytest process.** They drove the real
+   hooks against a fixed pseudo-target (`postgresql://amsdp@127.0.0.1:5991/amsdp_hook_test`), so its lock
+   path in the system temp directory was shared by every concurrent run: one process could see the other's
+   live pid and read it as "already using this target". This was observed once, in this window, when two
+   selections were started in parallel — 1 failed, 51 passed — and it was not reproducible when the
+   selections ran one after another (47 passed alone, 52 passed together, twice). **Closed 2026-12-02 — see
+   §12.3:** each test now draws its own pseudo-target, so the lock file is private to one test in one
+   process and the record above stands as history rather than as an operating constraint.
+
 
 
 ---
@@ -322,4 +324,110 @@ is pointing refuses instead of guessing. Every refusal in this package was obser
 about: exit 4 with a reachable database and no keys, exit 1 from `--reset`, exit 2 from `--apply`.
 
 <!-- Implementation report for approval A-3 (plan F-1…F-7). Written 2026-12-02. No database was reset, seeded, migrated or dropped; no service restarted; no secret quoted. Evidence in §7 cites runs performed in this window. Plan §3.1/§5.4/§5.7 are superseded by the plan's own additive §12, not rewritten. -->
+
+---
+
+## 12. Follow-up 2026-12-02 — the two residuals from §8 closed
+
+Both items below were left open by the package above and were closed afterwards, in the same repository,
+without changing any decision recorded in §8.1–§8.4. Each is stated with what was executed, not what was
+intended.
+
+### 12.1 `seed_demo.seed()` is now a guarded write path (closes §8.5)
+
+**Change.** `backend/seed/seed_demo.py`: `seed()` calls `test_safety.require("seed")` as its first
+statement, before `SessionFactory()` is constructed; `main()` converts `TargetRefused` into
+`sys.exit(...)` with the reason and `Nothing was written.` in one message. `reset()` is untouched — it keeps
+`AMSDP_ALLOW_DESTRUCTIVE_SEED`, its production refusal and its own `require("reset")`.
+
+**Why "seed" and not "destructive".** The operation inserts rows; `REQUIRED_MODE["seed"] == "seed"` is the
+class the plan already defines for it (§5.1), and reusing `destructive` would have widened a delete
+confirmation into a write confirmation. The mode stays 1:1 with the operation.
+
+**Evidence (all observed in this window).**
+
+| What | Result |
+|---|---|
+| `python seed/seed_demo.py` with no keys and a probe DSN | **exit 1**, `ERROR: seed refused by the test-safety guard.` + `seed needs AMSDP_TEST_MODE=seed, got 'off'.` + `Nothing was written.` |
+| `tests/test_seed_demo.py` (7 tests, `AMSDP_TEST_MODE=seed` against `amsdp_test`, revision `c9a2f4b8d1e7`) | **7 passed** in 15.76 s |
+| Same module's four new guard tests | `TargetRefused` raised *before* `SessionFactory` is called (stubbed to raise if invoked); a mismatched `AMSDP_TEST_TARGET` refused with `does not match the resolved DSN`; `main([])` exits non-zero; and with all three keys agreeing the write path **is** reached |
+| Selection mixing this module with `test_purge_org_safety.py` under `AMSDP_TEST_MODE=destructive` | **exit 4** before the first test: `mixes test-safety classes (destructive, seed) … run them as separate processes` |
+
+**Cost, stated plainly.** `backend/tests/test_seed_demo.py` is now `@pytest.mark.seed` (§12.2), so a
+session cannot contain it and a purging module at once — that is the guard's designed behaviour, not a
+regression. `.github/workflows/ci.yml` therefore runs the backend suite as **two** pytest steps: `-m "not
+seed"` under `AMSDP_TEST_MODE=destructive` and `-m seed` under `AMSDP_TEST_MODE=seed` (`if: always()`, so a
+red destructive step cannot hide the seed class). The failure-annotation step reads both logs. The
+**next** CI run is the artefact that will prove this split; until it exists, the split is IMPLEMENTED and
+locally TESTED, not CI-VERIFIED. The ordinary demo refresh now needs all three keys as well — an operator
+change, documented in the module docstring and in the runbook's seeding step.
+
+### 12.2 The seed marker's first user
+
+`tests/test_seed_demo.py` carries `pytestmark = pytest.mark.seed`. Its own docstring records why: the module
+calls `seed()`, which inserts business rows, and the hook derives `destructive` only from `purge_org`, so
+before the marker the module was collected as **safe** while writing. That is a latent hole in the
+by-operation rule, and the marker is the class the plan provides for exactly it.
+
+### 12.3 The guard's lock tests are isolated per test (closes §8.7)
+
+**Change.** `backend/tests/test_test_safety_guard.py`: the single `HOOK_TARGET` constant is gone. A
+`hook_target` fixture draws a fresh pseudo-target per test — `amsdp_hook_test_<12 hex>`, with its own DSN —
+and removes that target's lock file at teardown. `_configure()` sets the three keys from it, so no test
+can inherit another's. Because the lock path is `sha256(target)[:16]`, two targets cannot share a file:
+the tests no longer depend on what else is running on the machine.
+
+**New regression tests.**
+
+| Test | What it pins |
+|---|---|
+| `test_two_targets_never_share_a_lock_file` | the digest still distinguishes targets — the property the isolation rests on |
+| `test_the_isolation_helper_is_random_and_correctly_shaped` | 200 draws, 200 distinct targets, correct `postgresql://amsdp@…/amsdp_hook_test_<12>` shape |
+| `_ISSUED_TARGETS` assertion inside the fixture | a refactor that dropped the random suffix turns the *second* test red, not a future concurrent run |
+
+**Evidence.** `python -m pytest tests/test_test_safety_guard.py` → **49 passed in 6.20 s** (47 before, +2
+new). No database was contacted by this module, before or after the change.
+
+### 12.4 The protected-database refusal is scoped to the deleting operations — owner review requested
+
+Guarding `seed()` exposed a contradiction the earlier package could not see. `common/test_safety.py`
+refused `PROTECTED_DATABASES` (`amsdp_demo`) for **every** operation "even with every key set", but
+`seed_demo.py` is *the* documented way to build that database — `_tools/init_demo_env.sh` step 4,
+`_tools/amsdp_autostart.sh`, and the procedure in `docker-compose.demo.yml` all run it. Applied literally,
+the new guard would have broken the approved demo build.
+
+**What was decided, and why it is not a relaxation of the rule.** `PROTECTED_DATABASES` exists to make the
+demo *never a test target*, and a test target is a database a suite **purges**. The refusal is therefore
+scoped to the two operations that delete — `PROTECTED_REFUSED = {"purge", "reset"}`:
+
+| Operation against `amsdp_demo` | Before | Now |
+|---|---|---|
+| `purge`, `reset` | refused, every key set | **refused, every key set** (unchanged — `SQLITE_REFUSED`'s twin) |
+| `seed` | refused | permitted **when all three keys name it** — which is exactly what the operator types in the demo build |
+| `migrate` | refused | permitted; `alembic upgrade head` is step 3 of the same build |
+
+A seed inserts rows and is idempotent (`seed_demo.py` skips what exists); it deletes nothing. The three keys
+still have to name the database twice, the mode, and the database name, and the operator has to have typed
+them — so "the demo is not a test target" survives in the form that has teeth, and the deployable demo
+survives too. The tooling was updated in the same package so no documented path depends on the old
+behaviour: `_tools/init_demo_env.sh` (keys derived from its own `DEMO_DSN`), `_tools/amsdp_autostart.sh`
+(`amsdp`, the guarded development database), and the `docker-compose.demo.yml` procedure comment.
+
+**This is a Product Owner review item, not a settled decision (new `O-A3-1`).** The rejected alternative was
+to keep the unconditional refusal and require an owner-approved bypass in `seed_demo.py`; that would have
+put an exception *inside the tool* where a test could reach it, and left two rules for one database. If the
+owner prefers that shape, the change is local to `PROTECTED_REFUSED` and §12.5's table.
+
+**Evidence.** `tests/test_test_safety_guard.py` — case 7 still refuses a `purge` on `amsdp_demo` with every
+key set; new cases **7b/7c/7d** prove a `seed` passes with the keys, a `reset` is still refused, and
+`PROTECTED_REFUSED == SQLITE_REFUSED == {"purge", "reset"}` so a later operation cannot slip past. Module
+total with `test_purge_org_safety.py`: **57 passed** (7.17 s).
+
+### 12.5 What is still not done after this follow-up
+
+1. **No CI run yet for the two-step split.** Stated above; the claim is IMPLEMENTED + locally TESTED.
+2. **No demo re-seed was executed.** The guard on `seed()` was proven with a probe DSN and with the
+   dedicated test database only; `amsdp` and `amsdp_demo` were not touched (§13.5, and no approval).
+3. **`schema` marker still unused** (§8.6).
+4. **Nothing is ACCEPTED.** Approval A-3's status and `O-A3-1` are the Product Owner's to set.
 

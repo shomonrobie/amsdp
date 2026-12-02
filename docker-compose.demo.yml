@@ -14,9 +14,14 @@
 #
 # Start demo project (from repo root):
 #   docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build
-# Initialize demo schema + seed (demo DB must be healthy):
+# Initialize demo schema + seed (demo DB must be healthy).  The seed is guarded by
+# the three test-safety keys (approval A-3): without them it refuses and writes
+# nothing; with them it names amsdp_demo, which a purge or a reset still may not.
+#   _tools/init_demo_env.sh does exactly this sequence, with the keys derived.
 #   cd backend && AMSDP_DATABASE_URL="postgresql+psycopg2://amsdp:${POSTGRES_PASSWORD}@127.0.0.1:5433/amsdp_demo" python -m alembic upgrade head
-#   cd backend && AMSDP_DATABASE_URL="postgresql+psycopg2://amsdp:${POSTGRES_PASSWORD}@127.0.0.1:5433/amsdp_demo" python seed/seed_demo.py
+#   cd backend && AMSDP_DATABASE_URL="postgresql+psycopg2://amsdp:${POSTGRES_PASSWORD}@127.0.0.1:5433/amsdp_demo" \
+#     AMSDP_TEST_MODE=seed AMSDP_TEST_TARGET=postgresql://amsdp@127.0.0.1:5433/amsdp_demo AMSDP_TEST_CONFIRM=amsdp_demo \
+#     python seed/seed_demo.py
 # Stop demo (dev data on amsdp_pg_data remains untouched):
 #   docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml down
 # Resume dev:

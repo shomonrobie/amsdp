@@ -19,6 +19,10 @@ Idempotent, non-destructive by default. Creates:
 - Today's queue for the two busiest doctors.
 
 Run: python3 backend/seed/seed_demo.py
+  The ordinary run is guarded too (F-2 / approval A-3): it needs the three-key
+  test-safety confirmation — AMSDP_TEST_MODE=seed, AMSDP_TEST_TARGET equal to the
+  resolved DSN (no password) and AMSDP_TEST_CONFIRM naming the database — and
+  refuses *before* opening a session without them. See .env.example.
 
 Reset (development only): python3 backend/seed/seed_demo.py --reset
   Clears operational tables and re-seeds. Requires AMSDP_ALLOW_DESTRUCTIVE_SEED=1
@@ -600,6 +604,25 @@ DEMO_QUEUE_PLAN = [
 
 
 def seed():
+    """Write the demo dataset into the configured database.
+
+    **F-2 / approval A-3 — the write path is guarded.**  Until this call existed,
+    ``--reset`` was guarded but an ordinary run was not: ``python
+    seed/seed_demo.py`` wrote rows into whatever ``AMSDP_DATABASE_URL`` happened
+    to name, and the only thing standing between the demo and a mistaken
+    ``AMSDP_DATABASE_URL`` was that nobody typed it wrong.  The three-key
+    contract now names the database twice (``AMSDP_TEST_TARGET`` must equal the
+    resolved DSN) and the mode (``AMSDP_TEST_MODE=seed``), and the check runs
+    *before* a session is opened, so a refusal writes nothing at all.
+
+    It is an addition, not a replacement: :func:`reset` keeps
+    ``AMSDP_ALLOW_DESTRUCTIVE_SEED`` and its production refusal, and
+    ``AMSDP_ENV=production`` still gains no override.  ``TargetRefused``
+    propagates (never a skip, never a silent default) and :func:`main` turns it
+    into a non-zero exit with the reason in one sentence.
+    """
+    target = test_safety.require("seed")
+    print(f"  Seed target confirmed: {target['target']}")
     session = SessionFactory()
     try:
         _seed_org(session)
@@ -1092,7 +1115,16 @@ def main(argv=None):
         finally:
             session.close()
 
-    seed()
+    try:
+        seed()
+    except test_safety.TargetRefused as error:
+        # F-2: a refusal is an error, never a skip and never a warning that a
+        # later step ignores.  Nothing has been written when this prints.
+        sys.exit(
+            "ERROR: seed refused by the test-safety guard.\n"
+            f"       {error}\n"
+            "       Nothing was written. See .env.example for the three keys."
+        )
 
     print("\nDemo accounts (passwords come from .env — never from this script):")
     print("  Login URL: http://localhost:3100/")

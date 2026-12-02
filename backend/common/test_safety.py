@@ -60,6 +60,10 @@ describe a DSN — including a ``sqlite:`` scratch DSN — and refuse nothing.
 :func:`require` refuses a ``sqlite:`` DSN for the two *delete* operations
 (:data:`SQLITE_REFUSED`) and permits it for ``seed``/``migrate``, because an
 isolated scratch database is safe to write and its own tests rely on that.
+
+The same split — delete operations versus the rest — governs the protected-database
+class (:data:`PROTECTED_REFUSED`): ``amsdp_demo`` can never be purged or reset, and
+can still be seeded or migrated, which is what the approved demo build does.
 """
 
 import os
@@ -69,7 +73,10 @@ from sqlalchemy.exc import ArgumentError
 
 from common import database
 
-#: Always refused, even with every key set — the demo must never be a test target.
+#: Refused for every *deleting* operation even with every key set
+#: (:data:`PROTECTED_REFUSED`) — the demo must never be a test target.  Seeding it
+#: or migrating it forward stays possible, because that is how the approved demo
+#: build works (``_tools/init_demo_env.sh``); see :data:`PROTECTED_REFUSED`.
 PROTECTED_DATABASES = frozenset({"amsdp_demo"})
 
 #: Permitted only when all three keys are present and agree (the decision's own
@@ -86,6 +93,21 @@ REQUIRED_MODE = {"purge": "destructive", "reset": "destructive",
 #: generator's own SQLite tests depend on that; deleting through it is not, because
 #: "which file" cannot be confirmed by a name the way a server's database can.
 SQLITE_REFUSED = frozenset({"purge", "reset"})
+
+#: Operations the protected-database refusal applies to — the two that **delete**.
+#:
+#: ``PROTECTED_DATABASES`` exists for one reason: the demo must never be a *test*
+#: target, and a test target is a database something purges (``.clinerules`` §13.5,
+#: plan §5.5).  It was first written as an unconditional refusal, which read as a
+#: stronger rule than the decision it implements and had a consequence nobody
+#: wanted: ``seed_demo.py`` is *the* documented way to build the demo database
+#: (``_tools/init_demo_env.sh``, ``docker-compose.demo.yml``), so refusing every
+#: operation made the approved demo build impossible.  Scoping the refusal to the
+#: delete operations keeps the rule's actual content — **no purge and no reset may
+#: touch the demo, whatever keys are typed** — while a seed or a migration, which
+#: only insert rows or move the schema forward, stays available to the operator who
+#: typed all three keys.  Recorded as an owner-review item (register §63.5).
+PROTECTED_REFUSED = frozenset({"purge", "reset"})
 
 #: Every value ``AMSDP_TEST_MODE`` may take.  ``off`` is the default.
 MODES = ("off", "safe", "destructive", "migrate", "seed")
@@ -201,8 +223,8 @@ def require(operation, *, target=None, env=None):
     injectable mapping so the guard can be tested without mutating the process.
 
     The checks run cheapest-and-most-fundamental first: production, the mode, the
-    target's describability, the protected name, then the two confirmations the
-    operator typed.
+    target's describability, the protected name (for the deleting operations only —
+    :data:`PROTECTED_REFUSED`), then the two confirmations the operator typed.
     """
     need = REQUIRED_MODE[operation]                  # KeyError is a bug, not a pass
     env = os.environ if env is None else env
@@ -228,11 +250,11 @@ def require(operation, *, target=None, env=None):
             "read path only for this operation. Point it at a PostgreSQL test "
             "database.")
 
-    if guard_level(resolved["database"]) == "protected":
+    if operation in PROTECTED_REFUSED and guard_level(resolved["database"]) == "protected":
         raise TargetRefused(
             f"{resolved['database']} is a protected database "
-            "(PROTECTED_DATABASES): it is refused even with every key set. "
-            "Use a dedicated test database.")
+            "(PROTECTED_DATABASES): a purge or a reset is refused there even with "
+            "every key set. Use a dedicated test database.")
 
     pinned = env.get(ENV_TARGET)
     if not pinned:

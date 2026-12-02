@@ -30,6 +30,15 @@ fi
 DEMO_DSN="postgresql+psycopg2://amsdp:${POSTGRES_PASSWORD}@127.0.0.1:5433/amsdp_demo"
 DEMO_LOGIN_PASSWORD="${AMSDP_DEMO_PASSWORD_RECEPTIONIST:-${AMSDP_DEMO_PASSWORD:?AMSDP_DEMO_PASSWORD_RECEPTIONIST is required - set it in .env (see .env.example)}}"
 
+# Test-safety keys (approval A-3, F-2): seed_demo.seed() refuses to open a session
+# until the operator names the target, the operation class and the database.  They
+# are derived from DEMO_DSN here, so the two location keys cannot drift from it, and
+# they are *this* database's own values — the demo is buildable, and a purge or a
+# reset against it stays refused by name (common/test_safety.PROTECTED_REFUSED).
+DEMO_SEED_MODE="seed"
+DEMO_TARGET="postgresql://amsdp@127.0.0.1:5433/amsdp_demo"
+DEMO_CONFIRM="amsdp_demo"
+
 PY="${VENV_PY:-/home/shomonrobie/amsdp/.venv/bin/python}"
 COMPOSE="docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml"
 
@@ -49,6 +58,8 @@ echo "==> [3/6] Applying migrations to amsdp_demo ..."
 
 echo "==> [4/6] Seeding demo data (idempotent) ..."
 (cd backend && AMSDP_DATABASE_URL="${DEMO_DSN}" \
+  AMSDP_TEST_MODE="${DEMO_SEED_MODE}" AMSDP_TEST_TARGET="${DEMO_TARGET}" \
+  AMSDP_TEST_CONFIRM="${DEMO_CONFIRM}" \
   "$PY" seed/seed_demo.py)
 
 echo "==> [5/6] Starting full demo stack ..."

@@ -122,11 +122,29 @@ jobs:
       # line carries the exception (assertion text, IntegrityError, 404 …). The
       # id list alone could not say *why* a test failed, and the next fixes need
       # the reason; the flag changes no outcome, only how much is printed.
-      - name: Run backend tests
+      - name: Run backend tests (destructive class)
         working-directory: backend
         run: |
           set -o pipefail
-          python -m pytest -q --tb=line 2>&1 | tee "$RUNNER_TEMP/pytest.log"
+          python -m pytest -q --tb=line -m "not seed" 2>&1 | tee "$RUNNER_TEMP/pytest.log"
+
+      # The seed class is a second *process* on purpose.  `backend/tests/
+      # test_seed_demo.py` writes seeded rows, so it declares itself
+      # `@pytest.mark.seed`; the session hook refuses a selection that mixes
+      # classes ("A process can only be in one mode: run them as separate
+      # processes"), and the backend suite contains purging modules too.  The
+      # seed tools carry the same three-key check themselves, so this step sets
+      # the mode those tests need and keeps the same target and confirmation.
+      # `if: always()` because a failing destructive step must not hide whether
+      # the seed class also fails — the job still fails if either step does.
+      - name: Run backend tests (seed class)
+        if: always()
+        working-directory: backend
+        env:
+          AMSDP_TEST_MODE: seed
+        run: |
+          set -o pipefail
+          python -m pytest -q --tb=line -m seed 2>&1 | tee "$RUNNER_TEMP/pytest-seed.log"
 
       # Failure visibility, not failure masking: the step below runs only when the
       # suite failed, never changes the job's conclusion, and reports the same
@@ -149,15 +167,22 @@ jobs:
         if: failure()
         working-directory: backend
         run: |
-          python - "$RUNNER_TEMP/pytest.log" <<'PY'
+          python - "$RUNNER_TEMP/pytest.log" "$RUNNER_TEMP/pytest-seed.log" <<'PY'
           import os
           import re
           import sys
 
-          try:
-              with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
-                  lines = fh.read().splitlines()
-          except OSError:
+          # Two logs now: the destructive class and the seed class run as separate
+          # processes (see the two pytest steps above).  A step that failed before
+          # writing its log contributes nothing, so the loop reports what exists.
+          lines = []
+          for path in sys.argv[1:]:
+              try:
+                  with open(path, encoding="utf-8", errors="replace") as fh:
+                      lines.extend(fh.read().splitlines())
+              except OSError:
+                  continue
+          if not lines:
               print("::error title=pytest log absent::the suite wrote no log")
               raise SystemExit(0)
 

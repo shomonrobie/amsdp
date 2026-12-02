@@ -246,7 +246,11 @@ stopped first:
 ```
 docker compose -p amsdp down                                        # stop dev, keep volumes
 docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml up -d --build
-# then alembic upgrade head + python seed/seed_demo.py against amsdp_demo
+# then alembic upgrade head, and seed with the three keys (approval A-3):
+#   AMSDP_TEST_MODE=seed AMSDP_TEST_TARGET=postgresql://amsdp@<host>:5433/amsdp_demo \
+#   AMSDP_TEST_CONFIRM=amsdp_demo python seed/seed_demo.py
+# `_tools/init_demo_env.sh` does this whole sequence; the keys only *permit the seed* —
+# a purge or a reset against amsdp_demo stays refused by name (PROTECTED_REFUSED).
 docker compose -p amsdp_demo -f docker-compose.yml -f docker-compose.demo.yml down
 _tools/amsdp_stack.sh up                                            # bring dev back
 ```
@@ -326,8 +330,21 @@ Ubuntu host uses.)
 
 ```
 set -a; . ../.env; set +a            # or export AMSDP_DATABASE_URL=...   (§5.3)
-../.venv/bin/python -m pytest -q
+export AMSDP_TEST_MODE=destructive   # test-safety keys (approval A-3, .clinerules §14)
+export AMSDP_TEST_TARGET='postgresql://amsdp@<host>:5433/<test-db>'
+export AMSDP_TEST_CONFIRM='<test-db>'
+../.venv/bin/python -m pytest -q -m "not seed"
+AMSDP_TEST_MODE=seed ../.venv/bin/python -m pytest -q -m seed
 ```
+
+**Two invocations, deliberately.** The suite carries three test-safety classes
+(`backend/pytest.ini`, plan §5.1): modules that delete rows are `destructive`,
+`backend/tests/test_seed_demo.py` inserts seeded rows so it is `@pytest.mark.seed`, and a
+migration-testing module would be `schema`. `backend/conftest.py` refuses a selection that
+mixes classes — *"A process can only be in one mode: run them as separate processes"* — so
+`pytest -q` with no `-m` is **refused**, not silently narrowed. CI does the same thing in two
+steps (`.github/workflows/ci.yml`). Both gates are additions: a missing or mismatched key
+makes the process exit **4** before the first test, and never turns a test into a skip.
 
 `backend/conftest.py` reads `AMSDP_DATABASE_URL`, and `backend/common/database.py`
 falls back to `AMSDP_DB_PORT` (default **5433**) plus `POSTGRES_PASSWORD`. That is why

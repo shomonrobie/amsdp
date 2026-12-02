@@ -72,7 +72,14 @@ else
   # through the published DB port so it works whether or not the bridge
   # forwarding rules are healthy.
   DSN="postgresql+psycopg2://amsdp:${POSTGRES_PASSWORD}@127.0.0.1:5433/amsdp"
-  ( cd "$ROOT/backend" && AMSDP_DATABASE_URL="$DSN" "$PY" seed/seed_demo.py )
+  # Test-safety keys (approval A-3, F-2): seed_demo.seed() names its target before
+  # it opens a session.  `amsdp` is the guarded development database, so it needs
+  # all three; without them the seed refuses and nothing is written.
+  ( cd "$ROOT/backend" && AMSDP_DATABASE_URL="$DSN" \
+      AMSDP_TEST_MODE=seed \
+      AMSDP_TEST_TARGET=postgresql://amsdp@127.0.0.1:5433/amsdp \
+      AMSDP_TEST_CONFIRM=amsdp \
+      "$PY" seed/seed_demo.py )
 fi
 
 say ""

@@ -5511,6 +5511,53 @@ those five tests is read as concurrency, not as a regression.
 Owner acceptance. CI's first run carrying the three keys is **closed** (run 46872860928, green). **Nothing is
 ACCEPTED.**
 
+### Revision 103 - 2026-12-02 (A-3's two named residuals are closed — `seed()` is a guarded write path and the lock tests are per-test isolated)
+
+**What this revision registers.** The follow-up work package that closed the two items Revision 102 recorded as
+open — report §8.5 (`seed_demo.seed()` had no `require()` call) and §8.7 / Revision 102's limitation (the guard's
+lock tests shared one pseudo-target). No document was moved, renamed or deleted, and Revision 102 is preserved
+unedited; where the two disagree, this revision wins.
+
+**Documents appended (no file moved or renamed).**
+
+| Document | Change |
+|---|---|
+| `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | §8 items 5–7 marked closed, with a pointer to the new **§12** (12.1 seed guard, 12.2 the seed marker's first user, 12.3 lock-test isolation, 12.4 the protected-database refusal scoped to the deleting operations + `O-A3-1`, 12.5 what is still not done) |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§63** — what changed, why the seed module needed a marker and not only a `require()` call, the four observations, and the SHA this section defers |
+| this index | Revision 103 |
+
+**What the guard now covers that it did not.**
+
+| Path | Before | After |
+|---|---|---|
+| `seed_demo.seed()` (the ordinary demo write) | unguarded — wrote rows into whatever `AMSDP_DATABASE_URL` named | `test_safety.require("seed")` **before** `SessionFactory()`; a refusal exits non-zero from `main()` with `Nothing was written` |
+| `tests/test_seed_demo.py` | collected as **safe** while inserting seeded rows (the hook derives `destructive` from `purge_org` only) | `@pytest.mark.seed` — the first user of the C-4 marker, so the session must be in `AMSDP_TEST_MODE=seed` |
+| the guard's own lock tests | one fixed pseudo-target → one shared temp lock file → unsafe beside a second pytest process | one `hook_target` fixture per test (`amsdp_hook_test_<12 hex>`), its own DSN and its own lock file, removed at teardown |
+
+**Evidence, observed in this window.** `tests/test_test_safety_guard.py` **49 passed** (47 before, +2
+regression tests, 6.20 s); `tests/test_seed_demo.py` **7 passed** against `amsdp_test` (revision `c9a2f4b8d1e7`)
+under `AMSDP_TEST_MODE=seed`; `python seed/seed_demo.py` without keys → **exit 1** with the missing key named;
+a selection mixing the seed module with `test_purge_org_safety.py` → **exit 4** before the first test, naming
+the remedy.
+
+**Honest edges.** The CI two-step split (`.github/workflows/ci.yml`: `-m "not seed"` under `destructive`, then
+`-m seed` under `seed`) is **IMPLEMENTED and locally TESTED, not CI-VERIFIED** — the next push produces that
+evidence. No demo re-seed was executed: `amsdp` and `amsdp_demo` were not contacted, and the ordinary demo
+refresh now requires all three keys — an operator change that the runbook's seeding step must state.
+
+**One guard change, raised for review rather than settled (`O-A3-1`).** `PROTECTED_DATABASES` refused
+`amsdp_demo` for every operation, which would have made the documented demo build (`_tools/init_demo_env.sh`,
+`docker-compose.demo.yml`) impossible once `seed()` was guarded. The refusal is now scoped to the deleting
+operations — `PROTECTED_REFUSED = {"purge", "reset"}` — so a purge or a reset of the demo database is still
+refused with every key set, while the seed that builds it is permitted when the operator names it three times.
+Report §12.4 and register §63.5 carry the reasoning, the recommended decision and the reversible alternative;
+the tooling (`_tools/init_demo_env.sh`, `_tools/amsdp_autostart.sh`, `docker-compose.demo.yml`) now passes the
+keys. **Status: PENDING owner review.**
+
+**Still owed across the programme.** **O-1**, **O-2**, **PO-10**, Q-1…Q-8, and Product Owner acceptance.
+**Nothing is ACCEPTED.**
+
+
 
 
 

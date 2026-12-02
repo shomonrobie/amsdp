@@ -4478,3 +4478,70 @@ not as a regression.
 
 <!-- §62 appended 2026-12-02. §1–§61 preserved unedited. No database was created, reset, migrated, seeded or dropped; `amsdp` and `amsdp_demo` were not contacted; no secret quoted. -->
 
+---
+
+## §63 — 2026-12-02, A-3's two named residuals closed: `seed()` is guarded and the lock tests are isolated
+
+§62.5 listed one residual gap and §62.3 one caveat. Both were closed in the same day, as their own work
+package, without editing §62 and without changing any decision it records.
+
+### 63.1 What changed
+
+| Item | Where | What it now does |
+|---|---|---|
+| The non-reset write path | `backend/seed/seed_demo.py` `seed()` | first statement is `test_safety.require("seed")`, **before** `SessionFactory()`; `main()` turns `TargetRefused` into a non-zero exit saying `Nothing was written` |
+| The seed class | `backend/tests/test_seed_demo.py` | `pytestmark = pytest.mark.seed` — the first user of the C-4 marker the plan registered |
+| CI, because of the above | `.github/workflows/ci.yml` | two pytest steps: `-m "not seed"` (`AMSDP_TEST_MODE=destructive`) and `-m seed` (`AMSDP_TEST_MODE=seed`, `if: always()`); the annotation step reads both logs |
+| The lock tests | `backend/tests/test_test_safety_guard.py` | one `hook_target` fixture per test — `amsdp_hook_test_<12 hex>` with its own DSN and its own lock file; the shared `HOOK_TARGET` constant is gone |
+| The demo build, which the guard would otherwise have blocked | `common/test_safety.py`, `_tools/init_demo_env.sh`, `_tools/amsdp_autostart.sh`, `docker-compose.demo.yml` (comment), the runbook §4.5/§5.4 | `PROTECTED_REFUSED = {"purge", "reset"}`: `amsdp_demo` can still be seeded and migrated, and can never be purged or reset. The build scripts pass the three keys, derived from their own DSNs |
+
+### 63.2 Why the seed module needed a marker and not just the `require()` call
+
+The session hook classifies a module as `destructive` when it holds `purge_org`. `test_seed_demo.py` does
+not — it calls `seed()`, which inserts rows — so before this change the module was collected as **safe**
+and could write seeded rows in a session whose keys named nothing at all. That is the by-operation rule
+missing an operation, and the fix is the class the plan already defines for it (C-4 → `AMSDP_TEST_MODE=seed`),
+not a new mechanism. The M-2 anti-cheat requirement — *never weaken the guard to make a test pass* — is met:
+`seed()` gained a check, no check was removed, and the mixed-selection refusal that follows is the guard
+working as designed.
+
+### 63.3 Evidence observed in this window
+
+| Check | Result |
+|---|---|
+| `python -m pytest tests/test_test_safety_guard.py` | **49 passed** in 6.20 s (47 before; +2 regression tests) |
+| `tests/test_seed_demo.py`, `AMSDP_TEST_MODE=seed`, `amsdp_test` (revision `c9a2f4b8d1e7`) | **7 passed** in 15.76 s |
+| `python seed/seed_demo.py` with no keys, probe DSN | **exit 1**: `ERROR: seed refused by the test-safety guard.` / `seed needs AMSDP_TEST_MODE=seed, got 'off'.` / `Nothing was written.` |
+| `pytest tests/test_seed_demo.py tests/test_purge_org_safety.py` under `destructive` | **exit 4** before the first test: `mixes test-safety classes (destructive, seed) … run them as separate processes` |
+
+Not claimed: any CI run of the two-step split (the next push will produce one), and any re-seed of `amsdp` or
+`amsdp_demo`. Both are named in the implementation report §12.4.
+
+### 63.5 A guard change this package had to make, and the owner item it raises
+
+Guarding `seed()` collided with an existing rule. `PROTECTED_DATABASES` refused `amsdp_demo` for *every*
+operation, but `seed_demo.py` is the documented way to build that database (`_tools/init_demo_env.sh` step 4,
+`_tools/amsdp_autostart.sh`, the `docker-compose.demo.yml` procedure). Literal application would have made the
+approved demo build impossible.
+
+`PROTECTED_REFUSED = {"purge", "reset"}` scopes the refusal to the operations that **delete**. A seed inserts
+idempotent rows; a migration moves the schema forward. Both still need all three keys naming the database, and
+neither can remove demo data. "The demo is never a *test* target" survives in the form with teeth — a purge or
+a reset against `amsdp_demo` is refused with every key set — and the demo stays buildable. Cases 7 (unchanged),
+7b, 7c and 7d pin all four facts, including `PROTECTED_REFUSED == SQLITE_REFUSED` so a later operation cannot
+drift.
+
+| Owner review item | `O-A3-1` — is the scoped refusal the right shape? |
+|---|---|
+| Recommended | **Accept the scoped refusal.** It implements the decision's actual content ("no destructive use of the demo database"), keeps one rule rather than a tool-specific bypass, and leaves the demo build possible. |
+| Alternative, if preferred | restore the unconditional refusal and route the demo build through an explicitly owner-approved operator path (that path does not exist today; the demo could then not be seeded by any unmodified tool). |
+| Reversible? | Yes: the change is the one constant `PROTECTED_REFUSED` plus its three tooling call sites. |
+| Status | **PENDING — owner review.** Not ACCEPTED, not silent. |
+
+### 63.6 The SHA this section cannot state
+
+A commit cannot contain its own hash, so the commit that carries this section is recorded by the section
+after it — the rule §61.3 adopted deliberately so this chain does not recurse.
+
+<!-- §63 appended 2026-12-02. §1–§62 preserved unedited. No database was reset, seeded, migrated or dropped; `amsdp` and `amsdp_demo` were not contacted; no secret quoted. -->
+
