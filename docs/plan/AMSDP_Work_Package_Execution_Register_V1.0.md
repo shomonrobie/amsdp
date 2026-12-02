@@ -4639,3 +4639,61 @@ Not contacted: `amsdp`, `amsdp_demo`. Not done: no reset, no migration, no servi
 <!-- §64 appended 2026-12-02. §1–§63 preserved unedited. The only database contacted was the dedicated test database `amsdp_test`; no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted; no audit row fabricated. -->
 
 
+---
+
+## §65 — 2026-12-02, the programme reconciled: eleven waves' worth of "BLOCKED (B-5)" turned into executed modules
+
+The A-3 harness (§62/§63) removed the only thing that had been blocking the database-backed half of the
+programme: a reachable PostgreSQL that a suite may safely write to. This section records what was then **run** —
+not re-described — and the programme document `docs/chatgpt/AMSDP_Master_Implementation_Programme_Task_List_V1.0.md`
+was reconciled against the result, item by item, with the original task IDs and completion criteria preserved.
+
+### 65.1 Every batch executed in this window
+
+| Batch | Modules | Result | Target |
+|---|---|---|---|
+| Queue priority (W5.1) | `tests/test_queue_priority.py` | **29 passed**, 182 s | `amsdp_test`, rev `c9a2f4b8d1e7` |
+| Policy APIs | `test_attendance_cancellation_api.py`, `test_overbooking_api.py`, `test_wave3_queue_lifecycle.py`, `test_purge_org_assignments.py` | **72 passed**, 290 s | ″ |
+| Export / mobile / denial contract | `test_report_export.py`, `test_report_export_api.py`, `test_doctor_mobile_policy.py`, `test_denial_audit_contract.py` | **106 passed**, 27 s | ″ |
+| Tracking, slip, QR (W2.3/W3.2/W3.3) | `test_tracking_tokens.py`, `test_tracking_rate_limit.py`, `test_queue_slip.py`, `test_wave3_qr_workflow.py` | **95 passed**, 20 s | ″ |
+| End-to-end and security sweep (W7.5) | `test_e2e.py`, `test_dashboard.py`, `test_operational_reports.py`, `test_security.py`, `test_denial_audit.py`, `test_display_admin.py` | **97 passed**, 135 s | ″ |
+| Settings round trip and blocks (W4.1/W4.2) | `organization/tests/test_walk_in_config.py`, `appointment/tests/test_blocked_booking.py`, `test_capacity_integrity.py` | **49 passed**, 212 s | ″ |
+| Appointment core and reliability (W2.1/W2.2) | `appointment/tests/test_appointment.py`, `test_appointment_reliability.py` | **47 passed**, 242 s | ″ |
+| Demo seed and its data contract | `test_seed_demo.py`, `test_demo_seed_data.py` | **37 passed**, 13 s | ″ |
+| Seed-importing modules | `test_role_coverage`, `test_token_numbering`, `test_wave2_scheduling_window`, `test_symptom_catalogue`, `test_synthetic_scenario_plan`, `test_collection_purity` | **149 passed**, 21 s | ″ |
+| Guard and purge safety | `test_test_safety_guard.py`, `test_purge_org_safety.py` | **57 passed**, 7 s | ″ |
+| Data contract only | `test_demo_seed_data.py` | **29 passed**, 0.65 s | no database |
+
+**A whole-tree local run was attempted and abandoned** after 13 minutes at **3 %**: each test costs ≈6 s against
+the LAN database, so the run would have taken hours. That is why the local evidence is module-batched and the
+whole-suite evidence is CI's (run 46872860928). Killing it left a lock file, and the next session printed
+`pytest: reclaimed an abandoned AMSDP run lock …` and ran normally — the dead-pid reclaim of §62.3, observed on a
+real kill rather than a planted one.
+
+### 65.2 What the reconciliation changed in the programme document
+
+* **Ticked, with the executing module named:** W2.1 item 3 and item 6, W2.2 items 1, 3 and 6, W2.3 items 1–3 and 5,
+  W3.1 items 2 and 7, W3.3 item 6, W4.1 item 8, W4.2 item 4, W4.4 items 3, 6 and 7, W4.5 items 2 and 5,
+  W5.1 item 8, W5.2 item 7, W5.4 item 6, §3.1 (all nine), §3.2 (all six), §3.3 (six of seven), §7 (eight of twelve).
+* **Left unticked on purpose, with the reason now in the text:** the physical print (owner-deferred), the
+  spreadsheet comparison (human), the Bangla/English tracking page (observed on a phone, not tested), the MVP §12
+  script, the two rehearsals, the role journeys through a browser, the overlapping-session and disabled-doctor
+  service tests (no test exists), and Product Owner acceptance.
+* **§6 status ledger rewritten** from "W2/W5/W6/W7/W8 NOT STARTED" — which had been stale since the reports those
+  waves produced — to what the tree and the runs actually show, wave by wave, with the open product decisions named.
+* Nothing was deleted and no earlier evidence was overwritten: the old notes that said "BLOCKED (B-5)" are either
+  kept with the blocker closed in place, or replaced by the sentence that names what was executed.
+
+### 65.3 What is still open, and its category
+
+| Category | Items |
+|---|---|
+| **Awaiting Product Owner decision** | O-1, O-2, PO-10, Q-1…Q-8, **O-A3-1** (the scoped protected-database refusal), O-W5.2-4 (overbooking UI), O-W5.3-2 (no-show staff UI), O-W5.4-3 (patient cancellation route), O-MP33-6 (kept pending at the owner's instruction) |
+| **Awaiting human / operational verification** | W7.1 MVP §12 script; W7.2 browser runs incl. the Bangla/English tracking page; W7.3 two displays on two screens; W7.4 two rehearsals; W6.1 audibility; W6.3 handoff trial; W4.4 spreadsheet comparison; W4.5 live denial run (D-10 authorisation); W0.3 frontend rebuild; the demo re-seed of `amsdp`/`amsdp_demo` |
+| **Deferred by explicit decision** | MP-21 subscription lifecycle, MP-26 distribution, MP-27 analytics (PO-07); the thermal-print verification (owner) |
+| **Not blocked, not deferred — just not claimed** | a threaded race for the token counter; overlapping-session refusal and the disabled-doctor path (no service test exists) |
+| **ACCEPTED** | **nothing** |
+
+<!-- §65 appended 2026-12-02. §1–§64 preserved unedited. All tests cited were executed in this window against the dedicated test database `amsdp_test` (or with no database, where stated); no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted. -->
+
+
