@@ -5612,7 +5612,7 @@ programme: a PostgreSQL instance a suite may safely write to. No document was mo
 | Document | Change |
 |---|---|
 | `docs/chatgpt/AMSDP_Master_Implementation_Programme_Task_List_V1.0.md` | items ticked only where a named module was executed in this window (W2.1, W2.2, W2.3, W3.1, W3.3, W4.1, W4.2, W4.4, W4.5, W5.1, W5.2, W5.4, §3.1, §3.2, §3.3, §7); the §6 status ledger rewritten from "W2/W5/W6/W7/W8 NOT STARTED" to what the tree shows; every unticked item now states its reason |
-| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§65** — the eleven batches with their counts and durations, the abandoned whole-tree run and the dead-pid lock reclaim it produced, what the reconciliation changed, and the four-category table of what is still open |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§65** — the eleven batches with their counts and durations, the abandoned whole-tree run and the dead-pid lock reclaim it produced, what the reconciliation changed, the four-category table of what is still open, and **§65.4**: the defect CI caught in the new refresh test (run 46889289540, `1 failed, 7 passed`) and the fix |
 | this index | Revision 105 |
 
 **The batches, in one line each.** 29 (queue priority, 182 s) · 72 (attendance/cancellation + overbooking + queue

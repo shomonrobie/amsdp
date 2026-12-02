@@ -4694,6 +4694,20 @@ real kill rather than a planted one.
 | **Not blocked, not deferred — just not claimed** | a threaded race for the token counter; overlapping-session refusal and the disabled-doctor path (no service test exists) |
 | **ACCEPTED** | **nothing** |
 
+### 65.4 The defect CI caught in the new test — and why it is recorded here
+
+Run **46889289540** (on `7a75a73`) failed the backend job with exactly one failure:
+
+> `test_seed_demo.py:198: AssertionError: the refresh did not report the rows it restored` — `1 failed, 7 passed, 1863 deselected`.
+
+The test vandalised a patient's `age` to prove the refresh restores it. On **this** workstation the patient row
+predated the change and carried a value; on a **fresh** CI database the row was created from the current constants,
+for which that patient has a date of birth and `age = None` — so setting `None` changed nothing, the refresh
+correctly found one row to fix instead of two, and the assertion was wrong, not the code. The test now damages
+three fields that always carry a value (a staff name, a doctor name, a patient name), asserts `changed >= 3`, and
+reads all three back; locally **8 passed**. This is recorded rather than quietly amended because it is the CI gate
+doing its job on a claim this register had already made: the refresh path works, and the *test* around it did not.
+
 <!-- §65 appended 2026-12-02. §1–§64 preserved unedited. All tests cited were executed in this window against the dedicated test database `amsdp_test` (or with no database, where stated); no reset, migration, seed or drop was performed against `amsdp` or `amsdp_demo`; no secret quoted. -->
 
 

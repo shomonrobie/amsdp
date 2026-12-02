@@ -39,7 +39,7 @@ import common.timeutil as timeutil
 from common import test_safety
 from common.auth import AuthContext, _load_assigned_doctor_ids
 from common.database import SessionFactory
-from common.models import Patient, StaffDoctorAssignment, StaffUser
+from common.models import Doctor, Patient, StaffDoctorAssignment, StaffUser
 from seed import seed_demo
 
 pytestmark = pytest.mark.seed
@@ -168,12 +168,25 @@ def test_the_identity_refresh_restores_descriptive_fields_and_inserts_nothing(
     The seed itself never overwrites an existing row, so improving the constants
     would leave an already-seeded database behind.  ``--refresh-identity`` closes
     that gap: it restores the seed's own descriptive values and changes nothing
-    else.  Proven by vandalising one staff name and one patient's age, then
-    refreshing and reading the rows back.
+    else.  Proven by vandalising a staff name, a doctor name and a patient name,
+    then refreshing and reading the rows back.
+
+    The vandalism targets **names**, not a field that happens to be empty in the
+    constants: the first version of this test set a patient's ``age`` to ``None``,
+    which for a patient who carries a date of birth is already ``None`` — so on a
+    fresh database the refresh correctly found nothing to do and the assertion
+    failed.  CI caught it (run 46889289540); the test now damages three fields that
+    always have a value, so it is independent of what the database held before.
     """
     monkeypatch.setattr(seed_demo, "_demo_password",
                         lambda username: "seed-test-placeholder")
     seed_demo.seed()
+
+    expected_staff = next(s["display_name"] for s in seed_demo.DEMO_STAFF
+                          if s["username"] == "receptionist")
+    expected_doctor = next(d["name"] for d in seed_demo.DEMO_DOCTORS
+                           if d["id"] == seed_demo.DEMO_DOCTORS[0]["id"])
+    expected_patient = seed_demo.DEMO_PATIENTS[0]["name"]
 
     session = SessionFactory()
     try:
@@ -181,28 +194,35 @@ def test_the_identity_refresh_restores_descriptive_fields_and_inserts_nothing(
             StaffUser.username == "receptionist",
             StaffUser.organization_id == DEMO_ORG_ID).first()
         assert user is not None
-        expected_name = next(s["display_name"] for s in seed_demo.DEMO_STAFF
-                             if s["username"] == "receptionist")
         user.display_name = "Receptionist"          # the pre-M5 role label
+
+        doctor = session.query(Doctor).filter(
+            Doctor.id == seed_demo.DEMO_DOCTORS[0]["id"]).first()
+        assert doctor is not None
+        doctor.name = "Vandalised Doctor"
+
         patient = session.query(Patient).filter(
             Patient.organization_id == DEMO_ORG_ID,
             Patient.mobile == seed_demo.DEMO_PATIENTS[0]["mobile"]).first()
         assert patient is not None
-        patient.age = None
+        patient.name = "Vandalised Patient"
         session.commit()
         before = session.query(Patient).count()
 
         changed = seed_demo.refresh_identity(session)
         session.expire_all()
 
-        assert changed >= 2, "the refresh did not report the rows it restored"
+        assert changed >= 3, "the refresh did not report the rows it restored"
         assert session.query(StaffUser).filter(
             StaffUser.username == "receptionist",
             StaffUser.organization_id == DEMO_ORG_ID).first().display_name == \
-            expected_name
+            expected_staff
+        assert session.query(Doctor).filter(
+            Doctor.id == seed_demo.DEMO_DOCTORS[0]["id"]).first().name == \
+            expected_doctor
         assert session.query(Patient).filter(
-            Patient.mobile == seed_demo.DEMO_PATIENTS[0]["mobile"]).first().age == \
-            seed_demo.DEMO_PATIENTS[0]["age"]
+            Patient.mobile == seed_demo.DEMO_PATIENTS[0]["mobile"]).first().name == \
+            expected_patient
         assert session.query(Patient).count() == before, "the refresh added a row"
 
         # Idempotent: a second refresh finds nothing to change.
