@@ -4323,6 +4323,56 @@ inside §60; it is stated to the Product Owner in the session report and will be
 
 <!-- §60 appended 2026-12-02. §1–§59 preserved unedited. -->
 
+---
+
+## §61 — 2026-12-02, the SHA §60 could not state, and where this chain deliberately stops
+
+### 61.1 §60's own commit
+
+| Item | Value |
+|---|---|
+| Commit | **`05f0a3c`** — `docs: close the publication trail - SHAs, CI run 89 green, and the cancelled-run rule` |
+| Diff | **3 files, 192 insertions, 0 deletions** — this register (**§60**), the test-database report (**§15**), the Docs Index annex (one closing bullet) |
+| Push | `c8f2639..05f0a3c  hackathon-mvp -> hackathon-mvp`; `git ls-remote origin hackathon-mvp` = `05f0a3c205dc7eaecd8664e512069ce51cd119bc` = local `HEAD`; `git status --short` empty |
+| Content | No application code, no migration, no `.env`, no secret (§14.2) |
+
+### 61.2 CI run 90 — the docs commit is verified too
+
+| Evidence | Value |
+|---|---|
+| Run | **#90**, `head_sha` `05f0a3c`, conclusion **success** |
+| Frontend job | **success**, completed 2026-12-02T10:04:53Z |
+| Backend job | **success**, completed 2026-12-02T10:19:21Z |
+| Failure annotations | **Zero.** The backend check run carries one annotation only — the Node 20 deprecation warning already noted in §60.3 |
+| Cancelled runs in this window | **Only 87 and 88**, both superseded by later pushes on the same ref (§60.2). Run 90 was **not** cancelled: after it, nothing else was pushed |
+
+So the commit that closed the evidence trail is itself CI-verified, and the process rule adopted in §60.2 ("let the code run
+finish before pushing its docs") was followed for it: `05f0a3c` was pushed alone, and its run was allowed to finish.
+
+### 61.3 The stop rule — because §14.1 step 9 would otherwise recurse forever
+
+Every commit that records a SHA cannot state its own, so recording them section-by-section recurses: §58 → §59, §60 → §61,
+§61 → §62, and each recursion fires its own CI run. That is a documentation loop, not evidence. It stops here, explicitly:
+
+- **The register's publication evidence for this work package is complete at `05f0a3c` + CI run 90.**
+- **This section's own commit SHA, and the conclusion of the run it triggers, are reported to the Product Owner in the
+  session report** and carried into the next **substantive** section (§62 onward, which will be about the F-1…F-7 harness or
+  whatever the Product Owner authorises next) — **not** into a section whose only subject is itself.
+- No future register section is owed merely to record the SHA of a section that recorded a SHA.
+
+### 61.4 Where the work package stands after this chain
+
+| Item | State |
+|---|---|
+| Locally executed previously-unexecuted PostgreSQL tests | **427**, 0 failed (§58.3, §59.2) — G-1 (T-10) closed by execution |
+| CI witness | **runs 89 and 90 both green**; run 90 covers the tree that now contains all of §58–§61; failure annotations **zero** |
+| Guard | Negative controls re-proved on the committed instrument (§60.4) |
+| ACCEPTED | **Nothing.** Acceptance is the Product Owner's (§7) |
+| Full suite locally | **Still not executed** — §58.5 stands unchanged |
+| Open | **F-1…F-7** test-safety gates (now the next work package, §60.5), **O-1**, **O-2**, **PO-10**, acceptance |
+
+<!-- §61 appended 2026-12-02. §1–§60 preserved unedited. -->
+
 
 
 
