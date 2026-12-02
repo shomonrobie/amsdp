@@ -70,8 +70,8 @@ from common.database import SessionFactory
 from common.models import (
     Organization, Branch, FacilityFloor, FacilityDepartment, FacilityRoom,
     Specialty, StaffUser, Doctor, DoctorBranch, DoctorSpecialty, Patient,
-    Schedule, Appointment, QueueEntry, QueueSequence, SymptomCatalog,
-    StaffDoctorAssignment, QueueDisplay,
+    Schedule, Appointment, AppointmentSymptom, QueueEntry, QueueSequence,
+    SymptomCatalog, StaffDoctorAssignment, TrackingToken, QueueDisplay,
 )
 from common.queue_tokens import (numbering_prefix, prefix_collisions,
                                  resolve_numbering, token_for)
@@ -1830,12 +1830,39 @@ def _queue_entry_id(entry):
     return f"qe-{entry['token']}-{entry['date'].isoformat()}"
 
 
+def _delete_appointment_children(session, appointment_ids):
+    """Remove the rows a deleted appointment cannot outlive.
+
+    ``tracking_tokens.appointment_id`` and ``appointment_symptoms.appointment_id``
+    are ``NOT NULL`` and carry no ``ON DELETE``, so SQLAlchemy cannot null them when
+    the parent goes: it issues ``UPDATE ... SET appointment_id=NULL`` and PostgreSQL
+    answers ``NotNullViolation``.  Observed on the Ubuntu host (2026-12-03) pruning
+    the previous day's seeded appointments, one of which a demonstration login had
+    since given a tracking token — the seed aborted, the transaction rolled back and
+    nothing was written.
+
+    Both tables hold artifacts *of the appointment itself*, so they are deleted
+    before it rather than orphaned.  The filter is by appointment id, and the
+    caller only ever passes the seed's own stale rows (``created_by`` marks them),
+    so no other tenant and no receptionist-booked appointment is touched.
+    """
+    for model in (TrackingToken, AppointmentSymptom):
+        removed = session.query(model).filter(
+            model.appointment_id.in_(appointment_ids)
+        ).delete(synchronize_session=False)
+        if removed:
+            print(f"  {model.__tablename__}: {removed} row(s) removed "
+                  "with their appointment.")
+
+
 def _prune_stale_demo_rows(session, appointments, queues):
     """Remove this seed's own rows that the current plan no longer contains.
 
     Queue entries go first: they hold a foreign key to appointments, so deleting
     an appointment still referenced by yesterday's queue row would fail. Only rows
     stamped :data:`SEED_ACTOR` are considered, and the audit trail is not touched.
+    Appointment-owned rows that cannot be nulled (tracking tokens, symptom records)
+    go with their appointment — see :func:`_delete_appointment_children`.
     """
     wanted_queue = {_queue_entry_id(entry) for entry in queues}
     stale = [row for row in session.query(QueueEntry).filter(
@@ -1852,6 +1879,8 @@ def _prune_stale_demo_rows(session, appointments, queues):
         Appointment.organization_id == DEMO_ORG["id"],
         Appointment.created_by == SEED_ACTOR).all()
         if row.id not in wanted_appointments]
+    if stale:
+        _delete_appointment_children(session, [row.id for row in stale])
     for row in stale:
         session.delete(row)
     if stale:

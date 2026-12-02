@@ -30,8 +30,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from common import test_safety
-from common.models import (Appointment, Branch, Doctor, Organization, Patient,
-                          QueueEntry, StaffUser)
+from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,
+                          Organization, Patient, QueueEntry, StaffUser,
+                          TrackingToken)
 from seed import seed_demo
 from seed.demo_scratch_selfcheck import _create_schema
 
@@ -182,6 +183,54 @@ def test_a_whole_run_with_the_refresh_commits_together(monkeypatch):
     assert counts[StaffUser.__tablename__] == len(seed_demo.DEMO_STAFF)
     assert counts[Patient.__tablename__] == len(seed_demo.DEMO_PATIENTS)
     assert counts[Appointment.__tablename__] > 0
+
+
+def test_pruning_a_seeded_appointment_takes_its_tokens_and_symptoms(monkeypatch):
+    """The Ubuntu failure, pinned.
+
+    A demonstration login gave a seeded appointment a tracking token.  The next
+    day's plan no longer contains that appointment, and the ORM's attempt to null
+    ``tracking_tokens.appointment_id`` (NOT NULL, no ``ON DELETE``) aborted the
+    seed with ``NotNullViolation``.  The prune now deletes the appointment's own
+    children first.
+    """
+    maker = _scratch(monkeypatch)
+    seed_demo.seed()
+
+    session = maker()
+    try:
+        appointment = session.query(Appointment).filter(
+            Appointment.organization_id == seed_demo.DEMO_ORG["id"],
+            Appointment.created_by == seed_demo.SEED_ACTOR).first()
+        appointment_id = appointment.id
+        session.add(TrackingToken(appointment_id=appointment_id,
+                                  token_hash="a" * 64, token_prefix="ABCDEFGH",
+                                  status="active"))
+        session.add(AppointmentSymptom(
+            organization_id=seed_demo.DEMO_ORG["id"],
+            appointment_id=appointment_id, kind="free_text", text_reported="fever",
+            text_key="fever"))
+        session.commit()
+    finally:
+        session.close()
+
+    # An empty plan makes every seeded appointment stale.
+    monkeypatch.setattr(seed_demo, "plan_appointments", lambda today: [])
+    monkeypatch.setattr(seed_demo, "plan_queues",
+                        lambda today, appointments=None: [])
+
+    seed_demo.seed()
+
+    session = maker()
+    try:
+        assert session.query(Appointment).filter(
+            Appointment.created_by == seed_demo.SEED_ACTOR).count() == 0
+        assert session.query(TrackingToken).filter(
+            TrackingToken.appointment_id == appointment_id).count() == 0
+        assert session.query(AppointmentSymptom).filter(
+            AppointmentSymptom.appointment_id == appointment_id).count() == 0
+    finally:
+        session.close()
 
 
 def test_the_staff_writer_holds_no_commit_of_its_own():
