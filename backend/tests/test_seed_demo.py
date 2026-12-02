@@ -149,6 +149,9 @@ def test_an_agreed_target_reaches_the_write_path(monkeypatch, capsys):
     monkeypatch.setenv(test_safety.ENV_MODE, "seed")
     monkeypatch.setenv(test_safety.ENV_TARGET, SEED_TARGET)
     monkeypatch.setenv(test_safety.ENV_CONFIRM, "amsdp_seed_guard_test")
+    # D-4: the credential gate now runs before SessionFactory(), so an accepted
+    # target must also be accompanied by a usable demonstration password.
+    monkeypatch.setenv("AMSDP_DEMO_PASSWORD", "seed-test-placeholder")
 
     def _stop(*args, **kwargs):
         raise _Stop("reached")
@@ -159,6 +162,7 @@ def test_an_agreed_target_reaches_the_write_path(monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert f"Seed target confirmed: {SEED_TARGET}" in out
+    assert "Credentials validated" in out
 
 
 def test_the_identity_refresh_restores_descriptive_fields_and_inserts_nothing(

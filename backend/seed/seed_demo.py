@@ -506,6 +506,27 @@ PLACEHOLDER_PASSWORDS = frozenset({
 #: floor below which a "demonstration password" is not a credential at all.
 MIN_DEMO_PASSWORD_LENGTH = 8
 
+#: Reason token → the secret-free sentence that names it.  The token exists so a
+#: refusal that describes 29 accounts (see :func:`validate_configuration`) can be
+#: assembled without ever carrying a configured value into the message.
+_PASSWORD_PROBLEMS = {
+    "placeholder": "a placeholder, not a credential",
+    "short": f"shorter than {MIN_DEMO_PASSWORD_LENGTH} characters",
+}
+
+
+def _password_problem(value):
+    """The token naming why *value* cannot be a demonstration password, or None.
+
+    Pure and value-blind: the reason leaves this function as a token, never as the
+    value, so nothing downstream can print a credential by accident.
+    """
+    if value.strip().lower() in PLACEHOLDER_PASSWORDS:
+        return "placeholder"
+    if len(value) < MIN_DEMO_PASSWORD_LENGTH:
+        return "short"
+    return None
+
 
 def _configured_password(username: str):
     """Return the configured demo password for an account, or None when unset.
@@ -519,7 +540,8 @@ def _configured_password(username: str):
              or os.environ.get("AMSDP_DEMO_PASSWORD"))
     if value is None or value == "":
         return None
-    if value.strip().lower() in PLACEHOLDER_PASSWORDS:
+    problem = _password_problem(value)
+    if problem == "placeholder":
         sys.exit(
             f"ERROR: the demo password configured for staff account '{username}' "
             "is a placeholder, not a credential.\n"
@@ -528,7 +550,7 @@ def _configured_password(username: str):
             "to a real demonstration password.\n"
             "       Nothing was written."
         )
-    if len(value) < MIN_DEMO_PASSWORD_LENGTH:
+    if problem:
         sys.exit(
             f"ERROR: the demo password configured for staff account '{username}' is "
             f"shorter than {MIN_DEMO_PASSWORD_LENGTH} characters.\n"
@@ -550,6 +572,57 @@ def _demo_password(username: str) -> str:
             "       .env.example.  Credentials are never committed."
         )
     return value
+
+
+def validate_configuration():
+    """Resolve every demo credential **before** the seed opens a session.
+
+    Seed-safety correction (D-4).  The credential was previously resolved where it
+    was used — inside :func:`_seed_staff`, once per account — so a missing or
+    unusable password was discovered half-way through a run that had already
+    hashed the earlier accounts and, on a re-seed, committed their refreshed
+    hashes one account at a time.  ``.env`` is one file; the right moment to find
+    out it is wrong is before anything is opened, written or hashed.
+
+    This function reports **every** unusable account in one refusal rather than the
+    first, because an operator repairing a 29-account ``.env`` should not have to
+    fix, re-run and discover the next.  It prints account names and reasons only:
+    the reason travels as a token from :func:`_password_problem`, so no configured
+    value can reach the output.
+
+    :raises SystemExit: when any account has no usable password.  The caller —
+    :func:`seed` — has opened no session at that point.
+    """
+    unusable = []
+    for staff in DEMO_STAFF:
+        username = staff["username"]
+        try:
+            _demo_password(username)
+        except SystemExit:
+            value = (os.environ.get(f"AMSDP_DEMO_PASSWORD_{username.upper()}")
+                     or os.environ.get("AMSDP_DEMO_PASSWORD"))
+            if not value:
+                reason = "no demonstration password is configured"
+            else:
+                problem = _password_problem(value)
+                reason = (_PASSWORD_PROBLEMS[problem] if problem
+                          else "the configured value is not usable")
+            unusable.append((username, reason))
+    if unusable:
+        listing = "\n".join(f"       - {name}: {reason}" for name, reason in unusable)
+        sys.exit(
+            f"ERROR: {len(unusable)} of {len(DEMO_STAFF)} demo account(s) have no "
+            "usable demonstration password, so the seed did not start.\n"
+            "       Nothing was opened and nothing was written.\n"
+            f"{listing}\n"
+            "       Set AMSDP_DEMO_PASSWORD in the gitignored .env file — one shared\n"
+            "       password for every demo account — and remove any per-account\n"
+            "       AMSDP_DEMO_PASSWORD_<USERNAME> override you do not mean to keep.\n"
+            "       See .env.example.  Credentials are never committed."
+        )
+    print(f"  Credentials validated: all {len(DEMO_STAFF)} demo account(s) usable "
+          "(checked before any write).")
+    return True
 
 DEMO_DOCTORS = [
     {"id": "demo-dr-001", "name": "Dr. Fatima Begum", "mobile": "01711111111",
@@ -1301,7 +1374,7 @@ def plan_queues(today, appointments=None):
     return plan
 
 
-def seed():
+def seed(with_identity_refresh=False):
     """Write the demo dataset into the configured database.
 
     **F-2 / approval A-3 — the write path is guarded.**  Until this call existed,
@@ -1318,9 +1391,28 @@ def seed():
     ``AMSDP_ENV=production`` still gains no override.  ``TargetRefused``
     propagates (never a skip, never a silent default) and :func:`main` turns it
     into a non-zero exit with the reason in one sentence.
+
+    **Seed safety (D-4) — configuration before the session, one transaction for
+    the whole run.**  Two defects are closed here:
+
+    * the demonstration password is validated for **every** account by
+      :func:`validate_configuration` *before* ``SessionFactory()``, so a bad
+      ``.env`` costs no session, no hash and no write (it used to be discovered
+      inside :func:`_seed_staff`, after the earlier accounts were written);
+    * the run is one transaction.  :func:`_seed_staff` committed each refreshed
+      account individually, so a failure at account 20 left accounts 1–19
+      committed — a partly updated dataset.  Every writer now flushes and the
+      single ``commit`` below publishes the whole run, with ``--refresh-identity``
+      folded into the same transaction when
+      *with_identity_refresh* is true.  ``BaseException`` is caught (not just
+      ``Exception``) because the credential refusals are ``SystemExit``, which
+      would otherwise skip the explicit rollback.
     """
     target = test_safety.require("seed")
     print(f"  Seed target confirmed: {target['target']}")
+    # D-4: every credential resolved before a session exists.  A refusal here has
+    # opened nothing, hashed nothing and written nothing.
+    validate_configuration()
     session = SessionFactory()
     try:
         _seed_org(session)
@@ -1346,9 +1438,14 @@ def seed():
         # pruned against the queue plan, so a stale queue row can never hold a
         # foreign key to an appointment this run is about to remove.
         _seed_operational_week(session)
+        # One transaction for the whole run.  The identity refresh is the second
+        # half of the same unit of work, not a second commit: a failure in either
+        # half must leave the database exactly as it was.
+        if with_identity_refresh:
+            refresh_identity(session, commit=False)
         session.commit()
         print("Seed complete.")
-    except Exception:
+    except BaseException:
         session.rollback()
         raise
     finally:
@@ -1477,7 +1574,10 @@ def _seed_staff(session):
                 print(f"  Staff '{s['username']}' exists — password hash refreshed "
                       "from environment.")
             if changed:
-                session.commit()
+                # Flush, never commit: a re-seed that discovers a problem at
+                # account 20 must not leave accounts 1-19 committed.  seed() holds
+                # the only commit in the run.
+                session.flush()
             else:
                 print(f"  Staff '{s['username']}' already exists, skipping.")
             continue
@@ -1545,7 +1645,7 @@ def _doctor_columns(d):
     return {k: v for k, v in d.items() if k not in meta}
 
 
-def refresh_identity(session):
+def refresh_identity(session, commit=True):
     """Bring an **existing** demo database's descriptive fields up to date.
 
     Re-running the seed is deliberately ``ensure``-shaped: a row that already exists
@@ -1566,6 +1666,10 @@ def refresh_identity(session):
     * prints one line per changed field group and nothing at all when the database
       already matches, so a re-run is visibly idempotent;
     * inserts nothing and deletes nothing.
+
+    *commit* is ``True`` for a standalone refresh (``--refresh-identity`` prints and
+    commits on its own).  :func:`seed` passes ``False`` so the refresh joins the
+    seed's transaction and a failure in either half rolls back both.
     """
     target = test_safety.require("seed")
     print(f"  Refresh target confirmed: {target['target']}")
@@ -1642,7 +1746,8 @@ def refresh_identity(session):
         changed += 1
         print(f"  Refreshed patient {p['mobile']}: {', '.join(sorted(delta))}")
 
-    session.commit()
+    if commit:
+        session.commit()
     print(f"Identity refresh complete: {changed} row(s) updated, none added or removed.")
     return changed
 
@@ -2124,13 +2229,10 @@ def main(argv=None):
             session.close()
 
     try:
-        seed()
-        if args.refresh_identity:
-            session = SessionFactory()
-            try:
-                refresh_identity(session)
-            finally:
-                session.close()
+        # Seed and --refresh-identity share one transaction (see seed()): a failure
+        # in either half leaves the database as it was, and a bad credential
+        # configuration is refused before a session is opened.
+        seed(with_identity_refresh=args.refresh_identity)
     except test_safety.TargetRefused as error:
         # F-2: a refusal is an error, never a skip and never a warning that a
         # later step ignores.  Nothing has been written when this prints.
