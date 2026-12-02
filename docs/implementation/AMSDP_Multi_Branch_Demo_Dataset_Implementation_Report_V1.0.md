@@ -38,6 +38,7 @@
 | `python -m pytest tests/test_demo_seed_data.py tests/test_demo_multibranch_plan.py tests/test_demo_dataset_scratch.py -q` | **78 passed in 2.35 s** |
 | `python -m pytest --collect-only -q` (whole backend suite) | **1 895 tests collected in 1.64 s**, no import error, no database connection during collection |
 | `python seed/demo_scratch_selfcheck.py` | `SELF-CHECK PASSED: second run added nothing; no integrity or duplicate defect.` |
+| CI run **46920346453** on commit `b40160f` (GitHub Actions) | **success** — `Backend — pytest on PostgreSQL 16` (two pytest steps: `-m "not seed"` then `-m seed`) and `Frontend — build and unit tests`; 13 min 00 s |
 
 ### 2.2 The dataset the tests read back (reference run, operational day 2026-12-02)
 
@@ -61,10 +62,12 @@
 
 ### 2.3 What these runs do **not** prove
 
-* **PostgreSQL execution.** The dataset was written to a temporary SQLite database.
-  Partial unique indexes (`uq_doctor_one_primary`) and `INSERT … ON CONFLICT` are
-  PostgreSQL-only, so PostgreSQL enforcement of this dataset is **unverified**. The
-  refresh plan makes it an explicit approved step.
+* **PostgreSQL execution.** The dataset was written to a temporary SQLite database,
+  and CI's `seed` step then executed `seed_demo.seed()` against **PostgreSQL 16** on a
+  database built from scratch (run 46920346453, both jobs green — see register §66.6).
+  That exercises the write path, not the whole report: the **report's numbers on
+  PostgreSQL** are still unproven, because the SQLite run is what printed them. Step 5
+  of the refresh plan produces them on the host.
 * **A browser walk-through** of guide §10.
 * **Live deployment** — deliberately out of scope (instruction §9).
 * **`_tools/verify_demo_login.sh` syntax** — no Bash was available on the Windows
@@ -210,7 +213,11 @@ codebase as its skill material, exactly as §5 instructs when no skill is availa
 * **TESTED** — 78 tests pass in this tree, in 2.35 s, with no database.
 * **VERIFIED** — a second artefact confirms the written rows: the self-check reads the
   SQLite database back after two seed runs and reports counts, coverage, integrity and
-  duplicates, all clean.
-* **NOT VERIFIED** — PostgreSQL execution and a browser walk-through.
+  duplicates, all clean. A third artefact confirms the write path on a real server:
+  **CI run 46920346453** (commit `b40160f9270cd6059a8c1c4426377b30455567c0`) is green
+  on PostgreSQL 16 and on the frontend build.
+* **NOT VERIFIED** — the report's numbers read back from PostgreSQL (the SQLite run
+  printed them; step 5 of the refresh plan prints them on the host) and a browser
+  walk-through.
 * **NOT ACCEPTED** — nothing has been signed off by the Product Owner, and the live
   environment has not been changed.

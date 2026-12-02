@@ -540,13 +540,16 @@ Owner decision (open item in the implementation report).
 
 ### 12.9 What is not verified here
 
-* **PostgreSQL execution of this dataset** — the tests ran on an isolated SQLite
-  scratch database; partial unique indexes and `INSERT … ON CONFLICT` are
-  PostgreSQL-only behaviours, so the dataset is not yet proven on PostgreSQL. The
-  refresh plan makes that run an explicit, approved step.
+* **PostgreSQL execution.** The dataset was written to an isolated SQLite scratch
+  database, and CI's `seed` step then ran `seed_demo.seed()` against **PostgreSQL 16**
+  on a database built from scratch (run 46920346453, green). That exercises the write
+  path; the dataset **report's numbers on PostgreSQL** are still unproven, because the
+  SQLite run printed them. Step 5 of the refresh plan prints them on the host.
 * **A browser walk-through** of the journeys in §10 — not performed in this work
   package.
 * **Deployment to the Ubuntu host** — deliberately not performed.
+* **`_tools/verify_demo_login.sh`** — no Bash on the authoring workstation, so the
+  script is unrun until the host refresh.
 
 ---
 
@@ -558,6 +561,7 @@ Owner decision (open item in the implementation report).
 | Specification and coverage (no database) | `python -m pytest tests/test_demo_multibranch_plan.py` | 25 passed |
 | Written dataset on SQLite scratch | `python -m pytest tests/test_demo_dataset_scratch.py` | 21 passed |
 | Full dataset self-check (seed twice + report) | `python3 backend/seed/demo_scratch_selfcheck.py` | `SELF-CHECK PASSED: second run added nothing; no integrity or duplicate defect.` |
+| CI on commit `b40160f` (GitHub Actions run 46920346453) | backend suite on **PostgreSQL 16** (two pytest steps) + frontend build | **success**, 13 min 00 s |
 
 Nothing was deployed, and the Ubuntu host was not contacted. See
 `docs/implementation/AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md`

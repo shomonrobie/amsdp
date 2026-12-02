@@ -1304,7 +1304,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | File | Size | Read when | Owner |
 |---|---:|---|---|
-| `AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | 17,129 B / 211 lines | **Before believing any claim about the demo dataset, or before the Ubuntu refresh** — the requirement-to-delivery table (instruction §1–§10), the real test runs (**78 passed in 2.35 s**; 1 895 collected), the read-back counts (1 organisation, 5 branches, 29 accounts, 14 doctors, 60 patients, 1 770 appointments over 97 days, 45 queue rows), the clean integrity/duplicate blocks, the zero-row second run, the files changed, the eight design decisions, the governance and skill-compliance statement with **seven recorded deviations**, the open items and the verdict (**IMPLEMENTED, TESTED, VERIFIED on SQLite; PostgreSQL and browser unverified; nothing ACCEPTED**) | — |
+| `AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | 17,989 B / 223 lines | **Before believing any claim about the demo dataset, or before the Ubuntu refresh** — the requirement-to-delivery table (instruction §1–§10), the real test runs (**78 passed in 2.35 s**; 1 895 collected) and **CI 46920346453 on `b40160f` green** (PostgreSQL 16 + frontend), the read-back counts (1 organisation, 5 branches, 29 accounts, 14 doctors, 60 patients, 1 770 appointments over 97 days, 45 queue rows), the clean integrity/duplicate blocks, the zero-row second run, the files changed, the eight design decisions, the governance and skill-compliance statement with **seven recorded deviations**, the open items and the verdict (**IMPLEMENTED, TESTED, VERIFIED on SQLite and on CI's PostgreSQL seed step; the PostgreSQL report and a browser walk-through are unverified; nothing ACCEPTED**) | — |
 | `AMSDP_SEQ_02_COMPLETION_REPORT.md` | 21,344 | Touching patient queue visibility (DQDS) | — |
 | `AMSDP_SEQ_03_COMPLETION_REPORT.md` | 30,485 | Touching missed-turn recovery, scheduling or the notification outbox | — |
 | `AMSDP_SEQ_03_IMPLEMENTATION_ASSESSMENT.md` | 15,329 | Judging whether SEQ-03 claims hold up | — |
@@ -1426,7 +1426,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Demo_Credentials_V1.0.md` | 3,106 | Running or describing a demo login. Contains credentials — cite the file, never paste secrets into reports or logs | R |
-| `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 31,192 B / 564 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, SQLite-only verification) | — |
+| `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 31,037 B / 568 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, the PostgreSQL report still pending) | — |
 | `AMSDP_Hackathon_Demo_Runbook.md` | 11,794 | Walking through the demo flow end to end | — |
 | `AMSDP_Limitations_Report_V1.0.md` | 5,119 | Stating honestly what does not work — the canonical source for limitation claims | R |
 | `AMSDP_API_Integration_Report_V1.0.md` | 4,807 | Frontend↔backend integration status | — |
@@ -5672,9 +5672,14 @@ yet been executed.
 assignments · 14 doctors · 60 patients · 1 770 appointments over 97 days · 45 queue rows (27 today) · every
 integrity and duplicate check 0 · the second run adding nothing**.
 
-**What this revision refuses to claim.** PostgreSQL execution of the dataset (**unverified** — the run was on an
-isolated SQLite scratch database); a browser walk-through of the demo script; and any change to the Ubuntu host,
-`amsdp`, `amsdp_demo` or the demo password (**none was made**). The owner-controlled
+**Independently verified after publication.** Commit **`b40160f`** was pushed and CI run **46920346453** completed
+**success** in **13 min 00 s**: `Backend — pytest on PostgreSQL 16` (two pytest steps, `-m "not seed"` then
+`-m seed`) and `Frontend — build and unit tests`. The new `seed` class therefore **executes on PostgreSQL 16** on a
+database built from scratch — the write path, not the report's numbers.
+
+**What this revision refuses to claim.** The dataset **report's numbers on PostgreSQL** (the SQLite run printed
+them; step 5 of the refresh plan prints them on the host); a browser walk-through of the demo script; and any change
+to the Ubuntu host, `amsdp`, `amsdp_demo` or the demo password (**none was made**). The owner-controlled
 `demo/AMSDP_Demo_Credentials_V1.0.md` was **not** modified; reconciling it with the new guide is approval **D-3**.
 No file was moved, renamed or deleted, and **nothing is ACCEPTED**.
 

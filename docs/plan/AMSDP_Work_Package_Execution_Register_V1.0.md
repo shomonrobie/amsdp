@@ -4788,3 +4788,25 @@ Ubuntu `amsdp` database in the implementation package.
   environment is exactly as it was.
 
 <!-- §66 appended 2026-12-02. §1–§65 preserved unedited. No reset, migration, seed or drop was performed against `amsdp`, `amsdp_demo` or `amsdp_test`; every write in this work package went to a temporary SQLite database created by the test or the self-check. No secret quoted. -->
+
+### 66.6 Publication and independent verification — CI run 46920346453, both jobs green
+
+Published as commit **`b40160f9270cd6059a8c1c4426377b30455567c0`** (14 files, +3 416 / −387) on `hackathon-mvp`;
+`git ls-remote origin hackathon-mvp` returns the same SHA, and the working tree was clean at that point.
+
+| Job | Result |
+|---|---|
+| `Backend — pytest on PostgreSQL 16` | **success** — the suite ran as two steps (`-m "not seed"` then `-m seed`) |
+| `Frontend — build and unit tests` | **success** (30 s) |
+| Run | **success**, 15:54:37Z → 16:07:37Z (**13 min 00 s**), `https://github.com/shomonrobie/amsdp/actions/runs/46920346453` |
+
+What that makes independently verified rather than locally claimed:
+
+* the **new `seed` class executes on PostgreSQL 16**, on a database built from scratch — the write path of the
+  multi-branch dataset (29 accounts, 15 schedules, ~1 770 appointments, the queue and its sequences) runs there, and
+  the seed's own tests (idempotency, doctor scope, the three-key refusal, the identity refresh) pass;
+* the **frontend still builds** untouched;
+* the two-step test-safety split still holds with the larger dataset.
+
+What it does **not** verify: the dataset *report's* numbers on PostgreSQL (only the SQLite run printed those) —
+that is step 5 of the refresh plan; a browser walk-through; and any live change.
