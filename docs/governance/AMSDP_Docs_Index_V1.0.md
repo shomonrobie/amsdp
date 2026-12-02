@@ -1372,6 +1372,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 |---|---:|---|---|
 | `AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` | 21,344 | **Before quoting any figure from the 27 November 2026 backend execution** — the 23 preserved artefacts with sizes, timestamps and SHA-256 digests, the two run summary lines bound to their databases by retained command history, the independent collection count, the migration chain, a claim-by-claim grading (CONFIRMED / REPORT-ONLY / NOT SUPPORTED), the evidence limitations (including that the engine under test is **PostgreSQL 16.4, not 17**) and the custody rules | — |
 | `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 27,073 B / 377 lines — **§14** records the 2026-11-30 **A-6 attempt** (no eligible slip-QR candidate; **zero writes**; F-5 still OPEN) | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
+| `AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` | 23,314 B / 306 lines | **Before running the backend suite locally, or before quoting any status for a module the register calls "unexecuted"** — `_tools/amsdp_test_db_env.ps1` (name-contract guard, in-connection target proof, credential never exposed), the proven target (`amsdp_test` @ `c9a2f4b8d1e7`), the **240 previously-unexecuted PostgreSQL-backed tests now executed locally with 0 failures** with their run times, why the full local suite is latency-bound and CI stays the gate, and the two corrections it makes to the register's open questions (Q-3 provenance is a CRLF artefact, not corruption; W6.6 dataset licence is unestablished upstream but the demo's patient data does not consume the dataset) | — |
 
 ---
 
@@ -5348,6 +5349,48 @@ added); the register **408,850 B / 4,040 lines** (§57 added); the migration fil
 no DDL change); this index **515,539 B / 5,295 lines** before this addendum, its new `deployment/` row and its four size
 corrections. The `.md` count under `docs/` moves **223 → 224** with one file added and none moved, renamed or deleted, so
 **no migration-manifest entry is due**.
+
+---
+
+## Annex — local test-database capability and 240 unexecuted-module tests executed (Windows checkout, 2026-12-02) — one registration
+
+- **What changed.** A new instrument, `_tools/amsdp_test_db_env.ps1`, prepares a Windows PowerShell session to run the
+  backend suite against a **dedicated PostgreSQL test database** on the Ubuntu host, with the same environment the CI
+  backend job sets. It is guard-first: the target must match `amsdp[A-Za-z0-9_]*_test`, `amsdp`, `amsdp_demo`,
+  `postgres` and the `template` databases are refused **by name before a credential is read**, the password is read from
+  the host's gitignored `.env` over SSH into a process environment variable (never printed, never written to a file,
+  never passed as an argument), and `-Verify` proves the target from **inside** the connection. Nothing is created,
+  dropped or seeded by default; `-Migrate` is opt-in and forward-only.
+- **Why it matters.** Every report since M2 has carried the same sentence — *"PostgreSQL-backed modules remain
+  unexecuted (§13.5)"*. That status is now retired for the modules below: it was never a code defect, it was the absence
+  of an approved target.
+- **Evidence.** `amsdp_test` was brought from the stale revision `f7d2b4c6e8a1` to head **`c9a2f4b8d1e7`** (equal to
+  the running `amsdp` and to the migration chain head) and then run: **240 tests executed, 240 passed, 0 failed**,
+  in five measured batches — purge-assignment + announcement-delivery `SET NULL` (9), denial audit (8), display admin +
+  schedule-audit coverage + tracking tokens (45), queue priority + overbooking (62), report export + Wave 3 QR + Wave 3
+  queue lifecycle + dashboard + security (116).
+- **Measured, not preferred.** A whole-suite local run is **latency-bound** (21 tests in ~14 minutes at 5 % CPU; the
+  `backend/tests`-only attempt reached 72 of ~1,200 in ~15 minutes) and was stopped deliberately. **CI remains the gate
+  for the full suite**; this instrument serves the modules that need behavioural feedback during development.
+- **Two register questions corrected, with evidence.** (1) **Q-3**: the BanglaNameSense "provenance mismatch" is a
+  `core.autocrlf` artefact, not regeneration or corruption — the LF-canonical file is 80,517 bytes /
+  `ac037c24…e51e`, matching the recorded digest and the upstream file exactly, and the shipped test already normalises
+  line endings. No hash was updated. (2) **W6.6**: the dataset's licence is **unestablished upstream** (its own README
+  says the licence is not selected), but the programme's prescribed mitigation is already true — a case-insensitive
+  search of `backend/seed/*.py` finds **no** dataset import, so the demo's synthetic patients do not consume it.
+- **What is not claimed.** No production readiness; no full-suite local result; nothing ACCEPTED; no application
+  database touched, migrated, seeded or dropped; PO-10 untouched.
+- **Where it is recorded.** The new `testing/` row above and
+  `testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` (13 sections, including
+  the §6 governance-and-skill compliance table, the §10 evidence grading and the two Product Owner decisions O-1 and
+  O-2 it raises). No existing document was rewritten.
+- **Sizes and counts.** New report **23,314 B / 306 lines**; this index gains one `testing/` row and this annex. The
+  `.md` count under `docs/` moves **224 → 225** with one file added and none moved, renamed or deleted, so **no
+  migration-manifest entry is due**.
+- **Publication.** `.clinerules` §14 workflow: the instrument, the report and this registration are one work package;
+  the commit SHA is stated in the following commit's annex and in the session report, because a commit cannot contain
+  its own SHA (§14.1 step 9).
+
 
 
 

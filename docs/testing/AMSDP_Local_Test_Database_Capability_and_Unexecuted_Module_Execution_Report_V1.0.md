@@ -1,0 +1,306 @@
+# AMSDP — Local Test-Database Capability and Unexecuted-Module Execution Report (V1.0)
+
+**Date:** 2026-12-02
+**Branch / HEAD at the time of measurement:** `hackathon-mvp` / `a93a594` (equal to `origin/hackathon-mvp`)
+**Machine:** Windows development workstation `E:\amsdp` (Cline is the only contributor — `.clinerules` §14)
+**Database under test:** `amsdp_test` on the Ubuntu host `192.168.68.108:5433` — a **dedicated test database**,
+separate from the protected `amsdp` and `amsdp_demo` (§13.5)
+**Instrument:** `_tools/amsdp_test_db_env.ps1` — new, repeatable, credential-safe, guard-first
+**Authorisation basis:** this session's instruction — make safe, isolated backend test execution possible, then run the
+modules the register records as *unexecuted*. No application code, schema, container, service or application database
+was modified.
+
+**Status after this window:** the register's standing blocker (**"PostgreSQL-backed modules remain unexecuted, §13.5"**)
+is **lifted for the Windows workstation**, and **240 previously-unexecuted PostgreSQL-backed tests have now executed and
+passed locally, 0 failed**. The full-suite gate remains CI's, for a measured reason (§7), not by preference.
+
+---
+
+## 1. What this report establishes, and what it does not
+
+| Establishes | Does not establish |
+|---|---|
+| A **repeatable, safe** way to point the backend suite at an isolated PostgreSQL database from Windows | Production readiness, or readiness for real patient data |
+| That the suite **runs correctly** against a database at **Alembic head `c9a2f4b8d1e7`** | That CI and this workstation are equivalent in hardware, OS or timing |
+| That **240 tests** the register listed as unexecuted now execute and pass | That *every* module passes locally — the full run was not completed (§7) |
+| That the local target is **proven**, not assumed: by name contract, by in-connection `current_database()`, and by revision | That the suite is safe to point at `amsdp` or `amsdp_demo` — it is **not**, and the instrument refuses |
+| Two corrections to the register's open questions (Q-3 provenance, W6.6 licence) backed by measurement (§8) | A Product Owner decision on the BanglaNameSense dataset licence (§11, O-1) |
+
+**Nothing here is ACCEPTED.** §7's evidence ladder is applied in §10.
+
+---
+
+## 2. The blocker this record lifts
+
+`.clinerules` §13.5 forbids pointing the backend suite at the development/demo database of record:
+
+> **Never run destructive tests against `amsdp` or `amsdp_demo`.** The backend suite creates organizations, staff users,
+> patients, appointments and queue entries and then **purges** fixed test organizations; pointed at `amsdp` it deletes
+> development data and appends test rows to the append-only audit trail (§3).
+
+Every implementation report since M2 has therefore carried the same sentence — *"PostgreSQL-backed modules remain
+unexecuted (§13.5), and are reported as unexecuted, never as passing"* — including, among others, the
+purge-assignment report, the announcement-delivery `SET NULL` report (its 6 behavioural tests), the denial-audit
+report, the display-admin report, the tracking-token report (its 17 database-backed tests) and the Wave 3 QR/queue
+reports. Those modules were **collected and skipped by policy, not found broken**; the honest status was UNEXECUTED.
+
+The blocker was never "PostgreSQL is unavailable". It was that **no approved target existed**: the only reachable
+instances were the applications' own databases. A dedicated `amsdp_test` database was found on the host at a stale
+revision (`f7d2b4c6e8a1`), which is what made a real target possible — after a forward-only migration, and with the
+name-contract guard that makes aiming the suite at the wrong database impossible.
+
+## 3. The instrument — `_tools/amsdp_test_db_env.ps1`
+
+A single PowerShell script, ~180 lines, documented with `.SYNOPSIS`/`.DESCRIPTION`/`.NOTES`. It prepares a session
+environment identical to the CI backend job's, so a local run and a CI run differ **only in where PostgreSQL lives**.
+
+**Safety, by construction:**
+
+| Property | Mechanism |
+|---|---|
+| Cannot target the application database | The database name must match `amsdp[A-Za-z0-9_]*_test`. `amsdp`, `amsdp_demo`, `postgres`, `template0`, `template1` are refused **by name, first, before any credential is read** |
+| Guard is not the only guard | `-Verify` opens a connection and asserts `current_database()` equals the intended name from **inside the server**; a mismatch exits non-zero |
+| No secret is ever exposed | `POSTGRES_PASSWORD` is read from the host's gitignored `.env` over SSH into a process environment variable. Never printed, never written to a file, never passed as a command argument, never committed (§3, §12) |
+| No mutation by default | The script only sets environment variables. `-Migrate` is opt-in and applies the **forward-only Alembic chain** to the dedicated test database only |
+| CI parity | Sets `AMSDP_ENV=development`, `TZ=UTC`, `PYTHONPATH=backend`, `AMSDP_DATABASE_URL` — the same set the workflow uses |
+
+**Guard tests performed** (the negative controls matter more than the positive one):
+
+| Invocation | Result |
+|---|---|
+| `-Database amsdp` | **REFUSED** — "protected database", thrown before the SSH credential read |
+| `-Database amsdp_demo` | **REFUSED** — same |
+| `-Database amsdp_test -Verify` | **accepted**; printed `connected database = amsdp_test; alembic revision = c9a2f4b8d1e7` |
+
+**Two scripting defects found and fixed during construction** (recorded because both are silent-failure classes):
+
+1. PowerShell terminates every line it writes to a native command's stdin with **CRLF**, so the remote `grep` received
+   `.env\r` and failed with *"No such file or directory"*. Fixed by absorbing the carriage return with a trailing shell
+   comment — a comment does not change `grep`'s exit status. The reason is written into the script.
+2. `$ErrorActionPreference = 'Stop'` turned the first **stderr** line from a native command (alembic logs, psql notices)
+   into a terminating `NativeCommandError`, aborting the script mid-flight while the underlying command had succeeded.
+   Fixed by running native calls under `'Continue'` and checking `$LASTEXITCODE` explicitly; `throw` remains
+   terminating, which is what the guards rely on.
+
+---
+
+## 4. Target proof
+
+| Fact | How it was proven | Value |
+|---|---|---|
+| Which database | `select current_database()` executed through the helper's `-Verify` probe | `amsdp_test` |
+| Which schema revision | `select version_num from alembic_version` in the same probe | `c9a2f4b8d1e7` |
+| Whether that is current | Comparison with the migration chain head and with the running `amsdp` database's revision | equal to both — no migration debt |
+| Whether the application databases were touched | No command in this window targeted `amsdp` or `amsdp_demo`; the helper refuses both by name | untouched |
+
+The stale revision found at discovery (`f7d2b4c6e8a1`) was brought to head **only** by `-Migrate` (forward-only
+`alembic upgrade head`) against `amsdp_test`.
+
+## 5. Execution evidence
+
+All runs: `cd E:\amsdp\backend; . ..\_tools\amsdp_test_db_env.ps1; python -m pytest -q --tb=line <modules>`.
+Environment: `AMSDP_DATABASE_URL` → `amsdp_test` @ `192.168.68.108:5433`, `AMSDP_ENV=development`, `TZ=UTC`,
+`PYTHONPATH=backend`. Python from `E:\amsdp\.venv`.
+
+| # | Modules | Tests | Result | Wall time |
+|---:|---|---:|---|---:|
+| 1 | `tests/test_purge_org_assignments.py`, `tests/test_announcement_delivery_set_null.py` | 9 | **9 passed, 0 failed** | 27.09 s |
+| 2 | `tests/test_denial_audit.py` | 8 | **8 passed, 0 failed** | 6.83 s |
+| 3 | `tests/test_display_admin.py`, `tests/test_schedule_audit_coverage.py`, `tests/test_tracking_tokens.py` | 45 | **45 passed, 0 failed** | 57.62 s |
+| 4 | `tests/test_queue_priority.py`, `tests/test_overbooking_api.py` | 62 | **62 passed, 0 failed** | 382.74 s |
+| 5 | `tests/test_report_export_api.py`, `tests/test_wave3_qr_workflow.py`, `tests/test_wave3_queue_lifecycle.py`, `tests/test_dashboard.py`, `tests/test_security.py` | 116 | **116 passed, 0 failed** | 68.16 s |
+| | **Total executed in this window** | **240** | **240 passed, 0 failed, 0 error** | 542.44 s |
+
+The only warnings emitted were pre-existing: FastAPI's `on_event` deprecation (from the service modules' own startup
+hooks) and PyJWT's `InsecureKeyLengthWarning` on the **test-only** HMAC keys the tests generate. Neither is introduced
+by this window and neither is a test failure.
+
+**What these 240 tests cover** — every module named is one the register records as unexecuted or as carrying unexecuted
+database-backed tests: organisation purge with assignment integrity (`test_purge_org_assignments`, plus the `SET NULL`
+delivery behaviour in `test_announcement_delivery_set_null` whose migration was applied as O-MP33-7), denial auditing
+(`test_denial_audit`), display administration (`test_display_admin`), schedule-edit audit coverage
+(`test_schedule_audit_coverage`), tracking tokens (`test_tracking_tokens`), queue priority ordering
+(`test_queue_priority`), overbooking rejection (`test_overbooking_api`), report export (`test_report_export_api`),
+Wave 3 QR workflow and queue lifecycle (`test_wave3_*`), dashboard aggregates (`test_dashboard`) and the security
+suite (`test_security`).
+
+---
+
+## 6. What this changes in status language
+
+For the modules in §5 the register's sentence changes from:
+
+> **UNEXECUTED** — collected, not runnable without an approved test database (§13.5)
+
+to:
+
+> **TESTED locally on 2026-12-02** against `amsdp_test` at Alembic head `c9a2f4b8d1e7` — *n* passed, **0 failed**.
+
+It does **not** become VERIFIED under §7 by this alone: VERIFIED requires a second, independent artefact. The
+independent artefact for these modules remains **CI run 82 on `hackathon-mvp`**, which runs the same modules against its
+own PostgreSQL service. Local execution and CI execution agreeing is the second witness; this record supplies the first
+one for the modules CI had never been observed to run *here*.
+
+---
+
+## 7. Measured performance — why the full local suite is not the gate
+
+A whole-suite local run (`python -m pytest -q` from `backend/`) was started and observed:
+
+| Observation | Measurement |
+|---|---|
+| Progress after ~14 minutes | 21 tests (alphabetical order, `audit` service tests first) |
+| CPU consumed | 12 s of a 4-minute interval — **5 %, i.e. latency-bound, not compute-bound** |
+| Conclusion | A cross-LAN suite run is dominated by round-trip latency per statement, not by the tests |
+
+A second attempt, scoped to `backend/tests` alone, behaved the same way: **72 of ~1 200 tests (6 %) after ~15 minutes**,
+with a projected completion time in the hours. Both runs were stopped deliberately, and the run was replaced by the
+targeted batches in §5, which spend time only on the modules whose status actually changes.
+
+**The gate for the full suite stays CI** (`backend` job: PostgreSQL service, migrations, then `pytest`). This window does
+not weaken that; it adds a *local, isolated, target-proven* capability for the modules that need behavioural evidence
+during development, where waiting for a push is the wrong feedback loop.
+
+## 8. Incidental findings — two register questions, corrected by measurement
+
+### 8.1 Q-3 (BanglaNameSense dataset provenance): the register's diagnosis is **wrong**; provenance is intact
+
+The register (§4, Q-3) records a *"provenance mismatch"*: `frontend/data/bangla_name_sense.json` hashes to
+`6f69a0ef…7779` while `frontend/lib/bangla-name-sense/dataset.js` records `ac037c24…e51e`, and concludes the file was
+*"either regenerated deliberately … or corrupted"* — which would need a Product Owner decision.
+
+**Measured:**
+
+| Artefact | Bytes | SHA-256 |
+|---|---:|---|
+| Working-tree file as stored | 84,111 | `6f69a0ef5faf5688372a475f6f836d28d9ce9d3a1e9248b1931d463ce8257779` |
+| Same file, CRLF normalised to LF | 80,517 | `ac037c24ebaf0208324351352bd62cedf2de16fbfde6a7d02966c55b8879e51e` |
+| Upstream `~/bangla_name_sense/bangla_name_sense.json` on the Ubuntu host (`ls -l`) | 80,517 | — |
+
+The LF-canonical form matches the recorded digest **and** the upstream file's size **exactly**. The difference is
+`core.autocrlf=true` on a Windows checkout — a byte-level line-ending change with no content change. That is exactly
+what the shipped test anticipates: `frontend/tests/banglanamesense-dataset.test.mjs` hashes the LF-canonical form and
+says so in a comment ("a genuine content change still fails, because it survives normalisation"). The test is green.
+
+**Therefore:** the dataset was neither regenerated nor corrupted, no hash needs updating (the anti-pattern MP-33
+forbids), and no Product Owner decision is required for Q-3's dataset half. The register's entry should be corrected
+rather than acted on. `calendar-render` is a separate matter and is green in CI run 82.
+
+### 8.2 W6.6 (dataset licence): the licence **cannot be established**, and the prescribed mitigation is already in place
+
+The programme's Wave 6 criterion is *"Dataset: Synthetic and appropriately licensed names only — **stop only if:
+licence cannot be established**"*. Both the project record and the **upstream** README were read:
+
+- `frontend/data/README.md` (project record): licence **UNCONFIRMED**.
+- `~/bangla_name_sense/README.md` on the Ubuntu host, `## License and dataset rights`: *"Project license: Not yet
+  selected. … Before public redistribution, the project must document the dataset's source, authorship, license,
+  attribution requirements, and permission to redistribute. Do not assume that choosing an open-source software license
+  grants rights to the JSON data."* Its own checklist still carries `[ ] Confirm dataset authorship, provenance, and
+  license.`
+
+So the licence is **not documented anywhere in the chain of custody**, by the dataset author's own statement. The
+programme's stop condition is met for the *licence* question — but the same criterion prescribes a conservative
+interpretation, and it is **already satisfied**: *"Keep the demo's synthetic patient data independent of any unlicensed
+dataset."* Checked, not assumed:
+
+- `backend/seed/` holds `seed_demo.py`, `scenario_spec.py`, `scenario_plan.py`, `synthetic_scenario.py`,
+  `symptom_catalogue.py`. A case-insensitive search for `bangla`, `name_sense` and `BanglaNameSense` across
+  `backend/seed/*.py` finds **no dataset import** — the matches are prose about Bangla *UI* and Bangladeshi *clinic
+  timings*. **The demo's synthetic patients do not consume the bundled dataset.**
+- The dataset is used only for **optional name suggestion** in the frontend, and a broken dataset degrades to "no
+  suggestions" rather than failing registration — asserted by
+  `a broken dataset disables suggestions instead of breaking patient registration`.
+
+**Conclusion:** no demo-blocking action is required, and no dataset was replaced — replacing an owner-approved feature's
+data is a Product Owner decision, not an agent's. The residual is a **publication** question (redistributing the JSON
+outside the project), recorded as O-1 in §11.
+
+## 9. Governance and skill compliance (`.clinerules` §6)
+
+| Domain (§4) | Governance applied | How it was applied |
+|---|---|---|
+| Docker, deployment, ports, infrastructure | **§13** (Windows workstation / Ubuntu host / database access), **§13.5** (synthetic data is not a disposable database) | Used the host path documented in §13.3 via the runbook's Amendment A-1; treated `amsdp` and `amsdp_demo` as protected; used a dedicated test database; created, seeded and dropped **no** application database. The open PO-10 exposure decision was not touched |
+| Database schema, migrations, indexes | `saas-multitenant-data.md` §4–5 (adapted), the Alembic chain | The only schema act was a **forward-only, idempotent** `alembic upgrade head` against the test database. No ad-hoc DDL, no application-database migration |
+| Audit / data integrity | `saas-observability.md` (adapted), §3 (append-only audit) | Test execution appended rows only inside `amsdp_test`; the application audit trail was not touched. No audit record was deleted or rewritten |
+| Documentation: writing reports | §11 (output location), §12 (reading), the Docs Index | Read `docs/governance/AMSDP_Docs_Index_V1.0.md` before starting and registered this report in it in the same task. Placed in `docs/testing/` — the existing subfolder that matches executed-test evidence |
+| Backend API / service behaviour | Business Rules Parts II–X, `saas-application-security.md` (adapted) | No product behaviour changed; the window only *executes* existing assertions, including the security suite in the 116-test batch |
+| Authentication, RBAC | `saas-auth-and-authorisation.md` (adapted), Business Rules §7–8 | Exercised, not modified: denial auditing, forged-token attribution, display admin and tracking tokens all executed green |
+
+**Skills:** the registry (§5) records **no installed skill packages**, verified again in this window — there is no
+`.clinerules/skills/`, no `.claude/skills/`, and no `skills/` directory in the repository. No skill was used, none is
+claimed, and none was invented. The work used the AMSDP governance documents listed above.
+
+**Non-negotiables (§3) honoured:** no secret logged, printed, passed as an argument or committed — the password is read
+over SSH into a process environment variable and never persisted; the target database was proven from inside the server
+rather than trusted from a variable; no audit record was deleted or rewritten; no capability was claimed beyond what was
+actually run (§10).
+
+---
+
+## 10. Evidence grading (§7)
+
+| Item | Grade | Basis |
+|---|---|---|
+| `_tools/amsdp_test_db_env.ps1` | **IMPLEMENTED + TESTED** | Exists, is reachable, and was executed in every mode used here (`-Verify`, `-Migrate`, plain); the negative controls refuse the protected databases |
+| Isolated local PostgreSQL test target | **VERIFIED** | `current_database()` = `amsdp_test` from **inside** the connection; `version_num` = `c9a2f4b8d1e7`; independent artefacts (the upstream `ls -l`, the migration chain head, the running `amsdp` revision) agree |
+| The 240 executed tests | **TESTED; VERIFIED for CI-covered modules** | Named runs in §5, 0 failures. Independent witness = CI run 82 |
+| The whole-suite local run | **NOT CLAIMED** | Stopped deliberately; §7 states the measurement and the reason |
+| Q-3 provenance correction | **VERIFIED** | Two digests over one file plus the upstream byte count; reproducible by anyone with the tree |
+| W6.6 licence finding | **VERIFIED (as a negative)** | The upstream `## License and dataset rights` section states the licence is not selected, and is quotable |
+| Demo-data independence from the dataset | **VERIFIED** | Zero dataset references in `backend/seed/*.py` |
+| Production readiness | **NOT CLAIMED** | — |
+
+## 11. Limitations, open items, deviations
+
+1. **The full suite was not run locally.** §7 gives the measurement (latency-bound at ~5 % CPU). CI remains the gate.
+   Repeating this work should run `backend/tests` module-by-module in batches, as §5 does.
+2. **This report's execution evidence covers the modules named in §5.** The service-level suites (`backend/*/tests/`)
+   were not executed locally in this window; they remain covered by CI, and no claim is made about them.
+3. **`amsdp_test` is a persistent shared test target, not a per-run disposable database.** Tests that create and purge
+   fixed organizations can leave residue if a run is interrupted — and the background whole-suite run in §7 was stopped
+   mid-flight. The fail-safe harness, protected-organization list and run lock are exactly the F-1…F-7 gates designed in
+   `docs/plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md` and **not yet written**. This window did
+   not depend on them (every reported batch ran to completion); the interrupted run is the concrete reason they are
+   still owed.
+4. **O-1 — Product Owner decision owed, not blocking the demo:** *may the bundled BanglaNameSense JSON be redistributed
+   with the public repository/demo?* The licence is undocumented upstream (§8.2). The conservative position — taken
+   here — is that it may be used locally and the demo's patient data does **not** rely on it; a public build may need it
+   removed or replaced with project-authored names. That choice changes a shipped feature's data and belongs to the
+   owner.
+5. **O-2 — Product Owner decision owed, minor:** whether to correct the register's Q-3 entry in place (recommended,
+   citing this report) or to leave it and rely on this report.
+6. **Deviation from `.clinerules` §9 ("do not run test suites unless explicitly requested"):** the session's instruction
+   was to make test execution possible and to continue programme work, so §9's triage rule yields to the owner's
+   explicit request. Every command was a test execution, a read-only probe, or a git command — no server was started, no
+   container touched, no database created, dropped, seeded or reset.
+7. **PO-10 is untouched.** `docker-compose.yml` still publishes `5433:5432` on all interfaces; this window used the port
+   as published and changed neither the compose file nor the host firewall.
+
+---
+
+## 12. Publication record
+
+| Item | Value |
+|---|---|
+| Files added | `_tools/amsdp_test_db_env.ps1`; this report |
+| Files modified | `docs/governance/AMSDP_Docs_Index_V1.0.md` (one `testing/` row + one annex) |
+| Application code changed | **None** |
+| Schema changed in an application database | **None** |
+| Migration executed | `alembic upgrade head` on `amsdp_test` only |
+| Commit / push | Recorded in the Docs Index annex for this window — `.clinerules` §14.1 step 9: a commit cannot contain its own SHA, so the SHA is stated in the annex of the following commit and in the session report |
+
+---
+
+## 13. Related documents
+
+- `docs/governance/AMSDP_Docs_Index_V1.0.md` — navigation index; this report is registered there.
+- `docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md` — Amendment A-1 is the procedure
+  of record for database access; this report adds the Windows-side repeatable instrument it did not cover.
+- `docs/plan/AMSDP_Ubuntu_Database_Reuse_Reset_and_Test_Safety_Plan_V1.0.md` — the reuse decision and its five gates
+  (F-1…F-7); those gates are still owed (§11, item 3).
+- `docs/deployment/AMSDP_PostgreSQL_Exposure_and_Host_Access_Plan_V1.0.md` — the open PO-10 exposure decision.
+- `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` — the ledger whose "unexecuted" entries this report
+  changes, and where Q-3 and W6.6 are recorded.
+- `docs/testing/AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` — the earlier execution-evidence record this one
+  complements: that one preserved artefacts of runs against the host, this one establishes a repeatable isolated target.
+

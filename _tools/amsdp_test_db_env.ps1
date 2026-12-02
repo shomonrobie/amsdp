@@ -1,0 +1,179 @@
+<#
+.SYNOPSIS
+    Prepares a PowerShell session to run the AMSDP backend suite from the
+    Windows development workstation against a **dedicated PostgreSQL test
+    database** on the Ubuntu host.
+
+.DESCRIPTION
+    `.clinerules` §13 states the rules and the runbook's Amendment A-1 holds the
+    procedure; this script is the repeatable, safe way to apply both from
+    Windows, which is the one thing the documented procedure did not cover.
+
+    It sets the same environment the CI backend job sets (`AMSDP_DATABASE_URL`,
+    `AMSDP_ENV=development`, `TZ=UTC`, `PYTHONPATH=backend`), so a local run and
+    a CI run differ only in where PostgreSQL lives.
+
+    SAFETY, by construction:
+
+    * The target database name must **end in `_test`**. `amsdp` (the
+      development/demo database of record) and `amsdp_demo` therefore cannot be
+      selected even by a typo, and neither can any name that has not been
+      created for testing. The guard is a name contract, but it is checked
+      before a credential is fetched, and the connected database is checked
+      again from inside the server.
+    * The password is read from the host's gitignored `.env` over SSH into a
+      process environment variable. It is never written to a file, never
+      printed, never passed as an argument and never committed (§3, §12).
+    * Nothing is created, dropped or seeded. This script prepares environment
+      variables; the caller decides what to run. `-Migrate` only ever applies
+      the forward-only chain to the dedicated test database.
+
+.PARAMETER Database
+    Target test database. Must match `amsdp*_test`.
+
+.PARAMETER Migrate
+    Run `alembic upgrade head` against the target before returning.
+
+.PARAMETER Verify
+    Open a connection and print the database name and Alembic revision, so the
+    target is proven rather than assumed.
+
+.EXAMPLE
+    cd E:\amsdp\backend
+    . ..\_tools\amsdp_test_db_env.ps1 -Migrate -Verify
+    python -m pytest -q --tb=line
+
+.NOTES
+    Exit code 0 on success. Any guard failure throws before a credential is read.
+#>
+[CmdletBinding()]
+param(
+    [string]$SshUser    = 'shomonrobie',
+    [string]$SshHost    = '192.168.68.108',
+    [string]$RemoteRepo = '/home/shomonrobie/amsdp',
+    [string]$Database   = 'amsdp_test',
+    [int]   $Port       = 5433,
+    [string]$DbUser     = 'amsdp',
+    [switch]$Migrate,
+    [switch]$Verify
+)
+
+Set-StrictMode -Version Latest
+
+# Native commands write to stderr routinely (alembic logs, pytest warnings,
+# psql notices). With ErrorActionPreference=Stop PowerShell turns the first such
+# line into a terminating NativeCommandError and aborts the script mid-flight, so
+# every native call is run with 'Continue' and its exit code is checked
+# explicitly instead. `throw` is still terminating, which is what the guards use.
+$ErrorActionPreference = 'Continue'
+
+function Assert-TestDatabaseName {
+    param([string]$Name)
+
+    # Protected by name, explicitly and first: the development/demo database of
+    # record and the demo database (§13.5) can never be selected.
+    if ($Name -in @('amsdp', 'amsdp_demo', 'postgres', 'template0', 'template1')) {
+        throw "REFUSED: '$Name' is a protected database. This script only targets a dedicated test database."
+    }
+    if ($Name -notmatch '^amsdp[A-Za-z0-9_]*_test$') {
+        throw "REFUSED: '$Name' does not match the dedicated-test-database contract (amsdp*_test). " +
+              "Create an approved test database first; do not point the suite at the application database (§13.5)."
+    }
+}
+
+function Get-HostPostgresPassword {
+    param([string]$User, [string]$HostName, [string]$Repo)
+
+    # The value is captured into a variable and returned; it is never echoed.
+    # `bash -s` over stdin avoids PowerShell's native-argument quoting, which
+    # mangles quotes inside `ssh` command strings. The remote command therefore
+    # contains no double quotes at all.
+    #
+    # PowerShell terminates every line it writes to a native command's stdin with
+    # CRLF (proven with `od -c`), so bash would otherwise receive the file name
+    # as ".../.env\r" and grep would fail with "No such file or directory". The
+    # trailing comment is not decoration: it absorbs the CR, and a comment does
+    # not change grep's exit status.
+    $remoteCmd = "grep ^POSTGRES_PASSWORD= $Repo/.env # absorbs PowerShell's CRLF"
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = ($remoteCmd | ssh -o BatchMode=yes -o ConnectTimeout=10 "$User@$HostName" 'bash -s' 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+
+    if ($code -ne 0 -or -not $lines) {
+        throw "Could not read POSTGRES_PASSWORD from $Repo/.env on $HostName (ssh exit $code)."
+    }
+    $value = ($lines | Select-Object -First 1) -replace '^POSTGRES_PASSWORD=', ''
+    $value = $value.Trim().Trim('"').Trim("'")
+    if (-not $value) { throw "POSTGRES_PASSWORD is empty in $Repo/.env on $HostName." }
+    return $value
+}
+
+Assert-TestDatabaseName -Name $Database
+
+$password = Get-HostPostgresPassword -User $SshUser -HostName $SshHost -Repo $RemoteRepo
+
+$encoded = [uri]::EscapeDataString($password)
+$env:POSTGRES_PASSWORD = $password
+$env:AMSDP_DATABASE_URL = "postgresql+psycopg2://${DbUser}:${encoded}@${SshHost}:${Port}/${Database}"
+$env:AMSDP_DB_HOST     = $SshHost
+$env:AMSDP_DB_PORT     = [string]$Port
+$env:AMSDP_DB_NAME     = $Database
+$env:AMSDP_ENV         = 'development'
+$env:TZ                = 'UTC'
+$env:PYTHONPATH        = 'backend'
+
+Write-Host "AMSDP test environment prepared:" -ForegroundColor Green
+Write-Host "  database : $Database (dedicated test database)"
+Write-Host "  host     : ${SshHost}:${Port} (Ubuntu PostgreSQL, reached over TCP)"
+Write-Host "  user     : $DbUser (password read from the host .env; not printed)"
+Write-Host "  CI parity: AMSDP_ENV=development TZ=UTC PYTHONPATH=backend"
+
+function Invoke-TargetProbe {
+    # Prove the target from inside the connection, not from the variable.
+    $probe = @'
+import os
+import sys
+
+import psycopg2
+
+expected = os.environ["AMSDP_DB_NAME"]
+conn = psycopg2.connect(
+    host=os.environ["AMSDP_DB_HOST"],
+    port=int(os.environ["AMSDP_DB_PORT"]),
+    dbname=expected,
+    user="amsdp",
+    password=os.environ["POSTGRES_PASSWORD"],
+    connect_timeout=10,
+)
+with conn, conn.cursor() as cur:
+    cur.execute("select current_database()")
+    actual = cur.fetchone()[0]
+    if actual != expected:
+        print("REFUSED: connected to {0!r}, expected {1!r}".format(actual, expected))
+        sys.exit(2)
+    cur.execute("select version_num from alembic_version")
+    row = cur.fetchone()
+    print("connected database = {0}; alembic revision = {1}".format(
+        actual, row[0] if row else "<none>"))
+'@
+    $probeFile = Join-Path ([System.IO.Path]::GetTempPath()) 'amsdp_test_db_probe.py'
+    Set-Content -LiteralPath $probeFile -Value $probe -Encoding UTF8
+    python $probeFile
+    if ($LASTEXITCODE -ne 0) { throw "Target probe failed (exit $LASTEXITCODE)." }
+}
+
+if ($Verify) { Invoke-TargetProbe }
+
+if ($Migrate) {
+    Write-Host "Applying the forward-only Alembic chain to $Database ..." -ForegroundColor Yellow
+    alembic upgrade head
+    if ($LASTEXITCODE -ne 0) { throw "alembic upgrade head failed (exit $LASTEXITCODE)." }
+    Invoke-TargetProbe
+}
