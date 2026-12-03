@@ -5175,3 +5175,65 @@ increment at a time, so **at the end of this work package the host's repository 
 behaviour; the images remain the only part of the host that is behind, and moving them is the deployment
 step the owner has not yet authorised.
 
+---
+
+## §71 — DR-SCOPE-01 deployed: the corrections are live on the demo host, and 179 live assertions say so — 2026-12-03
+
+**What the owner asked for.** Deploy the published doctor-role corrections to the Ubuntu demo host and verify
+them end to end through the API and a browser — with **no** migration, schema change, reseed or `.env` edit.
+
+**What was deployed.** Host `git rev-parse HEAD` = **`8d7f99ba65133eca62982f4eb167a658caa1cc1f`**, equal to
+`origin/hackathon-mvp`; it carries §69's correction and §70's administrator setting. Nine application images
+were rebuilt and their containers recreated; the `db` service was neither built nor recreated (`6b480ac016b8`
+kept its uptime). Readiness passed on every service, `:8110`–`:8117` and `:3100` all answered, and the new
+`GET /api/v1/orgs/{id}/doctor-directory-config` answered `200` to an authorised caller and `401` without a
+token — which is what proves the running stack carries the new code rather than a healthy older image.
+
+**The no-change proof.** `alembic_version` `c9a2f4b8d1e7` before and after; whole-database counts identical
+(organizations 421, branches 268, staff_users 1,748, doctors 605, doctor_branches 15, patients 2,994,
+appointments 2,384, queue_entries 51, audit_events 20,649) with the backup taken first
+(`amsdp_amsdp_20261203-154833.sql.gz`, 1,777,122 B, `gzip -t` OK, `sha256 c188a050…f857`); the nine
+application service logs hold **0** error lines and no `alembic`/`seed`/`migrat` line at all.
+
+**What was executed (real results).**
+
+| Run | What it drove | Result |
+|---|---|---|
+| API verification, 12 groups P1–P12 | The published HTTP surface as 12 signed-in accounts, plus direct reads of `organizations.config` and `audit_events` | **152 passed, 0 failed**, `OVERALL: PASS` |
+| Browser verification, 7 cases U1–U7 | Real Chromium through the real login form at `127.0.0.1:3100`, English locale, screenshots to `/tmp/drscope_shots/` | **27 passed, 0 failed**, `OVERALL: PASS`, exit 0 |
+
+The API run proved the substance, not just the plumbing: default mode gives `dr_anwar` exactly one record and
+a colleague `404`; a branch filter cannot widen it; branch mode lets him list his three Dhanmondi colleagues
+while their mobiles are blanked, an other-branch doctor stays a non-disclosing `404`, and editing a colleague
+is `403`; patient, appointment, report, CSV, dashboard and queue scope all hold, against a reference day
+(2026-11-30) on which the branch is genuinely busier than he is (2 vs 11); the setting is refused to a doctor,
+an assistant, a receptionist **and** a branch administrator; a save writes exactly one audit row with
+before/after and the actor, and a no-op writes none; the other 420 organizations are untouched. The browser
+run proved the interface the owner will demonstrate: the settings screen reflects and saves the mode, the
+choice survives a reload, the doctor sees the branch notice and `Not shown` placeholders with no `tel:` link,
+a doctor gets a read-only screen with no save button and no navigation entry, the default restores to one
+card, and the receptionist's directory is unchanged.
+
+**Disclosed, because it changed state.** Each browser run performs two real administrator saves (switch to
+branch mode, switch back), so six runs across the session wrote **12** `doctor_directory_config.updated` audit
+rows — one pair per run, all by the same `org_admin`, every pair ending on `own_profile_only`. `audit_events`
+went 20,649 → 20,683 (12 configuration changes + 22 sign-in events). The trail is append-only and these are the
+honest record of real actions, not scaffolding; they were not, and must not be, removed.
+
+**One defect found and fixed in the verification itself.** The first browser runs asserted the receptionist's
+directory size against a literal `14`; the final version derives both expected counts (3 branch doctors, 14
+organization doctors) from the database and prints `14 vs 14 expected`. Four pre-deployment `psql` errors in
+the database container log are my own probe queries (wrong key column, `jsonb` operator on a `json` column),
+corrected before the deployment began and recorded rather than filtered out.
+
+**Open, unchanged.** **P10** (the owner's own browser walk-through) — machine execution does not substitute
+for it; **DV-6**; **D-8** (a restore, not needed). The verification scripts live in `/tmp` on the host and are
+not repository artefacts, by design: they read the demo password from `.env` and write real configuration.
+**Nothing is ACCEPTED.**
+
+**Where it is recorded.** `docs/deployment/AMSDP_DR_SCOPE_01_Deployment_and_Live_Verification_Record_V1.0.md`
+(the full evidence: gates, rebuild, no-change proof, all assertion groups, the audit-row table, health and logs,
+evidence status, compliance). Docs Index **Revision 113**. This section is the summary and links there; neither
+§69's nor §70's text was rewritten.
+
+

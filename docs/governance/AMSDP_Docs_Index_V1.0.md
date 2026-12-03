@@ -1416,6 +1416,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` | 28,330 B / 366 lines | **Before executing any part of the refresh plan, and before trusting its rebuild/rollback claims** — the proposal only (nothing executed): the measured host preflight (§2, all six blocks), the plan's **seven defects D-P1…D-P7** (the host cannot fetch — `Permission denied (publickey)`, exit 128, so a git bundle is required; `git pull` unusable; `--refresh-identity` **required**; eight backend images must be rebuilt, not `queuing` alone; rollback names a tool that restores into `amsdp_restore_test`; the 420 test tenants every query must filter out), the eight questions answered (§4), the eleven gated steps P0…P11 (§5), what the seed adds versus what it leaves alone (§6), rollback stated honestly (§7), the A1–A10 acceptance checks (§8) and approvals **D-4…D-8** (§9) | — |
 | `AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md` | 27,019 B / 421 lines | **Before trusting that the Ubuntu demo environment is deployed, and before demonstrating on it** — the execution record for D-4…D-7: the three bundles and their verified fast-forwards (`ed7239f`→`d47f1a4`→`6a7772d`→`f50e48d`), the preserved owner files with SHA-256 (and the corrected `slip.py` premise), the verified 1.7 MB backup, the **no-migration** proof, the eight-image rebuild, the shared-password configuration, the two seed defects found live and fixed (`6a7772d`, `f50e48d`) with the rollback measured after each, the org-scoped counts before/after, **29/29 logins**, the five deviations, rollback that was documented but not run, the practical login guide, and what it refuses to claim (no browser walk-through, no QR camera test, no CI awaited) | — |
 
+| `AMSDP_DR_SCOPE_01_Deployment_and_Live_Verification_Record_V1.0.md` | 24,490 B / 333 lines | **Before demonstrating the doctor role on the Ubuntu host, before claiming DR-SCOPE-01 is live, and before re-running either verifier** — the evidence record for deploying `8d7f99b`: the gates (backup `sha256 c188a050…f857`, no migration needed, no seed, no `.env` edit), the nine-image rebuild with the `db` service explicitly excluded and every image/container id, the **no-change proof** (identical whole-database counts and `alembic_version c9a2f4b8d1e7` before and after), the **152 live API assertions** (groups P1–P12) and **27 live browser assertions** (U1–U7) both `OVERALL: PASS` with zero failures, the 12 disclosed `doctor_directory_config.updated` audit rows the verification itself wrote, 0 error lines across nine service logs with no migration/seed activity, the honest footnote on four of my own `psql` probe errors, the DB-derived-count fix to the verifier, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -5904,4 +5905,35 @@ version was rewritten.
 **Open.** **DV-6** (two "Uttara Branch" rows), **P10** (the owner's browser walk-through), **D-8** (a
 restore), and the deployment in the report §8 — the host still runs images older than the DR-SCOPE-01
 correction, and bringing them forward needs the owner's approval (`.clinerules` §14.3).
+
+### Revision 113 — 2026-12-03 (DR-SCOPE-01 is deployed and verified live; one new deployment record)
+
+**What happened.** The published doctor-role corrections — §69's server-side scope enforcement and §70's
+administrator-controlled doctor directory — were deployed to the Ubuntu demo host and verified there through
+the public API and a real browser. The host's `HEAD` is **`8d7f99b`**, equal to `origin/hackathon-mvp`. Nine
+application images were rebuilt and recreated; the `db` service was neither built nor recreated.
+
+**Nothing destructive ran.** `alembic_version` is `c9a2f4b8d1e7` before and after, whole-database counts are
+identical (organizations 421, branches 268, staff_users 1,748, doctors 605, doctor_branches 15, patients 2,994,
+appointments 2,384, queue_entries 51, audit_events 20,649 at the point of the rebuild), no seed and no
+`--refresh-identity` ran, `.env` was read and not written, and a verified backup
+(`amsdp_amsdp_20261203-154833.sql.gz`, 1,777,122 B, `gzip -t` OK, `sha256 c188a050…f857`) was taken first.
+
+**Evidence.** **152** live API assertions and **27** live browser assertions, both `OVERALL: PASS` with zero
+failures, plus independent read-backs through `psql` (the `organizations.config` value, the audit rows with
+transitions and actor, the unchanged revision), 0 error lines across nine service logs, and 7 full-page
+screenshots. The verification itself wrote **12** `doctor_directory_config.updated` audit rows (six
+switch-and-restore pairs, all by the same `org_admin`, every pair ending on `own_profile_only`); `audit_events`
+moved 20,649 → 20,683 and those rows are disclosed, not removable. **Nothing is ACCEPTED.**
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to a deployment record:
+`deployment/AMSDP_DR_SCOPE_01_Deployment_and_Live_Verification_Record_V1.0.md` (24,490 B / 333 lines). Its row
+is added to the `deployment/` table above. The register gains **§71**, a summary that links to it; §69 and §70
+are unchanged. No file was moved, renamed or deleted, and no historical version was rewritten.
+
+**Open.** **P10** (the owner's own browser walk-through — machine execution does not substitute for it),
+**DV-6** (two "Uttara Branch" rows), **D-8** (a restore, not needed). The verification scripts remain session
+tools in `/tmp` on the host, not repository artefacts: they read the demo password from `.env` and write real
+configuration, so they are described in the record rather than committed.
+
 
