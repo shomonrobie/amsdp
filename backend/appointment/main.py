@@ -89,6 +89,12 @@ try:
     from .dashboard import router as dashboard_router
 except ImportError:
     from dashboard import router as dashboard_router
+# DR-WORK-01 — the doctor's day list, upcoming totals and patient history.  A
+# read-only router: nothing in it writes, moves or re-schedules an appointment.
+try:
+    from .worklist import router as worklist_router
+except ImportError:
+    from worklist import router as worklist_router  # type: ignore
 try:
     from .tracking import router as tracking_router
 except ImportError:
@@ -113,6 +119,7 @@ install_health(app, "appointment")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "appointment")
 app.include_router(dashboard_router)
+app.include_router(worklist_router)
 app.include_router(tracking_router)
 app.include_router(reports_router)
 # AMSDP-SYMPTOM-01 — the bilingual catalogue the booking form searches.

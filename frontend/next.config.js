@@ -38,6 +38,11 @@ const nextConfig = {
       { source: '/api/v1/symptoms/:path*', destination: 'http://appointment:8005/api/v1/symptoms/:path*' },
       // Dashboard (metrics + audit search)
       { source: '/api/v1/dashboard/:path*', destination: 'http://appointment:8005/api/v1/dashboard/:path*' },
+      // Appointment — DR-WORK-01, the doctor's work list: the day's bookings,
+      // the upcoming totals and one patient's appointment history. Its own
+      // prefix (served by the appointment service), so the tiles' lists and the
+      // Patients page read them through the browser origin instead of Next's 404.
+      { source: '/api/v1/worklist/:path*', destination: 'http://appointment:8005/api/v1/worklist/:path*' },
       // Appointment — BR §43 operational reports (MP-23). Its own prefix, served
       // by the appointment service; without this rule the reports screen would
       // read Next's own 404 through the browser origin.

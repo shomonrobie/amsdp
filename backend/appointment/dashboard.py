@@ -42,14 +42,26 @@ from sqlalchemy import func
 
 from common.database import SessionFactory
 from common.models import Appointment, QueueEntry, AuditEvent
-from common.auth import (AuthContext, get_current_user, require_branch_access,
+from common.auth import (AuthContext, get_current_user,
                          require_permission)
 # DR-SCOPE-02 — one queue definition, shared with the queue page.  The status
 # list and the counting previously lived here *and* in ``queuing/main.py``, which
 # is how the dashboard could label four statuses "Waiting" while the queue page
 # showed the four rows by name.
 from common.queue_view import ACTIVE_QUEUE_STATUSES, status_counts
+# DR-WORK-01: the day list a tile opens is counted by this same helper, so a
+# tile reading 4 opens a list of 4.  The inline status→bucket mapping that used
+# to live here is now ``common.appointment_view`` — one definition, two screens.
+from common.appointment_view import bucket_counts
 from common.timeutil import operational_today
+# DR-WORK-01: the branch decision is shared with the day list (and with
+# ``appt_filters.apply_branch_scope``), so the two screens cannot answer a
+# branch question differently.
+try:                                                  # package import
+    from .appt_filters import scoped_branch_id
+except ImportError:                                   # pragma: no cover - direct
+    from appt_filters import scoped_branch_id          # type: ignore
+
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
@@ -65,20 +77,17 @@ QUEUE_ACTIVE = list(ACTIVE_QUEUE_STATUSES)
 def _scoped_branch(auth: AuthContext, branch_id: str) -> str:
     """The branch this read is confined to — derived from the token (§3).
 
-    A named branch must be one the caller holds (``require_branch_access``
-    answers a foreign one with a non-disclosing 404).  When the caller names
-    none, a branch-scoped principal is **narrowed to its own branch** rather than
-    widened to the organization: the dashboard used to answer an organization-wide
-    count to a receptionist who simply omitted ``branch_id``, which is the same
-    defect the reports route fixed with ``scoped_branch``.  An organization-wide
-    principal keeps the organization-wide view.
+    The decision itself is :func:`appt_filters.scoped_branch_id`, shared with the
+    work-list day read and consistent with ``apply_branch_scope``: a named branch
+    must be one the caller holds (a foreign one is the non-disclosing 404
+    ``require_branch_access`` gives); when the caller names none, a branch-scoped
+    principal is **narrowed to its own branch** rather than widened to the
+    organization; an organization-wide principal keeps the organization-wide
+    view.  The dashboard used to answer an organization-wide count to a
+    receptionist who simply omitted ``branch_id``, which is the same defect the
+    reports route fixed with ``scoped_branch``.
     """
-    if branch_id:
-        require_branch_access(branch_id)(auth)
-        return branch_id
-    if auth.is_org_admin or auth.is_super_admin or auth.can_cross_org:
-        return ""
-    return auth.branch_id or ""
+    return scoped_branch_id(auth, branch_id)
 
 
 def _doctor_ids(auth: AuthContext, doctor_id: str):
@@ -148,19 +157,11 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
         if scoped_branch: q = q.filter(Appointment.branch_id == scoped_branch)
         rows = q.all()
 
-        counts = {s: 0 for s in ["scheduled", "confirmed", "checked_in",
-                                 "in_queue", "in_consultation", "completed",
-                                 "cancelled", "no_show", "rescheduled"]}
-        walk_ins = 0
-        for a in rows:
-            if a.booking_source == "walk_in":
-                walk_ins += 1
-            key = {"BOOKED": "scheduled", "AWAITING_CONFIRMATION": "scheduled",
-                   "CONFIRMED": "confirmed", "CHECKED_IN": "checked_in",
-                   "IN_QUEUE": "in_queue", "IN_CONSULTATION": "in_consultation",
-                   "COMPLETED": "completed", "CANCELLED": "cancelled",
-                   "NO_SHOW": "no_show", "RESCHEDULED": "rescheduled"}.get(a.status)
-            if key: counts[key] += 1
+        # DR-WORK-01: one counting rule, shared with the day list this tile opens
+        # (``common.appointment_view.bucket_counts``).  The bucket vocabulary and
+        # the zero-filling are identical to the inline mapping this replaced.
+        counts = bucket_counts(rows)
+        walk_ins = sum(1 for a in rows if a.booking_source == "walk_in")
 
         qq = session.query(QueueEntry).filter(
             QueueEntry.organization_id == auth.organization_id,

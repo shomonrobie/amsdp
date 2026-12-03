@@ -41,6 +41,10 @@ from sqlalchemy import and_, func, or_
 
 from common.models import Appointment, Branch, Doctor, Patient
 
+#: Request paths reach ``require_branch_access`` through :func:`scoped_branch_id`,
+#: so the branch answer is the same one the dashboard and the reports give.
+from common.auth import require_branch_access
+
 #: Longest search term the read paths accept.  Longer is a paste accident, not a
 #: name — the bound keeps an unbounded LIKE pattern off the database.
 SEARCH_MAX_LENGTH = 120
@@ -187,6 +191,30 @@ def apply_branch_scope(query, auth, branch_id: Optional[str] = None):
     if not auth.branch_id:
         raise HTTPException(403, "branch scope required")
     return query.filter(Appointment.branch_id == auth.branch_id)
+
+
+def scoped_branch_id(auth, branch_id: Optional[str] = None) -> str:
+    """The branch a read is confined to — derived from the token (DR-WORK-01).
+
+    ``""`` means "no branch narrowing": an organization-wide principal named no
+    branch.  A branch-scoped principal that named none is **narrowed to its own
+    branch** rather than widened to the organization — answering a receptionist
+    who omitted ``branch_id`` with the whole organization's figures was the
+    defect the dashboard and the reports each had to fix.  A named branch the
+    caller does not hold is the non-disclosing 404 ``require_branch_access``
+    gives.
+
+    This is the string form of :func:`apply_branch_scope`'s decision, for the
+    routes that also need to stamp the same branch onto a *second* query (the
+    work list's queue lookup).  Both live here so the two answers cannot differ.
+    """
+    if branch_id:
+        require_branch_access(branch_id)(auth)
+        return branch_id
+    if getattr(auth, "is_org_admin", False) or getattr(auth, "is_super_admin", False) \
+            or getattr(auth, "can_cross_org", False):
+        return ""
+    return auth.branch_id or ""
 
 
 def apply_doctor_scope(query, auth, doctor_id: Optional[str] = None):

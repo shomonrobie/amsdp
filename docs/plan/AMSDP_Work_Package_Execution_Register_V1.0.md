@@ -5461,3 +5461,79 @@ no code, no test and no history change, because the code had already been publis
 `f97c1d3` (the tree that was deployed); this documentation commit was not pushed to the host and does
 not need to be — no image contains a document. This paragraph was written after the push, so the SHA of
 the commit that carries it is not recorded here; `git log` is the record of it.
+
+
+## §74 — DR-WORK-01: the doctor's day view becomes clickable, and a patient's history opens from both screens (2026-12-03)
+
+**What triggered it.** The Product Owner asked for doctor work management: a date-selected day
+view, clickable booking totals, the patient list behind them (name, phone, time, reason, branch),
+upcoming totals with useful ranges, branch-wise pending work, clearly separated waiting / called /
+in-consultation / completed / skipped / cancelled, a patient's previous and upcoming appointments
+from the Patients page, multi-branch scheduling, schedule-change requests, queue ticket actions,
+doctor analytics and synthetic demo data.
+
+**Reconciled before writing.** Several items already existed and are not re-implemented: the
+dashboard's `date=` selector and facility-day default, the DR-SCOPE-01 doctor/branch scope, the
+DR-SCOPE-02 per-status queue breakdown, the paged and filtered appointment list, the doctor-scoped
+single patient read, queue **priority**, **reorder** and **reinsert**, and appointment **transfer**.
+Absent, and now shipped: a list behind a daily total, clickable tiles, upcoming/pending totals by
+window and by branch, a patient's previous/upcoming visits in the UI, and one shared
+status-to-bucket rule.
+
+**Shipped (read-only; no migration, no write route, no queue action, no seed, no deployment).**
+
+- `backend/common/appointment_view.py` — `APPOINTMENT_STATUSES`, `STATUS_BUCKETS`/`bucket_of`,
+  `PENDING_STATUSES`, `bucket_counts`. `dashboard.py` now uses it instead of its inline mapping, so
+  a tile and the list it opens are counted by the same code.
+- `backend/appointment/worklist.py` — `GET /api/v1/worklist/day` (a bucket opens a list whose counts
+  still describe the whole day; `day_total` vs `total`; `queue_status` separate from `status`; phone
+  gated by `patient.read`), `GET /api/v1/worklist/upcoming` (fixed 7/30/90-day windows, a horizon
+  that cannot narrow them, `by_branch`, `by_doctor`, `next_appointment_date`), and
+  `GET /api/v1/worklist/patients/{id}/appointments` (`previous` / `upcoming` split on the facility
+  today, `truncated`, no clinical text, booking `notes` deliberately omitted).
+- `appt_filters.scoped_branch_id` — one branch answer shared with `dashboard.py::_scoped_branch`.
+- Frontend: `lib/worklist/day.js`, `lib/patients/history.js`, `components/PatientHistoryPanel.js`;
+  the six dashboard tiles are unchanged in shape and are now buttons (bucket tiles open their
+  bucket, *Waiting* opens `/queue`); a day table, an upcoming panel and a patient history panel; a
+  patient row on the Patients page opens the same panel; 11 i18n keys in both languages.
+
+**Scope is inherited.** Tenant from the token, branch from the token (foreign branch = non-disclosing
+404), doctor/assistant assignment scope, plus `patient.read` and the patient-service predicate for
+the history. A colleague's doctor id, a foreign branch and an out-of-scope patient all answer with
+the same 404 an unknown id gets. DR-SCOPE-01 and DR-SCOPE-02 are unchanged; their own suites re-run
+green.
+
+**Defects found while building, disclosed.** D-W1 — the missing `/api/v1/worklist` Next rewrite,
+caught by the existing `next-config-rewrites` test rather than by inspection; without it every new
+screen would have read Next's own 404 through the browser origin. D-W2 — the first history
+implementation reversed the whole upcoming list for "soonest first" and put the farthest date first;
+replaced with an explicit `(date, time)` sort. D-W3 — `permission_check` imported from
+`common.auth` instead of `common.permissions`; caught by the first import smoke check.
+
+**Tests, real results.** `backend/tests/test_doctor_worklist.py` **27 passed** (disposable SQLite,
+real JWTs, production dependency chain). DR-SCOPE-01/02 regression:
+`test_doctor_schedule_and_queue_scope.py` + `test_doctor_scope_isolation.py` **63 passed**.
+`frontend/tests/doctor-worklist.test.mjs` **27 passed**; full frontend suite **797 tests, 795
+passed, 0 failed, 2 pre-existing skips**; `npm run build` **exit 0**, 14/14 pages.
+`test_operational_reports.py`, `test_report_export.py` and `test_report_export_api.py` were
+attempted and **refused by the A-3 fail-safe harness** (`AMSDP_TEST_MODE=destructive` required,
+target `postgresql://amsdp@127.0.0.1:5433/amsdp`); the mode was not set, the target was not touched,
+and they are reported **unexecuted** (`.clinerules` §13.5).
+
+**Evidence.** `docs/implementation/AMSDP_DR_WORK_01_Doctor_Day_View_and_Patient_History_V1.0.md`
+(§1 reconciliation, §3 implementation and contracts, §4 defects, §6 tests, §7 what is not claimed,
+§8 the remaining packages and their blockers). Docs Index Revision 116 and the `implementation/` row.
+
+**Status.** IMPLEMENTED and TESTED; **not VERIFIED** (no live API call, no browser run, no
+deployment), **nothing ACCEPTED**. Carried forward unchanged: **P10**, **DV-6**, **D-8**,
+**O-MP33-6**, and DR-SCOPE-02's §9.1 `200`-vs-404 question. Raised for DR-WORK-03 rather than
+patched here: a doctor who serves two branches still reads one branch per token, so `by_branch`
+answers the multi-branch question for an organization-wide reader only.
+
+**Next packages and what blocks them.** DR-WORK-02 (queue hold, internal notes, queue-level
+transfer — needs owner decisions on hold semantics, note visibility and transfer notification, plus
+migration approval for any new state); DR-WORK-03 (multi-branch token scope and travel/conflict
+rules); DR-WORK-04 (schedule-change requests — new entity, approval workflow, impact analysis before
+any change, migration approval); DR-WORK-05 (doctor analytics — `/dashboard/period` is already
+doctor-scoped); DR-WORK-06 (synthetic demo data — a written plan and explicit approval before any
+seed runs).

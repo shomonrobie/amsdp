@@ -1,6 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import AppShell from '../components/AppShell';
+import PatientHistoryPanel from '../components/PatientHistoryPanel';
 import { LoadingState, EmptyState, ErrorAlert, RequireLogin } from '../components/ui/Alert';
 import { getUser, apiFetch, getActiveBranch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
@@ -8,6 +10,14 @@ import {
   activityQuery, activityRows, dashboardQuery, perDoctorRows, queueFigures,
   quickActionsFor, selectableBranches,
 } from '../lib/dashboard';
+// DR-WORK-01: a tile now opens the list behind its figure. The mapping, the
+// query builders and the row shapes live in `lib/worklist/day.js` so they can be
+// asserted; this page only renders them.
+import {
+  bucketLabelKey, dayQuery, dayRows, pendingByBranch, queueStatusKey,
+  tileActionAt, upcomingQuery, upcomingWindows,
+} from '../lib/worklist/day';
+import { historyPath } from '../lib/patients/history';
 
 // MP-22: the dashboard is the screen an operator lands on, so it carries the
 // three things they would otherwise hunt for — the day's figures, the branch and
@@ -39,6 +49,16 @@ export default function Dashboard() {
   const [activity, setActivity] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
+  // DR-WORK-01 — the list a tile opens, the upcoming totals, and one patient's
+  // history. All three read the work-list routes, which apply the same token
+  // scope as the tiles themselves.
+  const [openBucket, setOpenBucket] = React.useState('');
+  const [day, setDay] = React.useState(null);
+  const [upcoming, setUpcoming] = React.useState(null);
+  const [history, setHistory] = React.useState(null);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [historyError, setHistoryError] = React.useState('');
+  const router = useRouter();
 
   React.useEffect(() => {
     if (!user || !user.organization_id) return;
@@ -67,6 +87,47 @@ export default function Dashboard() {
       .then((rows) => setActivity(activityRows(rows)))
       .catch(() => setActivity([]));
   }, [user && user.user_id, branchId, mayReadAudit]);
+
+  // DR-WORK-01 — what is coming, for the same branch the tiles are about.  The
+  // server owns the 7/30/90-day definition and the pending statuses; this panel
+  // renders its answer.
+  React.useEffect(() => {
+    if (!user) return;
+    apiFetch('/api/v1/worklist/upcoming' + upcomingQuery({ branchId }))
+      .then((d) => setUpcoming(d))
+      .catch(() => setUpcoming(null));
+  }, [user && user.user_id, branchId]);
+
+  // DR-WORK-01 — the list behind the tile that was opened.  `counts` comes back
+  // for the whole day, so the figures beside the list stay the tiles' figures
+  // even while one bucket is selected.
+  React.useEffect(() => {
+    if (!user || !openBucket) { setDay(null); return; }
+    apiFetch('/api/v1/worklist/day' + dayQuery({ branchId, date, bucket: openBucket }))
+      .then((d) => setDay(d))
+      .catch(() => setDay(null));
+  }, [user && user.user_id, branchId, date, openBucket]);
+
+  // DR-WORK-01 — one patient's history, from a row in the day list.  The server
+  // applies the branch and doctor scope, so an out-of-scope patient is a 404 and
+  // is reported as unavailable rather than as an empty record.
+  const openHistory = (patientId) => {
+    if (!patientId) return;
+    setHistory(null); setHistoryError(''); setHistoryLoading(true);
+    apiFetch(historyPath(patientId))
+      .then((d) => { setHistory(d); setHistoryLoading(false); })
+      .catch((e) => {
+        setHistoryError(String((e && e.message) || e || t('permissionDenied')));
+        setHistoryLoading(false);
+      });
+  };
+
+  const activateTile = (index) => {
+    const action = tileActionAt(index);
+    if (!action) return;
+    if (action.kind === 'link') { router.push(action.href); return; }
+    setOpenBucket((current) => (current === action.bucket ? '' : action.bucket));
+  };
 
   const queue = queueFigures(today);
   const cards = today ? [
@@ -110,12 +171,28 @@ export default function Dashboard() {
                 ? ' (' + t('facilityToday') + ': ' + today.facility_today + ')' : ''}
             </p>
             <div className="flex flex-wrap">
-              {cards.map((c) => (
-                <div key={c.label} className="card" style={{ minWidth: 140, marginRight: 8, textAlign: 'center' }}>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#1a5c7a' }}>{c.value}</div>
-                  <div style={{ fontSize: '0.8rem', color: '#666' }}>{c.label}</div>
-                </div>
-              ))}
+              {/* DR-WORK-01: each tile is now the entry point to the list behind
+                  its figure — a bucket tile opens that bucket for the same day,
+                  and the Waiting tile (a queue figure, not an appointment bucket)
+                  opens the queue page. `lib/worklist/day.js` holds the mapping. */}
+              {cards.map((c, index) => {
+                const action = tileActionAt(index);
+                const selected = Boolean(action && action.kind === 'bucket'
+                  && openBucket === action.bucket);
+                return (
+                  <button key={c.label} type="button" className="card"
+                    onClick={() => activateTile(index)}
+                    aria-pressed={action && action.kind === 'bucket' ? selected : undefined}
+                    style={{
+                      minWidth: 140, marginRight: 8, textAlign: 'center',
+                      cursor: action ? 'pointer' : 'default',
+                      background: selected ? '#e6f2f7' : undefined,
+                    }}>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#1a5c7a' }}>{c.value}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#666' }}>{c.label}</div>
+                  </button>
+                );
+              })}
             </div>
 
             <section className="card" style={{ marginTop: 16 }}>
@@ -150,6 +227,78 @@ export default function Dashboard() {
                 )}
             </section>
 
+            {openBucket && (
+              <section className="card" style={{ marginTop: 16 }}>
+                <h2 style={{ fontSize: '1rem' }}>
+                  {t('dayList')} · {bucketLabelKey(openBucket) ? t(bucketLabelKey(openBucket)) : openBucket}
+                </h2>
+                {!day ? <LoadingState /> : (
+                  <>
+                    <p role="status" style={{ fontSize: '0.85rem', color: '#555' }}>
+                      {day.date} · {day.total} / {day.day_total}
+                    </p>
+                    {dayRows(day).length === 0
+                      ? <EmptyState msg={t('noBookings')} />
+                      : (
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>{t('time')}</th><th>{t('patient')}</th><th>{t('mobile')}</th>
+                              <th>{t('reason')}</th><th>{t('branch')}</th>
+                              <th>{t('status')}</th><th>{t('queue')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {dayRows(day).map((row) => (
+                              <tr key={row.appointmentId}>
+                                <td>{row.time || '-'}</td>
+                                <td>
+                                  <button type="button" onClick={() => openHistory(row.patientId)}
+                                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600 }}>
+                                    {row.patientName || row.patientId}
+                                  </button>
+                                </td>
+                                <td>{row.patientMobile || '-'}</td>
+                                <td>{row.reason || '-'}</td>
+                                <td>{row.branchName || '-'}</td>
+                                <td>{bucketLabelKey(row.bucket) ? t(bucketLabelKey(row.bucket)) : row.status}</td>
+                                <td>{queueStatusKey(row.queueStatus) ? t(queueStatusKey(row.queueStatus)) : '-'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                  </>
+                )}
+              </section>
+            )}
+
+            {upcoming && (
+              <section className="card" style={{ marginTop: 16 }}>
+                <h2 style={{ fontSize: '1rem' }}>{t('upcomingAppts')}</h2>
+                <p role="status">
+                  {upcomingWindows(upcoming).map((w) => (
+                    <span key={w.days}>
+                      {t('nextDays')} {w.days}: <strong>{w.count}</strong>{' · '}
+                    </span>
+                  ))}
+                </p>
+                <h3 style={{ fontSize: '0.9rem' }}>{t('pendingByBranch')}</h3>
+                {pendingByBranch(upcoming).length === 0
+                  ? <EmptyState msg={t('noPending')} />
+                  : (
+                    <table>
+                      <thead><tr><th>{t('branch')}</th><th>{t('booked')}</th></tr></thead>
+                      <tbody>
+                        {pendingByBranch(upcoming).map((branch) => (
+                          <tr key={branch.branchId}><td>{branch.name}</td><td>{branch.count}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+              </section>
+            )}
+
             <section className="card" style={{ marginTop: 16 }}>
               <h2 style={{ fontSize: '1rem' }}>{t('quickActions')}</h2>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -180,6 +329,10 @@ export default function Dashboard() {
           </>
         )}
         {today && !loading && today.queue_length == null && <EmptyState msg={t('welcome') + ', ' + (user.display_name || user.username || '')} />}
+        {/* DR-WORK-01: one patient's record, opened from the day list above. */}
+        <PatientHistoryPanel payload={history} error={historyError}
+          loading={historyLoading}
+          onClose={() => { setHistory(null); setHistoryError(''); }} />
       </AppShell>
     </RequireLogin>
   );

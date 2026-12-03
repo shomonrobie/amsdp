@@ -684,6 +684,18 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     ddAssistantNotice: 'আপনি যে ডাক্তারের সহকারী, শুধু সেই ডাক্তারের রেকর্ড দেখছেন।',
     ddMobileHidden: 'দেখানো হয় না',
     ddMobileHiddenHint: 'সহকর্মীর ব্যক্তিগত মোবাইল নম্বর ডিরেক্টরিতে দেখানো হয় না।',
+    /* DR-WORK-01 — doctor day view, upcoming totals and patient history */
+    stScheduled: 'নির্ধারিত (নিশ্চিত নয়)',
+    dayList: 'দিনের রোগী তালিকা',
+    upcomingAppts: 'আসন্ন অ্যাপয়েন্টমেন্ট',
+    nextDays: 'পরবর্তী দিন',
+    pendingByBranch: 'শাখা অনুযায়ী অপেক্ষমাণ',
+    noPending: 'কোনো আসন্ন বুকিং নেই',
+    patientHistory: 'রোগীর অ্যাপয়েন্টমেন্ট ইতিহাস',
+    previousVisits: 'আগের ভিজিট',
+    upcomingVisits: 'আসন্ন ভিজিট',
+    noAppointments: 'কোনো অ্যাপয়েন্টমেন্ট নেই',
+    historyTruncated: 'পুরোনো কিছু ভিজিট দেখানো হয়নি',
   },
   en: {
     /* MP-28 - shared verbs the legacy screens used to hard-code in English */
@@ -1368,6 +1380,18 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     ddAssistantNotice: 'You are seeing the record of the doctor you assist.',
     ddMobileHidden: 'Not shown',
     ddMobileHiddenHint: 'A colleague\'s personal mobile number is not shown in the directory.',
+    /* DR-WORK-01 — doctor day view, upcoming totals and patient history */
+    stScheduled: 'Scheduled (unconfirmed)',
+    dayList: 'Day patient list',
+    upcomingAppts: 'Upcoming appointments',
+    nextDays: 'Next days',
+    pendingByBranch: 'Pending by branch',
+    noPending: 'No upcoming bookings',
+    patientHistory: 'Patient appointment history',
+    previousVisits: 'Previous visits',
+    upcomingVisits: 'Upcoming visits',
+    noAppointments: 'No appointments',
+    historyTruncated: 'Older visits are not shown',
   },
 };
 

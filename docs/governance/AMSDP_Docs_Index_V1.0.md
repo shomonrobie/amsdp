@@ -1407,6 +1407,9 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Phase_0_MVP_Scope_and_Phase_1_Operational_RBAC_Implementation_Report_V1.0.md` | 41,767 | MVP scope lock (25 KEEP / 1 DEFER) and Operational RBAC authorization hardening; six P0 defects fixed and regression-tested | — |
 | `AMSDP_Appointment_and_Calendar_Reliability_Gap_Analysis_V1.0.md` | 113,662 | **Before planning appointment/calendar capacity, slot, booking or scheduling-configuration work** — the 19 `CODE-READ` findings (WP-2.1…WP-2.7) with `file:line` evidence, the four-stage roadmap and decisions Q1–Q5; its remediation is `implementation/AMSDP_Appointment_and_Calendar_Reliability_Remediation_Report_V1.0.md`, and **Appendix D** records the closure status of all 19 findings after the Q1–Q5 work order | — |
 | `AMSDP_Backend_Execution_Audit_27Nov2026_V1.0.md` | 46,968 → **49,655** | **Before quoting, relying, or accepting anything from the 27 November 2026 backend execution** — the independent audit of register §15 and Docs Index Revision 54: verdict **INDEPENDENT AUDIT PASSED WITH CONDITIONS**, the five test corrections assessed (four JUSTIFIED, one JUSTIFIED WITH CONCERNS), the execution evidence and its binding, the migration and work-package audit, the **MP-46 / MD-19 capability discrepancy**, findings **F-01…F-12** with a resolution-status column, **F-13** (the engine is PostgreSQL 16.4, not 17) reported separately, recommended actions A-1…A-7 and the safety declaration | — |
+| `AMSDP_DR_WORK_01_Doctor_Day_View_and_Patient_History_V1.0.md` | 18,379 B / 294 lines | **Before extending the doctor dashboard, the Patients page or any work-list read, and before assuming the doctor's day view is missing** — the reconciliation of what already existed (date selector, doctor/branch scope, queue breakdown, paged list, scoped patient read, queue priority/reorder/reinsert, appointment transfer) against what did not (a list behind a daily total, clickable tiles, upcoming/pending totals by window and branch, a patient's previous/upcoming visits, one shared status→bucket rule); the three new read routes (`/api/v1/worklist/{day,upcoming,patients/{id}/appointments}`) with their contracts (bucket not status, counts for the whole day, queue status separate from appointment status, no clinical text, 422 for an unknown bucket), the shared `common/appointment_view.py` counting rule the dashboard now also uses, the scope chain preserved from DR-SCOPE-01/02, the three defects found while building (D-W1 the missing Next rewrite, D-W2 the reversed history order, D-W3 the wrong `permission_check` import), the real test results (27 backend + 63 regression + 27 frontend + 795/797 suite + build exit 0), the three report modules the fail-safe harness **refused**, the multi-branch token limitation raised for DR-WORK-03, and the remaining packages DR-WORK-02…06 with their blockers and required owner decisions. IMPLEMENTED and TESTED; not VERIFIED, not deployed, nothing ACCEPTED |
+
+
 
 ---
 
@@ -6023,3 +6026,63 @@ than quietly absorbed: a receptionist asking for a doctor in **another branch** 
 board, not the non-disclosing `404` used for foreign ids elsewhere — nothing is disclosed and the
 boundary holds, but the shape differs and leaving or aligning it is a product decision. P10 (the
 owner's own browser walk-through) is still outstanding, and DV-6 remains open.
+
+### Revision 116 — 2026-12-03 (DR-WORK-01: the doctor's day view becomes clickable, and a patient's history opens from both screens; one new implementation record)
+
+**Gap analysis first, code second.** The Product Owner's doctor-workflow request was reconciled
+against the tree before anything was written, because several of its items already existed: the
+dashboard's date selector and facility-day default (`/api/v1/dashboard/today?date=`), the
+doctor/branch scope DR-SCOPE-01 introduced, the per-status queue breakdown DR-SCOPE-02 introduced,
+the paged and filtered appointment list (`/api/v1/appointments/list`), the doctor-scoped single
+patient read, queue **priority** (`POST /queue/{id}/priority`), **reorder**
+(`POST /queue/reorder`) and **reinsert**, and appointment **transfer**
+(`POST /api/v1/appointments/{id}/transfer`). What was absent: any route returning the patients
+behind a daily total, clickable tiles, upcoming/pending totals by window or by branch, a patient's
+previous/upcoming visits anywhere in the UI, and **one** shared status→bucket rule.
+
+**What shipped (read-only).** `backend/common/appointment_view.py` — the bucket vocabulary,
+`PENDING_STATUSES` and `bucket_counts`, now used by both `dashboard.py` and the new routes, so a
+tile and the list it opens cannot be counted differently. `backend/appointment/worklist.py` —
+`GET /api/v1/worklist/day` (the day's patients: name, phone, time, recorded reason, branch,
+appointment status, **queue status**, token, chamber), `GET /api/v1/worklist/upcoming` (pending
+totals for fixed 7/30/90-day windows, next appointment date, `by_branch`, `by_doctor`) and
+`GET /api/v1/worklist/patients/{id}/appointments` (previous and upcoming, split on the facility's
+today, `truncated` when the page is short). Frontend: `lib/worklist/day.js`,
+`lib/patients/history.js`, `components/PatientHistoryPanel.js`, the dashboard's six tiles turned
+into buttons (bucket tiles open their bucket for the same branch and date; *Waiting* opens
+`/queue`, because it is a queue figure and DR-SCOPE-02 says so), a day table and upcoming panel,
+and a patient row on the Patients page opening the same history panel. Eleven new i18n keys in
+both languages.
+
+**Scope is inherited, not re-implemented.** Every route runs `apply_branch_scope` and
+`apply_doctor_scope` before anything the caller sent, adds `patient.read` for the patient record,
+and answers a colleague's doctor id, a foreign branch or an out-of-scope patient with the
+**non-disclosing 404** an unknown id gets. `scoped_branch_id` is now shared with
+`dashboard.py::_scoped_branch`, so the three surfaces cannot answer a branch question differently.
+No schema change, no migration, no write route, no queue action, no seed and no deployment.
+
+**Three defects found while building, all disclosed** (report §4): **D-W1** the missing
+`/api/v1/worklist` Next rewrite — caught by the existing `next-config-rewrites` test, not by
+inspection; without it every new screen would have read Next's own 404 through the browser origin.
+**D-W2** the first history implementation reversed the whole upcoming list to get "soonest first",
+which put the farthest date first; replaced with an explicit sort. **D-W3** `permission_check`
+imported from `common.auth` (it lives in `common.permissions`), caught by the first import smoke
+check.
+
+**Tests, with real counts.** `tests/test_doctor_worklist.py` **27 passed**; DR-SCOPE-01/02's own
+suites re-run against the refactored dashboard **63 passed**; `frontend/tests/doctor-worklist.test.mjs`
+**27 passed**; the full frontend suite **795 of 797 passed, 0 failed, 2 pre-existing skips**;
+`npm run build` **exit 0** with 14/14 pages. Three report suites were attempted and **refused by the
+A-3 fail-safe harness** (they target `postgresql://amsdp@127.0.0.1:5433/amsdp` and need
+`AMSDP_TEST_MODE=destructive`); they are reported **unexecuted**, not passing.
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to an implementation record:
+`implementation/AMSDP_DR_WORK_01_Doctor_Day_View_and_Patient_History_V1.0.md`; its row is added to
+the `implementation/` table above. The register gains **§74**. No file was moved, renamed or
+deleted and no historical version was rewritten; no migration ran, so no manifest entry is required.
+
+**Status.** IMPLEMENTED and TESTED; **not VERIFIED** (no live call, no browser run, no deployment),
+**nothing ACCEPTED**. Carried forward unchanged: **P10**, **DV-6**, **D-8**, **O-MP33-6** and
+DR-SCOPE-02's §9.1 `200`-vs-404 question. One limitation is raised for DR-WORK-03 rather than
+patched here: a doctor who serves two branches still reads **one branch per token**, so `by_branch`
+answers the multi-branch question for an organization-wide reader only.

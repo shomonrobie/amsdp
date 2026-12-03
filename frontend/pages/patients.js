@@ -10,9 +10,11 @@
 import React from 'react';
 import AppShell from '../components/AppShell';
 import BanglaNameSense from '../components/BanglaNameSense';
+import PatientHistoryPanel from '../components/PatientHistoryPanel';
 import { RequireLogin, ErrorAlert } from '../components/ui/Alert';
 import { can } from '../lib/auth';
 import { t } from '../lib/i18n';
+import { historyPath } from '../lib/patients/history';
 import {
   PATIENT_PAGE_SIZES, ariaSort, pageWindow, patientQuery, stepPage, toggleSort,
 } from '../lib/patients/table';
@@ -48,9 +50,27 @@ export default function Patients() {
   const [f, setF] = React.useState(EMPTY_FORM);
   const [dupes, setDupes] = React.useState([]);
   const [refresh, setRefresh] = React.useState(0);
+  // DR-WORK-01: one patient's appointment history, opened from a row. The
+  // server applies the branch and doctor scope; an out-of-scope patient is a
+  // 404 and is reported as unavailable, never as "no appointments".
+  const [history, setHistory] = React.useState(null);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [historyError, setHistoryError] = React.useState('');
 
   const canRegister = can('patient.create', u);
   const h={'Authorization':'Bearer '+(typeof window!=='undefined'?sessionStorage.getItem('amsdp_token')||'':'')};
+
+  const openHistory = (patientId) => {
+    if (!patientId) return;
+    setHistory(null); setHistoryError(''); setHistoryLoading(true);
+    fetch(historyPath(patientId), { headers: h })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(t('permissionDenied')))))
+      .then((d) => { setHistory(d); setHistoryLoading(false); })
+      .catch(() => {
+        setHistoryError(t('permissionDenied'));
+        setHistoryLoading(false);
+      });
+  };
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -150,7 +170,13 @@ export default function Patients() {
                   <tbody>
                     {rows.map((p) => (
                       <tr key={p.id}>
-                        <td>{p.name}</td><td>{p.mobile}</td><td>{ageCell(p)}</td>
+                        <td>
+                          <button type="button" onClick={() => openHistory(p.id)}
+                            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600 }}>
+                            {p.name}
+                          </button>
+                        </td>
+                        <td>{p.mobile}</td><td>{ageCell(p)}</td>
                         <td>{p.sex || '-'}</td><td>{p.address || '-'}</td>
                       </tr>
                     ))}
@@ -178,6 +204,13 @@ export default function Patients() {
             <div className='form-group'><label>{t('patAge')} <small>({t('patRpt')})</small></label><input type='number' min='0' max='150' value={f.age} onChange={e=>setF({...f,age:e.target.value})}/></div>
             <div className='form-actions'><button className='btn-outline' onClick={()=>setShowReg(false)}>{t('cancel')}</button><button className='btn' onClick={register}>{t('save')}</button></div>
           </div></div>}
+
+          {/* DR-WORK-01: previous and upcoming appointments for the patient
+              whose name was activated — read through the work-list route, which
+              applies the same doctor/branch scope as the directory. */}
+          <PatientHistoryPanel payload={history} error={historyError}
+            loading={historyLoading}
+            onClose={() => { setHistory(null); setHistoryError(''); }} />
         </div>
       </AppShell>
     </RequireLogin>
