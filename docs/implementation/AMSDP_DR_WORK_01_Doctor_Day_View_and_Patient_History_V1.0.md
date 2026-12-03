@@ -22,8 +22,10 @@ This record covers the part of that request that could be built **without a new
 Product Owner decision, without a schema change, without a migration, and without
 writing to any database**: the read surface. Everything in it is a *read*.
 
-Nothing here relaxes DR-SCOPE-01 or DR-SCOPE-02. Verification of that claim is
-§6: every scope assertion in both reports is re-run against the new routes.
+Nothing here relaxes DR-SCOPE-01 or DR-SCOPE-02. §6 is the evidence: both reports'
+own suites are re-run unchanged, and the new module re-asserts the same scope
+answers (own day only, colleague → 404, foreign branch → 404, unassigned → 403,
+branch confined) on the new routes.
 
 ---
 
