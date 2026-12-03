@@ -6257,6 +6257,8 @@ environment and are not described as passing; the seed/synthetic modules were **
 fail-safe harness** and nothing was run against the demo database. Carried unchanged: **P10**, **DV-6**,
 **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, plus **O-DRW03-1**, **Q-3** and **Q-5**.
 
-**Publication.** Recorded in register **§77** (the paragraph is completed with the verified SHA by the
-follow-up commit, as §76's was), with `git ls-remote origin hackathon-mvp` as the second artefact.
+**Publication.** `4248d5e` (seventeen files, +2,460/−41), pushed as `dc34ddf..4248d5e` and verified with
+`git ls-remote origin hackathon-mvp` = `4248d5e2e8d55db3e0925c6d363351eb90add70b` = local `HEAD`; the
+full record, including the cosmetic U+FEFF in the commit subject (**D-W3-6**), is register **§77**. No
+deployment followed: the Ubuntu host remains at `f8211e0`.
 

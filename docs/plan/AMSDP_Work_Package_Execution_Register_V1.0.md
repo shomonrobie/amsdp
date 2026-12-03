@@ -5934,7 +5934,25 @@ harness** (`AMSDP_TEST_MODE`/`AMSDP_TEST_TARGET`/`AMSDP_TEST_CONFIRM` required, 
 **Appendix L (Amendment A-9)**; `governance/AMSDP_Docs_Index_V1.0.md` **Revision 119** and the brief's
 row measurements. No file moved, renamed or deleted; no migration ran, so no manifest entry is required.
 
-**Publication (`.clinerules` §14.1).** Published as **`PUBLISHED-SHA`** —
-`feat(doctor-work): DR-WORK-03 branch sessions, picker and read-only all-branches overview`. The
-paragraph below is written before the push and completed with the verified SHA after it.
+**Publication (`.clinerules` §14.1).** Published as **`4248d5e`** —
+`feat(doctor-work): DR-WORK-03 branch sessions, picker and read-only all-branches overview` —
+**seventeen files, +2,460/−41**: the new `common/branch_scope.py` and the four edited backend modules
+(`appointment/worklist.py`, `common/auth.py`, `identity/main.py`, `identity/models.py`,
+`organization/main.py` — five files, of which `branch_scope.py` is new), the new backend test module,
+five frontend files (`components/AppShell.js`, the new `lib/branch/context.js`, the new
+`pages/branch-overview.js`, `lib/i18n.js`, `pages/index.js`), the new frontend test module, and four
+documentation files (the brief's §9, the register's §77, the roadmap's Appendix L, the Docs Index row and
+**Revision 119**). `git push origin hackathon-mvp` reported `dc34ddf..4248d5e`, and
+`git ls-remote origin hackathon-mvp` answered `4248d5e2e8d55db3e0925c6d363351eb90add70b`, equal to the
+local `HEAD`; the working tree was clean afterwards. No migration, seed, compose file or environment
+file was touched, and **no deployment was performed**: the Ubuntu host remains at **`f8211e0`**, the
+DR-WORK-01 tip, because this package has no deployment authorisation. This paragraph was written after
+the push, so the SHA of the commit that carries it is not recorded here; `git log` is the record of it.
+
+**D-W3-6 — a cosmetic defect in the commit subject, disclosed rather than hidden.** The commit message
+was written through a UTF-8 file by PowerShell 5.1, which prepends a byte-order mark; the subject line
+therefore begins with an invisible **U+FEFF** before `feat(…)`. The message body, the diff and every
+document are unaffected, and nothing is rewritten — published history is not amended (`.clinerules`
+§14.2). The fix for next time is `utf8NoBOM`/`[IO.File]::WriteAllText`. Recorded because "the commit
+message is clean" would otherwise be a claim a reader could check and find false.
 
