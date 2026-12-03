@@ -5343,3 +5343,110 @@ ACCEPTED, and that the two destructive database modules were amended but not run
 Index row plus Revision 114). This paragraph was written after the push, in the small commit that follows it,
 so the SHA of the commit that carries this line is not written here — `git log` is the record of it.
 
+
+---
+
+## §73 — DR-SCOPE-02 deployed and verified live: 104 API and 26 browser assertions, both PASS — 2026-12-03
+
+**Status: DEPLOYED and VERIFIED. Nothing is ACCEPTED.** Host: Ubuntu PC `192.168.68.108`,
+`/home/shomonrobie/amsdp`. Workstation: `E:\amsdp` (the only contributor, `.clinerules` §14).
+
+**What was asked.** A non-destructive deployment-readiness check first, then — only after explicit
+Product Owner authorisation — deploy and complete the eight live verification steps of
+`docs/implementation/AMSDP_DR_SCOPE_02_Schedule_Queue_Slip_and_Count_Reconciliation_V1.0.md` §11.3,
+confirm the DR-SCOPE-01 restrictions remain intact, record the real results, and publish the evidence.
+
+**Readiness phase (no write of any kind).** Workstation `HEAD` = `f97c1d3` = `origin/hackathon-mvp`.
+Host `HEAD` = `2607970`, tracked tree clean, five untracked owner artefacts. `git merge-base
+--is-ancestor` confirmed a clean fast-forward; none of the 25 incoming paths collides with an owner file;
+`_tools/` is tracked and not in the change set; `.env` is gitignored (mode 600) and a merge cannot reach
+it. 10/10 services healthy, `/health/ready` 200 on `:8110`-`:8117`, `alembic_version`
+`c9a2f4b8d1e7` = the repository's alembic head, and no `backend/alembic/versions/*` file among the 25 —
+so **no migration, no seed, no reset, no database write**. The host still cannot reach GitHub
+(`Permission denied (publickey)`), so the five commits travelled as a verified git bundle (45,445 B,
+requires exactly `2607970`).
+
+**The finding that justified the deployment.** The running images contained **none** of the
+DR-SCOPE-02 code: `apply_doctor_scope` 0 in scheduling's `sessions.py`, `require_doctor_scope` 0 in its
+`main.py`, `slip_available` 0 in queuing's `main.py`, `def status_counts` 0 in the image's
+`common/queue_view.py`, and no `queueCountsHint`/`schedulesOwnOnly`/`slipAvailable` string in
+`/app/.next`. Uptime is not evidence; content is.
+
+**Owner decision on scope.** `backend/common/queue_view.py` changed and the restart runbook (§2.2) says
+`common/` is copied into all eight backend images. Only `appointment` and `queuing` import it, so four
+services were the minimum; the Product Owner chose the stricter option — **rebuild all nine images** —
+and that is what was done.
+
+**The deployment.** Forward-only, fast-forward only, no history rewritten. `git fetch` from the bundle
++ `git merge --ff-only` moved the host to `f97c1d3` (25 files, +1,916/-58). `_tools/amsdp_rebuild.sh
+--all` rebuilt nine images, recreated nine containers and reported "every service is ready". `db` was
+not built, not recreated, and keeps its `Created` and `StartedAt`. All nine pre-rebuild images were
+tagged `amsdp-<service>:pre-drscope02` before the build as the rollback point; no rollback was needed.
+A fresh backup was taken first (`amsdp_amsdp_20261203-173108.sql.gz`, 1,782,762 B, `gzip -t` OK,
+sha256 `7d69839f...81d23`) and is disclosed as belt-and-braces: the deployment writes no data.
+
+**No-change proof.** Three snapshots (pre 11:30:38Z, post 11:40:26Z, after-verification 11:44:45Z):
+`alembic_version` `c9a2f4b8d1e7` in all three; organizations 421, branches 268, staff_users 1,748,
+doctors 605, doctor_branches 15, patients 2,994, appointments 2,384, schedules 17, schedule_sessions 4,
+queue_entries 51 — identical in all three; the live queue population per doctor identical in all three.
+`audit_events` 20,700 -> 20,738, and every one of those 38 rows is itemised in §8 of the record: 34
+`request.denied` by the doctor role and 4 by the assistant, i.e. the refusal records of the checks the
+run performed. The trail is append-only and they are kept, not tidied away.
+
+**Live API verification — 104 assertions, 0 failures, `OVERALL: PASS`.** Six real principals signed in
+through the published identity service (`doctor` = Dr. Kamal Hossain `demo-dr-002`, `dr_anwar` =
+Dr. Anwar Hossain `demo-dr-004`, `dr_sabrina` `demo-dr-009`, `receptionist`, `assistant`, `org_admin`);
+every request was a `GET` except the sign-in `POST`; every expectation was read from the deployed
+database at run time. Schedule/session scope: own rows only, a colleague's `doctor_id` 404 with a body
+byte-identical to an unknown id, a colleague's schedule/availability/blocks/sessions 404, own 200, the
+receptionist and administrators unchanged. Queue: `counts` names every status plus `active` and matches
+the database; `waiting` is 1 beside 4 entries — precisely the reported defect; every entry carries a
+boolean `slip_available`. Dashboard: all five figures equal the queue page's, `queue.waiting` 1 is not
+`queue_length` 4, `queue_length` keeps its Q-2 meaning, `checked_in` is not a queue status. Slips: own
+200, colleague 404 identical to unknown, Dr Anwar refused another branch's entry, receptionist and
+assistant keep their workflows. DR-SCOPE-01 intact: 60 patients (exactly those linked to his
+appointments), `/doctors` returns only his own record, the audit trail is 403.
+
+**Live browser verification — 26 assertions, 0 failures, `OVERALL: PASS`.** Real Chromium at
+`http://127.0.0.1:3100`, nine full-page screenshots in `/tmp/drscope02_shots/`. Dr Kamal's `/queue`
+renders `Waiting: 1 - Called: 1 - In Consultation: 1 - Skipped: 1 - Active in queue (total): 4` with one
+slip action per live row (4/4) and a slip page that renders; his `/dashboard` states the same four
+figures; his `/patients` still reports 60. Dr Sabrina (who has a real session) sees exactly one row on
+`/schedules` — her own — with seven branch colleagues absent, so the reported defect was exercised
+against a page that actually has a row. Dr Anwar's screens are all zeros with no slip offered.
+
+**Deviations recorded rather than smoothed over.** (1) A receptionist asking for a doctor in another
+branch receives 200 with an **empty** board, not 404 — nothing is disclosed, the boundary holds, but the
+shape differs from the 404 used elsewhere; pre-existing, left alone, raised for the owner. (2) My first
+API run reported 8 failures and the first browser run 2; all ten were wrong assumptions in the tests,
+not product defects (a required `date`/`date_str` parameter, `limit<=100`, session fixtures that live in
+another branch, the "In Consultation" label casing, and the 404 expectation in (1)). Each is listed in
+§9.2 of the record with its correction. **No product code was changed during the deployment or the
+verification.** (3) The verification scripts are session tools in `/tmp`, not repository artefacts;
+their outputs and the screenshots are transcribed in the record and will not survive a reboot.
+(4) P10 (the Product Owner's own browser walk-through) remains outstanding, DV-6 remains open, and
+nothing is ACCEPTED.
+
+**Evidence status (`.clinerules` §7).** IMPLEMENTED and TESTED as recorded in §72 and the implementation
+record. **VERIFIED**: nine in-image code markers flipping 0 -> present, revision and 11 whole-database
+counts identical across three snapshots, the `db` container never recreated, the 38 audit rows itemised,
+zero error/traceback lines in all nine services, nine screenshots. **ACCEPTED: nothing.**
+
+**Where it is recorded.**
+`docs/deployment/AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md` (new, 33,721 B /
+364 lines: readiness findings, gates, deployment, no-change proof, API and browser verification, the
+audit rows, deviations, evidence status, compliance). Docs Index **Revision 115**. This section is the
+summary and links there; §69's, §70's, §71's and §72's text was not rewritten.
+
+**Governance and skill compliance.** Domains: deployment/infrastructure, backend API, auth/RBAC,
+multi-tenant isolation, queue workflow, dashboard metrics, audit/denials, frontend, documentation.
+Documents applied: `.clinerules` §§13-14, the DR-SCOPE-02 record §11.3, the DR-SCOPE-01 deployment
+record, the restart/redeploy runbook §§1-3, and the code where the procedure depended on it. **Skills:
+none installed** — none used and none claimed. Non-negotiables: no secret printed (the demo password was
+read inside the host process from the gitignored `.env`), access enforced server-side and proved so,
+cross-doctor 404s byte-identical to unknown, `organization_id` still the only tenant key, audit
+append-only, denials recorded (all 38 rows), nothing claimed that was not run. **Deployment authority:**
+`.clinerules` §14.3 — the rebuild and container recreation happened under the Product Owner's explicit
+authorisation for this session, given after the separate readiness report; commit/push authority is
+publication only and nothing else changed under cover of it.
+

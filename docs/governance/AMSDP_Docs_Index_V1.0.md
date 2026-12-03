@@ -1419,6 +1419,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md` | 27,019 B / 421 lines | **Before trusting that the Ubuntu demo environment is deployed, and before demonstrating on it** — the execution record for D-4…D-7: the three bundles and their verified fast-forwards (`ed7239f`→`d47f1a4`→`6a7772d`→`f50e48d`), the preserved owner files with SHA-256 (and the corrected `slip.py` premise), the verified 1.7 MB backup, the **no-migration** proof, the eight-image rebuild, the shared-password configuration, the two seed defects found live and fixed (`6a7772d`, `f50e48d`) with the rollback measured after each, the org-scoped counts before/after, **29/29 logins**, the five deviations, rollback that was documented but not run, the practical login guide, and what it refuses to claim (no browser walk-through, no QR camera test, no CI awaited) | — |
 
 | `AMSDP_DR_SCOPE_01_Deployment_and_Live_Verification_Record_V1.0.md` | 24,742 B / 333 lines | **Before demonstrating the doctor role on the Ubuntu host, before claiming DR-SCOPE-01 is live, and before re-running either verifier** — the evidence record for deploying `8d7f99b`: the gates (backup `sha256 c188a050…f857`, no migration needed, no seed, no `.env` edit), the nine-image rebuild with the `db` service explicitly excluded and every image/container id, the **no-change proof** (identical whole-database counts and `alembic_version c9a2f4b8d1e7` before and after), the **152 live API assertions** (groups P1–P12) and **27 live browser assertions** (U1–U7) both `OVERALL: PASS` with zero failures, the 12 disclosed `doctor_directory_config.updated` audit rows the verification itself wrote, 0 error lines across nine service logs with no migration/seed activity, the honest footnote on four of my own `psql` probe errors, the DB-derived-count fix to the verifier, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
+| `AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md` | 33,721 B / 364 lines | **Before claiming DR-SCOPE-02 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `f97c1d3`: the separate non-destructive readiness phase (six checks, plus the in-image proof that the old images carried **none** of the new code), the owner's decision to rebuild **all nine** images rather than the four that strictly needed it, the verified bundle transport (`2607970`→`f97c1d3`, 25 files, +1,916/−58, the host still unable to fetch), the nine-image rebuild with `db` excluded and every image id before/after, the **no-change proof** across three snapshots (`alembic_version c9a2f4b8d1e7`, 11 whole-database counts, the live queue population per doctor, the `db` container never recreated), the **nine in-image code markers** flipping 0 → present, **104 live API assertions** and **26 live browser assertions** both `OVERALL: PASS`, the plan's eight §11.3 steps answered one by one, the live figures (Dr Kamal waiting 1 / called 1 / in consultation 1 / skipped 1 / active 4), the 38 `request.denied` audit rows itemised as the run's own refusals, the observed `200`-with-empty-board foreign-branch queue read raised for the owner, the ten expectation errors I corrected in the **tests** rather than the product, the nine screenshots, rollback by image tag that was armed and not needed, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
+
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -5979,3 +5981,45 @@ was rewritten.
 ACCEPTED**. The eight remaining live steps are listed in §11.3 of the record — starting with a deployment the
 owner has not yet approved.
 
+
+### Revision 115 — 2026-12-03 (DR-SCOPE-02 is deployed and verified live; one new deployment record)
+
+**What happened.** The host was moved from `2607970` to **`f97c1d3`** by `git fetch` from a verified
+git bundle plus `git merge --ff-only` (the host still cannot reach GitHub), and **all nine** application
+images were rebuilt and their containers recreated — the Product Owner's choice, after a separate
+non-destructive readiness report, in preference to the four services that strictly needed it. `db` was
+neither built nor recreated. The readiness phase itself is part of the evidence: it established,
+before anything was touched, that the running images contained **none** of the DR-SCOPE-02 code
+(`apply_doctor_scope`, `require_doctor_scope`, `slip_available`, `def status_counts` and the three
+frontend strings all absent), that a fast-forward was clean, that no incoming path collides with the
+host's five untracked owner artefacts, that `.env` is gitignored and unreachable by a merge, and that
+**no migration, seed or reset** was required (`alembic_version c9a2f4b8d1e7` = the repository's
+alembic head, no `alembic/versions/*` file in the change set).
+
+**Evidence.** `deployment/AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md`:
+**104 live API assertions** and **26 live browser assertions**, both `OVERALL: PASS` with zero
+failures; three snapshots with identical `alembic_version`, 11 identical whole-database counts and an
+identical live queue population, and the `db` container keeping its `Created`/`StartedAt`; the nine
+in-image code markers flipping 0 → present; the plan's eight §11.3 steps answered one by one; the live
+figures `Waiting 1 · Called 1 · In Consultation 1 · Skipped 1 · Active in queue (total) 4` on **both**
+screens, with `queue.waiting` 1 deliberately different from `queue_length` 4; the receptionist and
+administrator reaches unchanged; DR-SCOPE-01 intact (60 appointment-linked patients, `/doctors`
+returning only the caller's own record, the audit trail 403 to a doctor); 0 error/traceback lines
+across nine services; nine full-page screenshots.
+
+**Disclosed writes.** `audit_events` 20,700 → 20,738 — **38 rows, all `request.denied`** (34 doctor,
+4 assistant), i.e. the refusal records of the checks the run performed. Nothing else was written:
+`queue_entries` and `appointments` gained no row, `login_attempts` is empty, and no business table
+changed. The trail is append-only and the rows are kept.
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to a deployment and verification
+record: `deployment/AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md` (33,721 B /
+364 lines). Its row is added to the `deployment/` table above. The register gains **§73**, a summary
+that links to it; §69, §70, §71 and §72 are unchanged. No file was moved, renamed or deleted, and no
+historical version was rewritten. No migration ran, so no migration-manifest entry is required.
+
+**Status.** DEPLOYED and VERIFIED; **nothing ACCEPTED**. One observation is raised for the owner rather
+than quietly absorbed: a receptionist asking for a doctor in **another branch** gets `200` with an empty
+board, not the non-disclosing `404` used for foreign ids elsewhere — nothing is disclosed and the
+boundary holds, but the shape differs and leaving or aligning it is a product decision. P10 (the
+owner's own browser walk-through) is still outstanding, and DV-6 remains open.
