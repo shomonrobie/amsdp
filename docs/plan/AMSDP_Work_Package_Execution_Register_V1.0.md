@@ -5256,5 +5256,84 @@ what §1–§7 verified. The host cannot fetch from GitHub, hence the bundle; th
 machines afterwards.
 
 
+## §72 — DR-SCOPE-02: a doctor's schedules are their own, a slip is offered only where it opens, and "Waiting" means waiting — 2026-12-03
 
+**Trigger.** The Product Owner carried out further live browser verification on 2026-12-03 as `dr_anwar`
+(role `doctor`, doctor record `demo-dr-004`, Dhanmondi Branch `demo-br-002`) and reported four findings.
+The first was a **PASS**: `/patients` shows only that doctor's patients, and the working DR-SCOPE-01
+implementation was not touched. The other three were defects.
+
+**Finding 2 — `/schedules` listed colleagues.** Dr Sabrina Chowdhury's and Dr Fatima Begum's sessions
+appeared on Dr Anwar's schedules page. DR-SCOPE-01 confined the appointment, patient, queue and dashboard
+reads; the **scheduling** service kept its older branch-only scope, so `GET /api/v1/schedules` without a
+`doctor_id` answered the whole branch, `/schedules/{id}` (and its sessions, availability and blocks)
+answered a colleague's schedule, `GET /branches/{id}/sessions` honoured any `doctor_id` it was given, and
+`GET /doctors/{id}/sessions` had no scope check at all. BR §7.4 says "their own schedule"; BR §8.5 requires
+the assignment scope **in addition to** the role permission.
+
+**Finding 3 — a slip button for another doctor's entry.** The slip route was already correct: it applies
+tenant, branch and doctor scope and answers a foreign entry with the same non-disclosing 404 an unknown id
+gets, which the slip page renders as "not found, or you may not view it". Two things upstream were wrong —
+the queue payload never said which entries the caller could print (the page gated the action on the *role*
+only), and a queue read that failed left the previous doctor's rows in React state with their slip buttons
+attached. The backend refusal is unchanged and remains the authority.
+
+**Finding 4 — "2 waiting" beside one waiting and one called.** `queue_length` is every live entry (waiting +
+called + in consultation + skipped) and the dashboard tile labelled **Waiting** read it. Nothing was
+miscounted; the label named one status and counted four. Q-2's anti-alias rule had been applied one level
+too shallow. The queue entries were not altered, re-seeded or deleted, and no demo data was changed.
+
+**What changed.** Scheduling: `apply_doctor_scope` / `require_doctor_scope` in `scheduling/sessions.py`
+(the three-state rule `AuthContext.doctor_scope` documents: no confinement for non-clinical roles, 403 for a
+doctor with no assignment, a non-disclosing 404 for a colleague's id), applied to the schedule list, schedule
+detail, session list/create/update, availability, blocks and the branch/doctor session reads. Queuing: every
+entry payload now carries **`slip_available`**, computed by `may_open_slip` (doctor scope **and** print
+capability — the same two halves the routes apply), and the queue response carries per-status **`counts`**
+with `waiting` meaning the waiting status alone. Dashboard: a per-status **`queue`** block, produced by one
+new shared helper (`common/queue_view.status_counts`) that the queue route also uses; `queue_length` is kept
+and remains the active total for Q-2 compatibility, but is no longer labelled "Waiting". Frontend: the
+`/schedules` page says whose list it is; both slip surfaces are gated on `slipAvailable(entry, canPrintSlip)`
+(role mirror **and** the server's `true`); a **requested** queue load that fails clears the rows (the
+background refresher keeps its rows on purpose, QUE-006 / W2); the queue page shows the same breakdown the
+dashboard does; the Waiting tile reads `queue.waiting`.
+
+**Tests.** New `backend/tests/test_doctor_schedule_and_queue_scope.py` — 25 tests on a disposable SQLite file
+(scratch metadata, real JWTs, the production dependency chain), covering schedule/session/availability/block
+scope, the directory mode **not** widening schedule access, slip offer/open/print for doctor, assistant,
+receptionist and administrator, and six queue/dashboard reconciliation properties. **25 passed**; the
+scratch-database regression set (this module + DR-SCOPE-01 isolation + queue slip + queue lifecycle +
+directory scope + token numbering + W2 seat allocation) **173 passed**; whole backend collection **2026
+tests, no import errors**; frontend **770 tests, 768 pass, 0 fail, 2 skipped**. Two existing modules were
+amended because they encoded the defect — `scheduling/tests/test_scheduling.py` (a doctor with no assignment
+now gets 403, not the branch) and `tests/test_dashboard.py` (assertions on the new `queue` block) — and both
+are **database-backed destructive modules, so they were not executed**: reported as unexecuted, never as
+passing. `amsdp`, `amsdp_demo` and `amsdp_test` were never opened.
+
+**Not done, deliberately.** No migration, no schema change, no seed, no `.env` or credential change, no
+service restart, no deployment: the Ubuntu host still runs `8d7f99b`, so none of this is live yet. The slip
+route's authorization was not weakened. The patient-list PASS was left alone. `queue_length` is still
+published so no consumer breaks.
+
+**Open.** The owner's browser steps (deploy, then `/schedules`, the two scoped API calls, `/queue` slip
+buttons, `/dashboard` figures, a receptionist slip) are listed in §11.3 of the record; they are what turns
+TESTED into VERIFIED. **P10** (the owner's own walk-through), **DV-6** and **D-8** remain open from §71.
+**Nothing is ACCEPTED.**
+
+**Where it is recorded.**
+`docs/implementation/AMSDP_DR_SCOPE_02_Schedule_Queue_Slip_and_Count_Reconciliation_V1.0.md`
+(23,677 B / 395 lines: findings, root causes, routes, before/after, reconciliation evidence, tests and
+results, regression by role, evidence status, compliance). Docs Index **Revision 114**. This section is the
+summary and links there; §69's, §70's and §71's text was not rewritten.
+
+**Publication (`.clinerules` §14.1).** Published in two import-closed layers, because the code and the record
+are separate artefacts:
+
+* **`28af6ad`** — `fix(doctor-scope): enforce schedule scope, gate slip actions, reconcile queue counts` —
+  21 files, +1,382/−55: seven backend modules, three backend test modules (one new), seven frontend modules
+  (one new), four frontend test modules (two new). No documentation file in it.
+* the documentation commit that follows carries this section, the new record and the Docs Index row plus
+  Revision 114.
+
+The commit messages state what was and was not verified — including that nothing is live and nothing is
+ACCEPTED, and that the two destructive database modules were amended but not run.
 

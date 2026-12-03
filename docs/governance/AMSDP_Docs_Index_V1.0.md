@@ -1307,6 +1307,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | 17,989 B / 223 lines | **Before believing any claim about the demo dataset, or before the Ubuntu refresh** — the requirement-to-delivery table (instruction §1–§10), the real test runs (**78 passed in 2.35 s**; 1 895 collected) and **CI 46920346453 on `b40160f` green** (PostgreSQL 16 + frontend), the read-back counts (1 organisation, 5 branches, 29 accounts, 14 doctors, 60 patients, 1 770 appointments over 97 days, 45 queue rows), the clean integrity/duplicate blocks, the zero-row second run, the files changed, the eight design decisions, the governance and skill-compliance statement with **seven recorded deviations**, the open items and the verdict (**IMPLEMENTED, TESTED, VERIFIED on SQLite and on CI's PostgreSQL seed step; the PostgreSQL report and a browser walk-through are unverified; nothing ACCEPTED**) | — |
+| `AMSDP_DR_SCOPE_02_Schedule_Queue_Slip_and_Count_Reconciliation_V1.0.md` | 23,677 B / 395 lines | **Before changing a schedule or session read, the queue payload, a slip action, or a dashboard queue figure — and before claiming the doctor role's reach is fully scoped** — DR-SCOPE-02, the follow-up to DR-SCOPE-01's deployment: the three live findings (a schedules page listing colleagues, a slip button on another doctor's queue entry, and "2 waiting" beside one waiting and one called entry with the root cause of each), the nine scheduling routes now scoped by `apply_doctor_scope`/`require_doctor_scope`, the `slip_available` field and `may_open_slip`, the shared `common/queue_view.status_counts` behind both the queue and dashboard figures, the before/after table by role, the reconciliation evidence with its six tests, the 25-test scratch-database suite (173 with the regression set; backend 2026 collected; frontend 770/768/0/2 skipped), the two deliberately **unexecuted** destructive modules, and the eight live steps that remain — **IMPLEMENTED and TESTED, not VERIFIED live, nothing ACCEPTED** | — |
+
 | `AMSDP_SEQ_02_COMPLETION_REPORT.md` | 21,344 | Touching patient queue visibility (DQDS) | — |
 | `AMSDP_SEQ_03_COMPLETION_REPORT.md` | 30,485 | Touching missed-turn recovery, scheduling or the notification outbox | — |
 | `AMSDP_SEQ_03_IMPLEMENTATION_ASSESSMENT.md` | 15,329 | Judging whether SEQ-03 claims hold up | — |
@@ -5936,4 +5938,44 @@ are unchanged. No file was moved, renamed or deleted, and no historical version 
 tools in `/tmp` on the host, not repository artefacts: they read the demo password from `.env` and write real
 configuration, so they are described in the record rather than committed.
 
+
+### Revision 114 — 2026-12-03 (the doctor's schedules, slips and queue figures are scoped and reconciled; one new implementation record)
+
+**What happened.** The Product Owner's follow-up browser verification of the deployed DR-SCOPE-01 build found
+three more defects beside one confirmed PASS (`/patients` is correctly restricted, and was left alone):
+a doctor's **`/schedules`** page listed Dr Sabrina Chowdhury's and Dr Fatima Begum's sessions; a **slip
+button** was offered for another doctor's queue entry and answered "that queue entry was not found, or you
+may not view it" when clicked; and the dashboard's **Waiting** tile read 2 beside a queue page showing one
+`waiting` and one `called` entry.
+
+**Root causes.** The scheduling service had never been given the doctor scope DR-SCOPE-01 added elsewhere
+(branch scope alone on nine read paths). The queue payload never stated which entries the caller could print,
+so the page gated the action on the role only, and a failed queue read left the previous doctor's rows on
+screen. And `queue_length` — every live entry — was displayed under a label naming one status.
+
+**What changed in the tree.** `apply_doctor_scope` / `require_doctor_scope` in `backend/scheduling/sessions.py`
+applied by nine routes; `slip_available` on every queue entry payload (`queuing/slip.py::may_open_slip` — doctor
+scope **and** print capability), `slipAvailable()` gating both frontend slip surfaces, a requested queue load
+that fails now clearing its rows; a shared `common/queue_view.status_counts` behind a new per-status `queue`
+block on `/api/v1/dashboard/today` and the queue route's `counts`, with `queue_length` kept (unchanged meaning)
+but no longer labelled "Waiting"; the Waiting tile reads `queue.waiting`; the queue page shows the same
+breakdown. No migration, no seed, no configuration change, no deployment.
+
+**Evidence.** New `tests/test_doctor_schedule_and_queue_scope.py` — **25 passed** on a disposable SQLite file
+(schedule/session/availability/block scope, directory mode not widening schedule access, slips for doctor,
+assistant, receptionist and administrator, six reconciliation properties); **173 passed** with the
+scratch-database regression set; **2026** backend tests collected with no import errors; frontend **770 tests,
+768 pass, 0 fail, 2 skipped**. Two database-backed modules were amended because they encoded the old
+behaviour (`scheduling/tests/test_scheduling.py`, `tests/test_dashboard.py`) and are reported **unexecuted**,
+never as passing. `amsdp`, `amsdp_demo` and `amsdp_test` were never opened.
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to an implementation record:
+`implementation/AMSDP_DR_SCOPE_02_Schedule_Queue_Slip_and_Count_Reconciliation_V1.0.md` (23,677 B / 395
+lines). Its row is added to the `implementation/` table above. The register gains **§72**, a summary that
+links to it; §69, §70 and §71 are unchanged. No file was moved, renamed or deleted, and no historical version
+was rewritten.
+
+**Status.** IMPLEMENTED and TESTED; **not** VERIFIED live (the host still runs `8d7f99b`) and **nothing
+ACCEPTED**. The eight remaining live steps are listed in §11.3 of the record — starting with a deployment the
+owner has not yet approved.
 
