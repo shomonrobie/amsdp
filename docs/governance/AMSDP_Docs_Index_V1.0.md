@@ -1426,6 +1426,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md` | 33,721 B / 364 lines | **Before claiming DR-SCOPE-02 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `f97c1d3`: the separate non-destructive readiness phase (six checks, plus the in-image proof that the old images carried **none** of the new code), the owner's decision to rebuild **all nine** images rather than the four that strictly needed it, the verified bundle transport (`2607970`→`f97c1d3`, 25 files, +1,916/−58, the host still unable to fetch), the nine-image rebuild with `db` excluded and every image id before/after, the **no-change proof** across three snapshots (`alembic_version c9a2f4b8d1e7`, 11 whole-database counts, the live queue population per doctor, the `db` container never recreated), the **nine in-image code markers** flipping 0 → present, **104 live API assertions** and **26 live browser assertions** both `OVERALL: PASS`, the plan's eight §11.3 steps answered one by one, the live figures (Dr Kamal waiting 1 / called 1 / in consultation 1 / skipped 1 / active 4), the 38 `request.denied` audit rows itemised as the run's own refusals, the observed `200`-with-empty-board foreign-branch queue read raised for the owner, the ten expectation errors I corrected in the **tests** rather than the product, the nine screenshots, rollback by image tag that was armed and not needed, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
 | `AMSDP_DR_WORK_01_Deployment_Readiness_Assessment_V1.0.md` | 28,914 B / 460 lines | **Before authorising or running the DR-WORK-01 deployment, and before claiming it is live** — the non-destructive readiness phase for `85c4667`: the three checkouts (workstation `85c4667` = origin, host `f97c1d3`, fast-forward provable), the **18-path** change set, the host's inability to fetch (bundle + `scp`, and why `[ahead 82]` is a stale ref rather than a divergence), the **five untracked owner artefacts** and the no-collision proof, the service/component map (**minimum two services — `appointment` + `frontend`**; consistency nine), the **content proof that the deployed images carry none of the code** (`/app/worklist.py` absent, `bucket_of` 0, `worklist` 0 in the image's `next.config.js`, `dayList` absent from `.next`; live `worklist/day` **404** vs `dashboard/today` **401**), the rewrite and the three GET-only routes, DR-SCOPE-01/02 compatibility with **R-1** (live dashboard equivalence) and **R-4** (one branch per token), the **no-migration determination** (`c9a2f4b8d1e7` on both sides) with the read-only baseline counts, health checks, backup and paired rollback by image tag, risks **B-1…B-3 / R-1…R-6**, the **SAFE TO DEPLOY** verdict with the ten-step scope and the four decisions **D-R-1…D-R-4**, the ten-point post-deployment verification plan, and the open items **O-R-1…O-R-3**. Nothing deployed, nothing VERIFIED, nothing ACCEPTED | — |
 
+| `AMSDP_DR_WORK_01_Deployment_and_Live_Verification_Record_V1.0.md` | 34,914 B / 515 lines | **Before claiming DR-WORK-01 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `f8211e0`: the owner's four answers **D-R-1…D-R-4** (all nine application services, authorised, backup anyway, browser walk-through included) and every pre-condition met, the three snapshots (host `f97c1d3`→`f8211e0`, tracked 0, the **five owner artefacts** re-hashed identical in all three), the verified **1,784,367 B** backup (`gzip -t`, `sha256 8fdf65d3…9d89`), the bundle transport (`89,853 B`, 20 files, +3,824/−34) instead of `git pull`, nine `pre-drwork01` rollback tags armed and unused, the nine-image rebuild with the `db` container's `Created`/`StartedAt` byte-identical, the **no-change proof** (`alembic_version c9a2f4b8d1e7`, eleven counts, today's distributions), the in-image content proof (**five markers flip**, one readiness marker corrected as **D-1**), **178/178 live API assertions** and **50/50 live browser assertions** both `OVERALL: PASS`, the ten readiness plan points answered one by one, the **42 `request.denied` audit rows** itemised by route and role, 0 error lines and 0 restarts in the nine services, five deviations **D-1…D-5** (including the two runs whose *expectations* were wrong and corrected), and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -6136,4 +6137,71 @@ no migration ran, so no manifest entry is required.
 deployed**, **nothing ACCEPTED**. Carried forward unchanged: **P10**, **DV-6**, **D-8**, **O-MP33-6**
 and DR-SCOPE-02 §9.1.
 
+
 answers the multi-branch question for an organization-wide reader only.
+
+### Revision 118 — 2026-12-03 (DR-WORK-01 is deployed and verified live on the Ubuntu host; one new deployment record)
+
+**One new document, indexed above:** `deployment/AMSDP_DR_WORK_01_Deployment_and_Live_Verification_Record_V1.0.md`
+(34,914 B / 515 lines). It is the evidence record of the deployment the readiness assessment
+(Revision 117) requested authorisation for — and the authorisation was granted, so this revision
+**closes the "nothing deployed" state** of the previous one.
+
+**What was authorised, and by whom.** The Product Owner answered all four decisions: **D-R-1** rebuild
+**all nine** application services and **not** the `db` container; **D-R-2** deployment authorised with a
+10–15 minute window; **D-R-3** take and verify a fresh backup even though nothing writes; **D-R-4**
+perform **both** the API assertion suite and the browser walk-through. The owner also fixed five
+pre-conditions (repeat the checks, confirm the five owner artefacts, preserve the revision and the data,
+tag for rollback, use the bundle transport and not `git pull`). All five were met and are evidenced.
+
+**The deployment.** Host `f97c1d3` → **`f8211e0`** by `git bundle` (89,853 B) → `scp` → `fetch` →
+`merge --ff-only`: 20 files, +3,824/−34, tracked changes 0 before and after, and the **five untracked
+owner artefacts re-hashed identical in all three snapshots**. A **1,784,367 B** backup was taken first
+(`gzip -t` OK, `sha256 8fdf65d3…9d89`, row spot check 421 organizations / 2,994 patients). Nine
+`pre-drwork01` image tags were armed — each ID equal to the `:latest` that was running — and **no
+rollback was needed**. `_tools/amsdp_rebuild.sh --all` rebuilt and recreated the nine application
+services; `amsdp-db-1` appears in neither the build nor the recreate list and its `Created` /
+`StartedAt` / `Image` are byte-identical across the three snapshots.
+
+**The proofs.** Nothing in the database moved: `alembic_version` stayed **`c9a2f4b8d1e7`**, and the
+eleven counts, today's two status distributions and the per-doctor queue population are identical
+before, after the rebuild and after verification. The running images now contain the code — five
+markers flip (`/app/worklist.py` and `/app/common/appointment_view.py` present, `bucket_counts` 3 in
+`dashboard.py`, `worklist` 3 in `main.py`, `worklist` 1 in the built `next.config.js`, `dayList` in 5
+`.next` chunks) — and the live routes flip from **404** to **401**.
+
+**Verification.** **178/178 live API assertions** and **50/50 live browser assertions**, both
+`OVERALL: PASS`. The one the readiness phase called **R-1** is now answered live: the nine dashboard
+tile figures equal the day list's own `counts` for the same scope, and both equal
+`common.appointment_view.bucket_counts` over the database rows, for the doctor, the receptionist, the
+org admin, the assistant and Dr Anwar. A tile reading *N* opens a list of *N* in all nine buckets;
+`bucket=scheduled` opens 0 of 6 with the empty state; an unknown bucket is 422. Upcoming publishes
+7/30/90 = **24 / 28 / 28** for the doctor, and a receptionist's total is **82** — her branch — not the
+organization's **134**. History splits on the facility day with both orders correct, `truncated` when
+the page is short, and an out-of-scope patient is the **same 404 an unknown id gets**. DR-SCOPE-01 and
+DR-SCOPE-02 hold in the browser: the doctor's `/patients` still reports **60**, no colleague appears,
+the queue line still names each status, and the receptionist's day list is 4 of the branch's 24.
+
+**What the audit trail shows.** `audit_events` **20,743 → 20,785**: 42 rows, every one
+`request.denied` — `worklist/day` 14, `worklist/upcoming` 6, history 2, and 20 `organization`
+`/branches/<id>/facility` 404s the browser produced for branches a doctor does not hold (§9 **D-4**).
+Append-only, left in place, itemised by route and role, and **nothing else was written**. Zero error
+lines across the `appointment` (263) and `frontend` (11) logs, zero restarts for the nine services.
+
+**Honesty about the verification itself.** Two runs were corrected and both corrections were in **my
+expectations**, not the product (**D-3**): the receptionist's upcoming total (the payload does not echo
+`scoped_branch_id` — **D-2**), which patient the *Checked-in* bucket opens, and Dr Anwar's upcoming
+figures (7, not 0). Each expectation was re-derived from the database and the runs repeated; the
+reported numbers are from the clean re-runs, the earlier ones are disclosed, and no assertion was
+weakened. One readiness marker was also imprecise and is corrected (**D-1**: `dashboard.py` imports
+`bucket_counts`, not `bucket_of`), and one readiness probe named a page this package never creates
+(**D-5**).
+
+**Status.** DR-WORK-01 is **IMPLEMENTED, TESTED, DEPLOYED and VERIFIED** on the Ubuntu host, and
+**nothing is ACCEPTED** — acceptance is the owner's act. The three report suites remain **unexecuted**
+and are not described as passing; DR-WORK-03's **Q-1…Q-5** remain unanswered and no code was written
+for them; the multi-branch token limitation (R-4) is unchanged. Carried forward unchanged: **P10**,
+**DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1 and **O-R-1…O-R-3**. The register gains **§76**. No
+file was moved, renamed or deleted and no historical version was rewritten, so no manifest entry is
+required.
+

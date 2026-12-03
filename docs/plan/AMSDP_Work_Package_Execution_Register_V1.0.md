@@ -5643,3 +5643,112 @@ section structure, tables and cross-references verified. `git push origin hackat
 This paragraph was written after the push, so the SHA of the commit that carries it is not recorded
 here; `git log` is the record of it.
 
+---
+
+## §76 — DR-WORK-01 deployed to the Ubuntu host and verified live: nine images rebuilt, the database untouched, 178/178 API and 50/50 browser assertions (2026-12-03)
+
+**The authorisation.** §75 recorded a readiness verdict and four open decisions. The Product Owner
+answered all four on 2026-12-03 — **D-R-1** rebuild **all nine** application services and **not** the
+`db` container; **D-R-2** deployment authorised, 10–15 minutes allowed; **D-R-3** take and verify a
+fresh backup even though nothing writes; **D-R-4** perform **both** the complete API assertion suite and
+the browser walk-through — and fixed five pre-conditions: repeat the host and repository checks,
+confirm the five untracked owner artefacts, preserve the current database revision and data, tag the
+images for rollback, and use the verified bundle transport rather than `git pull`. Nothing else was
+authorised: **no migrate, seed, reset or database write, and no `.env` change.**
+
+**Pre-flight, all read-only.** Host `f97c1d3303bc54e7da9a955396db73260c33acbe`, tracked changes **0**,
+**5** untracked owner artefacts (two deployment documents and three `docs/qwaiting/` files) each
+hashed; ten containers **10/10 healthy**; `alembic_version` = **`c9a2f4b8d1e7`**; organizations 421,
+patients 2,994, appointments 2,384, queue_entries 51, audit_events **20,743**; and the content proof
+that the running images carried **none** of the code (`/app/worklist.py` absent, `bucket_counts` 0,
+`worklist` 0 in the image's `next.config.js`, `dayList` absent from `.next`, live `worklist/day`
+**404**).
+
+**The deployment, in the order the owner fixed.** (1) **Backup first (D-R-3)**:
+`amsdp_amsdp_20261203-185526.sql.gz`, **1,784,367 B**, `gzip -t` OK,
+`sha256 8fdf65d3355e131c548686d2450b0d57637aa9e40a020376238b2db322789d89`, spot counts 421 / 2,994.
+(2) **Rollback armed**: nine `amsdp-<svc>:pre-drwork01` tags, each ID equal to the `:latest` that was
+running; the two older levels (`pre-drscope02`, `pre-f5a`) left in place; `db` never tagged.
+(3) **Code by bundle, not `git pull`**: `git bundle` 89,853 B → `scp` → `fetch` → `merge --ff-only`,
+host `f97c1d3` → **`f8211e08c68ef3043b99697d3cff9459cb4d65d5`**, 20 files, **+3,824/−34**, tracked
+changes 0 after, and the five artefacts re-hashed to the **same five SHA-256 values**.
+(4) **`_tools/amsdp_rebuild.sh --all`** rebuilt and recreated the nine application services, waited for
+readiness and verified them: *every service is ready*, 10/10 healthy, `appointments/list` 401,
+`/appointments` 200. `amsdp-db-1` appears in neither the build nor the recreate list and its `Created`,
+`StartedAt` and `Image` are **byte-identical** before and after. **No rollback was needed.**
+
+**No-write proof.** Three snapshots (pre 12:55:02 UTC, post-rebuild 12:59:09, after verification
+13:07:51): `alembic_version` unchanged, and organizations, branches, staff_users, doctors,
+doctor_branches, patients, appointments, schedules, schedule_sessions and queue_entries **identical** in
+all three, as are today's two status distributions and the per-doctor queue population. The only table
+that grew is `audit_events` (**20,743 → 20,785**, §76.2).
+
+**Deployed-code proof.** Five markers flip inside the running containers: `/app/worklist.py` and
+`/app/common/appointment_view.py` **present**; `bucket_counts` **3** in `/app/dashboard.py`;
+`worklist` **3** in `/app/main.py`; `worklist` **1** in the built `/app/next.config.js`; `dayList` in
+**5** `.next` chunks. The live routes flip as a consequence: `:8115/api/v1/worklist/day` **404 → 401**
+and `:3100/api/v1/worklist/day` (through the rewrite) **404 → 401**. One readiness marker named the
+wrong symbol (`bucket_of` reads 0 because `dashboard.py` imports `bucket_counts`) — corrected in the
+record as **D-1**, not "fixed" in the code to satisfy a probe.
+
+### §76.1 Verification — 178 API assertions and 50 browser assertions, zero failures
+
+**API (178/178, `OVERALL: PASS`)** as six real principals (doctor, dr_anwar, dr_sabrina, receptionist,
+assistant, org_admin), every request a `GET` except sign-in, every expectation read from the database at
+run time. **P0** the six tokens carry the right role/org/branch/doctor and the facility day is
+2026-12-03; **D** the day list's `counts` equal the database, all **nine dashboard tiles equal the day
+list counts** (the live answer to readiness **R-1**), each of the nine buckets opens **exactly** its
+tile's count with the whole-day counts and total preserved, unknown bucket **422**, and every row's
+`queue_status` equals its queue entry; **D2** the same equivalence for the receptionist (24 rows), the
+org admin (30), the assistant (6) and Dr Anwar (0); **U** windows exactly 7/30/90 = 24/28/28 against the
+database, `by_branch` only the doctor's own branch and summing to the total, `horizon=7`/`30` **422**,
+`horizon=180` accepted, and the receptionist's total **82** (her branch) not the organization's **134**;
+**H** history splits on the facility day with previous most-recent-first and upcoming soonest-first,
+`truncated` false at 200 and true at `limit=1`, every row's doctor in scope, **and an out-of-scope
+patient is the same 404 with a body identical to an unknown id's**; **S** colleague `doctor_id`
+**404**, foreign branch **404** on the day list and on upcoming, receptionist naming another branch
+**404**, assistant naming another doctor **404**, naming themselves 200 with the same rows, and the
+wider readers unfiltered; **N** all three routes **401** without a token through the service and
+through the frontend rewrite — a JSON detail rather than a Next 404 page — with an unknown worklist
+route a real **404**; **F** eleven business tables unchanged during the run.
+
+**Browser (50/50, `OVERALL: PASS`)** with real Chromium on `:3100`, signing in through the real form,
+locale English, expectations exported from the database. Dr Kamal's six tiles read **0/1/1/1/1/1**;
+*Checked-in* opens `Day patient list · Checked-in` `2026-12-03 · 1 / 6` with exactly **1** row;
+*Completed* opens `1 / 6`; the tiles still show the whole day while a bucket is open; *Booked* opens
+`0 / 6` with the empty state; the upcoming panel reads `Next days 7: 24 · 30: 28 · 90: 28` with
+*Pending by branch* **Main Branch 28**; a row's patient name opens *Patient appointment history —
+Shirin Sultana* with **Upcoming visits 1** and **Previous visits 6** and no clinical text; `/patients`
+still reports **60** and opens the **same** panel; Dr Anwar's tiles are all 0 with his upcoming
+**7 / 7 / 7**; Dr Sabrina's are her own zeros, `0 / 0`; the receptionist reads the branch
+(`0/4/5/4/4`, `4 / 24`). Ten screenshots on the host in `/tmp/drwork01_shots/`.
+
+### §76.2 The audit trail, and the honesty about the runs
+
+`audit_events` **20,743 → 20,785**: **42** rows, all `request.denied` — `worklist/day` 14 (doctor 10,
+assistant 2, receptionist 2), `worklist/upcoming` 6, history 2 (the unknown id and the out-of-scope
+patient), and **20** `organization` `/branches/<id>/facility` 404s for five branches that a doctor does
+not hold, produced by the shell while rendering pages. Append-only and **left in place**; **nothing else
+was written**. Logs: `appointment` 263 lines, `frontend` 11 lines, **zero** matches for
+`traceback|error|exception|critical|alembic|migrat|seed`, and **0** restarts for the nine services.
+
+**Two runs were corrected, and both corrections were in my expectations (D-3):** the receptionist's
+upcoming total (the payload does not echo `scoped_branch_id` on that route — **D-2**), which patient the
+*Checked-in* bucket opens, and Dr Anwar's upcoming figures (7, not 0). Each expectation was re-derived
+from the database and the run repeated; the figures above are the clean re-runs, the earlier ones are
+disclosed, and **no assertion was weakened or deleted** to reach a PASS. **D-4** records the 20 frontend
+`facility` 404s as a behaviour `AppShell` produces and this package did not change; **D-5** that one
+readiness probe named a page this package never creates.
+
+**Documents.** `deployment/AMSDP_DR_WORK_01_Deployment_and_Live_Verification_Record_V1.0.md`
+(34,914 B / 515 lines); indexed, Docs Index **Revision 118**. No file moved, renamed or deleted; no
+migration ran, so no manifest entry.
+
+**Status.** DR-WORK-01 is **IMPLEMENTED, TESTED, DEPLOYED and VERIFIED** on the Ubuntu host;
+**nothing is ACCEPTED** (the owner's act). The three report suites remain **unexecuted** and are not
+described as passing; DR-WORK-03 **Q-1…Q-5** remain unanswered and no code was written for them; the
+multi-branch token limitation (R-4) is unchanged. Carried forward unchanged: **P10**, **DV-6**, **D-8**,
+**O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**.
+
+
+
