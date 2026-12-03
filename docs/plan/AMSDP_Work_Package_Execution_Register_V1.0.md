@@ -5247,5 +5247,14 @@ The commit message states what was and was not verified — including that the o
 was **not** performed and that nothing is ACCEPTED — and no code file changed in it. The deployment itself
 changed no repository content: the host's tree was already at `8d7f99b`.
 
+**The host's repository was then brought level, without touching the running stack.** A bundle cut from
+`8d7f99b..hackathon-mvp` (verified on both machines, requiring `8d7f99b`), `git fetch` from the bundle file and
+`git merge --ff-only FETCH_HEAD` moved the host `8d7f99b → 2607970` — 3 files, +439, documentation only.
+`git status --porcelain --untracked-files=no` is empty afterwards. **No image was rebuilt, no container was
+recreated or restarted, and no service was touched**: the code the stack runs is still `8d7f99b`'s, which is
+what §1–§7 verified. The host cannot fetch from GitHub, hence the bundle; the bundle file was deleted from both
+machines afterwards.
+
+
 
 

@@ -21,7 +21,7 @@ supersedes nothing. The plan remains `docs/security/AMSDP_Doctor_Role_Scope_Revi
 | Item | Value |
 |---|---|
 | Published tip deployed | **`8d7f99b`** (`docs: complete the host transport record for register section 70`), `hackathon-mvp` |
-| Host `git rev-parse HEAD` | **`8d7f99ba65133eca62982f4eb167a658caa1cc1f`** — equal to `origin/hackathon-mvp` on the workstation |
+| Host `git rev-parse HEAD` | **`8d7f99ba65133eca62982f4eb167a658caa1cc1f`** at the time of the rebuild — equal to `origin/hackathon-mvp` on the workstation. *(Afterwards the host's repository was fast-forwarded to the documentation commits `ed1b821`/`2607970` by bundle, with no image rebuilt and no container or service touched, so the code the stack runs is still `8d7f99b`'s.)* |
 | Host worktree | clean for tracked files; 2 untracked documents under `docs/deployment/` and `docs/qwaiting/` — **not mine, left untouched** (`git status --porcelain`) |
 | Host remote-tracking ref | `ed7239f` — stale; no `git fetch` was run this session (the host cannot fetch from GitHub). The deployed *tree* is the published tip; the stale ref changes nothing |
 | Code contained | §69's correction (`2b2b894`, `f9d5394`, `eed8490`) and §70's administrator setting (`7835150`), plus documentation commits |
