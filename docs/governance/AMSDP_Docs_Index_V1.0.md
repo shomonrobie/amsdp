@@ -6382,3 +6382,11 @@ browser dashboard, for a decision), and **O-DRW03-1**, **Q-3**, **Q-5**, the non
 **P10**, **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **R-2** and **PO-10** are carried
 unchanged. The register gains **§79**.
 
+
+**Publication.** The record, register §79 and this revision were committed together as **`0345f7b`**
+(`docs(dr-work-03): deployed to Ubuntu and verified live - 61/61 API, 48/48 browser`, 3 files, +739/−0) and
+pushed to `origin/hackathon-mvp` (`99d13ab..0345f7b`); `git ls-remote origin hackathon-mvp` answered
+`0345f7b48921f83e3016339090d851de2c636db4` = local `HEAD`, with a BOM-less commit message. A second
+documentation-only commit records that SHA here and in §79, because a commit cannot cite itself. The
+verification harnesses in `var/drwork03/` are **workspace-only** (`/var/` is gitignored) and are not published.
+

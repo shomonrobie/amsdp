@@ -6172,5 +6172,14 @@ in `var/drwork03/`, which is **workspace only** — `/var/` is gitignored, so th
 section does not claim they are. No file was moved, renamed or deleted and no migration ran, so no
 migration-manifest entry is required.
 
+**Publication.** The record, this section and Revision 121 were committed together as **`0345f7b`** —
+`docs(dr-work-03): deployed to Ubuntu and verified live - 61/61 API, 48/48 browser` — **3 files, +739/−0**,
+and pushed to `origin/hackathon-mvp` (`99d13ab..0345f7b`); `git ls-remote origin hackathon-mvp` answered
+`0345f7b48921f83e3016339090d851de2c636db4`, equal to the local `HEAD`, and the commit message begins `100,111,99`
+("doc") — **no byte-order mark** (the message was written through `[IO.File]::WriteAllText` with a BOM-less
+`UTF8Encoding`). The verification harnesses were **not** published: `/var/` is gitignored, so `var/drwork03/` is
+workspace-only evidence, exactly as `var/drwork01/` was. This paragraph was written after the push, so the SHA of
+the commit that carries it is not recorded here; `git log` is the record of it.
+
 
 
