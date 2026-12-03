@@ -6057,3 +6057,120 @@ commit subject carries no byte-order mark (the **D-W3-6** lesson applied: the me
 the SHA of the commit that carries it is not recorded here; `git log` is the record of it. **No deployment
 followed**, by design: this is the question that precedes authorisation, not the authorisation.
 
+
+## 79. DR-WORK-03 deployed to the Ubuntu host and verified live: nine images rebuilt, the database untouched, 61/61 API and 48/48 browser assertions
+
+**2026-12-03. Authorised by the Product Owner in one message, answering all six decisions of §78:**
+**D-W3-1** deploy now in a 20–30 minute window — approved; **D-W3-2** rebuild all nine application images and
+never rebuild/restart/recreate `db` — approved; **D-W3-3** take and verify a fresh backup — approved;
+**D-W3-4** both API **and** real-browser verification — approved; **D-W3-5** **option A**, the approved tests plus
+non-mutating live checks for unassigned/foreign/unknown refusals, **no** live SQL `UPDATE`/revert, with the
+inactive/revoked behaviour recorded as not independently verified — approved; **D-W3-6** run the
+PostgreSQL-backed dashboard/security/report batch against **`amsdp_test` only**, through the approved harness,
+verifying the database identity first — approved. Standing instructions: repeat the final host checks and
+verify the five owner artefacts first; verified bundle + fast-forward, never `git pull`; preserve `.env`, the
+revision, the tenant data and the `db` container; do not migrate, seed, reset or write; arm the rollback tags
+before rebuilding; stop and roll back on an unexpected database change, owner-file collision, security
+regression or failed health check; keep the five status words distinct (nothing ACCEPTED).
+
+**What ran — the eleven gated steps of §78 §12, in order.** Bundle (`94,691 B`, verified) → `scp` → `fetch`
+(`FETCH_HEAD=99d13ab`) → `merge --ff-only` (`f8211e0..99d13ab`, **19 files, +3,850/−41**) → confirmation of
+`HEAD`, tracked tree and the five artefacts (`diff` empty: **identical**; no collision with the 19 incoming
+paths) → verified backup (`amsdp_amsdp_20261203-205530.sql.gz`, **1,785,942 B** compressed / 9,803,613 B, 34
+tables, `gzip -t` OK, `sha256 9b1b0c22…573fb`) → **nine `pre-drwork03` rollback tags armed**, each matching its
+running image → `_tools/amsdp_rebuild.sh --all` → live API verification → live browser verification → this
+record. The deployed tip is **`99d13ab`**, not §78's `919d96d`: two **documentation-only** commits landed in
+between (`ec3fc87`, `99d13ab`) and `git diff --name-only 919d96d..99d13ab` lists `docs/` paths only, so the code
+shipped is the code the readiness assessment examined. `git status -sb` still says `[ahead 95]` — the stale ref
+recorded as **B-2**, recorded rather than "fixed".
+
+**Deployed.** Nine new image ids (`appointment 5b5d472570eb`, `audit 86ceab11689b`, `doctor dc1f2a173117`,
+`frontend 4338b9355c4b`, `identity e76ffbeb1f58`, `organization a918af74069e`, `patient 31c231ced222`,
+`queuing 07955c3f1a01`, `scheduling 4585955d1d01`); rebuild's own verify pass clean (`/health/ready` all ready,
+`appointments/list` unauthenticated **401**); **10/10 healthy**; every `RestartCount` **0**. **`db` was not
+rebuilt, restarted or recreated** — created `2026-11-15T07:43:45Z`, started `2026-12-03T09:01:15Z`, restarts 0,
+image `sha256:aa6cb33c…` — identical before and after. `alembic_version` remained **`c9a2f4b8d1e7`**, and the
+rebuilt containers' logs contain **0** migration/seed lines. **No migration ran.**
+
+**Two findings about the checking itself, both disclosed.** First, the readiness assessment's §6 **marker 5**
+greps the literal `worklist/branches` inside `/app/worklist.py`, a string that appears in **no** version of that
+file (the route is `@router.get("/branches")` under `APIRouter(prefix="/api/v1/worklist")`), so it read 0 before
+*and* after — it measured nothing (**D-W3-F2**). The endpoint is instead proved by marker 6 (`permitted_branches`
+= 3 in the same file), a corrected marker 5c (`router.get("/branches")` = 1) and a live `200`. Six of the seven
+markers flipped as predicted (`branch_scope.py` present; `permitted_branches` 0→3 twice; `session/branch` 0→1;
+`_reject_unpermitted_doctor_branch` 0→3; **14** frontend files naming `branch-overview`), plus two additions this
+record makes: **4** files naming `branch-picker`, and `BranchSwitchResponse` = 3 in identity. Second, step 6's
+`alembic upgrade head` **could not be run**: no Alembic runtime exists on the host or in the images (no
+`.venv/bin/alembic`; `python3 -m alembic` fails; `ModuleNotFoundError` inside `identity`), so the containers
+cannot migrate themselves. The no-migration determination rests instead on four facts, including the revision
+being unchanged after the rebuild and the logs carrying no migration activity.
+
+**Verified live — API: 61 assertions, 61 passed.** Harness `var/drwork03/api.py`, every expectation read from
+the database at run time. `/me/branches` returned exactly the multi-branch doctor's two active assignments
+(`source=doctor_branch`, primary flagged), one branch for the single-branch doctor and for the receptionist
+(**Q-3** still deferred) and all **six** organization branches for `org_admin`. A switch to `demo-br-002`
+re-issued a **new token** carrying that branch with `sub`/`org`/`role` preserved, published `active_branch_id` +
+the permitted set, and audited `session.branch.switched` naming `demo-br-001 → demo-br-002` for the right actor;
+re-selecting the active branch wrote **no** duplicate row. The branch-scoping proof is the figures: the same
+doctor, the same endpoints, **pending 10 in `demo-br-001` against 3 in `demo-br-002`**, each session seeing only
+its own branch's upcoming totals, day totals, dashboard totals and queue rows, all equal to SQL — and the **old
+token asking for the other branch** is a **404**, because a permitted branch is not the branch a session holds.
+The refusal matrix returned **404** for an unassigned active branch, the duplicate Uttara row, a foreign
+organization's branch and a random UUID — four **byte-identical** bodies — **422** for a blank branch, **404**
+and **no token** for the receptionist asking for a second branch, with every refusal recorded. The overview
+answered `read_only: true`, `actionable: false`, two rows with per-branch 7/30/90 windows equal to SQL
+(**10/10/10** and **3/3/3**), a `totals` block that is the **sum of figures** (**13**), a separate `queue` object
+per branch and **no** patient identifier anywhere in the payload; `org_admin` saw all six rows including the
+duplicate (R-2, disclosed not cleaned). DR-WORK-01 reproduced exactly (tiles 0/0/1/1/1/1, day list 6, windows
+**24/28/28**, queue 1/1/1, org day **30**), and DR-SCOPE-01/02 held (foreign branch, foreign patient and another
+doctor's day all **404**; unauthenticated **401**). The run's own first pass had **five** failed checks, all
+defects in the harness (a wrong audit column name, a queue route called without its required parameters, and one
+expectation that contradicted the product's designed 404) — all diagnosed and corrected, and both passes are
+recorded.
+
+**Verified live — browser: 48 assertions, 48 passed.** Real Chromium on the host against `127.0.0.1:3100`, eight
+screenshots. A single-branch doctor and the receptionist are offered **no picker** (their branch is named
+instead, the DR-WORK-01 screen intact); `dr_mizanur` gets a picker with exactly his two branches, starting on his
+primary; choosing Dhanmondi Branch switches the session — the header names it, `amsdp_branch` is saved and the
+figures become **3/3/3** with branch A's figure gone; `/branch-overview` renders the read-only note and two rows
+(**10** and **3**, totals **13**) with **0 buttons and 0 forms**, so it cannot write; a stale saved branch is
+cleared by a new login and re-established from the token; `org_admin` sees six branches and six overview rows
+totalling the organization's **30**. The one initially failing assertion was **mine, not the product's** (login
+clears the stale value and the shell re-establishes the token's branch), and it was rewritten to state the
+designed rule.
+
+**What changed in the database: 32 audit rows, nothing else.** Ten of the eleven counted tables are
+**unchanged** (`appointments 2,384`, `queue_entries 51`, `patients 2,994`, `doctor_branches 15`, …); only
+`audit_events` moved, **20,790 → 20,822**: **4** `session.branch.switched` (the four successful switches) and
+**28** `request.denied` (12 on the switch endpoint, 8 on `worklist/day`, 4 on the queue, 2 on `dashboard/today`,
+2 on patient history) — the refusals the verification deliberately provoked. Nothing was deleted, rewritten or
+tidied.
+
+**The `amsdp_test` batch (D-W3-6): 115 passed, 1 failed, 81.25 s.** Identity proven before the first test —
+`connected database = amsdp_test; alembic revision = c9a2f4b8d1e7`. The failure is
+`test_dashboard.py::test_waiting_and_in_queue_are_different_populations`
+(`assert body["queue"]["completed"] == 0` → `1 == 0`), and it is **not** DR-WORK-03: `status_counts` and that
+assertion were both introduced by `28af6ad` (DR-SCOPE-02), the dashboard documents `queue.completed` as
+*consultations finished today*, a **sibling test written with that change asserts `== 1` and passes**, the
+capability report's **116/0** for this batch was committed **2026-12-02**, *before* `28af6ad`, and DR-WORK-03
+touches neither `dashboard.py` nor `queue_view.py` nor that test. Live, `API queue.completed = 1` equals
+`SQL = 1`. The **test's expectation is stale** (**D-W3-F1**); it was reported, **not** repaired, because editing
+an assertion to make a run green without a decision is what the evidence standard forbids.
+
+**Status.** DR-WORK-03 is **IMPLEMENTED · TESTED · DEPLOYED · VERIFIED**; **nothing is ACCEPTED**. Not verified
+and not claimed: an **inactive/revoked** assignment refusal (needs a write; **D-W3-5** option A excluded it),
+production scale/concurrency/load, non-doctor multi-branch (**Q-3**), the switch-reason policy (**O-DRW03-1**)
+and travel conflicts (**Q-5**). Also disclosed: `org_admin`'s browser dashboard is branch-scoped by its header
+context (**0** tiles against the organization's **30** today) — **pre-existing**, since the old `AppShell` also
+wrote a branch context, recorded as **O-DRW03-2** for a decision on whether an organization-wide role should
+carry one at all. Rollback stayed **armed and unused**: no database change, no owner-file collision, no security
+regression, no failed health check.
+
+**Documents.** `deployment/AMSDP_DR_WORK_03_Deployment_and_Live_Verification_Record_V1.0.md` (**new**, 36,921 B /
+561 lines); `governance/AMSDP_Docs_Index_V1.0.md` **Revision 121** and its `deployment/` row. The harnesses live
+in `var/drwork03/`, which is **workspace only** — `/var/` is gitignored, so they are not published and this
+section does not claim they are. No file was moved, renamed or deleted and no migration ran, so no
+migration-manifest entry is required.
+
+
+

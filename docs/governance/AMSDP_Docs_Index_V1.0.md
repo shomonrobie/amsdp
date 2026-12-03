@@ -1428,6 +1428,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | `AMSDP_DR_WORK_03_Deployment_Readiness_Assessment_V1.0.md` | 40,345 B / 503 lines | **Before authorising or running the DR-WORK-03 deployment, and before claiming it is live** — the non-destructive readiness phase for `919d96d`: the three checkouts (workstation `919d96d` = origin, host `f8211e0`, 4 commits behind, fast-forward provable), the **18-path** change set (one code commit, three documentation commits), the host's inability to fetch (`git ls-remote` exit 128; bundle + `scp`; `[ahead N]` is a stale ref), the **five untracked owner artefacts** re-hashed identical to their DR-WORK-01 values with the no-collision proof, the service map (**nine images — all eight backends, because `common/auth.py` imports the new `common/branch_scope.py`, plus the frontend**; `db` untouched; no compose or `.env` change), the **seven in-container markers** proving the running images carry none of the code (`branch_scope.py` absent, four greps 0, `branch-overview` 0 files in `.next`), the **no-migration determination** (`c9a2f4b8d1e7` on all three sides) with the whole-database baseline, health and container identity, the **rollback levels armed** (`pre-drwork01`/`pre-drscope02`/`pre-f5a`/`post-seq4`) plus the exact `:latest` ids and the paired-rollback rule, the **correction to D-W3-4** (a dedicated `amsdp_test` + `_tools/amsdp_test_db_env.ps1` now make the PostgreSQL-backed suites runnable safely — never against `amsdp`), the **measured live-verification data** (`dr_mizanur` the only multi-branch doctor, pending **10 vs 3**; today's rows 24/19 vs 0/0), §11.3 grading each Phase-2 requirement **yes / weak / not without a write** in advance, the refusal matrix with body comparison, the **eleven gated steps** and the out-of-scope list, the six decisions **D-W3-1…D-W3-6**, risks **B-1…B-3 / R-1…R-6**, the **SAFE TO DEPLOY** verdict, and what it does not claim (nothing deployed, nothing VERIFIED, nothing ACCEPTED) | — |
 | `AMSDP_DR_WORK_01_Deployment_and_Live_Verification_Record_V1.0.md` | 34,914 B / 515 lines | **Before claiming DR-WORK-01 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `f8211e0`: the owner's four answers **D-R-1…D-R-4** (all nine application services, authorised, backup anyway, browser walk-through included) and every pre-condition met, the three snapshots (host `f97c1d3`→`f8211e0`, tracked 0, the **five owner artefacts** re-hashed identical in all three), the verified **1,784,367 B** backup (`gzip -t`, `sha256 8fdf65d3…9d89`), the bundle transport (`89,853 B`, 20 files, +3,824/−34) instead of `git pull`, nine `pre-drwork01` rollback tags armed and unused, the nine-image rebuild with the `db` container's `Created`/`StartedAt` byte-identical, the **no-change proof** (`alembic_version c9a2f4b8d1e7`, eleven counts, today's distributions), the in-image content proof (**five markers flip**, one readiness marker corrected as **D-1**), **178/178 live API assertions** and **50/50 live browser assertions** both `OVERALL: PASS`, the ten readiness plan points answered one by one, the **42 `request.denied` audit rows** itemised by route and role, 0 error lines and 0 restarts in the nine services, five deviations **D-1…D-5** (including the two runs whose *expectations* were wrong and corrected), and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
+| `AMSDP_DR_WORK_03_Deployment_and_Live_Verification_Record_V1.0.md` | 36,921 B / 561 lines | **Before claiming DR-WORK-03 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `99d13ab` under the owner's six approvals **D-W3-1…D-W3-6**: the pre-flight (host `f8211e0`, 0 tracked changes, the **five owner artefacts** re-hashed identical, 10/10 healthy, `db` identity, `alembic_version c9a2f4b8d1e7`), the verified **bundle** (`94,691 B`) and `merge --ff-only` (`f8211e0..99d13ab`, 19 files, +3,850/−41) instead of `git pull`, the **1,785,942 B** backup (`gzip -t`, sha256 `9b1b0c22…`), nine `pre-drwork03` rollback tags armed and unused, the nine-image rebuild with `db` never recreated (restarts 0) and every image id before/after, the **marker proof** (six of seven flipped; marker 5 shown to be defective — **D-W3-F2** — and replaced by a corrected marker plus a live 200), the no-migration determination and why `alembic upgrade head` could not be executed (no Alembic runtime anywhere), **61/61 live API assertions** and **48/48 live browser assertions**, the **32 audit rows** itemised (4 `session.branch.switched`, 28 `request.denied`) against ten unchanged tables, the `amsdp_test` batch (**115 passed, 1 failed**) with the stale-assertion diagnosis **D-W3-F1**, **O-DRW03-2** (org_admin's pre-existing branch context), and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
+
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
 | `AMSDP_POST_SEQ4_DEPLOYMENT_HARDENING_REPORT.md` | 43,270 | Infra hardening, restart policy, health checks, container limits | — |
@@ -6320,4 +6322,63 @@ this phase. Carried unchanged: **O-DRW03-1**, **Q-3**, **Q-5**, the non-doctor s
 `ec3fc879fd6cca94584b5f46f77e94369ce56525` = local `HEAD`). A second documentation-only commit records
 that SHA here and in §78, because a commit cannot cite itself. **No deployment followed**, and the host
 remains at `f8211e0`.
+
+
+### Revision 121 — 2026-12-03 (DR-WORK-03 deployed and verified live: nine images rebuilt, the database untouched; one new document)
+
+**One new document, and nothing moved.** `docs/deployment/AMSDP_DR_WORK_03_Deployment_and_Live_Verification_Record_V1.0.md`
+(36,921 B / 561 lines) is registered in the `deployment/` table above. No file was renamed, deleted or rewritten,
+so no migration-manifest entry is required.
+
+**What ran.** DR-WORK-03, approved by the Product Owner against all six decisions **D-W3-1…D-W3-6** of
+Revision 120, was deployed and verified in the single 20–30 minute window the owner allowed. The eleven gated
+steps of the readiness assessment's §12 were executed in order and nothing outside them: verified bundle
+(`94,691 B`) → `scp` → `fetch` → `merge --ff-only` (`f8211e0..99d13ab`, **19 files, +3,850/−41**, never
+`git pull`) → confirmation that the tracked tree is clean and all **five owner artefacts** are byte-identical
+(`diff` empty, no collision with the 19 incoming paths) → a verified backup (`1,785,942 B`, 34 tables,
+`gzip -t` OK, sha256 recorded) → **nine `pre-drwork03` rollback tags armed**, each matching its running image →
+`_tools/amsdp_rebuild.sh --all` → live API verification → live browser verification → the record.
+
+**Deployed, with the database untouched.** Nine new image ids; the rebuild's own verify pass clean; **10/10
+healthy**; every `RestartCount` **0**. **`db` was never rebuilt, restarted or recreated** — its `Created`,
+`StartedAt` and image id are identical before and after — and `alembic_version` stayed **`c9a2f4b8d1e7`** with
+**0** migration/seed lines in the rebuilt containers' logs. The deployed tip is `99d13ab`, two documentation-only
+commits after the `919d96d` the readiness assessment examined; `git diff --name-only 919d96d..99d13ab` lists
+`docs/` paths only, so the code shipped is the code that was assessed. `git status -sb` still reports
+`[ahead 95]` — the stale ref recorded as **B-2**, recorded rather than "fixed".
+
+**Two findings about the checking itself.** The assessment's §6 **marker 5** greps a literal
+(`worklist/branches`) that appears in no version of `/app/worklist.py` — the route is
+`@router.get("/branches")` under a `/api/v1/worklist` prefix — so it read 0 before *and* after and measured
+nothing (**D-W3-F2**); six of the seven markers flipped as predicted, and the endpoint is proved by a corrected
+marker plus a live `200`. Step 6's `alembic upgrade head` **could not be run** because no Alembic runtime exists
+on the host or in the images; the no-migration determination rests on the revision being unchanged after the
+rebuild, the incoming range touching no `backend/alembic/` path, and the logs carrying no migration activity.
+
+**Verified live.** **61/61 API assertions** (the permitted set per role; a switch that re-issues the token and
+audits `session.branch.switched`; the branch-scoping proof — pending **10 vs 3** on the same endpoints, each
+session confined to its own branch, with the *old* token asking for the other branch answered **404**; the
+refusal matrix with four **byte-identical** 404 bodies, a **422** for blank and no token for the receptionist;
+the overview `read_only`/`actionable: false`, per-branch windows equal to SQL, totals as **sums of figures**, no
+patient identifier; and the DR-WORK-01 / DR-SCOPE-01 / DR-SCOPE-02 regressions) and **48/48 browser assertions**
+(no picker for one branch; the picker for the multi-branch doctor; a switch that changes the session and the
+figures 10→3; `/branch-overview` with two rows and **0 buttons and 0 forms**; a stale branch cleared by login;
+`org_admin`'s six branches and six rows). Two of my own harness expectations were wrong first and were corrected
+against the code — the runs, the failures and the fixes are all in the record.
+
+**One failure, diagnosed and not repaired.** The `amsdp_test` batch (**115 passed, 1 failed**, identity proven
+as `amsdp_test` at `c9a2f4b8d1e7`) exposes `test_dashboard.py`'s assertion that `queue.completed` is `0`, which
+contradicts DR-SCOPE-02's documented meaning, its own sibling test (`== 1`, passing) and live behaviour
+(`API = SQL = 1`). It predates DR-WORK-03 — the capability report's 116/0 for this batch was committed
+**2026-12-02**, before the change that introduced `status_counts` — and DR-WORK-03 touches none of those files.
+Recorded as **D-W3-F1** with a one-line fix proposed; editing an assertion to turn a run green without a
+decision is what the evidence standard forbids.
+
+**Status and what changed.** DR-WORK-03 is **IMPLEMENTED · TESTED · DEPLOYED · VERIFIED**; **nothing ACCEPTED**.
+The deployment changed **only** the audit trail: `audit_events` **20,790 → 20,822**, made up of **4**
+`session.branch.switched` and **28** `request.denied`, with ten other counted tables unchanged and no business
+row written. Rollback stayed armed and unused. **O-DRW03-2** is added (org_admin's pre-existing branch-scoped
+browser dashboard, for a decision), and **O-DRW03-1**, **Q-3**, **Q-5**, the non-doctor stale-claim limitation,
+**P10**, **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **R-2** and **PO-10** are carried
+unchanged. The register gains **§79**.
 
