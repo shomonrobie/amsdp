@@ -50,6 +50,10 @@ import { money } from '../lib/utils';
 import {
   bmdcLabel, bmdcTransitions, specialityName, roomOptions, chamberText, activeOnly,
 } from '../lib/facility';
+import {
+  bannerKey as directoryBannerKey, configPath as directoryConfigPath,
+  mobileHidden, readView as readDirectoryView,
+} from '../lib/doctors/directory-visibility';
 
 /** A blank profile form; `branches` holds one entry per assigned branch. */
 const EMPTY_FORM = {
@@ -149,7 +153,8 @@ function DoctorCard({ doctor, roomsByBranch, locale, mayManage, onProfile, onEdi
         <div className="flex min-w-0 items-baseline gap-2">
           <dt className="w-16 shrink-0 font-semibold text-muted-foreground">{t('mobile')}</dt>
           <dd className="m-0 min-w-0 font-mono text-foreground">
-            {formatMobile(doctor.mobile) || '—'}
+            {formatMobile(doctor.mobile)
+              || (mobileHidden(doctor) ? t('ddMobileHidden') : '—')}
           </dd>
         </div>
         <div className="flex min-w-0 items-baseline gap-2">
@@ -206,7 +211,8 @@ function DoctorRow({ doctor, roomsByBranch, locale, mayManage, onProfile, onEdit
         </div>
       </td>
       <td className="px-2 py-2 align-top font-mono text-xs">
-        {formatMobile(doctor.mobile) || '—'}
+        {formatMobile(doctor.mobile)
+          || (mobileHidden(doctor) ? t('ddMobileHidden') : '—')}
       </td>
       <td className="px-2 py-2 align-top">
         <SpecialityChips specialties={doctor.specialties} locale={locale} />
@@ -286,9 +292,15 @@ function DoctorProfile({ doctor, roomsByBranch, locale }) {
         <ProfileSection title={t('contact')}>
           <dl className="m-0">
             <ProfileRow label={t('mobile')}>
-              <a href={'tel:' + (doctor.mobile || '')} className="text-primary">
-                {formatMobile(doctor.mobile) || '—'}
-              </a>
+              {mobileHidden(doctor) ? (
+                // P-DRS-3: the server withheld a colleague's number. The screen
+                // says so, and offers no `tel:` link to a number it lacks.
+                <span className="text-muted-foreground">{t('ddMobileHidden')}</span>
+              ) : (
+                <a href={'tel:' + (doctor.mobile || '')} className="text-primary">
+                  {formatMobile(doctor.mobile) || '—'}
+                </a>
+              )}
             </ProfileRow>
             <ProfileRow label={t('registrationNumber')}>
               {doctor.registration_number || '—'}
@@ -370,6 +382,9 @@ export default function Doctors() {
   const [profile, setProfile] = React.useState(null);
   const [verify, setVerify] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
+  // P-DRS-3: which directory mode the organization is in. `null` means "not
+  // known yet" — the page then shows no mode claim at all rather than guessing.
+  const [directory, setDirectory] = React.useState(null);
 
   const doctorsUrl = React.useCallback((f) => {
     const p = new URLSearchParams();
@@ -408,6 +423,12 @@ export default function Doctors() {
 
   React.useEffect(() => {
     if (!orgId) return;
+    // P-DRS-3: the effective mode, so the screen can say what it is showing and
+    // label a withheld number honestly. A failed read is not an error the user
+    // can act on — the list itself still answers with the server's own scope.
+    apiFetch(directoryConfigPath(orgId))
+      .then((payload) => setDirectory(readDirectoryView(payload)))
+      .catch(() => setDirectory(null));
     apiFetch('/api/v1/orgs/' + orgId + '/specialties')
       .then((d) => setSpecialities(activeOnly(Array.isArray(d) ? d : (d.items || []))))
       .catch(() => setSpecialities([]));
@@ -435,6 +456,9 @@ export default function Doctors() {
   const activeCount = list.filter((d) => (d.status || 'active') === 'active').length;
   const verifiedCount = list.filter((d) => d.bmdc_verification_status === 'verified').length;
   const filtersDirty = Object.keys(EMPTY_FILTERS).some((k) => filters[k]);
+  // P-DRS-3: only when the mode is actually known. A doctor is told what the
+  // directory contains; an assistant that their reach is their assigned doctor.
+  const directoryNoticeKey = directory ? directoryBannerKey(user.role, directory) : '';
 
   const setFilter = (key) => (value) => setFilters((cur) => ({ ...cur, [key]: value }));
   const clearFilters = () => setFilters({ ...EMPTY_FILTERS });
@@ -792,6 +816,12 @@ export default function Doctors() {
           </div>
         )}
         {!mayManage && <p className="mb-2 mt-0 text-sm text-muted-foreground">{t('manageOnly')}</p>}
+        {directoryNoticeKey && (
+          <p className="mb-2 mt-0 text-sm text-muted-foreground"
+            data-testid="doctors-scope-notice">
+            {t(directoryNoticeKey)}
+          </p>
+        )}
 
         {items === null ? (
           <LoadingCards />

@@ -1101,5 +1101,54 @@ evidence vocabulary calls progress, not completion.
 *End of Amendment A-7.*
 
 
+## Appendix K — Amendment A-8: P-DRS-1, P-DRS-2 and P-DRS-3 answered and applied (2 December 2026)
+
+### K.1 Trigger
+
+The Product Owner's decision of 2 December 2026 on the three questions DR-SCOPE-01 raised and deliberately
+left open (`docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` §7). The full text lives
+in `docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md`; this appendix records only what it
+changes **in the plan**.
+
+### K.2 What the plan had recorded, and what it records now
+
+| Item | Was | Now |
+|---|---|---|
+| Doctor's patient scope | Implemented (appointment-linked), **decision open (P-DRS-1)** | **APPROVED** as implemented. No `patient.create` for the doctor role, no organization-wide patient directory. No code change |
+| Doctor's Management Reports | Implemented own-scoped, **decision open (P-DRS-2)** | **APPROVED** own-scoped, including the CSV export and direct API calls. No code change |
+| Doctor directory | Implemented own-record-only, **decision open (P-DRS-3)** | **APPROVED as administrator-configurable**: `own_profile_only` (default) or `branch_directory_read_only`, enforced server-side, read-only, no sensitive fields. **Implemented and tested** |
+| `doctor` role work in the plan | Complete for the enforcement half (WP row §69) | Unchanged; the directory now has a **setting** rather than a fixed answer, and the plan's assumption "a doctor sees only their own record" is true only for the default mode |
+
+### K.3 The one new capability surface, and why it adds no capability
+
+The setting is stored on the existing `organizations.config` JSON and changed through
+`PUT /api/v1/orgs/{org_id}/doctor-directory-config`, gated on **`org.manage`** — a capability
+`org_admin` and `super_admin` already hold, and which no other role in the matrix holds.
+`common/permissions.py` is **unchanged**; the permission mirror's parity test still passes. No new
+permission, tenant column, table or migration was introduced.
+
+### K.4 What is still not true
+
+* **VERIFIED is not claimed** for P-DRS-3: it is IMPLEMENTED and TESTED (28 backend, 16 frontend tests),
+  with no browser run and no live API call against the deployed stack.
+* **Nothing is ACCEPTED.**
+* The Ubuntu host still runs images older than the DR-SCOPE-01 correction; deployment and the §8
+  walk-through need the owner's approval (`.clinerules` §14.3).
+
+### K.5 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-8, 2 December 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-8**; append-only |
+| Effect | Records three product decisions applied; two change no code, one adds an administrator-configurable setting. **No task renumbered, renamed, re-estimated or re-prioritised** |
+| Authority | `.clinerules` §1 level 2 (explicit owner decision), §11 (append-only), §14 (publication) |
+| Decisions | `docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md` |
+| Report | `docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` §10 |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §70 |
+
+*End of Amendment A-8.*
+
+
 
 

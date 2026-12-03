@@ -49,6 +49,11 @@ from common.models import (
 )
 from common.phone import InvalidMobileNumber, normalize_bd_mobile
 
+try:                                                  # package import (service run)
+    from .directory import may_view_doctor as _may_view_doctor
+except ImportError:                                   # script-mode import
+    from directory import may_view_doctor as _may_view_doctor  # type: ignore
+
 router = APIRouter()
 
 SERVICE = "doctor"
@@ -219,11 +224,21 @@ def scoped_doctor(session, auth: AuthContext, doctor_id: str) -> Doctor:
 
     A doctor in another organization is indistinguishable from one that does
     not exist — the query is scoped, the caller is never told which.
+
+    P-DRS-3 (owner decision, 2026-12-02): the row must *also* be inside the
+    caller's doctor-directory scope.  Applying it here, rather than in each
+    route, is what closes the read paths that take a doctor id and are not the
+    directory list — the photograph, the specialities and the branch
+    assignments all resolve through this helper, so a doctor can no longer read
+    a colleague's record by asking for one of them directly.  The answer stays a
+    non-disclosing 404 (`.clinerules` §3).
     """
     doctor = session.query(Doctor).filter(
         Doctor.id == doctor_id,
         Doctor.organization_id == auth.organization_id).first()
     if not doctor:
+        raise HTTPException(404, "not found")
+    if not _may_view_doctor(session, auth, doctor_id):
         raise HTTPException(404, "not found")
     return doctor
 

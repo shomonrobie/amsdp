@@ -27,6 +27,7 @@ from common.health import install_health
 from common.denial_audit import install_denial_audit
 
 try:
+    from .directory import present as _present, scope_ids as _scope_ids
     from .profile import (
         _audit, assert_mobile_available, clean_mobile,
         doctor_dict as _doctor_to_dict,
@@ -35,6 +36,7 @@ try:
     )
     from .profile import router as profile_router
 except ImportError:                                   # script-mode import
+    from directory import present as _present, scope_ids as _scope_ids  # type: ignore
     from profile import (                             # type: ignore
         _audit, assert_mobile_available, clean_mobile,
         doctor_dict as _doctor_to_dict,
@@ -158,6 +160,13 @@ def search_doctors(
     the live finding "he can see doctors from multiple branches".  Other roles
     (front desk, administrators) still receive the directory they need to book or
     curate, bounded by the tenant.
+
+    P-DRS-3 (owner decision, 2026-12-02): the organization may widen a doctor's
+    reach from ``own_profile_only`` to ``branch_directory_read_only`` — a
+    read-only view of the doctors assigned to the caller's **own** branch.  The
+    resolution lives in ``doctor/directory.py``; this route applies it before
+    anything the caller sent, so no filter below can widen it back out, and a
+    colleague's mobile number is redacted by ``directory.present``.
     """
     session = SessionFactory()
     try:
@@ -171,7 +180,7 @@ def search_doctors(
         ).filter(Doctor.organization_id == auth.organization_id)
         # The confinement is applied before anything the caller sent, so no
         # parameter below can widen it back out.
-        doctor_scope = auth.doctor_scope()
+        doctor_scope = _scope_ids(session, auth)
         if doctor_scope is not None:
             query = query.filter(Doctor.id.in_(doctor_scope or [""]))
         if q and q.strip():
@@ -195,7 +204,7 @@ def search_doctors(
             ).filter(DoctorBranch.branch_id == branch_id,
                      DoctorBranch.status == "active")
         doctors = query.order_by(Doctor.name).all()
-        result = [_doctor_to_dict(d) for d in doctors]
+        result = [_present(_doctor_to_dict(d), auth) for d in doctors]
         return {"items": result, "total": len(result)}
     finally:
         session.close()
@@ -207,10 +216,17 @@ def get_doctor(
     doctor_id: str,
     auth: AuthContext = Depends(get_current_user),
 ):
+    """One doctor record.
+
+    ``scoped_doctor`` answers a non-disclosing 404 both for another tenant's
+    doctor and for one outside the caller's doctor-directory scope (P-DRS-3), so
+    the two are indistinguishable — and a colleague's mobile number is redacted
+    on the way out.
+    """
     session = SessionFactory()
     try:
-        # scoped_doctor answers non-disclosing 404 for another tenant's doctor.
-        return _doctor_to_dict(scoped_doctor(session, auth, doctor_id))
+        return _present(_doctor_to_dict(scoped_doctor(session, auth, doctor_id)),
+                        auth)
     finally:
         session.close()
 

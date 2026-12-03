@@ -5058,3 +5058,81 @@ in the same session for a read-only queue probe), so the bundle transport could 
 The host's repository and images are therefore both behind `f9d5394`; bringing them forward is a
 deployment act that needs the owner's approval (`.clinerules` §14.3) and the host to be reachable.
 
+---
+
+## §70 — P-DRS-1…P-DRS-3 decided: a doctor's directory is now an administrator's setting, and the other two answers change no code — 2026-12-02
+
+**What the owner decided.** All three questions the DR-SCOPE-01 report (§7) raised and deliberately left
+open. **P-DRS-1 APPROVED** — a doctor sees only patients with appointments assigned to their own doctor
+identity; no organization-wide patient directory and **no `patient.create`**. **P-DRS-2 APPROVED** —
+Management Reports stay, limited to the authenticated doctor's own figures, with the same restriction on
+the CSV export and on a direct API request. **P-DRS-3 APPROVED, admin-configurable** — an authorized
+administrator chooses `own_profile_only` (**the default**, including for every existing organization) or
+`branch_directory_read_only`, enforced by the backend on the directory list, detail and search; the branch
+mode never reaches another branch or organization, the access is read-only, and sensitive fields are not
+exposed. Recorded verbatim in `docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md`.
+
+**What the decisions required of the code.** Two of the three needed **nothing**: the appointment-linked
+patient scope and the own-scoped BR §43 reports were implemented in §69. The tracing behind this section
+re-confirmed both against the tree rather than against the earlier report — the patient scope is
+`patient._scope_patients` on the list and detail routes, the report scope is `doctor_scope` /
+`_narrow_doctor` / `_utilisation` inside the single `_build_report`, and `GET /operational.csv` calls that
+same builder. The product has **no** patient-history route and **no** patient export, so "apply it to
+history and exports" is satisfied by the routes that exist — checked, not assumed.
+
+**What was implemented (P-DRS-3).** Seven backend and five frontend touch points, no migration:
+
+| Layer | File | What it does |
+|---|---|---|
+| Policy | `backend/common/doctor_directory.py` (new) | Two modes, the default, corrupt-block normalisation, merge/validate, entry redaction; no session, no model |
+| HTTP | `backend/organization/doctor_directory_config.py` (new) | `GET` for any member, `PUT` for `org.manage`; audited before/after; no-op saves write nothing; foreign org `404`; unknown mode `422` |
+| Wiring | `backend/organization/main.py` | Router included with the sibling configuration surfaces |
+| Scope | `backend/doctor/directory.py` (new) | Three-state scope (`None` / `[]` / `[ids]`), branch from the token, org-filtered joins |
+| Enforcement | `backend/doctor/main.py`, `backend/doctor/profile.py` | List/search/detail through the scope; `scoped_doctor` covers the photo, speciality and branch reads |
+| Client | `frontend/lib/doctors/directory-visibility.js` (new) | Reading the answer, changed-field-only save, who may change it, clinical banners, withheld-number rendering |
+| Screens | `frontend/pages/doctor-directory-settings.js` (new), `frontend/components/AppShell.js`, `frontend/pages/doctors.js`, `frontend/lib/i18n.js` | The setting (`org.manage`), the mode notice on the directory, 20 strings in both languages |
+
+**Storage decision (the decision's own instruction §1–§3).** The existing `organizations.config` JSON —
+the same block mechanism `notification_config`, `queue_config` and `appointment_config` use. No new table,
+no new settings subsystem, **no migration**, so the "prepare a migration and do not apply it" branch was
+never reached.
+
+**What was executed (real results).**
+
+| Run | Command | Result |
+|---|---|---|
+| New backend module | `pytest tests/test_doctor_directory_scope.py` | **28 passed** |
+| DR-SCOPE-01 module, unchanged | `pytest tests/test_doctor_scope_isolation.py` | **38 passed** |
+| Both together | one run | **66 passed** |
+| New frontend module | `node --test tests/doctor-directory-visibility.test.mjs` | **16 passed** |
+| Frontend suite | `node --test tests/*.test.mjs` | **752 tests, 750 pass, 0 fail, 2 pre-existing skips** |
+| Frontend build | `npm run build` | **exit 0** |
+| Backend collection | `pytest tests --collect-only` | **1,258 collected, 0 errors** |
+| Backend DB-free subset | `pytest tests/test_collection_purity.py tests/test_denial_audit_contract.py tests/test_report_export.py` | **64 passed** |
+
+The new backend module asserts, per mode: the default for an organization with no stored setting; both
+modes; the branch directory excluding another branch and another tenant; a `404` byte-identical to an
+unknown id; the assistant scope unchanged in both modes; the front desk and both administrator roles
+keeping the full directory with numbers visible; only `org.manage` able to change the setting (`403` for
+doctor, assistant, branch administrator and receptionist); an unknown mode `422` and not stored; a no-op
+save writing no audit row; a cross-tenant read and write both `404`; the read-only guarantee (`PATCH`/`POST`
+on a doctor `403`, nothing renamed); the directory mode **not** widening the patient or report scope; and
+six malformed configuration shapes reading as the default. It uses a disposable **SQLite** file with real
+JWTs, so `amsdp`, `amsdp_demo` and `amsdp_test` are never opened (`.clinerules` §13.5).
+
+**What was not executed.** Every PostgreSQL-backed module (they purge rows and no dedicated test database
+exists) — **unexecuted**, not passing. The live stack was not deployed, restarted or browser-verified.
+
+**Legitimate behaviour, not defects.** An assistant's directory remains the doctor(s) they are assigned
+to, in both modes — the Product Owner required it unchanged. A branch administrator cannot change this
+setting: it is organization-wide, stored on `organizations.config`, so it takes the organization-wide
+capability `org.manage`, exactly like `notification-config` and `walk-in-config`.
+
+**Open, unchanged.** **DV-6**, **P10**, **D-8**. Deployment remains a separate approval (`.clinerules`
+§14.3), and the host still runs images older than §69. **Nothing is ACCEPTED; VERIFIED is not claimed.**
+
+**Where it is recorded.** Decisions:
+`docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md`. Report §10:
+`docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`. Roadmap Appendix K. Docs Index
+**Revision 112**.
+

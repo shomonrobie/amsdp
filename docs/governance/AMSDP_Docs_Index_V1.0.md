@@ -1285,7 +1285,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_M2_Security_Implementation_Report.md` | 6,390 | Any auth/RBAC/tenancy change; any security claim in a report | — |
-| `AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` | 23,210 | Any change to the `doctor`/`assistant` role, doctor-assignment scope, patient/appointment/dashboard/report reads, or the queue page's doctor defaults and audio control; the record of the DR-SCOPE-01 work package (P-DRS-1…3 open) | — |
+| `AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` | 29,802 | Any change to the `doctor`/`assistant` role, doctor-assignment scope, patient/appointment/dashboard/report reads, doctor-directory visibility, or the queue page's doctor defaults and audio control; the record of the DR-SCOPE-01 work package (**§10** applies the 2026-12-02 decisions P-DRS-1…3) | — |
 
 ---
 
@@ -1296,6 +1296,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_Q1_Q6_V1.0.md` | 9,599 | You need the authority behind the platform-administration boundary, denial auditing, the notification-worker acceptance, the limitations-report correction, the CI pipeline, or the handling of owner-controlled documents | — |
 | `AMSDP_MP-23_Operational_Reports_Decision_Brief_V1.0.md` | 6,437 | Before answering MP-23, or when asking why BR §43 was not implemented without a decision. Options A/B/C with scope, dependencies, effect on **M-7** and risks. **Answered 2026-11-26 — Option A** | — |
 | `AMSDP_Owner_Decisions_26_November_2026_V1.0.md` | 11,482 | Before touching operational reporting (MP-23), the voice-pack admin UI (MP-04) or browser-based voice-pack upload (MP-47): it records **MP-23 Option A**, **MP-04 Option B**, the PO-05 supersession **for MP-04 only**, the two definitions adopted for "queue activity" and "utilisation", what each decision does **not** authorise, plus **§5** status cross-reference and **§7 = PO-D1 Option C** (browser upload is its own package, MP-47) | — |
+| `AMSDP_Owner_Decisions_2_December_2026_V1.0.md` | 9,322 | **Before changing anything about what a doctor may see** — the authority for **P-DRS-1** (appointment-linked patient scope only; no `patient.create`), **P-DRS-2** (Management Reports kept, own figures only, export included) and **P-DRS-3** (doctor directory is administrator-configurable: `own_profile_only` default, `branch_directory_read_only` opt-in, enforced server-side, read-only, no sensitive fields). States what each decision settles and does **not** authorise, where the setting is stored (existing `organizations.config`, no migration), and the evidence levels reached | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 30,523 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **§14 records the Product Owner's approval in principle (2026-12-01), the ten conditions and their status**, and **§15** the CI run that verified the behavioural half; **§16** records the 2026-12-02 acceptance and the application to `amsdp`. The code is implemented, 17 contract and 6 behavioural tests pass, the migration is **VERIFIED · ACCEPTED · APPLIED** (`c9a2f4b8d1e7`, live), and **O-MP33-7 is closed** — MP-33 stays open only for the owner's acceptance | — |
 
 
@@ -5859,4 +5860,48 @@ own-scoped reporting is what is implemented), **P-DRS-3** (own doctor record onl
 directory). Carried over: **DV-6** (two "Uttara Branch" rows), **P10** (the owner's browser walk-through —
 now including the checks listed in the report's §8), **D-8** (a restore, only if ever wanted). Nothing is
 ACCEPTED. No file was moved, renamed or deleted.
+
+### Revision 112 — 2026-12-02 (P-DRS-1…3 decided: the doctor directory becomes a setting, the other two answers change no code)
+
+**What happened.** The Product Owner answered all three questions Revision 111 left open. **P-DRS-1
+APPROVED** — a doctor keeps the appointment-linked patient scope and gains nothing: no organization-wide
+patient directory, **no `patient.create`**. **P-DRS-2 APPROVED** — Management Reports stay available to a
+doctor, limited to that doctor's own figures, with the same restriction on the CSV export and on a direct
+API request. **P-DRS-3 APPROVED, administrator-configurable** — `own_profile_only` (**the default**,
+including for every existing organization) or `branch_directory_read_only`, enforced by the backend on the
+directory list, detail and search, read-only, with no colleague's personal mobile number exposed.
+
+**What changed in the tree.** Only P-DRS-3 needed code. Three new backend modules
+(`common/doctor_directory.py` — the policy, no session; `organization/doctor_directory_config.py` — the
+`GET|PUT` surface; `doctor/directory.py` — the three-state scope), two changed backend files
+(`doctor/main.py` list/detail, `doctor/profile.py`'s `scoped_doctor`, which also closes the photo,
+speciality and branch reads), and on the interface one new `lib/` module
+(`lib/doctors/directory-visibility.js`), one new screen (`pages/doctor-directory-settings.js`, nav on
+`org.manage`), a mode notice and an honest `ddMobileHidden` placeholder on the doctors page, and 20 new
+strings in both languages. **Storage is the existing `organizations.config` JSON** — no new table, no new
+settings subsystem, **no migration**. `common/permissions.py` is untouched; the assistant's scope and every
+administrative role's directory are unchanged. P-DRS-1 and P-DRS-2 were re-confirmed **against the tree**
+(patient scope in `patient._scope_patients`; report scope in the single `_build_report`, which the CSV route
+also calls) rather than taken from the earlier report; the product has no patient-history route and no
+patient export, which was checked rather than assumed.
+
+**Evidence.** `pytest tests/test_doctor_directory_scope.py` → **28 passed** (disposable SQLite, real JWTs;
+no real database opened); `pytest tests/test_doctor_scope_isolation.py` → **38 passed**; both together
+**66 passed**; `node --test tests/doctor-directory-visibility.test.mjs` → **16 passed**; the whole frontend
+suite → **752 tests, 750 pass, 0 fail, 2 pre-existing skips**; `npm run build` → **exit 0**, with
+`/doctor-directory-settings` in the route manifest; `pytest tests --collect-only` → **1,258 collected, 0
+errors**; the DB-free backend subset → **64 passed**. The PostgreSQL-backed modules remain **unexecuted**
+(they purge rows; no dedicated test database — `.clinerules` §13.5). Nothing was deployed, restarted or
+browser-verified: **VERIFIED is not claimed**, and **nothing is ACCEPTED**.
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to a decision record:
+`decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md` (9,322 B). Its row is added to the `decisions/`
+table above. The DR-SCOPE-01 report gains **§10** (applying the three answers) and a note under §7
+recording that the questions are answered; its earlier text is preserved. The roadmap gains **Appendix K /
+Amendment A-8**; the register gains **§70**. No file was moved, renamed or deleted, and no historical
+version was rewritten.
+
+**Open.** **DV-6** (two "Uttara Branch" rows), **P10** (the owner's browser walk-through), **D-8** (a
+restore), and the deployment in the report §8 — the host still runs images older than the DR-SCOPE-01
+correction, and bringing them forward needs the owner's approval (`.clinerules` §14.3).
 

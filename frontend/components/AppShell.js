@@ -36,6 +36,11 @@ const NAV = [
   // registers doctors (`doctor.manage`, which the GET requires); only a platform
   // administrator may change it, which the screen states and the PATCH enforces.
   { href: '/doctor-mobile-policy', perms: ['doctor.manage', 'org.manage'], key: 'doctorMobilePolicy' },
+  // P-DRS-3 (owner decision, 2026-12-02) — what a signed-in doctor sees in the
+  // doctor directory: their own profile (default) or their own branch, read-only.
+  // Organization-wide, so it sits with the other `org.manage` settings; the
+  // route enforces the same capability, and the doctor service enforces the mode.
+  { href: '/doctor-directory-settings', perms: ['org.manage'], key: 'doctorDirectorySettings' },
   { href: '/reports', perms: ['appointment.read'], key: 'reports' },
   { href: '/queue-displays', perms: ['queue.display.manage'], key: 'queueDisplays' },
   { href: '/voice-packs', perms: ['org.read'], key: 'voicePacks' },

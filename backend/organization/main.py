@@ -107,6 +107,17 @@ app.include_router(doctor_name_router)
 app.include_router(doctor_name_branch_router)
 app.include_router(doctor_name_platform_router)
 
+# P-DRS-3 (2026-12-02) — the doctor directory's visibility.  An administrator
+# chooses between "own profile only" (default) and a read-only directory of the
+# doctor's own branch; the doctor service enforces the choice on list, detail and
+# search.  Reading is open to the organization's own members (the doctors screen
+# has to know the mode); writing needs `org.manage`, which no doctor holds.
+try:
+    from .doctor_directory_config import router as doctor_directory_config_router
+except ImportError:
+    from doctor_directory_config import router as doctor_directory_config_router
+app.include_router(doctor_directory_config_router)
+
 
 
 

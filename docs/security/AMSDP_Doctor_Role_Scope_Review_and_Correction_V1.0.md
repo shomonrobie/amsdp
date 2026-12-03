@@ -197,6 +197,11 @@ Recorded so they are not "fixed" twice:
 
 ## 7. Unresolved product-owner decisions
 
+> **Answered 2026-12-02 — P-DRS-1, P-DRS-2 and P-DRS-3 are all APPROVED.** The Product Owner's answers
+> are recorded in `docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md` and applied in **§10**
+> below. The text of this section is preserved exactly as written when the questions were open, because
+> it is the record of what was asked and why; it is no longer a list of open items.
+
 None of these blocks the work above — the implementation takes the reading that needs no new decision
 (BR §7.4 + §8.5, fail closed). Each is a question the owner may answer differently.
 
@@ -289,8 +294,94 @@ mean the host's working tree and images are both behind this work package. To ve
 
 ---
 
+## 10. The three decisions, answered and applied (2026-12-02)
+
+The Product Owner answered §7 in full on 2 December 2026. The record is
+`docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md`; this section states what changed in
+the tree as a result, and what did not.
+
+### 10.1 P-DRS-1 — doctor patient access: **APPROVED**, unchanged
+
+The appointment-linked scope implemented in §2 stands as the approved rule. **No code changed.** The
+decision also requires the confinement on patient lists, search, detail, history, appointment details
+and exports; the product has **no** patient-history route and **no** patient export — history is read
+through the scoped appointment routes, and the only export in the product is the BR §43 operational
+report — so the requirement is met by the routes that exist. `patient.create` was **not** granted and the
+matrix is untouched.
+
+### 10.2 P-DRS-2 — Management Reports: **APPROVED**, own figures only
+
+The page stays and the scope implemented in §3 stands. **No code changed.** BR §43 is one report with
+five dimensions (`reports._build_report`), and `GET /operational.csv` calls the same builder, so the
+export cannot carry figures the screen would not. The new test module re-proves, in both directory
+modes, that a doctor's `by_doctor` list contains only their own record and that naming a colleague is a
+`404`.
+
+### 10.3 P-DRS-3 — doctor directory: **APPROVED, admin-configurable** — implemented
+
+This is the only part of the decision that needed new code.
+
+| Layer | File | What it does |
+|---|---|---|
+| Policy (no DB) | `backend/common/doctor_directory.py` | The two modes, the default, normalisation of a corrupt block, merge/validate, and the presentation rule for a directory entry |
+| HTTP | `backend/organization/doctor_directory_config.py` | `GET` for any member, `PUT` for `org.manage`; audit with before/after; no-op saves write nothing; foreign org `404`; unknown mode `422` |
+| Scope | `backend/doctor/directory.py` | The same three-state contract as §2 (`None` / `[]` / `[ids]`), with the branch drawn from the token |
+| Enforcement | `backend/doctor/main.py`, `backend/doctor/profile.py` (`scoped_doctor`) | List, search, detail, photograph, specialities and branch reads all answer an out-of-scope doctor exactly like a missing one |
+| Client rules | `frontend/lib/doctors/directory-visibility.js` | Reading the answer, the changed-field-only save, who may change it, what a clinical role is told, how a withheld number renders |
+| Screen | `frontend/pages/doctor-directory-settings.js`, `frontend/components/AppShell.js`, `frontend/pages/doctors.js` | The setting (nav: `org.manage`), the mode notice, and `ddMobileHidden` instead of an empty cell |
+
+**Where the setting lives:** `organizations.config["doctor_directory"]` — the existing settings
+mechanism (`notification_config`, `queue_config`, `appointment_config` do the same). **No new table, no
+new settings subsystem, no migration**, so the decision's "prepare a migration but do not apply it"
+branch was never reached.
+
+**The default holds for every existing organization**, because the reader treats a missing key, an
+unknown value and a corrupt block identically — and the tests assert that for six malformed shapes plus a
+live organization row with no key.
+
+**Nothing else moved.** The assistant's assigned-doctor scope is identical in both modes; the front desk,
+branch administrators and organization administrators keep the whole tenant directory with mobile
+numbers visible; `common/permissions.py` is untouched and the permission mirror still passes its parity
+test; no capability was added or removed.
+
+**Sensitive fields.** A doctor reading a colleague sees `mobile: ""` and `mobile_visible: false`. No
+approved business rule grants a doctor another doctor's personal number, which is the condition the
+decision set, so none is exposed.
+
+### 10.4 Evidence for §10
+
+| Run | Result |
+|---|---|
+| `pytest tests/test_doctor_directory_scope.py` (new, 28 tests) | **28 passed** |
+| `pytest tests/test_doctor_scope_isolation.py` (from §5.1, unchanged) | **38 passed** |
+| Both in one run | **66 passed** |
+| `node --test tests/doctor-directory-visibility.test.mjs` (new, 16 tests) | **16 passed** |
+| `node --test tests/*.test.mjs` | **752 tests, 750 pass, 0 fail, 2 pre-existing skips** |
+| `npm run build` | **exit 0** |
+| `pytest tests --collect-only` | **1,258 collected, 0 errors** |
+| `pytest tests/test_collection_purity.py tests/test_denial_audit_contract.py tests/test_report_export.py` | **64 passed** |
+
+Both new backend modules use a disposable SQLite database and bind each service's `SessionFactory` to
+it; `amsdp`, `amsdp_demo` and `amsdp_test` are never opened. The PostgreSQL-backed modules remain
+**unexecuted**.
+
+**Levels.** P-DRS-3 is **IMPLEMENTED** and **TESTED**. **VERIFIED is not claimed** — no browser run and
+no live API call against the deployed stack. **Nothing is ACCEPTED.**
+
+### 10.5 What this does not resolve
+
+§8's deployment steps are unchanged and still gated on the owner's approval: the host must be updated,
+images rebuilt, and the walk-through performed. **DV-6**, **P10** and **D-8** are untouched.
+
+§9's *Open items* and *Acceptance* rows, and §7's option lists, record the state at the time of writing.
+§10.1–§10.3 supersede the three product questions; nothing else in §9 changed — in particular the
+acceptance position, which is still **nothing ACCEPTED**.
+
+---
+
 **Where this report lives:** `docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`
 (`.clinerules` §11 — an auth/RBAC/tenancy change belongs in `docs/security/`). Registered in
-`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §69 and
-`docs/governance/AMSDP_Docs_Index_V1.0.md` Revision 111.
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §69 (the correction) and **§70** (the decisions
+and P-DRS-3), and `docs/governance/AMSDP_Docs_Index_V1.0.md` Revisions 111 and **112**. The decisions
+themselves are recorded in `docs/decisions/AMSDP_Owner_Decisions_2_December_2026_V1.0.md`.
 
