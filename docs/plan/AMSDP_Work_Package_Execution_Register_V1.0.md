@@ -5136,3 +5136,17 @@ capability `org.manage`, exactly like `notification-config` and `walk-in-config`
 `docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`. Roadmap Appendix K. Docs Index
 **Revision 112**.
 
+**Publication (recorded after the fact, `.clinerules` §14.1 step 9).** One commit, pushed to
+`origin/hackathon-mvp` and verified by `git rev-parse HEAD` matching `git ls-remote origin
+hackathon-mvp`:
+
+* **`7835150`** — `feat(security): make the doctor directory an administrator setting (P-DRS-3)` —
+  18 files, +2,206 / −12: 3 new backend modules and 1 new backend test module, 2 modified backend
+  modules, 1 new frontend `lib/` module, 1 new screen, 2 modified frontend files, 1 new frontend test
+  module, and the four documentation records above (decision record, report §10, this section, the
+  roadmap's Appendix K, the Docs Index Revision 112).
+
+The commit message states exactly what was and was not run, and names nothing as VERIFIED. **The host was
+not updated by this section:** its repository and images remain behind the DR-SCOPE-01 correction (§69),
+and bringing them forward is a deployment act that needs the owner's approval (`.clinerules` §14.3).
+
