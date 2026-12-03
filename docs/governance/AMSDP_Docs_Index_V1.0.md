@@ -1285,6 +1285,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_M2_Security_Implementation_Report.md` | 6,390 | Any auth/RBAC/tenancy change; any security claim in a report | — |
+| `AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` | 23,210 | Any change to the `doctor`/`assistant` role, doctor-assignment scope, patient/appointment/dashboard/report reads, or the queue page's doctor defaults and audio control; the record of the DR-SCOPE-01 work package (P-DRS-1…3 open) | — |
 
 ---
 
@@ -5816,3 +5817,46 @@ deleted; V1.0 remains untouched as history.
 
 **Open.** **P10** the owner's browser walk-through; **DV-6** the duplicate "Uttara Branch"; **D-8** a
 restore, only if ever wanted. Nothing is ACCEPTED. No file was moved, renamed or deleted.
+
+---
+
+### Revision 111 — 2026-12-03 (the doctor role's scope is enforced on reads; one new security report)
+
+**What happened.** The Product Owner reviewed the `doctor` role in a live browser
+(`dr_anwar` / `demo-dr-004`) and reported eight behaviours, on top of an earlier finding that the same
+account could open another doctor's appointment. Tracing showed one cause behind most of them: the
+doctor-assignment scope required by BR §8.5 was enforced on every **write** path and on no **read**
+path — appointments (grid, list, match index, detail, attendance), the dashboard, both BR §43 report
+routes, the doctor directory and the patient directory. Two further defects were found while tracing:
+`/api/v1/dashboard/audit` required no `audit.read`, and `/dashboard/today|period` answered the whole
+organization to a branch-scoped caller that omitted `branch_id`.
+
+**What changed in the tree.** Three shared scope helpers (`AuthContext.doctor_scope`,
+`appt_filters.apply_doctor_scope`, `patient._scope_patients`) applied by sixteen backend touch points;
+the patient list also gained server-side `sort`/`order`/`name`/`mobile` and `pages`; the queue payload
+gained `facility_today`. On the interface: the queue opens on the caller's own doctor for the facility's
+day with a scoped picker and an explanatory empty state, the audio activation control is always present
+with a clear state (`অডিও চালু করুন`), the patients table pages/sorts/filters through the API only,
+branch creation asks for `branch.manage`, the `Branches` menu no longer reaches a doctor through
+`queue.view`, and recent activity renders only for `audit.read` holders. **No capability was added,
+removed or granted** — `common/permissions.py` is untouched and the frontend mirror still passes its
+parity test.
+
+**Evidence.** `pytest tests/test_doctor_scope_isolation.py` → **38 passed** (scratch SQLite; no real
+database opened); frontend `node --test` → **736 tests, 734 pass, 0 fail, 2 pre-existing skips**;
+`npm run build` → **exit 0**; `pytest tests --collect-only` → **1,232 collected, 0 errors**; the
+DB-free backend subset → **64 passed**. PostgreSQL-backed modules are **unexecuted** (they purge
+rows and no dedicated test database exists — `.clinerules` §13.5). The live stack was not deployed,
+restarted or browser-verified: **VERIFIED is not claimed**.
+
+**One new document**, in the subject folder `.clinerules` §11 assigns to an auth/RBAC change:
+`security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md` (23,210 B). Its row is added to the
+`security/` table above. No document was created elsewhere, moved, renamed or deleted.
+
+**Open.** **P-DRS-1** (may a doctor see the organization-wide patient directory — i.e. does a
+doctor-alone workflow need `patient.create`?), **P-DRS-2** (should a doctor have reports at all, given
+own-scoped reporting is what is implemented), **P-DRS-3** (own doctor record only, or a read-only branch
+directory). Carried over: **DV-6** (two "Uttara Branch" rows), **P10** (the owner's browser walk-through —
+now including the checks listed in the report's §8), **D-8** (a restore, only if ever wanted). Nothing is
+ACCEPTED. No file was moved, renamed or deleted.
+

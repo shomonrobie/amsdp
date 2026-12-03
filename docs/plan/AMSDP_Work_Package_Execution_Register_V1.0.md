@@ -4973,3 +4973,75 @@ the sheet's own §2 records why (V1.0 printed five passwords and they are now de
 not blocked by it: one documented command prints the value on the host. Docs Index **Revision 110**
 records the act and the row's size was corrected from `10,401 B / 136 lines` to `12,402 B / 201 lines`.
 Nothing was ACCEPTED; **P10** and **DV-6** remain open.
+
+---
+
+## §69 — DR-SCOPE-01: the doctor role's scope is enforced on reads, and the interface stops offering what the server refuses — 2026-12-03
+
+**What the owner asked for.** A live review of the `doctor` role (`dr_anwar` / `demo-dr-004`) with eight
+observations — patients beyond his own, doctors from several branches, an empty queue, a patient table with
+no paging, a branch-creation form, no audio activation control, access to the BR §43 reports, and a
+dashboard showing every doctor — plus the earlier finding that he could open Dr Mizanur Rahman's
+appointment. The instruction was explicit: trace before changing, enforce the scope **server-side**, do not
+treat hidden UI as authorization, do not invent a new patient relationship model, do not fabricate queue
+rows, and do not mark anything ACCEPTED.
+
+**What the tracing found.** The doctor-assignment scope (`can_access_doctor`, BR §8.5) was enforced on
+every **write** path and on **no** read path. One missing predicate produced observations 1, 2, 7 and 8;
+`GET /api/v1/appointments/{id}` was the leak behind the earlier appointment finding. Two further defects
+were found while tracing: `/api/v1/dashboard/audit` required no `audit.read` at all (any signed-in user
+could read the organization's audit trail), and `/dashboard/today|period` answered the whole organization to
+a branch-scoped caller who omitted `branch_id`.
+
+**What was implemented** (16 backend touch points, 8 frontend; full table in the report §3): three shared
+scope helpers (`AuthContext.doctor_scope`, `appt_filters.apply_doctor_scope`,
+`patient._scope_patients`), applied by the appointment grid/list/match-index/detail/attendance and the
+appointment write helper; the dashboard's two aggregate routes and its audit read; both report routes
+(appointments, queue activity, utilisation); the doctor directory; the patient list and detail, which also
+gained server-side `sort`/`order`/`name`/`mobile` and `pages`; the queue payload's `facility_today`. On the
+interface: the queue opens on the caller's own doctor for the facility's day with a scoped picker and an
+explanatory empty state, the audio control is always present with an honest state (`অডিও চালু করুন`), the
+patients table pages/sorts/filters through the API only, branch creation asks for `branch.manage`, the
+`Branches` menu no longer reaches a doctor through `queue.view`, and recent activity renders only for
+`audit.read` holders. **No capability was added, removed or granted**; `common/permissions.py` is untouched.
+
+**What was executed (real results).**
+
+| Run | Command | Result |
+|---|---|---|
+| New backend module | `pytest backend/tests/test_doctor_scope_isolation.py` | **38 passed** |
+| Frontend suite | `node --test tests/*.test.mjs` | **736 tests, 734 pass, 0 fail, 2 pre-existing skips** |
+| Frontend build | `npm run build` | **exit 0** |
+| Backend collection | `pytest backend/tests --collect-only` | **1,232 tests collected, 0 errors** |
+| Backend DB-free subset | `pytest tests/test_collection_purity.py tests/test_denial_audit_contract.py tests/test_report_export.py` | **64 passed** |
+
+The new backend module needs no test-database approval: it builds a disposable **SQLite** file from the
+product metadata and binds each service's `SessionFactory` to it, so `amsdp`, `amsdp_demo` and `amsdp_test`
+are never opened (`.clinerules` §13.5). One test deliberately asserts that the *pre-fix* query returns the
+other doctor's appointment from the same fixture, so the isolation proofs cannot pass vacuously.
+
+**What was not executed.** Every PostgreSQL-backed module (appointment list, check-in permissions,
+operational reports, queue, dashboard, …): they purge business rows, the safety harness refused a mixed
+selection with the correct `AMSDP_TEST_MODE` error, and no dedicated test database exists. They are
+**unexecuted**, not passing. The live Ubuntu stack was **not** deployed, restarted or browser-verified —
+the containers still run the images built from `f50e48d`.
+
+**Legitimate behaviour (not defects).** The organization-wide patient directory for staff roles (BR §6);
+reports being reachable (BR §43 + the matrix) — the *scope* was the defect; the server already refusing
+branch creation to a doctor; and the empty queue, which is largely the demo data: `demo-dr-004` has no
+queue entry on 2026-12-03, only three `completed` rows on 2026-12-02, while the live board runs on
+dr-002/003/008/010/014. **No row was created, moved or edited.**
+
+**Open, for the owner.** **P-DRS-1** (may a doctor see the organization-wide patient directory — i.e. does
+a doctor working alone need `patient.create`?), **P-DRS-2** (should a doctor have reports at all, given
+own-scoped is implemented), **P-DRS-3** (own doctor record only, or a read-only branch directory). Carried
+over unchanged: **DV-6** (two "Uttara Branch" rows), **P10** (the owner's browser click-through), **D-8** (a
+restore). **Nothing is ACCEPTED.**
+
+**Deployment is a separate approval.** Rebuilding images and recreating containers is outside the commit/push
+authority (`.clinerules` §14.3) and was not attempted; the report's §8 lists the exact browser checks,
+including the expectation that `dr_anwar`'s queue board is legitimately empty on the current demo data.
+
+**Where it is recorded.** Report:
+`docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`. Docs Index **Revision 111**.
+
