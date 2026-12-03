@@ -5,8 +5,8 @@ import { LoadingState, EmptyState, ErrorAlert, RequireLogin } from '../component
 import { getUser, apiFetch, getActiveBranch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
-  activityQuery, activityRows, dashboardQuery, perDoctorRows, quickActionsFor,
-  selectableBranches,
+  activityQuery, activityRows, dashboardQuery, perDoctorRows, queueFigures,
+  quickActionsFor, selectableBranches,
 } from '../lib/dashboard';
 
 // MP-22: the dashboard is the screen an operator lands on, so it carries the
@@ -19,11 +19,16 @@ import {
 // to the organization's own today, not the server's UTC date.
 //
 // Q-2 (approved 2026-11-25): the tiles answer two different questions and must
-// not be aliased. **Waiting** is `queue_length` — live queue entries for the day,
-// the same population the public board shows, so an appointment-less walk-in
-// counts. **In queue** is `in_queue` — appointment *records* whose status is
-// IN_QUEUE, a booking-state tally that the queue panel shows separately under its
-// own label. The two differ by exactly the walk-ins.
+// not be aliased. **In queue** is `in_queue` — appointment *records* whose status
+// is IN_QUEUE, a booking-state tally. The two differ by exactly the walk-ins.
+//
+// DR-SCOPE-02 (2026-12-03): Q-2 then had **Waiting** read `queue_length`, which is
+// every live entry — waiting, called, in consultation and skipped. Live
+// verification showed "2 waiting" beside a queue page listing one waiting and one
+// called entry. Waiting now reads `queue.waiting` (status `waiting` only); called
+// and in-consultation are published by name in the queue panel, and the live total
+// is labelled *active*, not *waiting*. `lib/dashboard.js::queueFigures` holds the
+// reading and its reasoning; this page only renders it.
 export default function Dashboard() {
   const user = getUser();
   const activeBranch = getActiveBranch();
@@ -63,10 +68,11 @@ export default function Dashboard() {
       .catch(() => setActivity([]));
   }, [user && user.user_id, branchId, mayReadAudit]);
 
+  const queue = queueFigures(today);
   const cards = today ? [
     { label: t('booked'), value: today.scheduled || 0 },
     { label: t('checkedIn'), value: today.checked_in || 0 },
-    { label: t('waiting'), value: today.queue_length || 0 },
+    { label: t('waiting'), value: queue.waiting },
     { label: t('completedT'), value: today.completed || 0 },
     { label: t('cancelledT'), value: today.cancelled || 0 },
     { label: t('noShow'), value: today.no_show || 0 },
@@ -114,11 +120,19 @@ export default function Dashboard() {
 
             <section className="card" style={{ marginTop: 16 }}>
               <h2 style={{ fontSize: '1rem' }}>{t('queueToday')}</h2>
+              {/* DR-SCOPE-02: every queue status by name, from one server-side
+                  breakdown. "Waiting" is the waiting status only; the live total
+                  is labelled active, so neither figure stands in for another. */}
               <p role="status">
-                {t('waitingNow')}: {today.queue_length == null ? 0 : today.queue_length}
+                {t('waitingKey')}: {queue.waiting}
+                {' · '}{t('calledKey')}: {queue.called}
+                {' · '}{t('inConsultationKey')}: {queue.inConsultation}
+                {queue.skipped > 0 ? ' · ' + t('skippedKey') + ': ' + queue.skipped : ''}
+                {' · '}{t('queueActive')}: {queue.active}
                 {' · '}{t('inQueueRecords')}: {today.in_queue == null ? 0 : today.in_queue}
                 {' · '}{t('walkIns')}: {today.walk_ins || 0}
               </p>
+              <p style={{ fontSize: '0.78rem', color: '#666' }}>{t('queueCountsHint')}</p>
               {/* DR-SCOPE-01: the roster is the *server's* scoped answer.  For a
                   doctor it holds their own row only (BR §7.4), so the panel can no
                   longer imply it is showing every doctor's bookings. */}

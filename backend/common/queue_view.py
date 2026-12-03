@@ -26,6 +26,39 @@ ACTIVE_QUEUE_STATUSES = ("waiting", "called", "in_consultation", "skipped")
 #: Statuses that still count towards "people waiting" on a board.
 WAITING_QUEUE_STATUSES = ("waiting", "called", "skipped")
 
+#: Every status a queue entry can hold, in lifecycle order.  DR-SCOPE-02: the
+#: dashboard and the queue page must report the *same* breakdown, so the list and
+#: the counting live here rather than in each route.
+ALL_QUEUE_STATUSES = ("waiting", "called", "in_consultation", "skipped",
+                      "completed", "cancelled", "no_show")
+
+
+def status_counts(entries) -> dict:
+    """``{status: count}`` for a page of queue entries — every status present.
+
+    DR-SCOPE-02.  The live finding: the dashboard tile labelled *Waiting* showed
+    ``queue_length`` (every live entry, including ``called`` and
+    ``in_consultation``), while the queue page showed the entries themselves — so
+    "2 waiting" beside one waiting and one called row read as a contradiction.
+    Nothing was miscounted; the figure was *named* for one status and computed
+    from four.
+
+    This helper answers the question the name asks: how many entries are in each
+    status.  ``active`` is the sum of :data:`ACTIVE_QUEUE_STATUSES`, which is the
+    population a waiting-room board publishes — a different figure from
+    ``waiting``, and both are now reported instead of one standing in for both.
+
+    Statuses absent from *entries* are present with ``0``, so a client never has
+    to decide whether a missing key means "none" or "not counted".
+    """
+    counts = {status: 0 for status in ALL_QUEUE_STATUSES}
+    for entry in (entries or ()):
+        status = getattr(entry, "status", None)
+        if status in counts:
+            counts[status] += 1
+    counts["active"] = sum(counts[status] for status in ACTIVE_QUEUE_STATUSES)
+    return counts
+
 #: The order in which a live entry is chosen as "currently serving".
 SERVING_PRIORITY = ("in_consultation", "called")
 

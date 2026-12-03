@@ -113,6 +113,45 @@ export function activityRows(events) {
   return (Array.isArray(events) ? events : []).map(activityRow);
 }
 
+/**
+ * The queue figures the dashboard displays (DR-SCOPE-02).
+ *
+ * Q-2 established that the dashboard answers two different questions — live queue
+ * entries and appointment records in `IN_QUEUE` — and that neither may stand in
+ * for the other.  The live finding on 2026-12-03 was the same mistake one level
+ * down: the tile labelled **Waiting** read `queue_length`, which is *every* live
+ * entry (waiting, called, in consultation, skipped), so one waiting and one called
+ * entry displayed as "2 waiting" beside a queue page that showed them by name.
+ *
+ * `today.queue` is now a per-status breakdown computed server-side
+ * (`common.queue_view.status_counts`), and this function is the client's reading
+ * of it:
+ *
+ *  * `waiting` — status `waiting` only.  The only figure labelled "Waiting";
+ *  * `called`, `inConsultation`, `skipped` — shown by name, never merged;
+ *  * `active` — the four above: the board's population, labelled as such;
+ *  * `completed` — consultations finished today (never part of `active`).
+ *
+ * A payload without the breakdown (an older backend) falls back to
+ * `queue_length` for `active` and reports `waiting` as unknown-by-zero rather than
+ * re-labelling the active total — showing a number under a name it does not have
+ * is the defect, so the honest answer is zero until the server says otherwise.
+ */
+export function queueFigures(today) {
+  const q = (today && today.queue) || null;
+  const count = (key) => Math.max(0, Number(q && q[key]) || 0);
+  const waiting = count('waiting');
+  const called = count('called');
+  const inConsultation = count('in_consultation');
+  const skipped = count('skipped');
+  const completed = count('completed');
+  const active = q ? (Number.isFinite(Number(q.active))
+    ? Math.max(0, Number(q.active))
+    : waiting + called + inConsultation + skipped)
+    : Math.max(0, Number(today && today.queue_length) || 0);
+  return { waiting, called, inConsultation, skipped, completed, active };
+}
+
 /** A doctor's share of the day, for the queue panel. */
 export function perDoctorRows(today, doctorNames) {
   const rows = (today && Array.isArray(today.per_doctor)) ? today.per_doctor : [];

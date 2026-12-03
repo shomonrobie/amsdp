@@ -16,6 +16,24 @@ both counts and they are not interchangeable:
 The two therefore differ by exactly the appointment-less walk-ins, which is why
 the dashboard shows *both*, each with its own label (Product Owner decision Q-2,
 25 November 2026).  Do not alias one to the other.
+
+**DR-SCOPE-02 — "Waiting" means waiting.**  Live verification on 2026-12-03 found
+the tile labelled *Waiting* reading 2 while the queue page showed one ``waiting``
+and one ``called`` entry.  The count was not wrong: ``queue_length`` is every live
+entry, and the label named only one of them.  The payload now carries
+``queue`` — one count per queue status, produced by
+:func:`common.queue_view.status_counts` — so:
+
+* ``queue.waiting`` is the only figure labelled **Waiting**;
+* ``queue.called``, ``queue.in_consultation`` and ``queue.skipped`` are published
+  beside it, by name;
+* ``queue.active`` is ``queue_length`` — the board's population — and is labelled
+  as such, never as "waiting";
+* ``checked_in`` remains an **appointment** count (status ``CHECKED_IN``): present
+  in the facility but not yet in the queue.  It is not a queue figure.
+
+A completed consultation leaves the queue (``completed``) and is never counted in
+``queue.active`` or ``queue.waiting``.
 """
 
 from fastapi import APIRouter, HTTPException, Query, Depends
@@ -26,6 +44,11 @@ from common.database import SessionFactory
 from common.models import Appointment, QueueEntry, AuditEvent
 from common.auth import (AuthContext, get_current_user, require_branch_access,
                          require_permission)
+# DR-SCOPE-02 — one queue definition, shared with the queue page.  The status
+# list and the counting previously lived here *and* in ``queuing/main.py``, which
+# is how the dashboard could label four statuses "Waiting" while the queue page
+# showed the four rows by name.
+from common.queue_view import ACTIVE_QUEUE_STATUSES, status_counts
 from common.timeutil import operational_today
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
@@ -34,7 +57,9 @@ router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 #: ``queue_length``: waiting, called, in consultation, and skipped-but-present.
 #: A completed or cancelled entry has left the queue and is excluded.  ``skipped``
 #: stays in because the patient is still in the room awaiting a decision (Q-2).
-QUEUE_ACTIVE = ["waiting", "called", "in_consultation", "skipped"]
+#: DR-SCOPE-02: the list now comes from ``common.queue_view`` rather than being
+#: retyped here, so the queue page and this module cannot drift apart.
+QUEUE_ACTIVE = list(ACTIVE_QUEUE_STATUSES)
 
 
 def _scoped_branch(auth: AuthContext, branch_id: str) -> str:
@@ -139,11 +164,23 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
 
         qq = session.query(QueueEntry).filter(
             QueueEntry.organization_id == auth.organization_id,
-            QueueEntry.date == today,
-            QueueEntry.status.in_(QUEUE_ACTIVE))
+            QueueEntry.date == today)
         if doctor_ids: qq = qq.filter(QueueEntry.doctor_id.in_(doctor_ids))
         if scoped_branch: qq = qq.filter(QueueEntry.branch_id == scoped_branch)
-        queue_length = qq.count()
+        # DR-SCOPE-02: read the day's entries once and count them by status, with
+        # the same helper the queue page uses (``common.queue_view``).  The figures
+        # the screens publish are therefore the *same numbers*, not two queries that
+        # happen to agree today:
+        #   queue.waiting           entries in status ``waiting`` only
+        #   queue.called            entries in status ``called``
+        #   queue.in_consultation   entries being seen
+        #   queue.skipped           present, awaiting a recovery decision
+        #   queue.active            the four above — the board's population
+        #   queue.completed         consultations finished today
+        # ``queue_length`` keeps its Q-2 meaning (the active population) for
+        # existing clients, but it is no longer the figure shown as "Waiting".
+        queue_counts = status_counts(qq.all())
+        queue_length = queue_counts["active"]
 
         # Per-doctor rows come from the same scoped population, so a doctor's
         # roster can only ever list the doctors that doctor may read (themselves).
@@ -168,6 +205,8 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
             "completed": counts["completed"], "cancelled": counts["cancelled"],
             "no_show": counts["no_show"], "rescheduled": counts["rescheduled"],
             "walk_ins": walk_ins, "queue_length": queue_length, "total": len(rows),
+            # DR-SCOPE-02: the per-status breakdown the queue page also publishes.
+            "queue": queue_counts,
             "per_doctor": [{"doctor_id": d, "count": c} for d, c in doc_rows],
         }
     finally:

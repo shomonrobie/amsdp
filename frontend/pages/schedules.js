@@ -45,6 +45,12 @@ export default function Schedules() {
   const orgId = user.organization_id;
   const locale = getLocale();
   const mayManage = can('schedule.manage');
+  // DR-SCOPE-02: the server answers only the sessions of the doctor(s) this
+  // caller is assigned to (and only their own doctors in the picker). The page
+  // does not filter for that — it cannot widen a scope it never receives — but it
+  // says whose list this is, so a doctor reading it is not left wondering whether
+  // colleagues are missing by accident.
+  const scopedToSelf = ['doctor', 'assistant'].includes(String(user.role || ''));
 
   const [branches, setBranches] = React.useState([]);
   const [branchId, setBranchId] = React.useState('');
@@ -251,6 +257,7 @@ export default function Schedules() {
 
           {err && <div className="error" role="alert">{err}</div>}
           {notice && <div className="success" role="status">{notice}</div>}
+          {scopedToSelf && <p className="org-ctx" data-testid="schedules-scope">{t('schedulesOwnOnly')}</p>}
           {!mayManage && <p className="muted">{t('manageOnly')}</p>}
 
           {loading ? (

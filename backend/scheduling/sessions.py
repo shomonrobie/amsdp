@@ -58,6 +58,58 @@ SESSION_STATUSES = ("active", "inactive")
 
 
 # ---------------------------------------------------------------------------
+# Doctor scope (DR-SCOPE-02)
+# ---------------------------------------------------------------------------
+
+#: Why this exists.  DR-SCOPE-01 confined a doctor's *appointment*, *patient*,
+#: *queue* and *dashboard* reads to their own record, but the schedules service was
+#: left on branch scope alone — so a doctor holding ``schedule.read`` could list
+#: every doctor's sessions in their branch and open any schedule by id.  BR §7.4
+#: names "their own schedule" explicitly.  The three-state rule is the same one
+#: ``AuthContext.doctor_scope`` documents and ``appointment.appt_filters`` applies;
+#: it is restated here because the two services do not share a module and a
+#: cross-service import would couple two deployables.
+#
+#: This is a **read** scope only.  Writing a schedule or a session still requires
+#: ``schedule.manage`` / ``schedule.*``, which a doctor does not hold.
+
+def apply_doctor_scope(query, auth: AuthContext, doctor_id: Optional[str] = None,
+                       column=None):
+    """Narrow a schedule/session query to the doctors *auth* may read.
+
+    Three states, exactly as :meth:`common.auth.AuthContext.doctor_scope`:
+
+    * ``None`` — no doctor confinement (every non-clinical role): ``doctor_id`` is
+      a plain filter;
+    * ``[]`` — a doctor/assistant with **no** active assignment: a **403**, because
+      they may read no schedule at all (fail closed, never "the whole branch");
+    * a non-empty list — the query is filtered to it, and a request-supplied id
+      outside it is a non-disclosing **404**, indistinguishable from an unknown id
+      (``.clinerules`` §3).
+    """
+    column = ScheduleSession.doctor_id if column is None else column
+    scope = auth.doctor_scope()
+    if scope is None:
+        return query.filter(column == doctor_id) if doctor_id else query
+    if not scope:
+        raise HTTPException(403, "doctor scope required")
+    if doctor_id and doctor_id not in scope:
+        raise HTTPException(404, "not found")
+    return query.filter(column.in_(scope))
+
+
+def require_doctor_scope(auth: AuthContext, doctor_id: Optional[str]) -> None:
+    """404 unless *doctor_id* is inside the caller's doctor scope.
+
+    The single-record form of :func:`apply_doctor_scope`, for the routes that load
+    one schedule, session or block by id: the answer is the same 404 an unknown id
+    gets, so a probe cannot tell "exists but not yours" from "does not exist".
+    """
+    if not auth.may_read_doctor(doctor_id):
+        raise HTTPException(404, "not found")
+
+
+# ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
 
@@ -180,12 +232,18 @@ def session_dict(row: ScheduleSession) -> dict:
 
 
 def scoped_schedule(session, auth: AuthContext, schedule_id: str) -> Schedule:
-    """The schedule row inside the caller's organization, or a 404."""
+    """The schedule row inside the caller's organization, or a 404.
+
+    DR-SCOPE-02: the doctor scope is applied here, once, so every route that loads
+    a schedule by id (sessions, blocks, availability) answers a foreign doctor's
+    schedule exactly as it answers an unknown one.
+    """
     schedule = session.query(Schedule).filter(
         Schedule.id == schedule_id,
         Schedule.organization_id == auth.organization_id).first()
     if schedule is None:
         raise HTTPException(404, "not found")
+    require_doctor_scope(auth, schedule.doctor_id)
     return schedule
 
 
@@ -195,6 +253,7 @@ def scoped_session(session, auth: AuthContext, session_id: str) -> ScheduleSessi
         ScheduleSession.organization_id == auth.organization_id).first()
     if row is None:
         raise HTTPException(404, "not found")
+    require_doctor_scope(auth, row.doctor_id)
     return row
 
 
@@ -631,15 +690,24 @@ def list_branch_sessions(
     include_retired: bool = Query(False),
     auth: AuthContext = Depends(get_current_user),
 ):
-    """Every active session in a branch — the chamber-occupancy view."""
+    """Every active session in a branch — the chamber-occupancy view.
+
+    DR-SCOPE-02: the branch is *where* the caller may read; the doctor scope is
+    *whose* sessions.  Both apply.  A doctor sees their own sessions in the branch,
+    never a colleague's, and naming a colleague's ``doctor_id`` is a 404 — the
+    live finding was Dr Anwar's schedules page listing Dr Sabrina's and Dr
+    Fatima's sessions.  The doctor-directory visibility setting does **not** widen
+    this: it governs directory listing, not schedule access, and nothing here reads
+    it.
+    """
     require_branch_access(branch_id, service=SERVICE)(auth)
     session = SessionFactory()
     try:
         query = session.query(ScheduleSession).filter(
             ScheduleSession.organization_id == auth.organization_id,
             ScheduleSession.branch_id == branch_id)
-        if doctor_id:
-            query = query.filter(ScheduleSession.doctor_id == doctor_id)
+        query = apply_doctor_scope(query, auth, doctor_id,
+                                   ScheduleSession.doctor_id)
         if not include_retired:
             query = query.filter(ScheduleSession.status == "active")
         rows = query.all()
@@ -656,7 +724,13 @@ def list_doctor_sessions(
     include_retired: bool = Query(False),
     auth: AuthContext = Depends(get_current_user),
 ):
-    """A doctor's sessions, with their chambers — the doctor screen's read."""
+    """A doctor's sessions, with their chambers — the doctor screen's read.
+
+    DR-SCOPE-02: a doctor reads their own; a colleague's id is the same
+    non-disclosing 404 an unknown id gets (checked before the lookup, so the two
+    answers cannot be told apart).
+    """
+    require_doctor_scope(auth, doctor_id)
     session = SessionFactory()
     try:
         doctor = session.query(Doctor).filter(

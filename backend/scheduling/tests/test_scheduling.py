@@ -153,11 +153,20 @@ class TestScheduleSearch:
                                 headers=headers(OTHER_ADMIN)).json()
         assert [s["id"] for s in their_list] == [theirs]
 
-    def test_doctor_role_may_read_but_not_write(self, client):
-        created = _create(client).json()["id"]
+    def test_doctor_role_may_read_their_own_but_not_write(self, client):
+        """DR-SCOPE-02: a doctor reads *their own* schedule, never a colleague's.
+
+        The fixture's doctor holds no ``staff_doctor_assignments`` row, so the
+        doctor scope is empty and the read **fails closed** with 403 — the same
+        rule the appointment reads already apply (``AuthContext.doctor_scope``:
+        ``[]`` reads nothing, rather than widening to the branch).  Before
+        DR-SCOPE-02 this route answered the whole branch's schedules to any
+        doctor, which is the live finding (Dr Anwar's schedules page listing
+        colleagues' sessions).  Writes still require ``schedule.manage``.
+        """
+        _create(client)                       # a schedule for somebody else
         r = client.get("/api/v1/schedules", headers=headers(DOC_USER))
-        assert r.status_code == 200
-        assert created in [s["id"] for s in r.json()]
+        assert r.status_code == 403, r.text
         assert _create(client, user=DOC_USER).status_code == 403
 
 

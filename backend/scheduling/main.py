@@ -33,9 +33,11 @@ ACTIVE_BOOKING_STATUSES = ("BOOKED", "AWAITING_CONFIRMATION", "CONFIRMED",
 # AMSDP-FACILITY-DOCTOR-01 — recurring clinic sessions with a chamber.  They
 # project into ``schedules.slot_templates``, so the calendar keeps its contract.
 try:
-    from .sessions import router as sessions_router
+    from .sessions import (router as sessions_router, apply_doctor_scope,
+                           require_doctor_scope)
 except ImportError:                                   # script-mode import
-    from sessions import router as sessions_router    # type: ignore
+    from sessions import (router as sessions_router, apply_doctor_scope,  # type: ignore
+                          require_doctor_scope)
 app.include_router(sessions_router)
 # MP-16 / BR §15 — blocked dates and periods, with their own audit events.
 try:
@@ -184,6 +186,11 @@ def create_schedule(data: ScheduleCreate, auth=Depends(require_permission("sched
         # may be scheduled at any branch in the same organization.
         if not branch_accessible(auth, data.branch_id):
             raise HTTPException(404, "not found")
+        # DR-SCOPE-02: a caller may only schedule a doctor inside their own doctor
+        # scope.  For the clinical roles this is the assignment list; for
+        # administrators no confinement applies, so multi-branch scheduling is
+        # unaffected.
+        require_doctor_scope(auth, data.doctor_id)
         doctor = session.query(Doctor).filter(
             Doctor.id == data.doctor_id,
             Doctor.organization_id == auth.organization_id).first()
@@ -220,10 +227,17 @@ def create_schedule(data: ScheduleCreate, auth=Depends(require_permission("sched
 @app.get("/api/v1/schedules")
 def search_schedules(doctor_id: str = Query(None), branch_id: str = Query(None),
                      auth=Depends(get_current_user)):
+    """Schedules the caller may read — branch scope *and* doctor scope.
+
+    DR-SCOPE-02: before this, a doctor holding ``schedule.read`` could list every
+    doctor's schedule in their branch by omitting ``doctor_id`` (or open a
+    colleague's schedule directly).  BR §7.4 says "their own schedule"; the
+    appointment reads have enforced that since DR-SCOPE-01, and this read now asks
+    the same question.  A colleague's ``doctor_id`` is a non-disclosing 404.
+    """
     session = SessionFactory()
     try:
         q = session.query(Schedule).filter(Schedule.organization_id == auth.organization_id)
-        if doctor_id: q = q.filter(Schedule.doctor_id == doctor_id)
         if branch_id:
             # 8.2: validate the caller-supplied branch against authenticated
             # scope so a branch-scoped actor cannot list another branch's
@@ -235,6 +249,7 @@ def search_schedules(doctor_id: str = Query(None), branch_id: str = Query(None),
             # RBAC-R2: branch-scoped users only see their own branch's
             # schedules even when branch_id is omitted.
             q = q.filter(Schedule.branch_id == auth.branch_id)
+        q = apply_doctor_scope(q, auth, doctor_id, Schedule.doctor_id)
         return [_schedule_to_dict(s) for s in q.all()]
     finally:
         session.close()
@@ -245,10 +260,14 @@ def get_schedule(schedule_id: str, auth=Depends(get_current_user)):
     try:
         s = session.query(Schedule).filter(Schedule.id == schedule_id,
             Schedule.organization_id == auth.organization_id).first()
-        if not s: raise HTTPException(404)
+        # DR-SCOPE-02: the message is the same one `require_doctor_scope` raises,
+        # so an unknown id and a colleague's id are byte-identical answers.
+        if not s: raise HTTPException(404, "not found")
         # RBAC-R2: verify the caller may access the schedule's stored branch.
         if not branch_accessible(auth, s.branch_id):
-            raise HTTPException(404)
+            raise HTTPException(404, "not found")
+        # DR-SCOPE-02: and that it is one of *their* doctors' schedules.
+        require_doctor_scope(auth, s.doctor_id)
         return _schedule_to_dict(s)
     finally:
         session.close()
@@ -265,6 +284,7 @@ def update_schedule(schedule_id: str, data: ScheduleUpdate,
         # Request-body values cannot override authenticated scope.
         if not branch_accessible(auth, s.branch_id):
             raise HTTPException(404)
+        require_doctor_scope(auth, s.doctor_id)
         if data.slot_templates is not None:
             templates = [t.model_dump() for t in data.slot_templates]
         else:
@@ -363,6 +383,9 @@ def get_available_slots(schedule_id: str, date_str: str = Query(...),
         # RBAC-R2: verify the caller may inspect this schedule's stored branch.
         if not branch_accessible(auth, sched.branch_id):
             raise HTTPException(404)
+        # DR-SCOPE-02: published availability is that doctor's availability, so it
+        # is inside the same scope as the schedule itself.
+        require_doctor_scope(auth, sched.doctor_id)
         org = session.query(Organization).filter(
             Organization.id == sched.organization_id).first()
         qcfg = get_queue_config(org.config if org else None)

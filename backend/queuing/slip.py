@@ -131,6 +131,30 @@ def may_print_slip(auth: AuthContext, branch_id: str = None) -> bool:
     return any(auth.has_capability(cap, branch_id) for cap in SLIP_CAPABILITIES)
 
 
+def may_open_slip(auth: AuthContext, entry) -> bool:
+    """May this caller open *entry*'s slip at all?
+
+    DR-SCOPE-02 — the live finding.  A slip link was offered for a queue entry
+    belonging to another doctor; the slip route refused it (correctly) with the
+    non-disclosing 404 the page renders as "that queue entry was not found, or you
+    may not view it".  The backend was right; the *payload* was incomplete, because
+    it never told the browser which entries this caller could print.
+
+    One rule, three consumers: the queue payload publishes this answer as
+    ``slip_available``, and the queue page renders the slip action only where it is
+    true.  Both halves of the answer are asked here —
+
+    * the doctor scope (``may_read_doctor``), the same check ``_entry_or_404``
+      applies to a request for one entry; and
+    * the print capability (``may_print_slip``), the same check ``_authorise_slip``
+      applies to the print route.
+
+    so the button and the route can never disagree.  The route stays the authority:
+    this only decides what is *offered*, never what is permitted.
+    """
+    return (auth.may_read_doctor(entry.doctor_id)
+            and may_print_slip(auth, entry.branch_id))
+
 def identity_leaks(payload, _path: str = "", _inside_identity: bool = False) -> list:
     """Key paths in *payload* that would print patient identity.
 

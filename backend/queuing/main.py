@@ -22,6 +22,9 @@ from common.audit import record_audit
 from common.locations import room_payload
 from common.queue_tokens import allocate_daily_token, token_for
 from common.timeutil import operational_today
+# DR-SCOPE-02 - the queue's status breakdown, shared with the dashboard so the
+# two screens cannot publish different counts for the same day.
+from common.queue_view import status_counts
 from common.log_redaction import install_token_redaction
 from common.health import install_health
 from common.denial_audit import install_denial_audit
@@ -83,9 +86,9 @@ app.include_router(announcements_router)
 # tracking token, issued by `common.tracking_tokens` - the same code the
 # standalone issuance route uses.
 try:
-    from .slip import router as slip_router
+    from .slip import router as slip_router, may_open_slip
 except ImportError:
-    from slip import router as slip_router
+    from slip import router as slip_router, may_open_slip    # type: ignore
 app.include_router(slip_router)
 
 # MP-10 / BR §25 — walk-in placement.  The policy is a facility setting now, so
@@ -145,7 +148,7 @@ def _now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _entry_to_dict(e, room=None, announcement=None):
+def _entry_to_dict(e, room=None, announcement=None, auth=None):
     """Serialize a queue entry.
 
     ``room`` is the entry's **appointment location snapshot**, resolved by the
@@ -176,7 +179,7 @@ def _entry_to_dict(e, room=None, announcement=None):
     # announcement on a server-generated identity instead of a local counter,
     # and so the claim endpoint can validate what the client claims.
     event = current_call_event(e.id, e.status_history)
-    return {"id": e.id, "queue_entry_id": e.id,
+    payload = {"id": e.id, "queue_entry_id": e.id,
         "organization_id": e.organization_id, "branch_id": e.branch_id,
         "doctor_id": e.doctor_id, "date": str(e.date),
         "position": e.position, "token": e.token,
@@ -204,6 +207,15 @@ def _entry_to_dict(e, room=None, announcement=None):
         # ignores these two fields behaves exactly as before.
         **announcement_fields(announcement),
         "created_at": str(e.created_at) if e.created_at else ""}
+    if auth is not None:
+        # DR-SCOPE-02: whether *this* caller may open this entry's slip.  Published
+        # so the queue page never offers an action the slip route would refuse —
+        # the live finding was a slip button on another doctor's entry that
+        # answered "not found, or you may not view it".  Additive: a reader that
+        # ignores the key behaves exactly as before, and the slip route remains
+        # the authority (``queuing/slip.py::_entry_or_404``).
+        payload["slip_available"] = bool(may_open_slip(auth, e))
+    return payload
 
 
 def _rooms_for(session, entries):
@@ -290,7 +302,8 @@ def get_queue(doctor_id: str = Query(...), date: str = Query(...),
         rooms = _rooms_for(session, entries)
         policies = policies_for_entries(session, entries)
         result = [_entry_to_dict(e, rooms.get(e.appointment_id),
-                                 policies.get((e.organization_id, e.branch_id)))
+                                 policies.get((e.organization_id, e.branch_id)),
+                                 auth=auth)
                   for e in entries]
         pnames = {p.id: p.name for p in session.query(Patient).filter(
             Patient.id.in_({e.patient_id for e in entries})).all()}
@@ -299,8 +312,16 @@ def get_queue(doctor_id: str = Query(...), date: str = Query(...),
         for r in result:
             r["patient_name"] = pnames.get(r["patient_id"], "")
             r["doctor_name"] = dnames.get(r["doctor_id"], "")
+        # DR-SCOPE-02: the status breakdown, computed by the same helper the
+        # dashboard uses (`common.queue_view.status_counts`), so the two screens
+        # cannot disagree about the same doctor, branch and date.  ``waiting`` used
+        # to be *len(entries)* — every live status — which is what made the
+        # dashboard's "2 waiting" look wrong beside one waiting and one called row.
+        counts = status_counts(entries)
         return {"date": date, "branch_id": branch_id, "doctor_id": doctor_id,
-                "doctor_name": dnames.get(doctor_id, ""), "waiting": len(result),
+                "doctor_name": dnames.get(doctor_id, ""),
+                "waiting": counts["waiting"], "active": counts["active"],
+                "counts": counts,
                 # DR-SCOPE-01: the facility's own day (BR §8), so the screen can
                 # open on the day the clinic is actually working instead of the
                 # browser's UTC date — which is the previous day between 00:00 and
@@ -428,7 +449,7 @@ def check_in_appointment(data: CheckInRequest,
                      reason="check-in from appointment")
         session.commit()
         result = _entry_to_dict(entry, room_payload(appt),
-                                policy_for_entry(session, entry))
+                                policy_for_entry(session, entry), auth=auth)
         result["patient_name"] = ""
         # Sequence 3: the patient is physically here — cancel the pending
         # reminder and re-plan the reminders of everybody still waiting.
@@ -542,7 +563,8 @@ def enqueue_patient(data: QueueEnqueueRequest,
         _notify("on_queue_changed", entry.organization_id, entry.doctor_id,
                 entry.date, f"patient enqueued ({data.entry_source})")
         result = _entry_to_dict(entry,
-                                announcement=policy_for_entry(session, entry))
+                                announcement=policy_for_entry(session, entry),
+                                auth=auth)
         result["patient_name"] = patient.name; result["doctor_name"] = doctor.name
         return result
     except HTTPException:
@@ -688,7 +710,7 @@ def queue_action(entry_id: str, data: QueueAction,
         _notify("on_queue_changed", entry.organization_id, entry.doctor_id,
                 entry.date, f"queue {data.action}")
         return _entry_to_dict(entry, _room_for_entry(session, entry),
-                              policy_for_entry(session, entry))
+                              policy_for_entry(session, entry), auth=auth)
     except HTTPException:
         session.rollback(); raise
     except Exception:
@@ -818,7 +840,8 @@ def queue_history(doctor_id: str = Query(...), date: str = Query(...),
         rooms = _rooms_for(session, entries)
         policies = policies_for_entries(session, entries)
         return [_entry_to_dict(e, rooms.get(e.appointment_id),
-                               policies.get((e.organization_id, e.branch_id)))
+                               policies.get((e.organization_id, e.branch_id)),
+                               auth=auth)
                 for e in entries]
     finally:
         session.close()

@@ -229,16 +229,22 @@ test('the page prints no patient identity', () => {
 });
 
 test('the slip is opened from the check-in and walk-in success flow', () => {
-  assert.match(QUEUE, /import \{ slipHref \} from '\.\.\/lib\/queue\/slip'/);
+  // DR-SCOPE-02: the page imports the per-entry decision as well as the href —
+  // a slip action is offered only where the server says it may be opened.
+  assert.match(QUEUE,
+    /import \{ slipAvailable, slipHref \} from '\.\.\/lib\/queue\/slip'/);
   // Both success paths keep the entry the server returned.
   const checkIn = QUEUE.split("const checkIn = async")[1].split("const walkIn")[0];
   const walkIn = QUEUE.split("const walkIn = async")[1].split("const openWalkIn")[0];
   assert.match(checkIn, /setSlipEntry\(entry && entry\.id \? entry : null\)/);
   assert.match(walkIn, /setSlipEntry\(entry && entry\.id \? entry : null\)/);
-  // ...and the banner links to the slip, auto-printing.
+  // ...and the banner links to the slip, auto-printing — but only when the
+  // returned entry says this caller may open it.
+  assert.match(QUEUE, /\{slipEntry && slipAvailable\(slipEntry, canPrintSlip\) && \(/);
   assert.match(QUEUE, /slipHref\(slipEntry\.id, \{ auto: true \}\)/);
   assert.match(QUEUE, /data-testid="slip-open"/);
-  // A row action exists for a reprint.
+  // A row action exists for a reprint — under the same per-entry decision.
+  assert.match(QUEUE, /\{slipAvailable\(r, canPrintSlip\) && \(/);
   assert.match(QUEUE, /data-testid="slip-row"/);
 });
 

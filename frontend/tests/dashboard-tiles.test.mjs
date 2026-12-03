@@ -10,9 +10,16 @@
  * walk-in enqueued without an appointment row — the person most likely to be
  * standing in the room — raises `queue_length` and not `in_queue`, so the tile
  * and the waiting-room board disagreed by exactly the walk-ins. The approved
- * contract is: anything labelled "Waiting" reads `queue_length` (live queue
+ * contract was: anything labelled "Waiting" reads `queue_length` (live queue
  * entries); `in_queue` stays visible under its own label as an appointment-status
  * count. Both are asserted below, because the failure mode is an alias.
+ *
+ * DR-SCOPE-02 (live verification, 2026-12-03): `queue_length` is every live entry
+ * — waiting, called, in consultation and skipped — so one waiting and one called
+ * entry displayed as "2 waiting" beside a queue page listing them by name. The
+ * tile now reads `queue.waiting` (status `waiting` only); the live total is
+ * published as *active*, under its own label. `in_queue` keeps its own label and
+ * is still asserted, because the alias risk has not gone away.
  *
  * The page is JSX and this project ships no DOM test renderer (see the note in
  * `queue-call-control.test.mjs`), so the contract is asserted against the page
@@ -31,10 +38,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FE = path.resolve(HERE, '..');
 const PAGE = fs.readFileSync(path.join(FE, 'pages', 'dashboard.js'), 'utf8');
 
-/** The `{ label: t('…'), value: today.<field> || 0 }` entries, in page order. */
+/** The `{ label: t('…'), value: <binding> }` entries, in page order. */
 function tiles() {
   const out = [];
-  const re = /\{\s*label:\s*t\('([^']+)'\),\s*value:\s*today\.([A-Za-z0-9_]+)\s*\|\|\s*0\s*\}/g;
+  const re = /\{\s*label:\s*t\('([^']+)'\),\s*value:\s*(today\.[A-Za-z0-9_]+|queue\.[A-Za-z0-9_]+)(?:\s*\|\|\s*0)?\s*\}/g;
   let m;
   while ((m = re.exec(PAGE)) !== null) out.push({ label: m[1], field: m[2] });
   return out;
@@ -47,12 +54,14 @@ test('the dashboard declares its six today tiles', () => {
     ['booked', 'checkedIn', 'waiting', 'completedT', 'cancelledT', 'noShow']);
 });
 
-test('the Waiting tile counts the queue, not the check-in tally', () => {
+test('the Waiting tile counts the waiting status, not every live entry', () => {
   const waiting = tiles().find((x) => x.label === 'waiting');
   assert.ok(waiting, 'no Waiting tile found');
-  assert.equal(waiting.field, 'queue_length',
-    'Q-2: Waiting must read today.queue_length (live queue entries), found ' +
-    'today.' + waiting.field);
+  assert.equal(waiting.field, 'queue.waiting',
+    'DR-SCOPE-02: Waiting must read queue.waiting (status waiting only), found ' +
+    waiting.field);
+  assert.ok(!['today.queue_length', 'today.in_queue', 'today.checked_in']
+    .includes(waiting.field), 'Waiting must not read another population');
 });
 
 test('the appointment-status count is still shown, under its own label', () => {

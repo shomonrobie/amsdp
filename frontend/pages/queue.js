@@ -12,7 +12,8 @@ import { createCallAnnouncer } from '../lib/announcements/call-announcer';
 import { createQueueRefresher } from '../lib/queue/queue-refresh';
 import { createCallGate, isCallable, isRecallable, performCall, RECALL_ACTION } from '../lib/queue/queue-call';
 import { buildEnqueueBody, effectivePolicy, needsPosition, policyLabelKey } from '../lib/queue/walk-in';
-import { slipHref } from '../lib/queue/slip';
+import { slipAvailable, slipHref } from '../lib/queue/slip';
+import { queueCounts, queueSummary } from '../lib/queue/counts';
 import {
   isPrioritised, priorityActionFor, priorityBody, priorityMessageKey,
   priorityPath, priorityReason, priorityTitleKey, priorityToggleKey,
@@ -44,6 +45,10 @@ export default function Queue(){
   const [date, setDate] = React.useState('');
   const [dayFromFacility, setDayFromFacility] = React.useState(false);
   const [entries, setEntries] = React.useState([]);
+  // DR-SCOPE-02 — the day's counts by status, as the server computed them. The
+  // dashboard renders the same breakdown from the same helper, so the two screens
+  // read as one report instead of two opinions.
+  const [counts, setCounts] = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const [showCi, setShowCi] = React.useState(false);
@@ -188,11 +193,29 @@ export default function Queue(){
   // entries stay, and only the error surface changes.
   const loadQueue = (opts = {}) => {
     const quiet = opts.quiet === true;
-    if (!docId || !date) { setEntries([]); return Promise.resolve(); }
+    if (!docId || !date) { setEntries([]); setCounts(null); return Promise.resolve(); }
     if (!quiet) { setLoading(true); setError(''); }
     return apiFetch(`/api/v1/queue?doctor_id=${encodeURIComponent(docId)}&date=${encodeURIComponent(date)}`)
-      .then((d) => { setEntries(d.entries || []); if (!quiet) setLoading(false); })
-      .catch((e) => { setError('Queue load failed: ' + (e.message || e)); if (!quiet) setLoading(false); });
+      .then((d) => {
+        setEntries(d.entries || []);
+        setCounts(queueCounts(d));
+        if (!quiet) setLoading(false);
+      })
+      .catch((e) => {
+        setError('Queue load failed: ' + (e.message || e));
+        if (!quiet) {
+          // DR-SCOPE-02: a *requested* board that could not be read must not be
+          // replaced by the previous one. The live finding was a doctor's screen
+          // still showing another doctor's rows — each with its own slip button —
+          // after a refused read; the slip route then answered "not found, or you
+          // may not view it", which is exactly the dead action being removed.
+          // The background refresh keeps its entries (QUE-006 / W2: a failed
+          // refresh must not blank a list the operator is reading).
+          setEntries([]);
+          setCounts(null);
+        }
+        if (!quiet) setLoading(false);
+      });
   };
 
   const loadRefs = () => {
@@ -477,6 +500,10 @@ export default function Queue(){
   };
 
   const bookable = appointments.filter((a) => ['CONFIRMED'].includes(a.status));
+  // DR-SCOPE-02: the same status breakdown the dashboard shows, from the same
+  // server-side computation — so "2 waiting" can never again sit beside a table
+  // holding one waiting and one called row.
+  const summary = queueSummary(counts);
 
 return (
     <RequireLogin>
@@ -498,10 +525,20 @@ return (
           <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setDayFromFacility(false); }} style={{ width: 160 }} />
           <button className="btn" onClick={loadQueue} style={{ width: 'auto' }}>{t('search')}</button>
         </div>
+        {counts && (
+          <p className="org-ctx" data-testid="queue-counts" role="status">
+            {summary.rows.map((row, i) => (
+              <React.Fragment key={row.status}>
+                {i > 0 ? ' · ' : ''}{t(row.labelKey)}: {row.count}
+              </React.Fragment>
+            ))}
+            {summary.rows.length ? ' · ' : ''}{t('queueActive')}: {summary.active}
+          </p>
+        )}
         {dayFromFacility && <p className="org-ctx">{t('queueDayIsFacility')}</p>}
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {notice && <SuccessAlert>{notice}</SuccessAlert>}
-        {slipEntry && canPrintSlip && (
+        {slipEntry && slipAvailable(slipEntry, canPrintSlip) && (
           <SuccessAlert>
             <span data-testid="slip-ready">{t('slipReady')} </span>
             <a href={slipHref(slipEntry.id, { auto: true })} target="_blank"
@@ -537,7 +574,7 @@ return (
                   ) : null), label: t('priority') },
                 { render: (r, i) => (
                   <div className="flex flex-wrap">
-                    {canPrintSlip && (
+                    {slipAvailable(r, canPrintSlip) && (
                       <a className="btn btn-sm btn-outline" href={slipHref(r.id)}
                         target="_blank" rel="noreferrer"
                         aria-label={t('slipPrint') + ' ' + r.token}

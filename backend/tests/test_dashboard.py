@@ -217,6 +217,13 @@ class TestDashboardToday:
         assert body["queue_length"] != body["in_queue"], (
             "the two figures coincide only by accident; here they differ by the "
             "appointment-less walk-ins")
+        # DR-SCOPE-02: the same query, published per status, so the queue page can
+        # show the figures by name instead of one standing in for four.
+        assert body["queue"]["waiting"] == 2, body["queue"]
+        assert body["queue"]["skipped"] == 1, body["queue"]
+        assert body["queue"]["completed"] == 0, (
+            "a completed entry has left the queue")
+        assert body["queue"]["active"] == body["queue_length"] == 3, body["queue"]
 
     def test_a_queue_entry_from_another_day_is_not_todays_waiting(self, admin):
         """The queue figure follows the facility day, not a rolling window."""

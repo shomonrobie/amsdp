@@ -108,6 +108,32 @@ export function slipHref(entryId, { auto } = {}) {
   return '/slip/' + encodeURIComponent(entryId) + (auto ? '?print=1' : '');
 }
 
+/**
+ * May this row offer its slip action? (DR-SCOPE-02)
+ *
+ * The live finding: a doctor was offered a slip link for a queue entry belonging
+ * to another doctor, and clicking it produced the slip page's "that queue entry
+ * was not found, or you may not view it".  The server was right to refuse it; the
+ * screen should never have offered it.
+ *
+ * Two conditions, both required:
+ *
+ *  * the role mirror (`canPrintSlip`) — the capability check the page has always
+ *    applied, so a role that can never print is not offered the action; and
+ *  * the **server's** per-entry answer `slip_available`, computed by
+ *    `queuing/slip.py::may_open_slip` from the caller's doctor scope and print
+ *    capability.  It is required to be exactly `true`: a missing field (an older
+ *    backend) hides the action rather than guessing, because offering an action
+ *    that 404s is the defect being fixed.
+ *
+ * This is not the authorization boundary.  `GET /api/v1/queue/{id}/slip` and the
+ * print route still refuse a foreign entry; this only decides what is drawn.
+ */
+export function slipAvailable(entry, canPrintSlip) {
+  if (!canPrintSlip) return false;
+  return !!(entry && entry.slip_available === true);
+}
+
 /** The queue entry id in `/slip/<id>` — the page reads it from the path. */
 export function entryIdFromPath(pathname) {
   const match = String(pathname || '').match(/\/slip\/([^/?#]+)/);

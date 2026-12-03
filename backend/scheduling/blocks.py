@@ -166,11 +166,17 @@ def scoped_schedule(session, auth: AuthContext, schedule_id: str) -> Schedule:
 
     Tenant first, then branch scope, then the answer — never the other way
     round, so an unknown id and a forbidden id are indistinguishable.
+
+    DR-SCOPE-02: a blocked period is *that doctor's* unavailability, so it sits
+    inside the same doctor scope as the schedule it belongs to (BR §7.4).  A
+    colleague's schedule is the same 404 an unknown id gets.
     """
     schedule = session.query(Schedule).filter(
         Schedule.id == schedule_id,
         Schedule.organization_id == auth.organization_id).first()
     if schedule is None or not branch_accessible(auth, schedule.branch_id):
+        raise HTTPException(404, "not found")
+    if not auth.may_read_doctor(schedule.doctor_id):
         raise HTTPException(404, "not found")
     return schedule
 
