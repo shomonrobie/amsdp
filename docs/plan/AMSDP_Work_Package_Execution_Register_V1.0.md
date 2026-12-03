@@ -5168,3 +5168,10 @@ shows the ten services still `Up` on their existing images — so the running st
 built from `f50e48d`. Rebuilding images and recreating containers is a deployment act that needs the
 owner's approval (`.clinerules` §14.3); nothing in this section did it, and no service was restarted.
 
+Two documentation-only commits followed the code commit (`d2e8a7b` — the publication record — and
+`623341d` — this transport record). Each was carried to the host by the same bundle procedure, one small
+increment at a time, so **at the end of this work package the host's repository is level with
+`origin/hackathon-mvp`** and no code file differs between them. Documentation-only commits change no
+behaviour; the images remain the only part of the host that is behind, and moving them is the deployment
+step the owner has not yet authorised.
+
