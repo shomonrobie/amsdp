@@ -5236,4 +5236,16 @@ not repository artefacts, by design: they read the demo password from `.env` and
 evidence status, compliance). Docs Index **Revision 113**. This section is the summary and links there; neither
 §69's nor §70's text was rewritten.
 
+**Publication (recorded after the fact, `.clinerules` §14.1 step 9).** One documentation commit, pushed to
+`origin/hackathon-mvp` and verified by `git rev-parse HEAD` matching `git ls-remote origin hackathon-mvp`:
+
+* **`ed1b821`** — `docs: record the DR-SCOPE-01 deployment and its live verification (register section 71)` —
+  3 files, +427: the new deployment record (333 lines), this section, and the Docs Index `deployment/` row plus
+  Revision 113.
+
+The commit message states what was and was not verified — including that the owner's own walk-through (P10)
+was **not** performed and that nothing is ACCEPTED — and no code file changed in it. The deployment itself
+changed no repository content: the host's tree was already at `8d7f99b`.
+
+
 
