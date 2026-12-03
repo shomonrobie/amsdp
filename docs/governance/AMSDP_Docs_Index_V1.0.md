@@ -6314,3 +6314,10 @@ live**, **nothing ACCEPTED**; the host still runs the DR-WORK-01 images, and no 
 this phase. Carried unchanged: **O-DRW03-1**, **Q-3**, **Q-5**, the non-doctor stale-claim limitation,
 **P10**, **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1 and **O-R-1…O-R-3**. The register gains **§78**.
 
+**Publication.** The assessment, the register's §78 and this revision were committed together as
+**`ec3fc87`** (`docs(dr-work-03): assess deployment readiness - safe to deploy, nothing deployed`,
+3 files, +651/−0) and pushed to `origin/hackathon-mvp` (`919d96d..ec3fc87`, remote
+`ec3fc879fd6cca94584b5f46f77e94369ce56525` = local `HEAD`). A second documentation-only commit records
+that SHA here and in §78, because a commit cannot cite itself. **No deployment followed**, and the host
+remains at `f8211e0`.
+

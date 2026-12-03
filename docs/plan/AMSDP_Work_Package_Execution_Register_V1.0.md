@@ -6048,7 +6048,12 @@ conflicts) and the non-doctor stale-claim limitation remain open, as do **P10**,
 `governance/AMSDP_Docs_Index_V1.0.md` **Revision 120** and its `deployment/` row. No file was moved,
 renamed or deleted, and no migration ran, so no migration-manifest entry is required.
 
-**Publication.** The assessment and this section were committed together as a documentation-only work
-package and pushed to `origin/hackathon-mvp`; `git log` is the record of the commit. **No deployment
-followed it**, by design: this is the question that precedes authorisation, not the authorisation.
+**Publication.** The assessment and this section were committed together as **`ec3fc87`** —
+`docs(dr-work-03): assess deployment readiness - safe to deploy, nothing deployed` — **3 files,
++651/−0**, and pushed to `origin/hackathon-mvp` (`919d96d..ec3fc87`); `git ls-remote origin
+hackathon-mvp` answered `ec3fc879fd6cca94584b5f46f77e94369ce56525`, equal to the local `HEAD`, and the
+commit subject carries no byte-order mark (the **D-W3-6** lesson applied: the message was written through
+`[IO.File]::WriteAllText` with a BOM-less `UTF8Encoding`). This paragraph was written after the push, so
+the SHA of the commit that carries it is not recorded here; `git log` is the record of it. **No deployment
+followed**, by design: this is the question that precedes authorisation, not the authorisation.
 
