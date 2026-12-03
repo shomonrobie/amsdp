@@ -5628,3 +5628,18 @@ Docs Index **Revision 117**. No file moved, renamed or deleted; no migration ran
 deployed**, **nothing ACCEPTED**; the host remains at `f97c1d3`. Carried forward unchanged: **P10**,
 **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1.
 
+
+**Publication (`.clinerules` §14.1).** Published as **`bbe263e`** —
+`docs(dr-work-01): readiness assessed - safe to deploy, nothing deployed` — four files, **+739/−0**:
+the two new documents (`deployment/AMSDP_DR_WORK_01_Deployment_Readiness_Assessment_V1.0.md`,
+460 lines, and `decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md`,
+151 lines), the Docs Index (two rows, **Revision 117**, 51 lines) and this section (77 lines). No code,
+no test, no migration, no compose or environment file was touched: the commit is documentation only,
+and the only "check" that applies to it is that both documents were re-read after writing and their
+section structure, tables and cross-references verified. `git push origin hackathon-mvp` reported
+`85c4667..bbe263e`, and `git ls-remote origin hackathon-mvp` answered
+`bbe263eaf1bb687a88d24a709c3e8ab7e41ad7c0`, equal to the local `HEAD`. The Ubuntu host remains at
+`f97c1d3`: **nothing was deployed, rebuilt, restarted, migrated or seeded**, and no service was touched.
+This paragraph was written after the push, so the SHA of the commit that carries it is not recorded
+here; `git log` is the record of it.
+
