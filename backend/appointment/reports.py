@@ -54,6 +54,17 @@ outside the organisation is also a 404.  The capability is the existing
 the matrix; ``org_admin``/``branch_admin`` reach it through their
 ``appointment.*`` namespace.
 
+DR-SCOPE-01: the capability says a doctor may read reports, and BR §8.5 says the
+doctor-assignment scope applies *in addition*.  The report is therefore confined
+to the caller's assigned doctors, exactly as the appointment reads are, so a
+doctor sees their own BR §43 figures rather than the branch's.  A doctor naming
+another doctor is the same non-disclosing 404 an unknown id gets, and a doctor
+with no assignment is a 403 rather than an organization-wide report.  Whether a
+doctor should have reports **at all** is an open product question, recorded in
+``docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`` — the
+scope here is the BR §43 answer that needs no new decision: a doctor's own day is
+what BR §7.4 lets them see.
+
 **The CSV export (W4.4).**  ``GET /operational.csv`` is the *same* report, served
 as a download.  It takes the same parameters, is gated by the same
 ``require_permission("appointment.read")`` dependency, and calls the same
@@ -223,6 +234,23 @@ def _buckets(rows: Dict[str, int], order) -> Dict[str, int]:
 # The report — one computation, two renderings (JSON screen, CSV download)
 # ---------------------------------------------------------------------------
 
+def _narrow_doctor(query, column, doctor_id: Optional[str],
+                   doctor_scope: Optional[List[str]]):
+    """Apply the requested doctor filter *and* the caller's doctor scope.
+
+    Both are needed and neither may widen the other: the request can only pick one
+    of the doctors the caller may read (a foreign one was already answered with a
+    404), and the scope is applied even when the request names nobody — which is
+    exactly the case a doctor's report used to answer organization-wide
+    (DR-SCOPE-01).
+    """
+    if doctor_scope is not None:
+        query = query.filter(column.in_(doctor_scope))
+    if doctor_id:
+        query = query.filter(column == doctor_id)
+    return query
+
+
 def _build_report(date: Optional[str], from_date: Optional[str], to_date: Optional[str],
                   branch_id: Optional[str], doctor_id: Optional[str],
                   auth: AuthContext) -> Dict[str, Any]:
@@ -253,6 +281,17 @@ def _build_report(date: Optional[str], from_date: Optional[str], to_date: Option
         scoped_branch = branch_id
         if not scoped_branch and not auth.is_org_admin:
             scoped_branch = auth.branch_id
+        # DR-SCOPE-01 (BR §7.4/§7.5/§8.5): the report is also confined to the
+        # doctors the caller is assigned to.  `appointment.read` is what a doctor
+        # holds, and on its own it let a doctor read the branch's whole BR §43
+        # report — every appointment, every queue entry, every doctor's
+        # utilisation.  The scope is the same one the appointment reads apply.
+        doctor_scope = auth.doctor_scope()
+        if doctor_scope is not None:
+            if not doctor_scope:
+                raise HTTPException(403, "doctor scope required")
+            if doctor_id and doctor_id not in doctor_scope:
+                raise HTTPException(404, "not found")
         facility_today = operational_today(session, auth.organization_id)
         if date:
             day = _day(date, "date")
@@ -280,8 +319,7 @@ def _build_report(date: Optional[str], from_date: Optional[str], to_date: Option
             Appointment.appointment_date <= d1)
         if scoped_branch:
             appts = appts.filter(Appointment.branch_id == scoped_branch)
-        if doctor_id:
-            appts = appts.filter(Appointment.doctor_id == doctor_id)
+        appts = _narrow_doctor(appts, Appointment.doctor_id, doctor_id, doctor_scope)
         rows = appts.all()
 
         status_rows: Dict[str, int] = {}
@@ -311,8 +349,7 @@ def _build_report(date: Optional[str], from_date: Optional[str], to_date: Option
             QueueEntry.date >= d0, QueueEntry.date <= d1)
         if scoped_branch:
             queue = queue.filter(QueueEntry.branch_id == scoped_branch)
-        if doctor_id:
-            queue = queue.filter(QueueEntry.doctor_id == doctor_id)
+        queue = _narrow_doctor(queue, QueueEntry.doctor_id, doctor_id, doctor_scope)
         entries = queue.all()
 
         q_status: Dict[str, int] = {}
@@ -365,7 +402,8 @@ def _build_report(date: Optional[str], from_date: Optional[str], to_date: Option
                 "avg_wait_minutes": _mean(waits),
                 "avg_service_minutes": _mean(services),
             },
-            "utilisation": _utilisation(session, auth, d0, d1, scoped_branch, doctor_id),
+            "utilisation": _utilisation(session, auth, d0, d1, scoped_branch,
+                                        doctor_id, doctor_scope),
             "reconciliation": {
                 "appointments_total": len(rows),
                 "status_sum": sum(status_counts.values()),
@@ -429,7 +467,8 @@ def operational_report_csv(
 # ---------------------------------------------------------------------------
 
 def _utilisation(session: Any, auth: AuthContext, d0: date_cls, d1: date_cls,
-                 branch_id: Optional[str], doctor_id: Optional[str]) -> Dict[str, Any]:
+                 branch_id: Optional[str], doctor_id: Optional[str],
+                 doctor_scope: Optional[List[str]] = None) -> Dict[str, Any]:
     """Claimed seats against published seat capacity, per doctor over the period.
 
     Capacity comes from **active** ``schedule_sessions`` rows only: a cancelled
@@ -441,12 +480,18 @@ def _utilisation(session: Any, auth: AuthContext, d0: date_cls, d1: date_cls,
     ``UNSCHEDULED`` seats are outside published capacity by definition (owner
     decision Q1's override pool) and are counted in their own field instead of
     being folded into the percentage.
+
+    ``doctor_scope`` (DR-SCOPE-01) is the caller's own confinement: a doctor's
+    utilisation is their own, and another doctor's published capacity is not
+    reported to them at all — the row is removed before it can be counted.
     """
     published = session.query(ScheduleSession).filter(
         ScheduleSession.organization_id == auth.organization_id,
         ScheduleSession.status == "active").all()
     if branch_id:
         published = [s for s in published if s.branch_id == branch_id]
+    if doctor_scope is not None:
+        published = [s for s in published if s.doctor_id in doctor_scope]
     if doctor_id:
         published = [s for s in published if s.doctor_id == doctor_id]
 
@@ -457,8 +502,8 @@ def _utilisation(session: Any, auth: AuthContext, d0: date_cls, d1: date_cls,
             SlotAllocation.appointment_date <= d1)
     if branch_id:
         allocation_query = allocation_query.filter(Appointment.branch_id == branch_id)
-    if doctor_id:
-        allocation_query = allocation_query.filter(SlotAllocation.doctor_id == doctor_id)
+    allocation_query = _narrow_doctor(allocation_query, SlotAllocation.doctor_id,
+                                      doctor_id, doctor_scope)
     allocations = allocation_query.all()
 
     days: List[date_cls] = []

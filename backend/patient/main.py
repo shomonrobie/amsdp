@@ -20,8 +20,8 @@ from pydantic import BaseModel
 from typing import Optional
 
 from common.database import SessionFactory
-from common.models import Patient
-from common.auth import AuthContext, require_permission, get_current_user
+from common.models import Appointment, Patient
+from common.auth import AuthContext, require_permission
 from common.health import install_health
 from common.denial_audit import install_denial_audit
 from common.timeutil import operational_today
@@ -30,6 +30,52 @@ app = FastAPI(title="AMSDP Patient Service")
 install_health(app, "patient")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "patient")
+
+#: Sortable patient columns, by the name the API accepts.
+#:
+#: A closed mapping rather than a column name from the query string: the sort key
+#: shapes SQL, so an unknown one is a **422** (never a silently different order),
+#: and no request can reach a column that is not listed here.
+PATIENT_SORT_COLUMNS = {
+    "created": Patient.created_at,
+    "name": Patient.name,
+    "mobile": Patient.mobile,
+}
+
+
+def _scope_patients(session, auth: AuthContext, query):
+    """Confine a patient read to the patients this caller may see.
+
+    **Organization scope** (BR §6.1/§10.8): patient records are shared across the
+    branches of one organization, so every query is filtered to the token's
+    ``organization_id`` — that part predates this function.
+
+    **Doctor scope** (DR-SCOPE-01, BR §7.4/§7.5/§8.5): a doctor's patient
+    relationship is not a column on ``patients`` — the model has no
+    ``doctor_id`` and none was invented.  It is the *only* relationship the data
+    model already records: a patient is "this doctor's patient" because an
+    appointment links them.  So a doctor (and an assistant, for the doctor(s) they
+    are assigned to) sees exactly the patients who have an appointment with one of
+    their assigned doctors, and nobody else's.
+
+    Three states, matching :meth:`common.auth.AuthContext.doctor_scope`:
+    no confinement (front desk, administrators) leaves the organization-wide
+    directory intact — it is what registration, duplicate-warning and booking
+    need; an empty assignment is a **403** (fail closed, never a fallback to the
+    directory); a non-empty one filters to those doctors' patients.
+    """
+    query = query.filter(Patient.organization_id == auth.organization_id)
+    scope = auth.doctor_scope()
+    if scope is None:
+        return query
+    if not scope:
+        raise HTTPException(403, "doctor scope required")
+    linked = session.query(Appointment.patient_id).filter(
+        Appointment.organization_id == auth.organization_id,
+        Appointment.doctor_id.in_(scope),
+    )
+    return query.filter(Patient.id.in_(linked))
+
 
 
 class PatientCreate(BaseModel):
@@ -174,24 +220,65 @@ def register_patient(
 
 @app.get("/api/v1/patients")
 def search_patients(
-    q: str = Query(""), page: int = Query(1, ge=1),
+    q: str = Query(""),
+    name: str = Query(""), mobile: str = Query(""),
+    sort: str = Query("created"), order: str = Query("desc"),
+    page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("patient.read")),
 ):
+    """One page of the patient directory, inside the caller's scope.
+
+    **Server-side paging, sorting and filtering (DR-SCOPE-01).**  Before this, the
+    screen fetched 50 rows and the endpoint offered only ``q`` and a page number
+    with no order, so "sort by name" or "filter by mobile" could only have been
+    done in the browser — which would have meant downloading the organization's
+    patient list to the client.  The three filters are independent and additive,
+    the sort is a closed set (:data:`PATIENT_SORT_COLUMNS`) and an unknown one is
+    a **422**, and every query runs through :func:`_scope_patients` *before* any
+    caller-supplied filter, so pagination can never page into another tenant's or
+    another doctor's rows.
+
+    ``q`` keeps its old meaning (a name or mobile substring) because the booking
+    search box uses it; ``name`` and ``mobile`` are the table's own column
+    filters, so a receptionist can narrow one field without the other.
+    """
+    if sort not in PATIENT_SORT_COLUMNS:
+        raise HTTPException(
+            422, "invalid sort, use one of " + ", ".join(sorted(PATIENT_SORT_COLUMNS)))
+    order = (order or "").lower()
+    if order not in ("asc", "desc"):
+        raise HTTPException(422, "invalid order, use asc or desc")
     session = SessionFactory()
     try:
-        query = session.query(Patient).filter(
-            Patient.organization_id == auth.organization_id)
-        if q:
+        query = _scope_patients(session, auth, session.query(Patient))
+        term = (q or "").strip()
+        if term:
             query = query.filter(
-                (Patient.name.ilike(f"%{q}%")) | (Patient.mobile.contains(q)))
+                (Patient.name.ilike(f"%{term}%")) | (Patient.mobile.contains(term)))
+        if (name or "").strip():
+            query = query.filter(Patient.name.ilike(f"%{name.strip()}%"))
+        if (mobile or "").strip():
+            # Digits only, so "017-0000" and "0170000" agree — the same rule the
+            # appointment search applies to a phone number.
+            digits = "".join(ch for ch in mobile if ch.isdigit())
+            query = query.filter(Patient.mobile.contains(digits or mobile.strip()))
         total = query.count()
-        items = query.order_by(Patient.created_at.desc()).offset(
+        column = PATIENT_SORT_COLUMNS[sort]
+        ordering = [(column.desc() if order == "desc" else column.asc())]
+        # Stable tie-break: the id, so two rows with the same name cannot swap
+        # places between pages and make one of them disappear from the pager.
+        ordering.append(Patient.id.asc())
+        items = query.order_by(*ordering).offset(
             (page-1)*limit).limit(limit).all()
         # Q-1/MP-44: one facility-day read for the whole page, not one per row.
         facility_today = operational_today(session, auth.organization_id)
-        return {"items": [_patient_to_dict(p, facility_today) for p in items],
-                "total": total, "page": page}
+        return {
+            "items": [_patient_to_dict(p, facility_today) for p in items],
+            "total": total, "page": page, "limit": limit,
+            "pages": (total + limit - 1) // limit if total else 0,
+            "sort": sort, "order": order,
+        }
     finally:
         session.close()
 
@@ -199,13 +286,19 @@ def search_patients(
 @app.get("/api/v1/patients/{patient_id}")
 def get_patient(
     patient_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("patient.read")),
 ):
+    """One patient, inside the caller's organization *and* doctor scope.
+
+    DR-SCOPE-01: the doctor scope is applied to the single-record read as well, so
+    a doctor cannot reach another doctor's patient by pasting an identifier into
+    the URL.  An out-of-scope row is a non-disclosing **404** — the same answer an
+    unknown id gets (``.clinerules`` §3).
+    """
     session = SessionFactory()
     try:
-        patient = session.query(Patient).filter(
+        patient = _scope_patients(session, auth, session.query(Patient)).filter(
             Patient.id == patient_id,
-            Patient.organization_id == auth.organization_id,
         ).first()
         if not patient:
             raise HTTPException(404)

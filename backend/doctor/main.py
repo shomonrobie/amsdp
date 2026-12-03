@@ -150,6 +150,14 @@ def search_doctors(
     doctor and filtered in Python, which silently ignored pagination and got
     slower with each hire).  ``q`` also matches the mobile number and the BMDC
     registration number, because that is how staff look a doctor up.
+
+    DR-SCOPE-01 (BR §7.4/§7.5/§8.5): a doctor's directory is their own record and
+    an assistant's is the doctor(s) they are assigned to.  The route used to
+    require authentication only and answer every doctor in the organization —
+    names, mobile numbers and all branches — to any signed-in principal, which is
+    the live finding "he can see doctors from multiple branches".  Other roles
+    (front desk, administrators) still receive the directory they need to book or
+    curate, bounded by the tenant.
     """
     session = SessionFactory()
     try:
@@ -161,6 +169,11 @@ def search_doctors(
             selectinload(Doctor.specialty_links).selectinload(
                 DoctorSpecialty.specialty),
         ).filter(Doctor.organization_id == auth.organization_id)
+        # The confinement is applied before anything the caller sent, so no
+        # parameter below can widen it back out.
+        doctor_scope = auth.doctor_scope()
+        if doctor_scope is not None:
+            query = query.filter(Doctor.id.in_(doctor_scope or [""]))
         if q and q.strip():
             like = f"%{q.strip()}%"
             query = query.filter(or_(

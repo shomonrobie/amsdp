@@ -200,6 +200,42 @@ class AuthContext:
             return doctor_id in self.assigned_doctor_ids
         return True
 
+    def doctor_scope(self) -> Optional[list[str]]:
+        """The doctor ids this caller's reads must be confined to, or ``None``.
+
+        BR §7.4 ("a doctor may view their own appointments/queue and schedule")
+        and BR §7.5 ("an assistant may … for assigned doctor(s)") are *scopes*,
+        not capabilities: holding ``appointment.read`` says which kind of record a
+        role may read, and this says which rows.  BR §8.5 therefore requires the
+        assignment scope to be enforced **in addition to** the role permission,
+        on reads as much as on writes.
+
+        Return contract (the same three-state shape
+        :meth:`can_access_doctor` relies on):
+
+        * ``None`` — no doctor confinement applies (every non-clinical role);
+        * ``[]`` — the caller is a doctor/assistant with **no** active assignment.
+          Callers must fail closed: an unassigned doctor reads nothing, rather
+          than falling back to the whole organization;
+        * ``[ids…]`` — confine every read to these doctors.
+
+        Reads must never *widen* from this: a request-supplied ``doctor_id`` can
+        only narrow the list, and one outside it is a non-disclosing 404.
+        """
+        if self.role in ("doctor", "assistant"):
+            return list(self.assigned_doctor_ids or [])
+        return None
+
+    def may_read_doctor(self, doctor_id: Optional[str]) -> bool:
+        """True if a single record belonging to *doctor_id* is inside scope.
+
+        The single-record form of :meth:`doctor_scope`, for the routes that load
+        one row by id: a row outside the caller's doctor scope is answered exactly
+        like one that does not exist (``.clinerules`` §3 — non-disclosing 404).
+        """
+        scope = self.doctor_scope()
+        return scope is None or (doctor_id is not None and doctor_id in scope)
+
     def has_capability(self, capability: str, branch_id: Optional[str] = None) -> bool:
         """Does this caller hold *capability* — by role or by explicit grant?
 

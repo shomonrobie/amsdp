@@ -1,6 +1,7 @@
 import React from 'react';
 import AppShell from '../components/AppShell';
 import { RequireLogin } from '../components/ui/Alert';
+import { can } from '../lib/auth';
 import { t } from '../lib/i18n';
 
 function usr(){try{if(typeof window==='undefined')return{};return JSON.parse(sessionStorage.getItem('amsdp_user')||'{}')}catch(e){return{}}}
@@ -8,8 +9,16 @@ export default function Branches(){
   const[items,setItems]=React.useState([]);const[loading,setLoading]=React.useState(true);const[err,setErr]=React.useState('');
   const[showForm,setShowForm]=React.useState(false);const[f,setF]=React.useState({name:'',code:'',address:'',phone:''});
   const u=usr();const h={'Authorization':'Bearer '+(typeof window!=='undefined'?sessionStorage.getItem('amsdp_token')||'':'')};
+  // DR-SCOPE-01: branch creation is an administrative act (`branch.manage`), and
+  // the button used to appear for **every** role except the platform
+  // administrator — the condition was literally `u.role !== 'super_admin'`, i.e.
+  // inverted *and* unaware of the capability.  That is how a doctor was offered a
+  // branch-creation form the server would refuse.  The server still refuses it
+  // (`POST /api/v1/branches` requires `branch.manage`); this only stops the screen
+  // from offering an action that cannot succeed.
+  const canCreate = can('branch.manage', u);
   const load=()=>{const oid=u.organization_id;if(!oid){setItems([]);setLoading(false);return;}
-    fetch('/api/v1/orgs/'+oid+'/branches',{headers:h}).then(r=>r.ok?r.json():[]).then(d=>{setItems(d);setLoading(false)}).catch(e=>{setErr(String(e));setLoading(false)})};
+    fetch('/api/v1/orgs/'+oid+'/branches',{headers:h}).then(r=>r.ok?r.json():[]).then(d=>{setItems(Array.isArray(d)?d:[]);setLoading(false)}).catch(e=>{setErr(String(e));setLoading(false)})};
   React.useEffect(load,[]);
   const create=async()=>{
     const r=await fetch('/api/v1/branches',{method:'POST',headers:{'Content-Type':'application/json',...h},body:JSON.stringify({...f,organization_id:u.organization_id})});
@@ -19,7 +28,7 @@ export default function Branches(){
   if(loading)return<div className='loading'>{t('loading')}</div>;
   return(<RequireLogin><AppShell active="/branches" breadcrumbs={[{ label: t('brnT') }]}><div>
     <div className='flex justify-between mb-2'><h1 className='page-title'>{t('brnT')}</h1>
-      {u.role!=='super_admin'&&<button className='btn' onClick={()=>setShowForm(true)}>{t('brnCr')}</button>}</div>
+      {canCreate&&<button className='btn' onClick={()=>setShowForm(true)}>{t('brnCr')}</button>}</div>
     {err&&<div className='error'>{err}</div>}
     {items.length===0?<div className='empty'>{t('brnNa')}</div>:
     <table><thead><tr><th>{t('brnN')}</th><th>{t('brnC')}</th><th>{t('brnS')}</th><th>{t('brnA')}</th><th>{t('brnP')}</th></tr></thead><tbody>

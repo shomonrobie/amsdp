@@ -301,6 +301,12 @@ def get_queue(doctor_id: str = Query(...), date: str = Query(...),
             r["doctor_name"] = dnames.get(r["doctor_id"], "")
         return {"date": date, "branch_id": branch_id, "doctor_id": doctor_id,
                 "doctor_name": dnames.get(doctor_id, ""), "waiting": len(result),
+                # DR-SCOPE-01: the facility's own day (BR §8), so the screen can
+                # open on the day the clinic is actually working instead of the
+                # browser's UTC date — which is the previous day between 00:00 and
+                # 06:00 in Dhaka and therefore looked like an empty queue.
+                "facility_today": str(operational_today(session,
+                                                       auth.organization_id)),
                 "entries": result}
     finally:
         session.close()

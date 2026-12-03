@@ -16,6 +16,7 @@ import { createSpeechSynthesisAdapter } from '../../lib/announcements/speech-syn
 import { createPrerecordedPlayer } from '../../lib/announcements/prerecorded-audio';
 import { resolveAnnouncementConfig } from '../../lib/announcements/voice-packs';
 import { createAnnouncementController, ACTIVATION } from '../../lib/announcements/controller';
+import { activationControl } from '../../lib/announcements/activation-control';
 
 /** The state before the browser has been asked anything. */
 export const INITIAL_STATE = Object.freeze({
@@ -186,8 +187,16 @@ export default function QueueAnnouncements({ controller, canAnnounce, delivery }
   const state = (controller && controller.state) || INITIAL_STATE;
   if (!mounted) return null;
 
-  const showEnable = !!canAnnounce && state.supported && state.enabled
-    && state.activation !== ACTIVATION.GRANTED;
+  // DR-SCOPE-01: the activation control is now **always** rendered for a caller
+  // who may announce, and its state is decided in one place
+  // (`lib/announcements/activation-control.js`).  It used to disappear whenever
+  // any one condition failed — an unsupported browser, a pending voice list, or
+  // audio already enabled — which left the operator with no control and no
+  // explanation, and is why the live review reported "no audio activation
+  // control" on a page that had one.  Pressing it *is* the user gesture that
+  // satisfies the browser's autoplay rule; it calls the announcement controller
+  // and nothing else, so enabling audio cannot grant a queue permission.
+  const control = activationControl(state, !!canAnnounce);
 
   return (
     <div className="card" role="status" aria-live="polite">
@@ -197,15 +206,20 @@ export default function QueueAnnouncements({ controller, canAnnounce, delivery }
           <span className={badgeClass(state)}>{statusLabel(state)}</span>
           {state.voiceFallback && <span className="muted"> · {t('announceVoiceFallback')}</span>}
         </div>
-        {showEnable && (
-          <button type="button" className="btn btn-sm" onClick={() => controller.activate()}>
-            {t('enableAudio')}
+        {control.visible && (
+          <button
+            type="button"
+            className={'btn btn-sm' + (control.mode === 'on' ? ' btn-outline' : '')}
+            data-testid="audio-activation"
+            data-audio-mode={control.mode}
+            aria-pressed={control.mode === 'on'}
+            disabled={control.disabled}
+            onClick={() => { if (control.actionable) controller.activate(); }}>
+            {t(control.labelKey)}
           </button>
         )}
       </div>
-      {showEnable && state.capability === 'ready' && (
-        <p className="muted">{t('announceActivationHint')}</p>
-      )}
+      {control.hintKey && <p className="muted">{t(control.hintKey)}</p>}
       {state.capability === 'no_voice' && (
         <p className="muted">
           {state.transport === 'prerecorded' ? t('announcePackHint') : t('announceNoVoiceHint')}

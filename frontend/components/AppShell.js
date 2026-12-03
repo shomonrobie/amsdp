@@ -7,7 +7,13 @@ import { tIn, getLocale, setLocale } from '../lib/i18n';
 const NAV = [
   { href: '/dashboard', perm: '*', key: 'dash' },
   { href: '/orgs', perms: ['org.manage'], key: 'org' },
-  { href: '/branches', perms: ['branch.manage', 'branch.read', 'staff.read', 'queue.view'], key: 'branches' },
+  // DR-SCOPE-01: branch administration is reached through the capabilities that
+  // manage or read branches and staff — **not** through `queue.view`.  Including
+  // `queue.view` here put "Branches" in a doctor's and an assistant's menu, which
+  // is how a branch-creation form appeared in a doctor's interface.  A page is
+  // still not a boundary: `/api/v1/branches` requires `branch.manage` and the
+  // page's own create control asks for the same capability.
+  { href: '/branches', perms: ['branch.manage', 'branch.read', 'staff.read'], key: 'branches' },
   { href: '/facilities', perms: ['facility.read'], key: 'facilities' },
   { href: '/patients', perms: ['patient.read', 'patient.create'], key: 'patients' },
   { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors' },

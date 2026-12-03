@@ -24,7 +24,8 @@ from sqlalchemy import func
 
 from common.database import SessionFactory
 from common.models import Appointment, QueueEntry, AuditEvent
-from common.auth import AuthContext, get_current_user, require_branch_access
+from common.auth import (AuthContext, get_current_user, require_branch_access,
+                         require_permission)
 from common.timeutil import operational_today
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
@@ -34,6 +35,43 @@ router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 #: A completed or cancelled entry has left the queue and is excluded.  ``skipped``
 #: stays in because the patient is still in the room awaiting a decision (Q-2).
 QUEUE_ACTIVE = ["waiting", "called", "in_consultation", "skipped"]
+
+
+def _scoped_branch(auth: AuthContext, branch_id: str) -> str:
+    """The branch this read is confined to — derived from the token (§3).
+
+    A named branch must be one the caller holds (``require_branch_access``
+    answers a foreign one with a non-disclosing 404).  When the caller names
+    none, a branch-scoped principal is **narrowed to its own branch** rather than
+    widened to the organization: the dashboard used to answer an organization-wide
+    count to a receptionist who simply omitted ``branch_id``, which is the same
+    defect the reports route fixed with ``scoped_branch``.  An organization-wide
+    principal keeps the organization-wide view.
+    """
+    if branch_id:
+        require_branch_access(branch_id)(auth)
+        return branch_id
+    if auth.is_org_admin or auth.is_super_admin or auth.can_cross_org:
+        return ""
+    return auth.branch_id or ""
+
+
+def _doctor_ids(auth: AuthContext, doctor_id: str):
+    """The doctor ids this read is confined to, or ``None`` (DR-SCOPE-01).
+
+    BR §7.4/§7.5/§8.5: a doctor reads their own day, an assistant reads the day of
+    the doctor(s) they are assigned to.  Every other role keeps the branch or
+    organization view.  An unassigned doctor is a 403 (they may read no day at
+    all); another doctor's id is the same non-disclosing 404 an unknown id gets.
+    """
+    scope = auth.doctor_scope()
+    if scope is None:
+        return [doctor_id] if doctor_id else None
+    if not scope:
+        raise HTTPException(403, "doctor scope required")
+    if doctor_id and doctor_id not in scope:
+        raise HTTPException(404, "not found")
+    return scope
 
 
 @router.get("/today")
@@ -51,12 +89,18 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
     ``queue_length`` and ``in_queue`` answer different questions (Q-2): live
     queue entries versus appointment rows whose status is ``IN_QUEUE``.  The
     module docstring says which label each may carry.
+
+    DR-SCOPE-01: both scopes come from the token.  A doctor's day is their own
+    (BR §7.4 — every tile, the queue panel and the per-doctor roster), an
+    assistant's is the day of the doctor(s) they are assigned to (BR §7.5), and a
+    branch-scoped caller is confined to their branch even when the query names
+    none.  The live finding was Dr Anwar's dashboard showing every doctor's
+    bookings because nothing here asked whose day it was.
     """
     session = SessionFactory()
     try:
-        if branch_id:
-            # Enforce branch authorization server-side (never trust the UI)
-            require_branch_access(branch_id)(auth)
+        scoped_branch = _scoped_branch(auth, branch_id)
+        doctor_ids = _doctor_ids(auth, doctor_id)
         # Facility-local day (BR §8), never the UTC date.
         facility_today = operational_today(session, auth.organization_id)
         if date:
@@ -75,8 +119,8 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
             Appointment.organization_id == auth.organization_id,
             Appointment.appointment_date == today)
 
-        if doctor_id: q = q.filter(Appointment.doctor_id == doctor_id)
-        if branch_id: q = q.filter(Appointment.branch_id == branch_id)
+        if doctor_ids: q = q.filter(Appointment.doctor_id.in_(doctor_ids))
+        if scoped_branch: q = q.filter(Appointment.branch_id == scoped_branch)
         rows = q.all()
 
         counts = {s: 0 for s in ["scheduled", "confirmed", "checked_in",
@@ -97,17 +141,27 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
             QueueEntry.organization_id == auth.organization_id,
             QueueEntry.date == today,
             QueueEntry.status.in_(QUEUE_ACTIVE))
-        if doctor_id: qq = qq.filter(QueueEntry.doctor_id == doctor_id)
-        if branch_id: qq = qq.filter(QueueEntry.branch_id == branch_id)
+        if doctor_ids: qq = qq.filter(QueueEntry.doctor_id.in_(doctor_ids))
+        if scoped_branch: qq = qq.filter(QueueEntry.branch_id == scoped_branch)
         queue_length = qq.count()
 
-        doc_rows = session.query(Appointment.doctor_id, func.count()).filter(
+        # Per-doctor rows come from the same scoped population, so a doctor's
+        # roster can only ever list the doctors that doctor may read (themselves).
+        doc_q = session.query(Appointment.doctor_id, func.count()).filter(
             Appointment.organization_id == auth.organization_id,
-            Appointment.appointment_date == today).group_by(Appointment.doctor_id).all()
+            Appointment.appointment_date == today)
+        if doctor_ids: doc_q = doc_q.filter(Appointment.doctor_id.in_(doctor_ids))
+        if scoped_branch: doc_q = doc_q.filter(Appointment.branch_id == scoped_branch)
+        doc_rows = doc_q.group_by(Appointment.doctor_id).all()
 
         return {
             "date": str(today), "facility_today": str(facility_today),
-            "branch_id": branch_id, "doctor_id": doctor_id,
+            "branch_id": branch_id, "scoped_branch_id": scoped_branch,
+            "doctor_id": doctor_id,
+            # DR-SCOPE-01: the doctor ids the figures are confined to (``None``
+            # for a branch/organization-wide reader).  The screen uses it to say
+            # whose day it is showing instead of implying it is everyone's.
+            "doctor_scope": doctor_ids,
             "scheduled": counts["scheduled"], "confirmed": counts["confirmed"],
             "checked_in": counts["checked_in"], "in_queue": counts["in_queue"],
             "in_consultation": counts["in_consultation"],
@@ -123,10 +177,17 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
 def dashboard_period(from_date: str = Query(...), to_date: str = Query(...),
                      doctor_id: str = Query(None), branch_id: str = Query(None),
                      auth: AuthContext = Depends(get_current_user)):
+    """Aggregate figures for a period, inside the caller's branch and doctor scope.
+
+    DR-SCOPE-01: the same two scopes ``/today`` applies.  Before this, a doctor's
+    period figures counted every doctor's appointments in the branch, and a
+    branch-scoped receptionist omitting ``branch_id`` was answered for the whole
+    organization.
+    """
     session = SessionFactory()
     try:
-        if branch_id:
-            require_branch_access(branch_id)(auth)
+        scoped_branch = _scoped_branch(auth, branch_id)
+        doctor_ids = _doctor_ids(auth, doctor_id)
         try:
             d0 = datetime.strptime(from_date, "%Y-%m-%d").date()
             d1 = datetime.strptime(to_date, "%Y-%m-%d").date()
@@ -137,8 +198,8 @@ def dashboard_period(from_date: str = Query(...), to_date: str = Query(...),
         q = session.query(Appointment).filter(
             Appointment.organization_id == auth.organization_id,
             Appointment.appointment_date >= d0, Appointment.appointment_date <= d1)
-        if doctor_id: q = q.filter(Appointment.doctor_id == doctor_id)
-        if branch_id: q = q.filter(Appointment.branch_id == branch_id)
+        if doctor_ids: q = q.filter(Appointment.doctor_id.in_(doctor_ids))
+        if scoped_branch: q = q.filter(Appointment.branch_id == scoped_branch)
         rows = q.all()
         total = len(rows)
         status_counts = {}
@@ -155,8 +216,8 @@ def dashboard_period(from_date: str = Query(...), to_date: str = Query(...),
             Appointment.organization_id == auth.organization_id,
             Appointment.appointment_date >= d0, Appointment.appointment_date <= d1,
             QueueEntry.status == "completed")
-        if doctor_id: qw = qw.filter(Appointment.doctor_id == doctor_id)
-        if branch_id: qw = qw.filter(Appointment.branch_id == branch_id)
+        if doctor_ids: qw = qw.filter(Appointment.doctor_id.in_(doctor_ids))
+        if scoped_branch: qw = qw.filter(Appointment.branch_id == scoped_branch)
         waits = []
         for e in qw.all():
             created = e.created_at
@@ -188,17 +249,26 @@ def dashboard_audit(action: str = Query(None), target_type: str = Query(None),
                     actor_id: str = Query(None), branch_id: str = Query(None),
                     from_date: str = Query(None), to_date: str = Query(None),
                     limit: int = Query(100, ge=1, le=500),
-                    auth: AuthContext = Depends(get_current_user)):
+                    auth: AuthContext = Depends(require_permission("audit.read"))):
+    """Recent audit events for the caller's branch, for the dashboard panel.
+
+    DR-SCOPE-01: this route required authentication only, so **any** signed-in
+    user — a doctor, an assistant, a receptionist — could read the organization's
+    audit trail, including role changes, staff and permission events.  BR §40 and
+    the §8 matrix make the trail an administrative read (``audit.read``, held by
+    branch_admin, org_admin and the platform administrator), so the capability is
+    now required.  The branch is derived from the token when none is named, so a
+    branch-scoped reader cannot answer the whole organization by omitting it.
+    """
     session = SessionFactory()
     try:
-        if branch_id:
-            require_branch_access(branch_id)(auth)
+        scoped_branch = _scoped_branch(auth, branch_id)
         q = session.query(AuditEvent).filter(
             AuditEvent.organization_id == auth.organization_id)
         if action: q = q.filter(AuditEvent.action == action)
         if target_type: q = q.filter(AuditEvent.target_type == target_type)
         if actor_id: q = q.filter(AuditEvent.actor_id == actor_id)
-        if branch_id: q = q.filter(AuditEvent.branch_id == branch_id)
+        if scoped_branch: q = q.filter(AuditEvent.branch_id == scoped_branch)
         if from_date:
             try: q = q.filter(AuditEvent.timestamp >= datetime.strptime(from_date, "%Y-%m-%d"))
             except Exception: pass

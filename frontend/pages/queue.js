@@ -20,6 +20,9 @@ import {
 
 import { moveWithin, positionLabel, reorderRowProps } from '../lib/a11y';
 import { getUser, apiFetch, can, getActiveBranch } from '../lib/auth';
+import {
+  defaultQueueDoctor, queueDoctorOptions, queueEmptyHintKey, resolveQueueDay,
+} from '../lib/queue/queue-defaults';
 import { t } from '../lib/i18n';
 
 const ST = { waiting: 'waiting', called: 'called', in_consultation: 'in_consultation', skipped: 'skipped', completed: 'completed', cancelled: 'cancelled', no_show: 'no_show' };
@@ -34,8 +37,12 @@ export default function Queue(){
   const [doctors, setDoctors] = React.useState([]);
   const [patients, setPatients] = React.useState([]);
   const [appointments, setAppointments] = React.useState([]);
-  const [docId, setDocId] = React.useState('');
-  const [date, setDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [docId, setDocId] = React.useState(() => defaultQueueDoctor(getUser()));
+  // DR-SCOPE-01: the day is the *facility's*, resolved on mount — not
+  // `new Date().toISOString()`, which is the browser's UTC date and is yesterday
+  // between 00:00 and 06:00 in Dhaka.  A day the operator picks always wins.
+  const [date, setDate] = React.useState('');
+  const [dayFromFacility, setDayFromFacility] = React.useState(false);
   const [entries, setEntries] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -189,13 +196,43 @@ export default function Queue(){
   };
 
   const loadRefs = () => {
-    apiFetch('/api/v1/doctors').then((d) => setDoctors(d.items || [])).catch(() => {});
+    // DR-SCOPE-01: the picker offers the doctors this caller may read.  The
+    // server already answers only those (`/api/v1/doctors` applies the doctor
+    // scope), and this keeps the two in step for a stale session.
+    apiFetch('/api/v1/doctors').then((d) => setDoctors(queueDoctorOptions(d && d.items, user))).catch(() => {});
     apiFetch('/api/v1/patients?page=1&limit=100').then((d) => setPatients(d.items || [])).catch(() => {});
-    apiFetch('/api/v1/appointments?date=' + date).then((d) => setAppointments(Array.isArray(d) ? d : [])).catch(() => {});
+    // Only once a day is known: `/appointments?date=` with an empty value is read
+    // by the API as "no bounds" (a ±180-day window), which must not be spent on
+    // the first paint before the facility's day has arrived.
+    if (date) {
+      apiFetch('/api/v1/appointments?date=' + date).then((d) => setAppointments(Array.isArray(d) ? d : [])).catch(() => {});
+    }
   };
 
   React.useEffect(() => { loadRefs(); }, [date]);
   React.useEffect(() => { loadQueue(); }, [docId, date]);
+
+  // DR-SCOPE-01: open on the facility's day.  The queue response carries
+  // `facility_today` for exactly this, but it can only be read once a queue has
+  // been requested, so the day comes from the dashboard's facility clock — the
+  // same server-side source (BR §8) the dashboard itself uses.  A failed read is
+  // not fatal: the browser's date is used, which is what the page did before.
+  React.useEffect(() => {
+    let live = true;
+    const browserDay = new Date().toISOString().slice(0, 10);
+    apiFetch('/api/v1/dashboard/today')
+      .then((d) => {
+        if (!live) return;
+        const facility = (d && d.facility_today) || '';
+        setDate((prev) => (prev ? prev
+          : resolveQueueDay({ chosen: '', facilityToday: facility, today: browserDay })));
+        if (facility) setDayFromFacility(true);
+      })
+      .catch(() => {
+        if (live) setDate((prev) => resolveQueueDay({ chosen: prev, today: browserDay }));
+      });
+    return () => { live = false; };
+  }, []);
 
   // QUE-006 / DEV-1 (owner decision D) — read the organization's doctor
   // queue-calling policy once, and only when it can change this page's
@@ -458,9 +495,10 @@ return (
             <option value="">{t('doctor')}</option>
             {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160 }} />
+          <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setDayFromFacility(false); }} style={{ width: 160 }} />
           <button className="btn" onClick={loadQueue} style={{ width: 'auto' }}>{t('search')}</button>
         </div>
+        {dayFromFacility && <p className="org-ctx">{t('queueDayIsFacility')}</p>}
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {notice && <SuccessAlert>{notice}</SuccessAlert>}
         {slipEntry && canPrintSlip && (
@@ -474,7 +512,9 @@ return (
         )}
         <QueueAnnouncements controller={announcements} canAnnounce={canAnnounce} delivery={delivery} />
         <p className="sr-only" role="status" aria-live="polite">{announce}</p>
-        {loading ? <LoadingState /> : entries.length === 0 ? <EmptyState msg={t('empty')} /> : (
+        {loading ? <LoadingState /> : entries.length === 0
+          ? <EmptyState msg={t(queueEmptyHintKey({ doctorId: docId, loading: false, canLoad: doctors.length > 0 }))} />
+          : (
           <div className="table-wrap">
             <DataTable rowKey="id" rows={entries}
               rowProps={(r, i) => reorderRowProps({

@@ -40,12 +40,14 @@ from common.slots import (HHMM_PATTERN, slot_for, templates_for_day)
 # copied into its image and run as both a package and a top-level module.
 try:
     from .appt_filters import (SEARCH_MAX_LENGTH, apply_branch_scope,
-                               apply_filters, appointment_rows, match_index,
-                               parse_day, row_context)
+                               apply_doctor_scope, apply_filters,
+                               appointment_rows, match_index,
+                               parse_day, record_visible, row_context)
 except ImportError:  # pragma: no cover — top-level module execution
     from appt_filters import (SEARCH_MAX_LENGTH, apply_branch_scope,  # type: ignore
-                              apply_filters, appointment_rows, match_index,
-                              parse_day, row_context)
+                              apply_doctor_scope, apply_filters,
+                              appointment_rows, match_index,
+                              parse_day, record_visible, row_context)
 
 try:
     from .overbooking import (AUDIT_ACTION as OVERBOOK_AUDIT_ACTION,
@@ -915,14 +917,21 @@ def _claim_seat(session, *, auth, doctor_id, appointment_date, slot,
 def _scoped_write_appointment(session, auth, appointment_id: str):
     """F-08: the appointment this actor may write, locked for the transition.
 
-    Tenant filter, branch scope and a row lock in one place, so a route cannot
-    forget one of the three.  ``404`` covers both "unknown" and "not yours".
+    Tenant filter, branch scope, doctor scope and a row lock in one place, so a
+    route cannot forget one of the four.  ``404`` covers both "unknown" and
+    "not yours".
+
+    DR-SCOPE-01: the doctor-assignment scope is folded in here as well as at the
+    routes that already declared it, so a future transition route cannot reach
+    another doctor's appointment merely by forgetting its own check.
     """
     appt = session.query(Appointment).filter(
         Appointment.id == appointment_id,
         Appointment.organization_id == auth.organization_id
     ).with_for_update().first()
     if appt is None or not branch_accessible(auth, appt.branch_id):
+        raise HTTPException(404, "appointment not found")
+    if not record_visible(auth, appt.doctor_id):
         raise HTTPException(404, "appointment not found")
     return appt
 
@@ -1338,6 +1347,10 @@ def list_appointments(
             session, auth, single_day=date, date_from=date_from, date_to=date_to)
         rows = appointment_rows(session, auth)
         rows = apply_branch_scope(rows, auth, branch_id)
+        # BR §7.4/§8.5 — the grid reads only the caller's own appointments when the
+        # caller is a doctor/assistant.  The branch scope says *where*, this says
+        # *whose*; both are needed, and neither is decided by the browser.
+        rows = apply_doctor_scope(rows, auth, doctor_id)
         if patient_id:
             rows = rows.filter(Appointment.patient_id == patient_id)
         rows = apply_filters(rows, q=q, doctor_id=doctor_id, status=status,
@@ -1491,6 +1504,7 @@ def list_appointments_page(
         # cannot happen again (diagnosis report F-3).
         query = appointment_rows(session, auth)
         query = apply_branch_scope(query, auth, branch_id)
+        query = apply_doctor_scope(query, auth, doctor_id)
         query = apply_filters(query, q=q, doctor_id=doctor_id, status=status,
                               date_from=date_from, date_to=date_to,
                               statuses=APPOINTMENT_STATUSES)
@@ -1549,12 +1563,21 @@ def get_appointment(appointment_id: str,
     could read another patient's visit, complaint and onset.  It now asks for
     ``appointment.read`` and applies the same branch scope as every other read;
     an out-of-scope row is a non-disclosing 404 (``.clinerules`` §3).
+
+    DR-SCOPE-01: ``appointment.read`` alone was still too wide, because a doctor
+    holds it.  The branch scope let Dr Anwar open Dr Mizanur Rahman's appointment
+    and read the patient's visit — the live finding that opened this task.  BR
+    §7.4 limits a doctor to their **own** appointments and BR §8.5 requires the
+    assignment scope in addition to the permission, so the row's doctor is now
+    checked against the caller's doctor scope as well.  Another doctor's
+    appointment is answered exactly like an unknown id: 404, never 403.
     """
     session = SessionFactory()
     try:
         a = session.query(Appointment).filter(Appointment.id == appointment_id,
             Appointment.organization_id == auth.organization_id).first()
-        if not a or not branch_accessible(auth, a.branch_id):
+        if (not a or not branch_accessible(auth, a.branch_id)
+                or not record_visible(auth, a.doctor_id)):
             raise HTTPException(404)
         recorded = symptoms_by_appointment([a.id], session=session).get(a.id, [])
         return _appt_to_dict(a, recorded)
@@ -1959,7 +1982,8 @@ def appointment_attendance(appointment_id: str,
         appt = session.query(Appointment).filter(
             Appointment.id == appointment_id,
             Appointment.organization_id == auth.organization_id).first()
-        if appt is None or not branch_accessible(auth, appt.branch_id):
+        if (appt is None or not branch_accessible(auth, appt.branch_id)
+                or not record_visible(auth, appt.doctor_id)):
             raise HTTPException(404, "appointment not found")
         policy = get_attendance_config(_org_config(session, auth.organization_id))
         now = operational_now(session, auth.organization_id)

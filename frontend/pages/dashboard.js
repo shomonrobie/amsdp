@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import AppShell from '../components/AppShell';
 import { LoadingState, EmptyState, ErrorAlert, RequireLogin } from '../components/ui/Alert';
-import { getUser, apiFetch, getActiveBranch } from '../lib/auth';
+import { getUser, apiFetch, getActiveBranch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
   activityQuery, activityRows, dashboardQuery, perDoctorRows, quickActionsFor,
@@ -51,12 +51,17 @@ export default function Dashboard() {
       .catch((e) => { setError(String(e && e.message || e)); setLoading(false); });
   }, [user && user.user_id, branchId, date]);
 
+  // DR-SCOPE-01: the recent-activity panel is an *audit* read, and the API now
+  // requires `audit.read` (BR §40).  A role without it is not shown an empty panel
+  // that looks broken — the section is not rendered at all, and the request is not
+  // sent, because the server would answer 403.
+  const mayReadAudit = typeof window !== 'undefined' && can('audit.read', user);
   React.useEffect(() => {
-    if (!user) return;
+    if (!user || !mayReadAudit) return;
     apiFetch('/api/v1/dashboard/audit' + activityQuery({ branchId, limit: 8 }))
       .then((rows) => setActivity(activityRows(rows)))
       .catch(() => setActivity([]));
-  }, [user && user.user_id, branchId]);
+  }, [user && user.user_id, branchId, mayReadAudit]);
 
   const cards = today ? [
     { label: t('booked'), value: today.scheduled || 0 },
@@ -114,6 +119,9 @@ export default function Dashboard() {
                 {' · '}{t('inQueueRecords')}: {today.in_queue == null ? 0 : today.in_queue}
                 {' · '}{t('walkIns')}: {today.walk_ins || 0}
               </p>
+              {/* DR-SCOPE-01: the roster is the *server's* scoped answer.  For a
+                  doctor it holds their own row only (BR §7.4), so the panel can no
+                  longer imply it is showing every doctor's bookings. */}
               {doctors.length === 0
                 ? <EmptyState msg={t('noBookings')} />
                 : (
@@ -137,22 +145,24 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <section className="card" style={{ marginTop: 16 }}>
-              <h2 style={{ fontSize: '1rem' }}>{t('recentActivity')}</h2>
-              {activity.length === 0
-                ? <EmptyState msg={t('noActivity')} />
-                : (
-                  <ul>
-                    {activity.map((row, i) => (
-                      <li key={row.action + ':' + i}>
-                        {row.labelKey ? t(row.labelKey) : row.action}
-                        {row.role ? ' · ' + row.role : ''}
-                        {row.when ? ' · ' + row.when : ''}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-            </section>
+            {mayReadAudit && (
+              <section className="card" style={{ marginTop: 16 }}>
+                <h2 style={{ fontSize: '1rem' }}>{t('recentActivity')}</h2>
+                {activity.length === 0
+                  ? <EmptyState msg={t('noActivity')} />
+                  : (
+                    <ul>
+                      {activity.map((row, i) => (
+                        <li key={row.action + ':' + i}>
+                          {row.labelKey ? t(row.labelKey) : row.action}
+                          {row.role ? ' · ' + row.role : ''}
+                          {row.when ? ' · ' + row.when : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </section>
+            )}
           </>
         )}
         {today && !loading && today.queue_length == null && <EmptyState msg={t('welcome') + ', ' + (user.display_name || user.username || '')} />}

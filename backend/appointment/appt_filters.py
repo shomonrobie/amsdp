@@ -189,6 +189,46 @@ def apply_branch_scope(query, auth, branch_id: Optional[str] = None):
     return query.filter(Appointment.branch_id == auth.branch_id)
 
 
+def apply_doctor_scope(query, auth, doctor_id: Optional[str] = None):
+    """Narrow ``query`` to the doctors ``auth`` is assigned to (BR §7.4/§7.5/§8.5).
+
+    The branch scope above answers *where* a caller may read; this answers *whose*
+    appointments.  They are separate questions and both are required: before this
+    helper existed the doctor-assignment scope was enforced on every **write**
+    (create, check-in, queue actions) but on **no read**, so a doctor holding
+    ``appointment.read`` could list the whole branch's day, open another doctor's
+    appointment by id and see that patient's visit, complaint and mobile number.
+    BR §8.5 requires the assignment scope in addition to the role permission, and
+    BR §7.4 limits a doctor to their own appointments, so the read paths now ask
+    the same question the write paths always asked.
+
+    Three states, matching :meth:`common.auth.AuthContext.doctor_scope`:
+
+    * no confinement (every non-clinical role) — ``doctor_id`` is just a filter;
+    * confined to a non-empty list — the query is filtered to it, and a
+      request-supplied id outside it is a non-disclosing **404**, exactly as a
+      cross-branch id is;
+    * confined to an empty list — a **403**: an unassigned doctor can read no
+      appointments at all, and saying so is honest (the same rule the branch
+      scope applies to a token with no branch).
+    """
+    scope = auth.doctor_scope()
+    if scope is None:
+        if doctor_id:
+            return query.filter(Appointment.doctor_id == doctor_id)
+        return query
+    if not scope:
+        raise HTTPException(403, "doctor scope required")
+    if doctor_id and doctor_id not in scope:
+        raise HTTPException(404, "not found")
+    return query.filter(Appointment.doctor_id.in_(scope))
+
+
+def record_visible(auth, doctor_id: Optional[str]) -> bool:
+    """True if one appointment's row belongs to a doctor *auth* may read."""
+    return auth.may_read_doctor(doctor_id)
+
+
 # ---------------------------------------------------------------------------
 # Row shapes — one join shape, so both read paths carry the same context
 # ---------------------------------------------------------------------------
@@ -276,6 +316,7 @@ def match_index(session, auth, *, q: str = "", branch_id: Optional[str] = None,
     """
     query = search_rows(session, auth)
     query = apply_branch_scope(query, auth, branch_id)
+    query = apply_doctor_scope(query, auth, doctor_id)
     query = apply_filters(query, q=q, doctor_id=doctor_id, status=status,
                           date_from=date_from, date_to=date_to,
                           statuses=statuses)

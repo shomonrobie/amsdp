@@ -41,9 +41,18 @@ test('existing patient registration behaviour is preserved verbatim', () => {
   assert.match(page, /fetch\('\/api\/v1\/patients',\{method:'POST'/);
   assert.match(page, /setDupes\(d\.duplicates\|\|\[\]\)/);
   assert.match(page, /t\('patDup'\)/);
-  assert.match(page, /fetch\('\/api\/v1\/patients\?q='/);
-  // Role gating on the Register button is unchanged.
-  assert.match(page, /u\.role==='receptionist'/);
+  // DR-SCOPE-01: the *list* read is now a paged, sorted, filtered server query
+  // (`patientQuery` in lib/patients/table.js) instead of a literal `?q=` string,
+  // because the table gained server-side paging, sorting and column filters.  The
+  // endpoint and its search parameter are unchanged; what is asserted here is that
+  // the page still reads the directory through the API and not from a local copy.
+  assert.match(page, /fetch\('\/api\/v1\/patients' \+ qs/);
+  assert.match(page, /patientQuery\(\{ q: query, name, mobile/);
+  // Role gating on the Register button is unchanged *in effect*: it now asks the
+  // capability the server requires (`patient.create`), which the permission mirror
+  // grants to exactly the four roles the old list named — receptionist,
+  // branch_admin, org_admin and super_admin — and a doctor still cannot register.
+  assert.match(page, /can\('patient\.create', u\)/);
   assert.match(page, /if\(!u\.id\)return null;/);
   // No patient record is created from a suggestion.
   assert.equal((page.match(/method:'POST'/g) || []).length, 1);
