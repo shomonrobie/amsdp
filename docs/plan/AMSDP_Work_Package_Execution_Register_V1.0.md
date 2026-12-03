@@ -5450,3 +5450,14 @@ append-only, denials recorded (all 38 rows), nothing claimed that was not run. *
 authorisation for this session, given after the separate readiness report; commit/push authority is
 publication only and nothing else changed under cover of it.
 
+
+**Publication (`.clinerules` §14.1).** Published as **`fb33b61`** — `docs(deployment): record
+DR-SCOPE-02 deployed and verified live - 104 API + 26 browser assertions PASS` — three files, +613: the
+new deployment record, this section, and the Docs Index row together with **Revision 115**. It carried
+no code, no test and no history change, because the code had already been published as `28af6ad`,
+`716482a` and `f97c1d3` and was deployed from `f97c1d3`. `git push origin hackathon-mvp` reported
+`f97c1d3..fb33b61`, and `git ls-remote origin hackathon-mvp` answered
+`fb33b61472f69ed41d50b59415537101fe9317ef`, equal to the local `HEAD`. The host's repository remains at
+`f97c1d3` (the tree that was deployed); this documentation commit was not pushed to the host and does
+not need to be — no image contains a document. This paragraph was written after the push, so the SHA of
+the commit that carries it is not recorded here; `git log` is the record of it.
