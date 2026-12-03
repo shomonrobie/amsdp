@@ -5767,3 +5767,174 @@ record of it.
 
 
 
+---
+
+## §77 — DR-WORK-03: a doctor works one branch per session, and the all-branches overview never merges a queue (2026-12-03)
+
+**What triggered it.** The Product Owner **approved DR-WORK-03** on 2026-12-03 and named six required
+outcomes: branch-specific appointment and queue tokens; a branch picker showing only the branches
+assigned to the logged-in doctor; separate branch-specific schedule, appointment and queue views; an
+optional read-only all-branches overview; no merging of actual queue entries across branches; and
+backend enforcement of branch assignment and access scope. Two constraints bounded the work — **no
+database migration** without separate approval, and **no seeding, mutation or deployment** of the
+Ubuntu demo environment without explicit approval.
+
+**Reconciled before writing — what already existed.** Re-implementing any of it would have been waste
+and, worse, a second source of truth:
+
+* branch-scoped reads: `appt_filters.apply_branch_scope` / `scoped_branch_id`, `require_branch_access`,
+  `branch_accessible` already confine every appointment, schedule and queue read to the token's branch;
+* per-branch data: `Schedule.branch_id`, `ScheduleSession.branch_id`, `QueueEntry.branch_id` — a
+  two-branch week, and separate queues, are the **current** model, not a change;
+* the assignment data: `doctor_branches(doctor_id, branch_id, is_primary, status)`, unique per pair,
+  exactly one `is_primary`;
+* `GET /api/v1/me/branches` (organization service) and a client-side branch selector in `AppShell`;
+* the service-wide denial audit (owner decision Q-2), which records every 403/404/422.
+
+**Therefore branch-specific schedules, appointments and queues needed no service change at all.** What
+was missing was the *session*: a doctor's permitted set, an act that moves the session to one of those
+branches, and a read-only view across them. That is what this package adds.
+
+**Shipped (no migration, no seed, no write route, no deployment).**
+
+* `backend/common/branch_scope.py` (**new**) — `permitted_branches` / `permitted_branch_ids` /
+  `branch_permitted` / `active_doctor_branches`. One function answers "which branches may this person
+  work in?": a doctor's **active** `doctor_branches` rows (joined to `branches` so another
+  organization's branch can never enter the set) ∪ the branch their staff record holds; every branch of
+  the organization for `org_admin` / `super_admin` / `platform.cross_org`; for every other role the
+  staff branch only — **Q-3 is deferred, not guessed**.
+* `GET /api/v1/me/branches` (organization service) — returns that permitted set. Existing callers are
+  unaffected: every previous field is still present (`id`, `organization_id`, `name`, `code`,
+  `address`, `phone`, `status`, `created_at`) and three are added (`is_primary`, `source`,
+  `is_staff_branch`).
+* `POST /api/v1/staff/session/branch` (identity service) — the **branch-selection act**. The requested
+  branch is checked against the permitted set; inside it, a token is re-issued with that `branch` claim
+  and the switch is audited (`session.branch.switched`, previous → new, actor, role, target branch).
+  Outside it — unknown, another organization's, or an assignment that is not active — the answer is the
+  **non-disclosing 404** an unknown id gets, and the denial audit records it. A blank value is a 422. A
+  switch to the branch already active re-issues a token but writes no row: nothing changed.
+* `common/auth.py` — `_reject_unpermitted_doctor_branch`: a **switched** doctor session is re-validated
+  on every request, so deactivating an assignment ends that session on the *next call* rather than at
+  token expiry. Two deliberate narrowings keep the blast radius small: it runs only when the claim
+  **differs** from the staff record's branch (a default session costs no extra query and behaves exactly
+  as before), and only for the roles whose session may hold more than one branch (`doctor` today).
+* `GET /api/v1/worklist/branches` (appointment service) — the **read-only overview**: per permitted
+  branch, today's bucket counts, today's queue breakdown and the pending 7/30/90-day windows, plus a
+  `totals` block that sums **figures**. `read_only: true`, `actionable: false`, and **no patient name,
+  id or mobile in the payload at all**; an unassigned doctor is the same 403 "doctor scope required" the
+  day list gives.
+* Frontend — `lib/branch/context.js` (pure rules: how many branches, which is active, how the overview
+  is normalised); `AppShell` now performs the switch **through the endpoint** and stores the re-issued
+  token, offers the picker only when more than one branch is permitted, shows the branch name when there
+  is one and says *"no active branch assignment"* when there are none; `pages/branch-overview.js`
+  renders the overview with no write control of any kind; eight i18n keys in both languages; and a new
+  login clears the saved branch so a stale session cannot send a `branch_id` its token does not hold.
+
+**What did not change, by design.** The tenant key is still `organization_id` (no second tenant column);
+no table, column or migration was added; `common/permissions.py` is untouched and the permission mirror
+test still passes; no queue entry is created, moved, called or merged anywhere in this package; and the
+DR-SCOPE-01/02 predicates were not edited — a **permitted** branch that is not the session's branch is
+still a non-disclosing 404, which the tests assert explicitly.
+
+
+**Defects and corrections found while building, disclosed.**
+
+* **D-W3-1 — my expectation was wrong, not the code.** The first version of the pending-totals test
+  expected *one* pending appointment for Alpha; the API answered **three**, correctly: "pending" is
+  `common.appointment_view.PENDING_STATUSES` from the facility today forward, and today's own `BOOKED`
+  and `CONFIRMED` bookings are not history yet. The expectation was re-derived from the definition and
+  the test reworded so the rule is visible; **no assertion was weakened** and the code was not changed
+  to fit the expectation.
+* **D-W3-2 — `identity/models.py` declares its schemas twice.** `StaffUserResponse` and `TokenResponse`
+  each appear twice in that module (a historical duplicate; the later definition wins). The new
+  `BranchSwitchRequest` / `BranchSwitchResponse` were first placed beside the *first* `PermissionCheck`,
+  which would have extended the **first** `TokenResponse` and silently dropped the richer staff fields
+  from the switch response. They are now declared **after** both definitions, with the reason in a
+  comment. Caught by reading the module, before any test ran.
+* **D-W3-3 — a tooling slip in this session, disclosed for the record.** One edit to the new backend
+  test module was anchored on line numbers that had shifted, which spliced functions into the wrong
+  place; the file was rebuilt from scratch rather than patched further. The final file compiles, passes
+  28 tests, and nothing half-written reached the tree — but a mis-anchored edit is exactly how a broken
+  module gets committed, so it is recorded rather than tidied away.
+* **D-W3-4 — `tests/test_dashboard.py` cannot run in this environment.** It needs a live PostgreSQL and
+  errors with `psycopg2.OperationalError` (no server at the configured target) on this Windows
+  workstation. That is the environment, not this change: the module is one of the DB-backed suites that
+  have never run from Windows (`.clinerules` §13). It is reported **unexecuted**, not failing.
+* **D-W3-5 — my first picker implementation would have narrowed an organization-wide role.** The first
+  version of `AppShell` took the server-offered default branch whenever no branch was saved — which for
+  an `org_admin` whose staff record holds no branch meant re-issuing the token for one branch and
+  reloading. That silently replaces an organization-wide default with a single branch, and the DR-WORK-01
+  live run is the evidence that the difference is real (the org admin read 30 appointments; a
+  single-branch reader read 24). The fallback is now taken **only for `role === 'doctor'`**, and a
+  frontend test pins the guard ahead of the call. Found by self-review before publication, fixed, tested;
+  no organization-wide role's behaviour changes.
+
+**Tests, real results.**
+
+| Suite | Result |
+|---|---|
+| `backend/tests/test_doctor_multibranch.py` (**new**, disposable SQLite, real JWTs, production dependency chain) | **28 passed** |
+| DR-WORK-01 regression — `tests/test_doctor_worklist.py` | **27 passed** |
+| DR-SCOPE-01/02 regression — `test_doctor_schedule_and_queue_scope.py`, `test_doctor_scope_isolation.py`, `test_doctor_directory_scope.py` | **passed** (in the 228 below) |
+| Every SQLite-based module touching this surface (the three above plus `test_queue_slip.py`, `test_token_numbering.py`, `test_wave2_seat_allocation.py`, `test_wave3_queue_lifecycle.py`) | **228 passed**, 0 failed |
+| `frontend/tests/doctor-multibranch.test.mjs` (**new**) | **23 passed** |
+| Full frontend suite (`npm test`) | **820 tests, 818 passed, 0 failed, 2 pre-existing skips** |
+| `npm run build` | **exit 0**, `/branch-overview` emitted (15 pages) |
+| Whole-suite collection (`pytest tests --collect-only`) | **1,340 tests collected**, no import error |
+
+The 28 new backend tests cover, by name: the permitted set for a multi-branch doctor (inactive
+assignment, foreign branch and non-doctor second branch all absent), a single-branch doctor, a doctor
+with no staff branch, an unassigned doctor, receptionist/assistant single-branch (**Q-3**), an org
+admin's organization-wide set, no credential material in the payload; the switch re-issuing a token with
+the chosen claim; the identical 404 for an inactive assignment, a foreign branch and an unknown id; a
+receptionist and an unassigned doctor refused; a blank branch as 422; the audit row with both branches;
+a no-op switch writing no row; a refused switch recorded as a denial; a switched token reading only its
+branch (appointments, queue, upcoming); a **permitted** branch still a 404 from another session;
+revocation ending the switched session and restoring it; the overview keeping branches separate, summing
+figures only, carrying no patient data, refusing an unassigned doctor, covering the organization for an
+org admin; and the DR-SCOPE-01 colleague-404 and DR-WORK-01 tile/list equivalence regressions.
+
+
+**Governance and skill compliance (`.clinerules` §6).** Domains: backend API/service endpoints,
+authentication and RBAC, multi-tenant org/branch isolation, dashboard/analytics reads, audit, and
+frontend UI. Documents applied: `docs/decisions/AMSDP_DR_WORK_03_…Decision_Brief_V1.0.md` (§1–§9, the
+brief read in full and its §9 written from the owner's approval), `docs/implementation/AMSDP_DR_WORK_01_…`
+(the read scope this package extends), the Business Rules §7–§8 and §24–§30 through the existing
+predicates rather than by restatement, `docs/governance/AMSDP_Docs_Index_V1.0.md` (§12 step 3, read
+first), and `.clinerules` §3, §7, §11, §12, §13, §14. No skill package is installed (§5), so none is
+claimed: the work used the governance documents and the existing architecture (`.clinerules` §5 requires
+that be said plainly). §3's non-negotiables were held: no secret or token material logged or returned; the
+UI is not the boundary (every figure and every branch comes from the server, and a forged branch id is a
+404); the tenant key is unchanged; denials are recorded; the audit trail was appended to, never rewritten;
+no migration, because none was approved.
+
+**What is not claimed.** This package is **IMPLEMENTED and TESTED**. It is **not VERIFIED**: no live API
+call and no browser run against a deployed stack were made, and **nothing was deployed** — the Ubuntu
+host still runs the DR-WORK-01 images (`f8211e0`) and deployment needs its own authorisation
+(`.clinerules` §14.3). **Nothing is ACCEPTED** (the owner's act). The DB-backed backend suites
+(`test_dashboard.py` among them) and the three report suites remain **unexecuted** in this environment
+and are not described as passing; `test_demo_dataset_scratch.py`, `test_seed_atomicity.py`,
+`test_seed_config_preflight.py` and the synthetic-scenario modules were **refused by the A-3 fail-safe
+harness** (`AMSDP_TEST_MODE`/`AMSDP_TEST_TARGET`/`AMSDP_TEST_CONFIRM` required, target
+`postgresql://amsdp@127.0.0.1:5433/amsdp`); nothing was run against it and nothing was touched.
+
+**Open items, carried visibly.**
+
+| Item | State |
+|---|---|
+| **O-DRW03-1** — does a branch switch require a *reason* (Q-2's second half)? | Open. Switches are audited with from/to; no reason field |
+| **Q-3** — non-doctor multi-branch (receptionist, assistant) | Open. Needs a migration or a grant-only decision; the permitted set stays single-branch |
+| **Q-5** — travel time, cross-branch conflict rules | Open, out of scope; a doctor may still be booked in two branches at once |
+| A non-doctor's already-issued branch claim is not re-validated per request | Recorded limitation, pre-existing, not widened here |
+| **P10**, **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3** | Unchanged, still carried |
+| DR-WORK-03 deployment and live verification | Not requested, not authorised, not done |
+
+**Documents.** `decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md`
+**§9** (decision + Q-1…Q-5 reconciliation, §1–§8 preserved); `plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md`
+**Appendix L (Amendment A-9)**; `governance/AMSDP_Docs_Index_V1.0.md` **Revision 119** and the brief's
+row measurements. No file moved, renamed or deleted; no migration ran, so no manifest entry is required.
+
+**Publication (`.clinerules` §14.1).** Published as **`PUBLISHED-SHA`** —
+`feat(doctor-work): DR-WORK-03 branch sessions, picker and read-only all-branches overview`. The
+paragraph below is written before the push and completed with the verified SHA after it.
+

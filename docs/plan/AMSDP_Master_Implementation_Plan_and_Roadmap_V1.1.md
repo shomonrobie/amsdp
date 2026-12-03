@@ -1152,3 +1152,68 @@ permission, tenant column, table or migration was introduced.
 
 
 
+
+---
+
+## Appendix L — Amendment A-9: DR-WORK-03 delivered — branch-specific sessions and a read-only all-branches overview (3 December 2026)
+
+### L.1 Trigger
+
+The Product Owner's approval of **DR-WORK-03** on 3 December 2026, answering the decision brief
+`docs/decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md`
+(**Revision 117** recorded the brief; §9 of the brief now records the decision). The brief named five
+questions; the approval settled four and deferred one. This appendix records only what the decision
+changes **in the plan**.
+
+### L.2 The plan did not carry a DR-WORK row — and now carries its state
+
+The plan's work-package set predates the doctor-work family (DR-WORK-01 … DR-WORK-06), which was raised
+by DR-SCOPE-01/02 and recorded in the register instead. Nothing is renumbered, renamed or re-estimated
+here. What A-9 records is the **state** of the family after this delivery:
+
+| Package | State after DR-WORK-03 |
+|---|---|
+| **DR-WORK-01** — day view, upcoming totals, patient history | IMPLEMENTED, TESTED, **DEPLOYED and VERIFIED live** (§76); **not ACCEPTED** |
+| **DR-WORK-03** — multi-branch tokens, queues and overview | **IMPLEMENTED and TESTED; not deployed, not VERIFIED live, not ACCEPTED**; evidence in register **§77** |
+| **DR-WORK-02** — queue hold, internal notes, queue-level transfer | Not started. Needs owner decisions on hold semantics, note visibility and transfer notification, plus migration approval for any new state |
+| **DR-WORK-04** — schedule-change requests | Not started. New entity, approval workflow and impact analysis; migration approval |
+| **DR-WORK-05** — doctor analytics | Not started. `/dashboard/period` is already doctor-scoped |
+| **DR-WORK-06** — synthetic demo data | Not started. A written plan and explicit approval before any seed runs |
+
+### L.3 What changed in the product, in plan terms
+
+| Item | Was | Now |
+|---|---|---|
+| A doctor's branch | One branch per token, taken from `staff_users.branch_id`; a doctor serving two branches could not choose | **One *active* branch per session, chosen from the doctor's active `doctor_branches` assignments**, carried by the token and re-issued by an audited endpoint |
+| `/api/v1/me/branches` | The token's single branch (or every branch, for an organization-wide role) | The **permitted set**, computed server-side: doctor assignments ∪ staff branch; for non-doctor staff still one branch (**Q-3** deferred) |
+| Branch-specific views | Implicit — the token's branch | Explicit: the same reads, now reachable for each permitted branch, with a permitted branch that is *not* the session's still a **404** |
+| All-branches view | None (`by_branch` answered the question for organization-wide readers only) | **`GET /api/v1/worklist/branches`** — read-only, `actionable: false`, counts only, each branch's queue separate |
+| Queues across branches | Separate per branch (the data model) | Unchanged, and now stated in an API contract: no merged board, no merged entries |
+| Migration | — | **None.** No schema change was needed; no migration was approved or written |
+| Capabilities | — | **Unchanged.** `common/permissions.py` is untouched; the picker adds no authority and the mirror test still passes |
+
+### L.4 What is still not true
+
+* **Not deployed.** The Ubuntu host still runs the DR-WORK-01 images; deploying this package needs its
+  own authorisation (`.clinerules` §14.3), and none was requested.
+* **Not VERIFIED live**: no live API call and no browser run against a deployed stack. Verification here
+  is 28 new backend tests and 22 new frontend tests plus the regression suites (§77).
+* **Nothing is ACCEPTED.**
+* **Q-2's reason field** is not implemented (**O-DRW03-1**), **Q-3** is deferred, **Q-5** (travel time,
+  cross-branch conflicts) remains out of scope, and a non-doctor's already-issued branch claim is not
+  re-validated per request (pre-existing behaviour, unchanged).
+
+### L.5 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-9, 3 December 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-9**; append-only |
+| Effect | Records one package delivered under an owner approval. **No task renumbered, renamed, re-estimated or re-prioritised**; no new task added |
+| Authority | `.clinerules` §1 level 2 (explicit owner approval), §11 (append-only), §14 (publication) |
+| Decision | `docs/decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` **§9** |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§77** |
+| Index | `docs/governance/AMSDP_Docs_Index_V1.0.md` **Revision 119** |
+
+*End of Amendment A-9.*
+

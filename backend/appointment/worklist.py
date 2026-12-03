@@ -47,12 +47,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from common.appointment_view import BUCKET_KEYS, PENDING_STATUSES, bucket_counts, bucket_of
 from common.auth import (AuthContext, get_current_user, require_permission)
+from common.branch_scope import permitted_branches
 from common.permissions import check as permission_check
 from common.database import SessionFactory
 from common.models import Appointment, Patient, QueueEntry
 # The queue breakdown the dashboard and the queue page publish — same helper, so
 # the day list's queue column cannot disagree with either of them.
-from common.queue_view import status_counts
+from common.queue_view import ALL_QUEUE_STATUSES, status_counts
 from common.timeutil import operational_today
 
 try:                                              # service import style follows main.py
@@ -477,6 +478,174 @@ def patient_appointment_history(
             "previous_count": len(previous), "upcoming_count": len(upcoming),
             "truncated": truncated, "limit": limit,
             "previous": previous, "upcoming": upcoming,
+        }
+    finally:
+        session.close()
+
+
+# ---------------------------------------------------------------------------
+# The all-branches overview — a read-only aggregate, never a fifth queue
+# ---------------------------------------------------------------------------
+
+#: The pending windows the overview publishes.  The same three the upcoming panel
+#: uses, so two screens cannot label the same figure differently.
+OVERVIEW_WINDOWS: tuple[int, ...] = UPCOMING_WINDOWS
+
+
+def _overview_windows(rows, facility_today: date) -> list[dict]:
+    """Pending counts per fixed window, from one already-filtered row set."""
+    out = []
+    for days in OVERVIEW_WINDOWS:
+        end = facility_today + timedelta(days=days - 1)
+        out.append({"days": days, "to": str(end),
+                    "count": sum(1 for row in rows if row.appointment_date <= end)})
+    return out
+
+
+def _empty_totals() -> dict:
+    """A zeroed totals block — every bucket and every queue status present."""
+    return {
+        "today_total": 0,
+        "counts": {key: 0 for key in BUCKET_KEYS},
+        "queue": {key: 0 for key in ALL_QUEUE_STATUSES},
+        "pending_total": 0,
+        "pending_windows": [{"days": days, "count": 0} for days in OVERVIEW_WINDOWS],
+    }
+
+def _overview_rows(session, auth, scope, branches, facility_today, horizon_end):
+    """``(rows, totals)`` for the overview — three scoped reads, split in Python.
+
+    Today's appointments, the pending rows inside the widest window, and today's
+    queue entries.  Each read is filtered by the tenant, by the permitted branches
+    and (for a doctor) by their own ``doctor_id``s, so the per-branch split below
+    cannot surface a row a single-branch read would have refused.  The three
+    figures per branch therefore cannot disagree with ``/day``, ``/upcoming`` or
+    the queue page for the same branch.
+    """
+    branch_ids = [row["id"] for row in branches]
+
+    def _appointments(from_day, to_day, statuses=None):
+        query = session.query(Appointment).filter(
+            Appointment.organization_id == auth.organization_id,
+            Appointment.branch_id.in_(branch_ids),
+            Appointment.appointment_date >= from_day,
+            Appointment.appointment_date <= to_day)
+        if statuses:
+            query = query.filter(Appointment.status.in_(statuses))
+        if scope:
+            query = query.filter(Appointment.doctor_id.in_(scope))
+        return query.all()
+
+    today_rows = _appointments(facility_today, facility_today)
+    pending_rows = _appointments(facility_today, horizon_end, PENDING_STATUSES)
+    entry_query = session.query(QueueEntry).filter(
+        QueueEntry.organization_id == auth.organization_id,
+        QueueEntry.branch_id.in_(branch_ids),
+        QueueEntry.date == facility_today)
+    if scope:
+        entry_query = entry_query.filter(QueueEntry.doctor_id.in_(scope))
+    entries = entry_query.all()
+
+    rows, totals = [], _empty_totals()
+    for branch in branches:
+        branch_id = branch["id"]
+        day_rows = [a for a in today_rows if a.branch_id == branch_id]
+        pending = [a for a in pending_rows if a.branch_id == branch_id]
+        windows = _overview_windows(pending, facility_today)
+        counts = bucket_counts(day_rows)
+        queue = status_counts([e for e in entries if e.branch_id == branch_id])
+        next_date = min((a.appointment_date for a in pending), default=None)
+        rows.append({
+            "branch_id": branch_id,
+            "branch_name": branch.get("name") or branch_id,
+            "is_primary": bool(branch.get("is_primary")),
+            "is_active_branch": branch_id == (auth.branch_id or ""),
+            "today_total": len(day_rows),
+            "counts": counts,
+            "queue": queue,
+            "pending_total": len(pending),
+            "pending_windows": windows,
+            "next_appointment_date": str(next_date) if next_date else "",
+        })
+        totals["today_total"] += len(day_rows)
+        totals["pending_total"] += len(pending)
+        for key, value in counts.items():
+            totals["counts"][key] += value
+        for key in ALL_QUEUE_STATUSES:
+            totals["queue"][key] += queue.get(key, 0)
+        for window, part in zip(totals["pending_windows"], windows):
+            window["count"] += part["count"]
+    return rows, totals
+
+
+
+
+@router.get("/branches")
+def branch_overview(auth: AuthContext = Depends(require_permission("appointment.read"))):
+    """Every branch the caller may work in, aggregated — **read-only, never a queue**.
+
+    DR-WORK-03 (Product Owner approval, 2026-12-03, items 4 and 5).  This is the
+    optional *combined overview*: one row per branch the principal is permitted to
+    work in (``common.branch_scope.permitted_branches`` — the same server-computed
+    set the picker is offered), with today's counts, today's queue breakdown and
+    the pending totals for the 7/30/90-day windows.
+
+    What it deliberately is **not**:
+
+    * **not actionable** — ``read_only`` and ``actionable: false`` are in the
+      payload and the route writes nothing: no queue entry is created, called,
+      reordered or moved, and no appointment changes state;
+    * **not a merged queue** — each branch's ``queue`` object holds that branch's
+      own entries, counted separately.  The ``totals`` block sums *figures*, never
+      entries; there is no combined board to act against, which is the ambiguity
+      the brief's R-2 removes;
+    * **not a patient list** — only counts are returned.  No patient name, id or
+      mobile crosses a branch boundary here, so aggregating cannot become a way to
+      read another branch's patients by the back door.
+
+    Scope is inherited, not re-invented: the tenant comes from the token, the
+    branches are the ones the principal is assigned to, and a doctor's rows stay
+    confined to their own ``doctor_id``s through :meth:`AuthContext.doctor_scope`
+    (an unassigned doctor is the same 403 "doctor scope required" the day list
+    answers).  The permitted set is applied on the **server**, so there is no
+    parameter a caller could use to widen it.
+    """
+    scope = auth.doctor_scope()
+    if scope is not None and not scope:
+        raise HTTPException(403, "doctor scope required")
+    session = SessionFactory()
+    try:
+        facility_today = operational_today(session, auth.organization_id)
+        branches = permitted_branches(
+            session,
+            organization_id=auth.organization_id,
+            role=auth.role,
+            staff_branch_id=auth.branch_id,
+            doctor_ids=auth.assigned_doctor_ids,
+            organization_wide=(auth.is_org_admin or auth.is_super_admin
+                               or auth.can_cross_org),
+        )
+        active_branch = auth.branch_id or ""
+        horizon_end = facility_today + timedelta(days=max(OVERVIEW_WINDOWS) - 1)
+        branch_ids = [row["id"] for row in branches]
+        rows_out: list[dict] = []
+        totals = _empty_totals()
+        if branch_ids:
+            rows_out, totals = _overview_rows(
+                session, auth, scope, branches, facility_today, horizon_end)
+        # Primary first, then by name: a stable order the screen can rely on
+        # rather than one it has to derive.
+        rows_out.sort(key=lambda row: (not row["is_primary"], row["branch_name"]))
+        return {
+            "facility_today": str(facility_today),
+            "active_branch_id": active_branch,
+            "doctor_scope": scope,
+            "windows": list(OVERVIEW_WINDOWS),
+            "read_only": True,
+            "actionable": False,
+            "count": len(rows_out),
+            "branches": rows_out,
+            "totals": totals,
         }
     finally:
         session.close()

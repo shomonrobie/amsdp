@@ -1298,7 +1298,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_26_November_2026_V1.0.md` | 11,482 | Before touching operational reporting (MP-23), the voice-pack admin UI (MP-04) or browser-based voice-pack upload (MP-47): it records **MP-23 Option A**, **MP-04 Option B**, the PO-05 supersession **for MP-04 only**, the two definitions adopted for "queue activity" and "utilisation", what each decision does **not** authorise, plus **§5** status cross-reference and **§7 = PO-D1 Option C** (browser upload is its own package, MP-47) | — |
 | `AMSDP_Owner_Decisions_2_December_2026_V1.0.md` | 9,322 | **Before changing anything about what a doctor may see** — the authority for **P-DRS-1** (appointment-linked patient scope only; no `patient.create`), **P-DRS-2** (Management Reports kept, own figures only, export included) and **P-DRS-3** (doctor directory is administrator-configurable: `own_profile_only` default, `branch_directory_read_only` opt-in, enforced server-side, read-only, no sensitive fields). States what each decision settles and does **not** authorise, where the setting is stored (existing `organizations.config`, no migration), and the evidence levels reached | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 30,523 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **§14 records the Product Owner's approval in principle (2026-12-01), the ten conditions and their status**, and **§15** the CI run that verified the behavioural half; **§16** records the 2026-12-02 acceptance and the application to `amsdp`. The code is implemented, 17 contract and 6 behavioural tests pass, the migration is **VERIFIED · ACCEPTED · APPLIED** (`c9a2f4b8d1e7`, live), and **O-MP33-7 is closed** — MP-33 stays open only for the owner's acceptance | — |
-| `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 10,774 B / 151 lines | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **RECORDED ONLY — not approved, not implemented, not scheduled** | — |
+| `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 16,992 B / 233 lines | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **§9 appended 2026-12-03: the Product Owner APPROVED the direction (six required outcomes); Q-1…Q-5 are reconciled there (§9.2) and the package is IMPLEMENTED and TESTED — not deployed, not VERIFIED live, nothing ACCEPTED.** §1–§8 are preserved exactly as issued, including the "RECORDED ONLY" status line, which is marked superseded in the document | — |
 
 
 ---
@@ -6204,4 +6204,59 @@ for them; the multi-branch token limitation (R-4) is unchanged. Carried forward 
 **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1 and **O-R-1…O-R-3**. The register gains **§76**. No
 file was moved, renamed or deleted and no historical version was rewritten, so no manifest entry is
 required.
+
+### Revision 119 — 2026-12-03 (DR-WORK-03 approved and implemented: one branch per session, and a read-only all-branches overview; three documents updated, no new document)
+
+**No new document, and nothing moved.** This revision records a decision and a delivered package across
+three documents that already existed: the decision brief gains **§9** (16,992 B / 233 lines — §1–§8
+preserved exactly as issued), the master plan gains **Appendix L / Amendment A-9**, and the execution
+register gains **§77**. No file was renamed, deleted or rewritten, so no migration-manifest entry is
+required.
+
+**The decision.** The Product Owner approved DR-WORK-03 on 2026-12-03 and named six required outcomes:
+branch-specific appointment and queue tokens; a branch picker showing only the branches assigned to the
+logged-in doctor; separate branch-specific schedule, appointment and queue views; an optional
+**read-only** all-branches overview; no merging of actual queue entries across branches; and backend
+enforcement of branch assignment and access scope. Two constraints bounded it: **no database migration**
+and **no seeding, mutation or deployment** of the Ubuntu demo host without separate approval. Both held —
+the package needed no schema change at all.
+
+**Q-1…Q-5 reconciled in the brief's §9.2** (not reopened, and not edited into §6 where they were asked):
+**Q-1** is Option A, one active branch per session carried by the token; **Q-2** is answered as *denials
+are recorded, switches are audited* — a refused branch is one `request.denied` row from the existing
+denial audit, a successful switch is `session.branch.switched` with the previous and new branch, and a
+mandatory *reason* is **not** implemented (**O-DRW03-1**, still the owner's); **Q-3** is deferred because
+non-doctor multi-branch needs a migration or a grant-only decision, so only the `doctor` role gains a
+second branch; **Q-4** is *yes, read-only and not actionable* (`read_only: true`, `actionable: false`,
+counts only); **Q-5** (travel time, cross-branch conflicts) stays out of scope.
+
+**What shipped.** `common/branch_scope.py` (new — one server-side answer to "which branches may this
+person work in?", from active `doctor_branches` rows ∪ the staff record's branch, organization-wide for
+`org_admin`/`super_admin`/`platform.cross_org`); `GET /api/v1/me/branches` now returns that set;
+`POST /api/v1/staff/session/branch` re-issues the token for a branch **after** validating it, with a
+non-disclosing **404** for anything outside the set; `common/auth.py` re-validates a **switched** doctor
+session on every request, so revoking an assignment ends it on the next call; `GET
+/api/v1/worklist/branches` is the read-only overview (per-branch today, per-status queue and 7/30/90-day
+pending, plus sums of **figures**, and no patient data at all); and the frontend gains
+`lib/branch/context.js`, a picker that switches through the server and is offered only when more than one
+branch is permitted, a `POST`-free `pages/branch-overview.js`, and eight i18n keys in both languages.
+Branch-specific **schedules, appointments and queues needed no service change**: those reads already take
+their branch from the token, which is precisely why an explicit active branch makes them branch-specific.
+
+**Tests, real results.** 28 new backend tests (disposable SQLite, real JWTs, production dependency
+chain) and 23 new frontend tests; every SQLite-based module on this surface — including the DR-WORK-01
+and DR-SCOPE-01/02 regressions — **228 passed, 0 failed**; the full frontend suite **820 tests, 818
+passed, 0 failed, 2 pre-existing skips**; `npm run build` **exit 0** with `/branch-overview` emitted
+(15 pages); whole-suite collection **1,340 tests, no import error**.
+
+**What is not claimed.** DR-WORK-03 is **IMPLEMENTED and TESTED**, **not VERIFIED live** (no live API
+call, no browser run) and **not deployed** — the Ubuntu host still runs the DR-WORK-01 images at
+`f8211e0`, and deployment needs its own authorisation. **Nothing is ACCEPTED.** The DB-backed backend
+suites (including `tests/test_dashboard.py`) and the three report suites remain **unexecuted** in this
+environment and are not described as passing; the seed/synthetic modules were **refused by the A-3
+fail-safe harness** and nothing was run against the demo database. Carried unchanged: **P10**, **DV-6**,
+**D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, plus **O-DRW03-1**, **Q-3** and **Q-5**.
+
+**Publication.** Recorded in register **§77** (the paragraph is completed with the verified SHA by the
+follow-up commit, as §76's was), with `git ls-remote origin hackathon-mvp` as the second artefact.
 

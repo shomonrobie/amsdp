@@ -27,6 +27,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
 from .audit import record_audit
+from .branch_scope import MULTI_BRANCH_ROLES, branch_permitted
 from .database import SessionFactory
 from .models import Branch, StaffUser
 
@@ -86,6 +87,47 @@ def _load_capability_grants(session, staff_user_id: str) -> list[dict]:
         """), {"uid": staff_user_id}
     ).all()
     return [{"capability": row[0], "branch_id": row[1]} for row in rows]
+
+
+def _reject_unpermitted_doctor_branch(session, user, payload: dict, role: str,
+                                      assigned) -> None:
+    """DR-WORK-03: a **switched** doctor session must still be an assignment.
+
+    A doctor's token may now carry a branch other than the one on their staff
+    record — that is the whole point of the branch picker (Product Owner
+    approval, 2026-12-03).  Such a claim is checked here on **every** request
+    against ``common.branch_scope``, so removing a doctor from a branch
+    (``doctor_branches.status`` set inactive, or the assignment deleted) takes
+    effect on the very next call instead of at token expiry.
+
+    Two deliberate narrowings:
+
+    * It runs only for a claim that **differs** from the staff record's branch.
+      A default session therefore costs no extra query and behaves exactly as
+      before, which is what keeps this change off every other request path.
+    * It applies to the roles whose session may hold more than one branch
+      (``branch_scope.MULTI_BRANCH_ROLES`` — ``doctor`` today, because Q-3 for
+      non-doctor staff is unanswered).  Every other role's permitted set is the
+      single branch their staff record holds, so a switched token cannot exist
+      for them: the switch endpoint refuses it.
+
+    A claim that is no longer permitted is a **403**, not a 404: the answer is
+    about the caller's own session, not about another tenant's identifier, so
+    there is nothing to disclose and nothing to hide.
+    """
+    claim = payload.get("branch")
+    if not claim or role not in MULTI_BRANCH_ROLES:
+        return
+    if claim == user.branch_id:
+        return
+    if not branch_permitted(
+            session, claim,
+            organization_id=user.organization_id,
+            role=role,
+            staff_branch_id=user.branch_id,
+            doctor_ids=list(assigned or [])):
+        raise HTTPException(403, "branch not permitted")
+
 
 
 # PO-RBAC-04: protect the last active Organization Admin.
@@ -322,6 +364,10 @@ def get_current_user(
             assigned = [user.doctor_id]
         # AMSDP-APPT-OWNER-DECISIONS-01: explicit capability grants (Q1/Q4).
         grants = _load_capability_grants(session, uid)
+        # DR-WORK-03: a *switched* doctor session (a branch the doctor chose for
+        # this session) must still be an active assignment — checked on every
+        # request, so a revocation cannot outlive the token's remaining hours.
+        _reject_unpermitted_doctor_branch(session, user, payload, role, assigned)
     finally:
         session.close()
     return AuthContext(
@@ -363,6 +409,10 @@ def get_optional_user(
             if assigned is None and user.doctor_id:
                 assigned = [user.doctor_id]
             grants = _load_capability_grants(session, uid)
+            # DR-WORK-03: same rule as get_current_user(); a refusal becomes
+            # "no authenticated principal" here, which is the fail-closed answer
+            # for the optional-auth routes.
+            _reject_unpermitted_doctor_branch(session, user, payload, role, assigned)
         finally:
             session.close()
         return AuthContext(

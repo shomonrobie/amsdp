@@ -696,6 +696,15 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     upcomingVisits: 'আসন্ন ভিজিট',
     noAppointments: 'কোনো অ্যাপয়েন্টমেন্ট নেই',
     historyTruncated: 'পুরোনো কিছু ভিজিট দেখানো হয়নি',
+    /* DR-WORK-03 — multi-branch: the picker, the switch, the read-only overview */
+    branchOverview: 'শাখা সারসংক্ষেপ',
+    branchOverviewHint: 'আপনি যে শাখাগুলোতে কাজ করেন তার সারসংক্ষেপ — শুধু পড়ার জন্য।',
+    branchReadOnly: 'এই পাতা শুধু পড়ার জন্য: এখান থেকে কোনো টোকেন, সিরিয়াল বা অ্যাপয়েন্টমেন্ট পরিবর্তন করা যায় না।',
+    branchNone: 'কোনো সক্রিয় শাখা নির্ধারিত নেই',
+    branchNoneHint: 'আপনার অ্যাকাউন্টে এখনো কোনো সক্রিয় শাখা নির্ধারিত হয়নি। প্রশাসক একটি শাখা নির্ধারণ না করা পর্যন্ত কিউ, সময়সূচি বা অ্যাপয়েন্টমেন্ট তালিকা দেখা যাবে না।',
+    branchActive: 'বর্তমান',
+    branchSwitchFailed: 'শাখা পরিবর্তন করা যায়নি',
+    branchNext: 'পরবর্তী তারিখ',
   },
   en: {
     /* MP-28 - shared verbs the legacy screens used to hard-code in English */
@@ -1392,6 +1401,15 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     upcomingVisits: 'Upcoming visits',
     noAppointments: 'No appointments',
     historyTruncated: 'Older visits are not shown',
+    /* DR-WORK-03 — multi-branch: the picker, the switch, the read-only overview */
+    branchOverview: 'Branch overview',
+    branchOverviewHint: 'A summary of the branches you work in — read-only.',
+    branchReadOnly: 'This page is read-only: no token, queue entry or appointment can be changed from here.',
+    branchNone: 'No active branch assignment',
+    branchNoneHint: 'Your account has no active branch yet. An administrator must assign one before a queue, a schedule or an appointment list can be read.',
+    branchActive: 'current',
+    branchSwitchFailed: 'The branch could not be switched',
+    branchNext: 'Next date',
   },
 };
 

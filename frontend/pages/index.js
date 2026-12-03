@@ -12,6 +12,11 @@ export default function Login(){
       const d=await r.json();
       sessionStorage.setItem('amsdp_token',d.token);
       sessionStorage.setItem('amsdp_user',JSON.stringify(d.user));
+      // DR-WORK-03: a new session starts in the branch its token carries.  A
+      // branch saved by an earlier session is cleared, so no screen can send a
+      // branch_id the fresh token does not hold (the picker re-establishes it
+      // through the audited switch endpoint when the principal has several).
+      sessionStorage.removeItem('amsdp_branch');
       window.location.href='/dashboard';
     }catch(e){er.textContent=t('homeC');er.style.display='block';}
   };

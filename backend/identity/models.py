@@ -128,3 +128,22 @@ class PermissionCheck(BaseModel):
     user_id: str
     resource: str
     context: dict = {}
+
+
+# DR-WORK-03 — one active branch per session, chosen from the principal's
+# permitted set (Product Owner approval, 2026-12-03).  The chosen branch is a
+# *claim* until the server has checked it against the permitted branches; only
+# then is a token re-issued.  Declared last so it extends the *effective*
+# ``TokenResponse``/``StaffUserResponse`` — both are declared twice above for
+# historical reasons, and the later definition is the one the app uses.
+class BranchSwitchRequest(BaseModel):
+    branch_id: str
+
+
+class BranchSwitchResponse(TokenResponse):
+    """The re-issued token plus the context the picker needs to render itself."""
+
+    #: The branch the new token now carries — never the client's copy of it.
+    active_branch_id: str
+    #: Every branch this principal may switch to, as the server computed it.
+    permitted_branches: list[dict] = []

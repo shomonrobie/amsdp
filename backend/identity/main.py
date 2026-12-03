@@ -13,6 +13,7 @@ import sqlalchemy as sa
 from models import (
     StaffUserCreate, StaffUserLogin, StaffUserUpdate,
     StaffUserResponse, TokenResponse, PermissionCheck,
+    BranchSwitchRequest, BranchSwitchResponse,
     _SECRET, _ALGO, _TOKEN_HOURS,
 )
 from permissions import check as perm_check, PERMISSIONS, can_grant_role
@@ -21,6 +22,7 @@ from common.database import SessionFactory
 from common.models import StaffUser
 from common.auth import AuthContext, get_current_user, require_permission
 from common.audit import record_audit
+from common.branch_scope import permitted_branches
 from common import login_throttle
 from common.health import install_health
 from common.denial_audit import install_denial_audit
@@ -293,6 +295,90 @@ def staff_login(data: StaffUserLogin, request: Request):
         return TokenResponse(token=token, user=_user_to_response(user))
     finally:
         session.close()
+
+
+#: Audit action for a successful branch switch (Q-2's proposed name).  A *refused*
+#: switch is not recorded here: it is a denial, and the service-wide denial-audit
+#: middleware (owner decision Q-2) already writes one ``request.denied`` row for
+#: the 404 — so one refusal stays one row.
+BRANCH_SWITCH_ACTION = "session.branch.switched"
+
+
+@app.post("/api/v1/staff/session/branch", response_model=BranchSwitchResponse)
+def switch_session_branch(
+    data: BranchSwitchRequest,
+    auth: AuthContext = Depends(get_current_user),
+):
+    """Re-issue this session's token for another of the principal's branches.
+
+    DR-WORK-03 (Product Owner approval, 2026-12-03).  A doctor who serves several
+    branches works **one branch per session**: the token carries the active
+    branch, and every existing read — appointments, schedules, the queue — already
+    derives its scope from that claim (``apply_branch_scope``,
+    ``branch_accessible``, ``require_branch_access``).  So switching the session
+    is what makes those views branch-specific; none of them needed a new scope
+    rule, and no queue is ever merged.
+
+    **The branch the client asks for is only a request.**  It is checked against
+    :func:`common.branch_scope.permitted_branches`, which the server computes from
+    the principal's own ``doctor_branches`` assignments (active rows, same
+    organization) unioned with the branch their staff record holds.  A branch
+    outside that set — unknown, another organization's, or one the doctor is not
+    assigned to — is the **non-disclosing 404** an unknown id gets
+    (``.clinerules`` §3), and the denial is recorded.
+
+    The switch is audited as ``session.branch.switched`` with the previous and the
+    new branch, because "who was working in which branch, when" must be
+    answerable from the trail rather than from a client's session storage.  A
+    *reason* is deliberately not required (Q-2's second half is still the
+    Product Owner's to answer — recorded as an open item, not decided here).
+    Switching to the branch already active re-issues a token but writes no audit
+    row: nothing changed.
+    """
+    target = str(data.branch_id or "").strip()
+    if not target:
+        raise HTTPException(422, "branch_id is required")
+    session = SessionFactory()
+    try:
+        user = session.query(StaffUser).filter(StaffUser.id == auth.user_id).first()
+        if not user or user.status != "active":
+            raise HTTPException(404, "not found")
+        permitted = permitted_branches(
+            session,
+            organization_id=user.organization_id,
+            role=auth.role,
+            staff_branch_id=user.branch_id,
+            doctor_ids=auth.assigned_doctor_ids,
+            organization_wide=(auth.is_org_admin or auth.is_super_admin
+                               or auth.can_cross_org),
+        )
+        if target not in {row["id"] for row in permitted}:
+            raise HTTPException(404, "not found")
+
+        previous = auth.branch_id or ""
+        payload = {
+            "sub": user.id, "org": user.organization_id,
+            "branch": target, "role": auth.role,
+            "exp": int((datetime.now(timezone.utc)
+                        + timedelta(hours=_TOKEN_HOURS)).timestamp()),
+        }
+        token = jwt.encode(payload, _SECRET, algorithm=_ALGO)
+        if previous != target:
+            record_audit(
+                session, service="identity", org_id=user.organization_id,
+                action=BRANCH_SWITCH_ACTION, target_type="staff_user",
+                target_id=user.id, actor_id=auth.user_id, actor_role=auth.role,
+                branch_id=target,
+                before={"branch_id": previous}, after={"branch_id": target},
+                reason="session branch switch",
+            )
+            session.commit()
+        return BranchSwitchResponse(
+            token=token, user=_user_to_response(user),
+            active_branch_id=target, permitted_branches=permitted)
+    finally:
+        session.close()
+
 
 
 @app.get("/api/v1/staff/validate")

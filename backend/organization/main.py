@@ -15,6 +15,7 @@ from common.auth import (
     require_permission, require_org_access,
 )
 from common.audit import record_audit
+from common.branch_scope import permitted_branches
 from common.health import install_health
 from common.denial_audit import install_denial_audit
 
@@ -363,26 +364,43 @@ def update_branch(
 
 @app.get("/api/v1/me/branches")
 def my_branches(auth: AuthContext = Depends(get_current_user)):
-    """Branches the authenticated user may switch to.
+    """The branches this principal may work in — computed here, never by the client.
 
-    - super_admin / org_admin: every branch in their org.
-    - branch-scoped roles (receptionist, branch_admin, assistant, doctor):
-      only the branch stamped in their token.
+    DR-WORK-03 (Product Owner approval, 2026-12-03).  Before this, a doctor's
+    answer was the single branch stamped in their token, so a doctor who serves
+    two branches could never be offered the second one — the limitation the
+    decision brief raises as **R-4** and DR-WORK-01 could not fix.
 
-    The client must still re-send branch_id on every call; every backend
-    route enforces require_branch_access independently (never trust the UI).
+    The set now comes from :func:`common.branch_scope.permitted_branches`:
+
+    * an organization-wide principal (``org_admin``, ``super_admin``, a holder of
+      ``platform.cross_org``) — every branch of their organization, exactly as
+      before;
+    * a **doctor** — every branch with an *active* ``doctor_branches`` row for one
+      of their assigned doctors, plus the branch their staff record holds when one
+      is set;
+    * every other role — the branch their staff record holds.  A receptionist or
+      assistant working across branches is **Q-3**, still unanswered, and needs a
+      migration or an owner decision; nothing is invented here.
+
+    An empty list is honest: a doctor with no active assignment may work nowhere
+    yet, and the interface says so instead of defaulting to the organization.
+
+    This list is what the picker *offers*; it is not a grant.  The choice is
+    re-validated server-side when a token is re-issued
+    (``POST /api/v1/staff/session/branch``) and every read still takes its branch
+    from the token's claim, never from the request.
     """
     session = SessionFactory()
     try:
-        if auth.is_super_admin or auth.is_org_admin:
-            branches = session.query(Branch).filter(
-                Branch.organization_id == auth.organization_id).all()
-        elif auth.branch_id:
-            branches = session.query(Branch).filter(
-                Branch.id == auth.branch_id,
-                Branch.organization_id == auth.organization_id).all()
-        else:
-            branches = []
-        return [_branch_to_dict(b) for b in branches]
+        return permitted_branches(
+            session,
+            organization_id=auth.organization_id,
+            role=auth.role,
+            staff_branch_id=auth.branch_id,
+            doctor_ids=auth.assigned_doctor_ids,
+            organization_wide=(auth.is_org_admin or auth.is_super_admin
+                               or auth.can_cross_org),
+        )
     finally:
         session.close()

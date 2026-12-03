@@ -3,6 +3,10 @@
 import { useState, useEffect } from 'react';
 import { getUser, signOut, getActiveBranch, setActiveBranch, apiFetch, can } from '../lib/auth';
 import { tIn, getLocale, setLocale } from '../lib/i18n';
+import {
+  BRANCH_SWITCH_PATH, PERMITTED_BRANCHES_PATH,
+  activeBranchId, branchState, defaultBranchId, switchPayload,
+} from '../lib/branch/context';
 
 const NAV = [
   { href: '/dashboard', perm: '*', key: 'dash' },
@@ -70,7 +74,10 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   const [locale, setL] = useState('bn');
   const [drawer, setDrawer] = useState(false);
   const [branches, setBranches] = useState([]);
+  const [branchesLoaded, setBranchesLoaded] = useState(false);
   const [activeBranch, setAB] = useState('');
+  const [branchErr, setBranchErr] = useState('');
+  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
     const session = getUser();
@@ -79,36 +86,74 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
     if (session.id) setAB(getActiveBranch());
   }, []);
 
+  /**
+   * DR-WORK-03 — the picker's options come from the server, and choosing one is a
+   * server act: `POST /api/v1/staff/session/branch` re-validates the branch
+   * against the permitted set and re-issues the token, which every read then
+   * scopes from.  The page reload is what makes every screen re-read that token;
+   * nothing is switched in the browser alone.
+   */
+  async function switchToBranch(branchId, isDefault) {
+    if (!branchId) return;
+    setSwitching(true);
+    setBranchErr('');
+    try {
+      const data = await apiFetch(BRANCH_SWITCH_PATH, {
+        method: 'POST', body: JSON.stringify(switchPayload(branchId)),
+      });
+      if (data && data.token) sessionStorage.setItem('amsdp_token', data.token);
+      const chosen = (data && data.active_branch_id) || branchId;
+      setActiveBranch(chosen);
+      setAB(chosen);
+      window.location.reload();
+    } catch (e) {
+      setBranchErr(String((e && (e.body || e.message)) || e) || tIn(locale, 'branchSwitchFailed'));
+      if (isDefault) setActiveBranch('');
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   useEffect(() => {
     if (!user.id) return;
-    apiFetch('/api/v1/me/branches')
+    apiFetch(PERMITTED_BRANCHES_PATH)
       .then((d) => {
         const list = Array.isArray(d) ? d : [];
         setBranches(list);
-        // A saved active branch is ignored if the user has no access to it
-        const current = getActiveBranch();
-        const allowed = list.find((b) => b.id === current);
-        if (!allowed && list.length) {
-          const first = list[0].id;
-          setActiveBranch(first);
-          setAB(first);
+        setBranchesLoaded(true);
+        // A saved branch is honoured only while it is still permitted; the branch
+        // the staff record holds wins next, because that is the branch a freshly
+        // issued token carries.  Neither is an authorization decision — every
+        // read is scoped by the token server-side.
+        const current = activeBranchId(list, getActiveBranch(), (getUser() || {}).branch_id);
+        if (current) {
+          setActiveBranch(current);
+          setAB(current);
+          return;
         }
+        if (!list.length) {
+          setActiveBranch('');
+          setAB('');
+          return;
+        }
+        // Assigned to a branch, but the staff record holds none: a **doctor**
+        // takes the server-offered default (primary, else first) through the
+        // audited switch endpoint once.  Organization-wide roles are deliberately
+        // left alone — their default is the whole organization, and narrowing it
+        // here would silently change what their dashboard reports.  If the switch
+        // is refused the shell says so; no screen pretends to be somewhere else.
+        if ((getUser() || {}).role !== 'doctor') return;
+        switchToBranch(defaultBranchId(list), true);
       })
-      .catch(() => setBranches([]));
+      .catch(() => { setBranches([]); setBranchesLoaded(true); });
   }, [user.id]);
 
-  const switchBranch = (e) => {
-    const id = e.target.value;
-    if (!id) return;
-    setActiveBranch(id);
-    setAB(id);
-    // Reload so every page re-reads the branch context from sessionStorage
-    window.location.reload();
-  };
+  const switchBranch = (e) => { switchToBranch(e.target.value, false); };
 
   const toggleLocale = () => { const n = locale === 'bn' ? 'en' : 'bn'; setLocale(n); setL(n); };
   const nav = NAV.filter((n) => visible(user, n));
   const activeBranchName = (branches.find((b) => b.id === activeBranch) || {}).name || '';
+  const state = branchState(branches);
 
   const sidebar = (
     <div className="app-sidebar">
@@ -135,22 +180,37 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
           </nav>
           <div className="user-info">
             <span>{user.display_name} ({user.role})</span>
-            {branches.length > 0 && (
+            {/* DR-WORK-03 — the picker is offered only when the principal may
+                work in more than one branch, and its options are exactly the
+                branches the server said they are assigned to.  One branch: the
+                name is shown, nothing is selectable.  None: that is said plainly
+                rather than defaulting to the organization. */}
+            {state === 'multi' && (
               <>
                 <label className="branch-select-label">{tIn(locale, 'branch')}:</label>
                 <select
                   className="branch-select"
                   aria-label={tIn(locale, 'branch')}
+                  data-testid="branch-picker"
                   value={activeBranch || ''}
                   onChange={switchBranch}
+                  disabled={switching}
                   title={activeBranchName}>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
                 </select>
-                {activeBranchName && <span className="org-ctx">{activeBranchName}</span>}
+                <a href="/branch-overview" className="btn-outline btn-sm" data-testid="branch-overview-link">
+                  {tIn(locale, 'branchOverview')}</a>
               </>
             )}
+            {state === 'single' && activeBranchName && (
+              <span className="org-ctx" data-testid="branch-single">{activeBranchName}</span>
+            )}
+            {state === 'none' && branchesLoaded && user.id && (
+              <span className="org-ctx" data-testid="branch-none">{tIn(locale, 'branchNone')}</span>
+            )}
+            {branchErr && <span className="org-ctx" data-testid="branch-error">{branchErr}</span>}
             {user.organization_id && <span className="org-ctx">{user.organization_id}</span>}
             <a href="#" onClick={(e) => { e.preventDefault(); toggleLocale(); }}>
               {locale === 'bn' ? 'English' : 'বাংলা'}</a>

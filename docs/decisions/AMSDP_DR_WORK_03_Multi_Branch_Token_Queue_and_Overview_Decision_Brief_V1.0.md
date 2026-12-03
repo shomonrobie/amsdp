@@ -7,6 +7,10 @@
 Nothing in this document has been built, migrated, seeded or deployed. It records a recommendation for
 a Product Owner decision and stops there.
 
+> **Superseded 2026-12-03 — the direction was approved and implemented.** See **§9**. The status line
+> and the paragraph above are preserved exactly as issued, because this project's document discipline
+> records what a document said when it said it; §9 is the decision and its evidence.
+
 ---
 
 ## 1. Why this brief exists
@@ -149,3 +153,81 @@ branch and the *UI* has no way to say which one is active.
   R-3 and R-4 are designed so that the **server** decides, never the request body or the browser.
 
 ---
+
+---
+
+## 9. Product Owner decision — 2026-12-03 (appended; §1–§8 above stand as issued)
+
+**This section's status:** **APPROVED — IMPLEMENTED — TESTED. Not deployed, not VERIFIED live, nothing
+ACCEPTED** (acceptance is the owner's act). §1–§8 were not edited.
+
+### 9.1 The decision
+
+The Product Owner **approved DR-WORK-03** and named six required outcomes:
+
+1. branch-specific appointment and queue tokens;
+2. a branch picker showing only the branches assigned to the logged-in doctor;
+3. separate branch-specific schedule, appointment and queue views;
+4. an optional read-only all-branches overview;
+5. no merging of actual queue entries across branches;
+6. backend enforcement of branch assignment and access scope.
+
+With two constraints that bound the work: **no database migration** without separate approval, and
+**no seeding, mutation or deployment** of the Ubuntu demo environment without explicit approval. Both
+were honoured: no migration, no seed, no deployment, and no schema change was needed — the assignment
+data the brief identified in §3 was sufficient.
+
+### 9.2 Q-1…Q-5 reconciled, with the source of each answer
+
+| # | Answer | What it rests on | Consequence in the code |
+|---|---|---|---|
+| **Q-1** | **Option A** — one *active* branch per session, carried by the token | items 1 and 3, which speak of branch-specific tokens and branch-specific views | the chosen branch is re-issued as a token claim; no set-valued claim, so no existing scope check had to learn about a set |
+| **Q-2** | **Refusals are recorded; switches are audited.** A refused branch is a denial, and the service-wide denial audit writes one `request.denied` row. A successful switch writes `session.branch.switched` with the previous and new branch | `.clinerules` §3 ("denials are recorded, never silently swallowed") plus item 6 | one audit action added; **a mandatory *reason* is not** — that half of Q-2 is still the owner's, recorded as **O-DRW03-1** |
+| **Q-3** | **Deferred.** A non-doctor working across branches needs a new assignment table (a migration) or a grant-only arrangement, and no migration was approved | the approval's migration constraint | only the `doctor` role gains a second branch. A receptionist or assistant keeps the single branch their staff record holds — tested, not assumed |
+| **Q-4** | **Yes — read-only, not actionable** | items 4 and 5 together | payload carries `read_only: true` and `actionable: false`, counts only (no patient rows), and each branch's queue is counted separately |
+| **Q-5** | **Out of scope, unchanged.** No travel-time or cross-branch conflict model exists | item 5 says nothing about conflicts; §5's Q-5 verdict stands | a doctor can still be booked in two branches at the same minute. Nothing in this package pretends otherwise |
+
+Nothing in §5's "Options considered" is reopened: **C** (client-side filtering) and **D** (one login
+per branch) remain rejected, and the implementation is **A**, as recommended.
+
+### 9.3 What was implemented
+
+* `backend/common/branch_scope.py` (new) — **one** answer to "which branches may this person work
+  in?", computed from `doctor_branches` (active rows, same organization) ∪ `staff_users.branch_id`;
+  organization-wide for `org_admin` / `super_admin` / `platform.cross_org`.
+* `GET /api/v1/me/branches` (organization service) — now returns that permitted set, so a doctor is
+  offered their assignments. Additive fields only (`is_primary`, `source`, `is_staff_branch`).
+* `POST /api/v1/staff/session/branch` (identity service) — validates the chosen branch against the
+  permitted set and re-issues the token; a branch outside the set is the non-disclosing **404**. The
+  successful switch is audited.
+* `common/auth.py` — a **switched** doctor session is re-validated on every request, so revoking an
+  assignment ends that session on the next call rather than at token expiry. A default session (the
+  staff record's branch) costs no extra query and behaves exactly as before.
+* `GET /api/v1/worklist/branches` (appointment service) — the read-only overview: per-branch today,
+  per-status queue and 7/30/90-day pending windows, plus sums of figures. No patient data.
+* Frontend — `lib/branch/context.js` (pure rules), the header picker (now a *server* act, offered only
+  when more than one branch is permitted), `pages/branch-overview.js`, `POST`-free, and eight i18n
+  keys in both languages. A new login clears the saved branch, so a stale session cannot send a
+  `branch_id` its token does not hold.
+
+Branch-specific **schedules, appointments and queues needed no service change at all**: those reads
+already take their branch from the token (`apply_branch_scope`, `branch_accessible`,
+`require_branch_access`), so an explicit active branch is what made them branch-specific.
+
+### 9.4 Open items this decision does not close
+
+* **O-DRW03-1** — whether a branch switch must carry a *reason* (Q-2's second half). The switch is
+  audited with from/to; no reason field exists yet.
+* **Q-3** — non-doctor multi-branch work, still needing a migration or a grant-only decision.
+* **Q-5** — travel time and cross-branch conflict rules.
+* A non-doctor session's branch claim is not re-validated per request: reassigning a receptionist's
+  `staff_users.branch_id` leaves an already-issued token valid until it expires. That is the
+  pre-existing behaviour, was not widened by this package, and is recorded rather than fixed silently.
+
+### 9.5 Evidence
+
+Implementation, test results, deviations and the publication record are in
+`plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§77**; the plan records the amendment in
+`plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md` **Appendix L (Amendment A-9)**. No file was
+moved, renamed or deleted, so no migration-manifest entry is required.
+

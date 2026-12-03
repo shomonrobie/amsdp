@@ -1,0 +1,176 @@
+/* The branch context a screen reads, and the one act that changes it.
+ *
+ * DR-WORK-03.  A session works in **one** branch: the token carries it, and every
+ * backend read takes its scope from that claim (`.clinerules` §3 — the principal's
+ * branch is derived from the authenticated token, never from the request body).
+ * This module is the client's side of that rule and nothing more:
+ *
+ *  - `branchState` says whether the picker is offered at all (no branch, one
+ *    branch, or several) — the *server* decided which branches are in the list;
+ *  - `activeBranchId` resolves which of them the screens should query, preferring
+ *    the branch the session already holds so a display default can never disagree
+ *    with the token;
+ *  - `overviewRows` normalises the read-only all-branches payload so a table cannot
+ *    render `undefined`, and keeps each branch's figures separate;
+ *  - `switchPayload` is the request body of the branch-selection act, which the
+ *    server re-validates against the permitted set before it re-issues a token.
+ *
+ * **None of it is an authorization boundary.**  A forged branch id is answered by
+ * the server with the non-disclosing 404 the scope helpers give, and the switch
+ * endpoint refuses a branch outside the permitted set; there is no client-side
+ * filter anywhere in this file that a server does not also apply.
+ */
+
+/** Where the permitted set is read from (organization service). */
+export const PERMITTED_BRANCHES_PATH = '/api/v1/me/branches';
+
+/** The branch-selection act: re-issues the session token for one branch. */
+export const BRANCH_SWITCH_PATH = '/api/v1/staff/session/branch';
+
+/** The all-branches overview (appointment service) — read-only, counts only. */
+export const BRANCH_OVERVIEW_PATH = '/api/v1/worklist/branches';
+
+/** How many branches a principal may work in, as far as the UI cares. */
+export const BRANCH_STATES = Object.freeze({
+  none: 'none',      // no active assignment — say so, do not offer a picker
+  single: 'single',  // one branch: no switching, no extra choice
+  multi: 'multi',    // several: the picker is offered
+});
+
+/** `'none' | 'single' | 'multi'` for a permitted-branch list from the server. */
+export function branchState(permitted) {
+  const rows = Array.isArray(permitted) ? permitted : [];
+  if (rows.length === 0) return BRANCH_STATES.none;
+  return rows.length === 1 ? BRANCH_STATES.single : BRANCH_STATES.multi;
+}
+
+/** The permitted branches as picker options — unnamed branches render their id. */
+export function branchOptions(permitted) {
+  const rows = Array.isArray(permitted) ? permitted : [];
+  return rows
+    .map((row) => ({
+      id: String((row && row.id) || ''),
+      name: String((row && (row.name || row.id)) || ''),
+      isPrimary: !!(row && row.is_primary),
+      isStaffBranch: !!(row && row.is_staff_branch),
+      status: String((row && row.status) || ''),
+    }))
+    .filter((option) => option.id);
+}
+
+/**
+ * The branch the screens should query, from three facts the session already has.
+ *
+ * Order matters.  A value already saved is honoured only while it is still
+ * permitted, and otherwise the branch the staff record holds wins — because that
+ * is the branch the freshly issued token carries.  Returning `''` (rather than
+ * picking something) is deliberate: the caller then either switches explicitly or
+ * shows "no active branch", and no screen ever sends a `branch_id` the token does
+ * not hold.
+ */
+export function activeBranchId(permitted, saved, staffBranch) {
+  const ids = branchOptions(permitted).map((option) => option.id);
+  const keep = String(saved || '');
+  if (keep && ids.indexOf(keep) !== -1) return keep;
+  const own = String(staffBranch || '');
+  if (own && ids.indexOf(own) !== -1) return own;
+  return '';
+}
+
+/** The branch to offer first when nothing is saved: the primary, else the first. */
+export function defaultBranchId(permitted) {
+  const options = branchOptions(permitted);
+  const primary = options.find((option) => option.isPrimary);
+  return (primary || options[0] || {}).id || '';
+}
+
+/** The body of the branch-selection request — one named branch, nothing else. */
+export function switchPayload(branchId) {
+  return { branch_id: String(branchId || '') };
+}
+
+/**
+ * One branch of the overview, normalised: counts separate, never merged.
+ *
+ * `queueWaiting` is the branch's **own** waiting figure.  Adding two branches'
+ * waiting counts is a figure, not a queue — nothing here ever combines entries,
+ * and the payload carries no patient row to combine.
+ */
+export function overviewRow(row) {
+  const source = row || {};
+  const counts = source.counts || {};
+  const queue = source.queue || {};
+  const windows = Array.isArray(source.pending_windows) ? source.pending_windows : [];
+  const windowCount = (days) => {
+    const found = windows.find((w) => Number(w && w.days) === days);
+    return Math.max(0, Number(found && found.count) || 0);
+  };
+  const number = (value) => Math.max(0, Number(value) || 0);
+  return {
+    branchId: String(source.branch_id || ''),
+    name: String(source.branch_name || source.branch_id || ''),
+    isPrimary: !!source.is_primary,
+    isActive: !!source.is_active_branch,
+    todayTotal: number(source.today_total),
+    booked: number(counts.scheduled),
+    confirmed: number(counts.confirmed),
+    checkedIn: number(counts.checked_in),
+    completed: number(counts.completed),
+    cancelled: number(counts.cancelled),
+    noShow: number(counts.no_show),
+    queueWaiting: number(queue.waiting),
+    queueCalled: number(queue.called),
+    queueInConsultation: number(queue.in_consultation),
+    pendingTotal: number(source.pending_total),
+    pending7: windowCount(7),
+    pending30: windowCount(30),
+    pending90: windowCount(90),
+    nextDate: String(source.next_appointment_date || ''),
+  };
+}
+
+/** Every branch of the overview, in the order the server sent them. */
+export function overviewRows(payload) {
+  const rows = payload && Array.isArray(payload.branches) ? payload.branches : [];
+  return rows.map(overviewRow);
+}
+
+/**
+ * The totals the server published, zero-filled.
+ *
+ * These are **sums of figures**, and the payload says so (`actionable: false`):
+ * no screen may treat them as one combined queue, because there is no such queue
+ * in this product.
+ */
+export function overviewTotals(payload) {
+  const totals = (payload && payload.totals) || {};
+  const counts = totals.counts || {};
+  const queue = totals.queue || {};
+  const windows = Array.isArray(totals.pending_windows) ? totals.pending_windows : [];
+  const windowCount = (days) => {
+    const found = windows.find((w) => Number(w && w.days) === days);
+    return Math.max(0, Number(found && found.count) || 0);
+  };
+  const number = (value) => Math.max(0, Number(value) || 0);
+  return {
+    todayTotal: number(totals.today_total),
+    booked: number(counts.scheduled),
+    confirmed: number(counts.confirmed),
+    checkedIn: number(counts.checked_in),
+    completed: number(counts.completed),
+    cancelled: number(counts.cancelled),
+    noShow: number(counts.no_show),
+    queueWaiting: number(queue.waiting),
+    queueCalled: number(queue.called),
+    queueInConsultation: number(queue.in_consultation),
+    pendingTotal: number(totals.pending_total),
+    pending7: windowCount(7),
+    pending30: windowCount(30),
+    pending90: windowCount(90),
+  };
+}
+
+/** True when the overview is the read-only aggregate this screen renders. */
+export function isReadOnly(payload) {
+  return !!(payload && payload.read_only === true && payload.actionable === false);
+}
