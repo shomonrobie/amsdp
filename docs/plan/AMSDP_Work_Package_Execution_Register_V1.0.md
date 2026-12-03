@@ -5956,3 +5956,99 @@ document are unaffected, and nothing is rewritten — published history is not a
 §14.2). The fix for next time is `utf8NoBOM`/`[IO.File]::WriteAllText`. Recorded because "the commit
 message is clean" would otherwise be a claim a reader could check and find false.
 
+---
+
+## 78. DR-WORK-03 — deployment readiness assessed: **SAFE TO DEPLOY**, and nothing deployed
+
+**Date:** 2026-12-03. **Package:** DR-WORK-03 (§77, published at `919d96d`). **Phase:** the
+non-destructive readiness phase the Product Owner asked for, before any authorisation to deploy.
+**Deliverable:** `docs/deployment/AMSDP_DR_WORK_03_Deployment_Readiness_Assessment_V1.0.md` (18 sections).
+
+**Verdict: SAFE TO DEPLOY**, subject to six decisions (**D-W3-1 … D-W3-6**), in an exactly-bounded scope.
+**Nothing was deployed, restarted, migrated, seeded or written**: every host command was read-only, every
+database statement was a `SELECT`, and no file was created on the host.
+
+**What was established, with the reading behind each.**
+
+1. **Three checkouts reconciled.** Workstation `919d96d` = `origin/hackathon-mvp` =
+   remote `919d96dc487edb65d09cc097bdfc431b69a927f1`, working tree clean; host
+   `f8211e08c68ef3043b99697d3cff9459cb4d65d5`, **0 tracked changes**, 3 untracked entries. The host is
+   **4 commits behind**; one of them (`4248d5e`) carries executable change, the other three are
+   documentation.
+2. **The host's five owner artefacts are untouched** — the two `docs/deployment/` documents and the three
+   `docs/qwaiting/` files re-hashed to **exactly** the SHA-256 values the DR-WORK-01 record captured, and
+   no incoming path collides with any of them. `.env` and `backups/` stay out of Git and are not modified.
+3. **Nine application images, not three.** `backend/common/auth.py` changed **and** now imports the new
+   `common/branch_scope.py`, so the shared authorisation path moves in all eight backends together; the
+   frontend carries the picker, the new page and the login-clears-branch rule. `db` is not rebuilt,
+   `docker-compose.yml` does not change, and **no environment variable is added** (no `process.env` in the
+   frontend diff, no new `os.environ` read in the backend diff).
+4. **No migration is required.** Repository `alembic heads` = live `alembic_version` =
+   `amsdp_test.alembic_version` = **`c9a2f4b8d1e7`**, and the change set contains no file under
+   `backend/alembic/`. `upgrade head` must therefore be a no-op, and the run stops if it is not.
+5. **The running images carry none of the code** — seven in-container markers, all zero or absent
+   (`branch_scope.py` absent; `permitted_branches`, `session/branch`, `worklist/branches`,
+   `_reject_unpermitted_doctor_branch` all **0**; `branch-overview` in `.next` **0 files**). No HTTP probe
+   was used, deliberately: an anonymous call to an existing route would have appended denial rows, and
+   this phase had to write nothing.
+6. **Health and revision as found:** ten containers **10/10 healthy**, eight backends `/health` **200**,
+   `postgres:16-alpine` with `StartedAt 2026-12-03T09:01:15Z`, `alembic_version c9a2f4b8d1e7`, and the
+   whole-database baseline (`organizations 421`, `branches 268`, `staff_users 1,748`, `doctors 605`,
+   `doctor_branches 15`, `patients 2,994`, `appointments 2,384`, `schedules 17`, `schedule_sessions 4`,
+   `queue_entries 51`, `audit_events 20,790`).
+7. **Rollback is already armed and will gain a level.** `pre-drwork01`, `pre-drscope02`, `pre-f5a` and
+   `post-seq4` image tags exist; the nine running `:latest` ids are recorded; `pre-drwork03` will be
+   tagged from them **before** the build and verified id-for-id. `db` is never tagged, because it is never
+   rebuilt. The paired-rollback rule for `appointment`/`frontend` carries over from DR-WORK-01.
+8. **The live-data basis for Phase 2 was measured, not assumed.** `dr_mizanur` (`demo-dr-006`) is the demo
+   tenant's **only** multi-branch doctor — assigned to `demo-br-001` (primary) and `demo-br-002`, both
+   `active` — and his pending appointments are **10 in `demo-br-001`** against **3 in `demo-br-002`**,
+   each checkable in SQL. Tenant-wide for the facility day, `demo-br-001` holds 24 appointments and 19
+   queue rows while `demo-br-002` holds **0 and 0**.
+
+**What the phase found that limits the verification, disclosed before the run.** Assessment §11.3 grades
+every Phase-2 requirement **yes / weak / not without a write** *in advance*: the "today" and "schedule"
+assertions for the multi-branch doctor compare **empty results**, because he has neither today's rows nor
+any schedule session in either branch; and **an inactive or revoked assignment cannot be refused live**
+without a database write, because every demo `doctor_branches` row is `active` — that is **D-W3-5**. The
+demo organization also holds **six** branch rows, one of them a test-created duplicate (`907face5-…`,
+"Uttara Branch", `BR_UPH-003`), which an `org_admin`'s organization-wide permitted set will legitimately
+include; it is **disclosed, not cleaned**, because cleaning it would be an unapproved write.
+
+**Correction to §77's D-W3-4, stated where the claim was made.** §77 recorded that
+`tests/test_dashboard.py` "cannot run in this environment". The environment changed after that was
+written: a dedicated **`amsdp_test`** database exists at head, and `_tools/amsdp_test_db_env.ps1` pins it
+by name contract (refusing `amsdp` and `amsdp_demo` before a credential is read) with an in-connection
+`current_database()` proof. The PostgreSQL-backed modules are therefore **runnable safely against
+`amsdp_test`** — never against `amsdp`. Nothing was run in this phase, because executing them writes to
+the test database and Phase 1 forbade any write; the run is proposed as **D-W3-6**. This does not lift the
+§13.5 rule for the application database.
+
+**Decisions requested (assessment §13).** **D-W3-1** authorise the deployment and its window
+(20–30 minutes suggested); **D-W3-2** confirm nine images rather than a narrower set (recommended);
+**D-W3-3** take and verify a backup although nothing writes (recommended); **D-W3-4** verification depth,
+API only or API + browser (recommended both); **D-W3-5** how to prove the inactive/revoked refusal live —
+accept the tests, authorise one scoped `UPDATE` + revert, or defer; **D-W3-6** whether to run the
+PostgreSQL-backed suites against `amsdp_test` in the same session.
+
+**Blockers: none.** `B-1` the host cannot fetch from GitHub (`git ls-remote` exit **128**) — managed by
+the bundle transport used three times before; `B-2` the stale remote-tracking ref that makes
+`git status -sb` report `[ahead N]` — cosmetic, recorded rather than "fixed"; `B-3`
+`_tools/amsdp_rebuild.sh --check` is blind to merged commits and would propose nothing on a clean tree —
+managed by naming the nine targets / `--all`.
+
+**What is not claimed.** DR-WORK-03 is **IMPLEMENTED · TESTED · published**, **not deployed**, **not
+VERIFIED live**, **nothing ACCEPTED**. The host still runs the DR-WORK-01 images at `f8211e0`. No test
+suite was executed in this phase and none is reported as passing; §77's 228-passing result is quoted, not
+re-run. **O-DRW03-1** (switch reason), **Q-3** (non-doctor multi-branch), **Q-5** (travel/cross-branch
+conflicts) and the non-doctor stale-claim limitation remain open, as do **P10**, **DV-6**, **D-8**,
+**O-MP33-6**, DR-SCOPE-02 §9.1 and **O-R-1…O-R-3**.
+
+**Documents.** `deployment/AMSDP_DR_WORK_03_Deployment_Readiness_Assessment_V1.0.md` (**new**);
+`governance/AMSDP_Docs_Index_V1.0.md` **Revision 120** and its `deployment/` row. No file was moved,
+renamed or deleted, and no migration ran, so no migration-manifest entry is required.
+
+**Publication.** The assessment and this section were committed together as a documentation-only work
+package and pushed to `origin/hackathon-mvp`; `git log` is the record of the commit. **No deployment
+followed it**, by design: this is the question that precedes authorisation, not the authorisation.
+
