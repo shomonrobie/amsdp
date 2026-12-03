@@ -5750,5 +5750,20 @@ described as passing; DR-WORK-03 **Q-1…Q-5** remain unanswered and no code was
 multi-branch token limitation (R-4) is unchanged. Carried forward unchanged: **P10**, **DV-6**, **D-8**,
 **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**.
 
+**Publication (`.clinerules` §14.1).** Published as **`20936c0`** —
+`docs(dr-work-01): deployed to Ubuntu and verified live - 178/178 API, 50/50 browser` — three files,
+**+692/−0**: the deployment record (515 lines), the Docs Index (one row, **Revision 118**, 68 lines) and
+this section (109 lines). No code, test, migration, compose or environment file was touched: the
+deployment itself had already shipped as code at `f8211e0`, and this commit is its evidence. `git push
+origin hackathon-mvp` reported `f8211e0..20936c0`, and `git ls-remote origin hackathon-mvp` answered
+`20936c04ca0230be0c13699d9714aaeb4ece8e5b`, equal to the local `HEAD`; the working tree was clean
+afterwards. The Ubuntu host remains at **`f8211e0`** — the deployed, verified tip — because the two
+later commits are documentation only and the host carries no documentation need; it holds ten healthy
+containers, 5 untracked owner artefacts, tracked changes 0, `appointments 2,384 · queue_entries 51 ·
+audit_events 20,785`, and `alembic_version c9a2f4b8d1e7` at the close of the session. This paragraph was
+written after the push, so the SHA of the commit that carries it is not recorded here; `git log` is the
+record of it.
+
+
 
 
