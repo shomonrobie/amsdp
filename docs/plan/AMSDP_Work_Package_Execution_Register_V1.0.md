@@ -5337,3 +5337,9 @@ are separate artefacts:
 The commit messages state what was and was not verified — including that nothing is live and nothing is
 ACCEPTED, and that the two destructive database modules were amended but not run.
 
+**Publication verified.** `git push origin hackathon-mvp` reported `e8ff2e1..716482a`, and
+`git ls-remote origin hackathon-mvp` answered `716482abff6e70e723a34460ac1935c5b4ba7cfe`, equal to the local
+`HEAD`. The two commits are `28af6ad` (code and tests) and `716482a` (this section, the new record and the Docs
+Index row plus Revision 114). This paragraph was written after the push, in the small commit that follows it,
+so the SHA of the commit that carries this line is not written here — `git log` is the record of it.
+
