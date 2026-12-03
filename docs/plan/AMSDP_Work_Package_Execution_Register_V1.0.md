@@ -5537,3 +5537,17 @@ rules); DR-WORK-04 (schedule-change requests — new entity, approval workflow, 
 any change, migration approval); DR-WORK-05 (doctor analytics — `/dashboard/period` is already
 doctor-scoped); DR-WORK-06 (synthetic demo data — a written plan and explicit approval before any
 seed runs).
+
+**Publication (`.clinerules` §14.1).** Published as **`88fa21e`** —
+`feat(doctor-work): DR-WORK-01 day view, upcoming totals and patient history` — seventeen files,
++2,430/−34: the two backend modules (`common/appointment_view.py`, `appointment/worklist.py`), the
+three edited backend files (`appt_filters.py`, `dashboard.py`, `main.py`), the backend test module,
+the two frontend libraries, the shared panel component, the two pages, `i18n.js`, `next.config.js`,
+the frontend test module, this register section, the Docs Index row with **Revision 116**, and the
+implementation record. `git push origin hackathon-mvp` reported `de3ee6b..88fa21e`, and
+`git ls-remote origin hackathon-mvp` answered `88fa21e4abe2eb0d962c7be742137a641cabe3e1`, equal to
+the local `HEAD`. The commit message states what was and was not verified, that the three report
+suites were refused by the fail-safe harness, and that nothing is ACCEPTED. The Ubuntu host remains
+at `f97c1d3`: this package was **not deployed**, no image was rebuilt and no service was restarted —
+deployment is a separate approval. This paragraph was written after the push, so the SHA of the
+commit that carries it is not recorded here; `git log` is the record of it.
