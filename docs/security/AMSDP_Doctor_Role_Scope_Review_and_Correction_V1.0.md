@@ -246,7 +246,11 @@ for. In the current flows a doctor books for themselves; the front desk books fo
 ## 8. Remaining deployment and browser-verification steps
 
 Nothing in this work package was deployed. The Ubuntu host still runs the images built from `f50e48d`
-(plus the documentation-only commits after it). To verify, in order:
+(plus the documentation-only commits after it). **At the time of writing the host was not answering SSH**
+(`ssh -o BatchMode=yes shomonrobie@192.168.68.108` timed out; it answered earlier in the same session for
+the read-only queue probe), so even the bundle transport that would update the host's *repository* could
+not be performed. That changes nothing about the code, which is published on `hackathon-mvp`, but it does
+mean the host's working tree and images are both behind this work package. To verify, in order:
 
 1. Review the diff and commit (this work package) on `hackathon-mvp`.
 2. Transport to the host by the established bundle path (`git bundle verify` on both machines, then

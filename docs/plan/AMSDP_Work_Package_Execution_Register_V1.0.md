@@ -5045,3 +5045,16 @@ including the expectation that `dr_anwar`'s queue board is legitimately empty on
 **Where it is recorded.** Report:
 `docs/security/AMSDP_Doctor_Role_Scope_Review_and_Correction_V1.0.md`. Docs Index **Revision 111**.
 
+**Publication (recorded after the fact, `.clinerules` §14.1 step 9).** Two commits, both pushed to
+`origin/hackathon-mvp` and verified by `git ls-remote` matching `git rev-parse HEAD`:
+
+* **`2b2b894`** — the correction: 16 backend touch points, 8 frontend files, 3 new frontend `lib/` modules,
+  2 test modules (21 files, +1,866 / −128);
+* **`f9d5394`** — this record: the report, the Docs Index row and Revision 111, and this section.
+
+The commit messages state exactly what was and was not run, and name nothing as VERIFIED. **The host was
+not updated:** `ssh shomonrobie@192.168.68.108` timed out at the time of writing (it had answered earlier
+in the same session for a read-only queue probe), so the bundle transport could not be performed either.
+The host's repository and images are therefore both behind `f9d5394`; bringing them forward is a
+deployment act that needs the owner's approval (`.clinerules` §14.3) and the host to be reachable.
+
