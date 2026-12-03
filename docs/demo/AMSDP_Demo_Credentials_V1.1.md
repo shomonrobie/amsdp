@@ -46,12 +46,32 @@ deleted (`.clinerules` §11), not because it is safe to copy from.
 | How do I prove sign-in before a demo? | `_tools/verify_demo_login.sh` — signs in every account through the same endpoint the browser uses, prints `OK`/`FAIL` with role and HTTP status, never the password or token |
 | Which base URL? | `http://192.168.68.108:3100` (`AMSDP_PUBLIC_BASE_URL` in the host `.env`); on the host itself `http://localhost:3100` also works |
 
-**Host configuration state (verified 2026-12-02, read-only, reported as PASS/FAIL only).**
-The shared key `AMSDP_DEMO_PASSWORD` is **absent** from the host `.env` (**FAIL**), and
-six legacy per-account keys are present whose values are **not** the specified shared
-password. Consequence and remedy are approval item **D-4** in
-`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` §9. No password
-was read out, printed or changed.
+**Host configuration state at the time of writing (verified 2026-12-02, read-only, reported as
+PASS/FAIL only).** The shared key `AMSDP_DEMO_PASSWORD` was **absent** from the host `.env`
+(**FAIL**), and six legacy per-account keys were present whose values were **not** the specified
+shared password. That was approval item **D-4** in
+`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Proposal_V1.0.md` §9. No password was read
+out, printed or changed.
+
+**Post-deployment state (2026-12-03, after D-4 was executed — supersedes the paragraph above).**
+The shared key is now present in the host `.env` **exactly once**, the six legacy per-account
+overrides are gone (12 lines → 7, mode `600`, unrelated keys preserved by set comparison), and
+nothing was ever echoed: the setter read the value from standard input and the read-back reported
+booleans and lengths only. The seed then validated and re-hashed **all 29** accounts inside a
+single transaction, and `_tools/verify_demo_login.sh` signed in **29/29** through the frontend
+proxy (`OK HTTP 200`, each with the role the table below predicts). Execution record:
+`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md`.
+
+This table is the **authoritative list of accounts**; `.env` on the host is the **only**
+authoritative source of the value. To read it yourself, on the host:
+
+```bash
+grep '^AMSDP_DEMO_PASSWORD=' /home/shomonrobie/amsdp/.env
+```
+
+That prints to your terminal and nowhere else. Do not paste the output into a document, a commit,
+a log or a chat message — `.clinerules` §3 and §12 apply to the owner too, because a shared demo
+password in Git is a password in every clone for ever.
 
 ---
 
@@ -167,9 +187,15 @@ itself does (guide §11).
 |---|---|---|
 | 1.0 | 2026-11-26 | Six accounts, one branch, five passwords printed. Superseded |
 | **1.1** | **2026-12-02** | **Reconciled with the 29-account dataset: roles, organisations and branches listed; passwords removed from the document entirely; password scheme, verification and host PASS/FAIL recorded; RBAC table corrected to `backend/common/permissions.py`** |
+| 1.1 (revision 2) | 2026-12-03 | Host-state paragraph updated after **D-4** was executed and the deployment completed: shared key present once, legacy overrides retired, 29/29 sign-ins proven; the 29 accounts re-verified row by row against the live database (usernames, roles, branch ids, doctor scopes — identical); still no password, hash or token in this file |
 
-**Open items.** **D-4** — the host `.env` has no shared `AMSDP_DEMO_PASSWORD` and carries six
-legacy per-account overrides; the seed will refuse the 23 new accounts until the shared key
-is set to the specified value and the overrides are retired. Owner approval required; nothing
-was changed.
+**Open items at revision 2.**
+
+- **P10** — the owner's own browser walk-through of the demonstration has not been performed. HTTP
+  reachability and 29 authenticated logins are proven; that a human can click through is not.
+- **DV-6** — the tenant holds **two** branches named "Uttara Branch" (seeded `demo-br-003` /
+  `BR-UPH-003`, and a staff-created `BR_UPH-003`). No account in this sheet belongs to the
+  duplicate; renaming or deactivating it is an owner decision and neither was done.
+- **D-4** is **discharged** (2026-12-03) and is no longer an open item. **D-8** — the verified
+  backup was never restored; it exists in case a restore is ever wanted.
 

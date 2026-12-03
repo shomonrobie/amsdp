@@ -4958,5 +4958,18 @@ three commits (pushed, not awaited), and any restore. **Nothing is ACCEPTED.**
 
 **Publication.** `d47f1a4`, `6a7772d` and `f50e48d` pushed to `origin/hackathon-mvp`
 (`git ls-remote` = `git rev-parse HEAD`). The record is
-`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md`; Docs Index **Revision 109** carries
-this work package.
+`docs/deployment/AMSDP_Multi_Branch_Demo_Deployment_Execution_Record_V1.0.md`; Docs Index **Revision
+109** carries this work package.
+
+**Post-publication correction (2026-12-03, same day).** The Product Owner asked for a sheet with
+every demo account, its details and its password. The account sheet already existed
+(`docs/demo/AMSDP_Demo_Credentials_V1.1.md`), so it was brought up to the deployed state rather than
+duplicated: its pre-D-4 host-state paragraph was kept verbatim and a dated post-deployment paragraph
+added (shared key present once, six legacy overrides retired, 29/29 sign-ins proven), a one-line
+command was added for the owner to read the value from the host `.env`, and `D-4` was moved from its
+open items to discharged. Its 29 accounts were re-checked **row by row** against the live database —
+identical. **The password was not written to any file.** `.clinerules` §3, §12 and §13.3 forbid it,
+the sheet's own §2 records why (V1.0 printed five passwords and they are now dead), and the owner is
+not blocked by it: one documented command prints the value on the host. Docs Index **Revision 110**
+records the act and the row's size was corrected from `10,401 B / 136 lines` to `12,402 B / 201 lines`.
+Nothing was ACCEPTED; **P10** and **DV-6** remain open.

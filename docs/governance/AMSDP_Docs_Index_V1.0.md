@@ -1429,7 +1429,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | File | Size | Read when | Owner |
 |---|---:|---|---|
 | `AMSDP_Demo_Credentials_V1.0.md` | 3,106 | Running or describing a demo login. Contains credentials — cite the file, never paste secrets into reports or logs. **Historical**: reconciled to the multi-branch dataset by `AMSDP_Demo_Credentials_V1.1.md` (approval D-3); preserved byte-identical, never edited | R |
-| `AMSDP_Demo_Credentials_V1.1.md` | 10,401 B / 136 lines | **Running or describing a multi-branch demo login** — all **29** accounts (username, role, organisation `demo-org-001`, branch `UPH-001`…`UPH-005`, doctor scope, persona), one consolidated row per account, and **zero password values** (the demonstration password comes from the host `.env` via `AMSDP_DEMO_PASSWORD`); also records that the six legacy per-account override keys no longer match the 23 new accounts, and which accounts must be demonstrated for each role | — |
+| `AMSDP_Demo_Credentials_V1.1.md` | 12,402 B / 201 lines | **Running or describing a multi-branch demo login** — all **29** accounts (username, role, organisation `demo-org-001`, branch `demo-br-hq` / `demo-br-001`…`demo-br-004`, doctor scope, persona), one row per account, and **zero password values** (the demonstration password comes from the host `.env` via `AMSDP_DEMO_PASSWORD`, with a one-line command to read it there); also the per-role reach table, the counts that must agree, the pre-demo verification commands, and — as of revision 2 (2026-12-03) — the post-D-4 host state (shared key present once, six legacy overrides retired, 29/29 sign-ins proven) and the current open items (P10, DV-6) | — |
 | `AMSDP_Bangladesh_Multi_Branch_Demo_Guide_V1.0.md` | 32,385 B / 466 lines | **Before demonstrating, seeding or reviewing the demo environment** — the organisation (one tenant, a head office and four operating branches), 29 usernames with their role/branch/doctor scope, the method for obtaining the single demonstration password (no value in the file), the 14 doctors and their schedules, the 60-patient population, the 97-day appointment window and the per-doctor queue, the role-by-role demo script, the seed/`--report`/self-check commands, and the limitations (no HQ or nurse role, no Bangla name columns, no seeded `slot_allocations`, the PostgreSQL report still pending) | — |
 | `AMSDP_Hackathon_Demo_Runbook.md` | 11,794 | Walking through the demo flow end to end | — |
 | `AMSDP_Limitations_Report_V1.0.md` | 5,119 | Stating honestly what does not work — the canonical source for limitation claims | R |
@@ -5767,3 +5767,52 @@ deleting either is not the seed's decision.
 
 **Open.** **P10** browser smoke (owner); **DV-6** duplicate branch name (owner decision); **D-8** a live `amsdp`
 restore (only if ever wanted). Nothing is ACCEPTED. No file was moved, renamed or deleted.
+
+---
+
+### Revision 110 — 2026-12-03 (the demo credential sheet is brought up to the deployed state)
+
+**What prompted this.** The Product Owner asked for a sheet listing every demo account, its details
+and its password. The account sheet already exists — `docs/demo/AMSDP_Demo_Credentials_V1.1.md` —
+but its host-state paragraph still described the **pre-D-4** world (no shared key, six legacy
+overrides) and its open items still listed **D-4** as outstanding, eleven hours after D-4 was
+executed and the deployment completed. A credential sheet that is stale about *whether the
+passwords work* is worse than none.
+
+**What changed (revision 2 of that document, same filename, same version).**
+
+- The 2026-12-02 host-state observation is **kept verbatim**, demoted to "at the time of writing",
+  and a dated **post-deployment state** paragraph is added beneath it: shared key present exactly
+  once, six legacy overrides retired (12 lines → 7, mode `600`, unrelated keys preserved by set
+  comparison), all 29 accounts re-hashed in one seed transaction, **29/29** sign-ins proven through
+  the frontend proxy.
+- A one-line command is added for the owner to read the value from the host `.env`, with the rule
+  that the output never goes into a document, a commit, a log or a chat.
+- The change log gains a `1.1 (revision 2)` row; the open-items list drops **D-4** (discharged) and
+  keeps **P10** and **DV-6**, with **D-8** noted as unused.
+
+**Verification actually performed.** The 29 accounts in the sheet were re-checked **row by row**
+against the live `demo-org-001` database on the host (`username | role | branch_id | doctor_id`):
+identical — all 29 usernames, all four operating branches, all 14 doctor scopes, the three head-office
+accounts. Size corrected in the table above from `10,401 B / 136 lines` to **`12,402 B / 201 lines`**
+(the old figures were also wrong for the unrevised file: it was 175 physical lines, so `136` was
+never right).
+
+**Deliberately not done — and why.** The request was for a file **containing the password**. That was
+**not** done, and no value was written to any file, log, commit or reply:
+
+- `.clinerules` §3 (non-negotiable): never log or expose secrets, tokens or credentials; §13.3 and
+  §12 repeat that credential values must never be copied into a file or report.
+- The document's own §2 says the same thing, and its own history explains why: **V1.0 printed five
+  demo passwords in plain text** and those values are now dead by design. A password in Git is a
+  password in every clone, for ever, including after a rotation that does not touch the file.
+- The owner is not blocked: the sheet lists all 29 accounts, and one command (documented in §2 of
+  it) prints the single shared value on the host. Reading it is the owner's act; publishing it is
+  nobody's.
+
+**Consequence for the index.** The row for `AMSDP_Demo_Credentials_V1.1.md` is updated in place
+(size, branch identifiers, and what revision 2 adds). No document was created, moved, renamed or
+deleted; V1.0 remains untouched as history.
+
+**Open.** **P10** the owner's browser walk-through; **DV-6** the duplicate "Uttara Branch"; **D-8** a
+restore, only if ever wanted. Nothing is ACCEPTED. No file was moved, renamed or deleted.
