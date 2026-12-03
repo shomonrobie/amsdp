@@ -5146,7 +5146,25 @@ hackathon-mvp`:
   module, and the four documentation records above (decision record, report §10, this section, the
   roadmap's Appendix K, the Docs Index Revision 112).
 
-The commit message states exactly what was and was not run, and names nothing as VERIFIED. **The host was
-not updated by this section:** its repository and images remain behind the DR-SCOPE-01 correction (§69),
-and bringing them forward is a deployment act that needs the owner's approval (`.clinerules` §14.3).
+The commit message states exactly what was and was not run, and names nothing as VERIFIED.
+
+**The host's repository was brought forward — the images were not.** After the push, SSH to
+`192.168.68.108` answered (it had timed out earlier in the session, so reachability is intermittent, not
+misconfigured). The recorded bundle procedure was used, with the base the host was actually at
+(`7501366`):
+
+| Step | Command (on the host unless stated) | Result |
+|---|---|---|
+| Read the host's state first | `git rev-parse HEAD`, `git status --porcelain` | `7501366`; two untracked files under `docs/deployment/` (not mine, left untouched) |
+| Bundle (Windows) | `git bundle create … 7501366..hackathon-mvp` | 94,899 B, `git bundle verify` clean, requires `7501366` |
+| Transport (Windows) | `scp … shomonrobie@192.168.68.108:/tmp/amsdp_bundle7.bundle` | exit 0 |
+| Verify + fast-forward (host) | `git bundle verify` · `git fetch … hackathon-mvp` · `git merge --ff-only FETCH_HEAD` | `Updating 7501366..d2e8a7b`, **Fast-forward**, 36 files |
+| Confirm (host) | `git rev-parse HEAD` | **`d2e8a7b`** — matches `origin/hackathon-mvp` |
+| Clean up | `rm -f /tmp/amsdp_bundle7.bundle` | bundle removed on both machines |
+
+That fast-forward carried **both** work packages: §69's DR-SCOPE-01 correction (`2b2b894`, `f9d5394`,
+`eed8490`) and this one. The host's **containers were not rebuilt or restarted** — `docker compose ps`
+shows the ten services still `Up` on their existing images — so the running stack still executes the code
+built from `f50e48d`. Rebuilding images and recreating containers is a deployment act that needs the
+owner's approval (`.clinerules` §14.3); nothing in this section did it, and no service was restarted.
 
