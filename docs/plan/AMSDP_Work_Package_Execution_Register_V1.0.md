@@ -5551,3 +5551,80 @@ suites were refused by the fail-safe harness, and that nothing is ACCEPTED. The 
 at `f97c1d3`: this package was **not deployed**, no image was rebuilt and no service was restarted —
 deployment is a separate approval. This paragraph was written after the push, so the SHA of the
 commit that carries it is not recorded here; `git log` is the record of it.
+
+---
+
+## §75 — DR-WORK-01 assessed for deployment: safe to deploy, and nothing deployed (2026-12-03)
+
+**A readiness phase, not a deployment.** DR-WORK-01 sits on `85c4667` and had never been on the demo
+host. Before asking for authority to change that, the question "what would this run actually do?" was
+answered non-destructively: `git rev-parse`, `git status`, `git ls-remote`,
+`git merge-base --is-ancestor`, `git diff --name-only`, `docker compose ps`, `docker image ls`,
+`docker compose exec … ls / grep`, `psql SELECT`, `curl`, and file reads. Nothing was built, pulled,
+merged, restarted, migrated, seeded or written; the only database contact was three `SELECT`s.
+
+**The three checkouts.** Workstation `85c4667ceac3bc86b14be300bf74181b2f9518c0` = `origin/hackathon-mvp`
+= `git ls-remote`; host `/home/shomonrobie/amsdp` at `f97c1d3303bc54e7da9a955396db73260c33acbe` with a
+clean **tracked** tree. `git merge-base --is-ancestor f97c1d3 85c4667` → **exit 0**: the update is a
+fast-forward, over **18 paths** (15 code/test, 3 documentation, no migration, no model, no compose file,
+no Dockerfile, no requirements file, no environment file).
+
+**Four things worth recording, because each could have misled a deployment.**
+
+1. **The host still cannot fetch** — `git ls-remote origin hackathon-mvp` on the host answers
+   `git@github.com: Permission denied (publickey)`. The transport is a verified bundle plus `scp`, as in
+   §71 and §73; a `git pull` is not available and must not be attempted.
+2. **`[ahead 82]` is not a divergence.** The host's `git status -sb` prints it against a
+   **stale remote-tracking ref** left from before DR-SCOPE-01. The authoritative comparison is the
+   workstation's `git ls-remote`, read there.
+3. **Five untracked owner artefacts** exist only on the host: the O1 netfilter proposal (245,460 B), the
+   readiness/recovery run (33,424 B) and three files under `docs/qwaiting/`. A fast-forward cannot touch
+   an untracked file and **no incoming path collides** with any of them; the count must read exactly
+   five before and after the merge. `.env` is gitignored, not in the change set, and was not read.
+4. **The running images contain none of the code.** `/app/worklist.py` and
+   `/app/common/appointment_view.py` do not exist, `bucket_of` is 0 in `/app/dashboard.py`, `worklist` is
+   0 in the image's `next.config.js`, `dayList` appears nowhere in `/app/.next`; live,
+   `GET :8115/api/v1/worklist/day` → **404** while `GET :8115/api/v1/dashboard/today` → **401**. The
+   proof is content, not uptime.
+
+**Scope, and why the count is two but the habit is nine.** Only `appointment` (the new router, the
+shared counting rule, the refactored dashboard) and `frontend` (pages, i18n, the `/api/v1/worklist`
+rewrite baked into `/app/.next` by `npm run build`) strictly need rebuilding —
+`backend/appointment/Dockerfile` copies `common/` into all eight backend images, so the DR-SCOPE-02
+precedent of rebuilding **all nine** remains the recommended option, leaving `db` untouched.
+
+**No migration, checkably.** `python -m alembic heads` = **`c9a2f4b8d1e7`**; live `alembic_version` =
+**`c9a2f4b8d1e7`**; nothing under `backend/alembic` and no `backend/common/models.py` in the change set;
+no dependency, no environment variable, no DDL, no seed. A read-only baseline is on record for the
+no-write proof — organizations **421**, patients **2,994**, appointments **2,384**, queue_entries **51**,
+audit_events **20,743**, plus today's two status distributions. The three report suites stay
+**unexecuted** behind the A-3 fail-safe harness; the deployment does not make them pass and will not be
+described as doing so.
+
+**Verdict: SAFE TO DEPLOY — and nothing was deployed.** The assessment names the ten-step scope, the
+rollback levels that are still armed (`pre-drwork01` to be created; `pre-drscope02` and `pre-f5a` still
+present) with the rule that `appointment` and `frontend` roll back **together**, and a ten-point
+post-deployment verification plan that includes the live dashboard-equivalence assertion (**R-1**,
+because the tile counts now come from a shared helper) and the paired 404/403 scope assertions.
+Four decisions are put to the Product Owner: **D-R-1** rebuild two or nine, **D-R-2** authorise the run,
+**D-R-3** take a backup although nothing writes, **D-R-4** include a browser walk-through. **Until those
+are answered, nothing runs.** New open items: **O-R-1** (`docs/qwaiting/` is outside the §11 subfolder
+set, recorded and untouched), **O-R-2** (stale remote ref, SSH-only origin), **O-R-3** (two owner
+documents exist only on the host).
+
+**DR-WORK-03 recorded, not taken.** A separate decision brief sets out branch-specific tokens (one
+active branch per session), branch-specific queues (already the data model), a branch picker backed by
+the principal's real assignments (`doctor_branches` already exists), and an optional read-only combined
+overview — Options C (client-side filter) and D (one login per branch) rejected, the schema consequence
+stated honestly (core: no migration; a non-doctor multi-branch table or a switch-audit table: migration
+and separate approval), questions **Q-1…Q-5** awaiting the owner. **Nothing in DR-WORK-02, DR-WORK-04 or
+DR-WORK-06 was started.**
+
+**Documents.** `deployment/AMSDP_DR_WORK_01_Deployment_Readiness_Assessment_V1.0.md` and
+`decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md`; both indexed,
+Docs Index **Revision 117**. No file moved, renamed or deleted; no migration ran, so no manifest entry.
+
+**Status.** Readiness assessed. DR-WORK-01 remains IMPLEMENTED and TESTED, **not VERIFIED**, **not
+deployed**, **nothing ACCEPTED**; the host remains at `f97c1d3`. Carried forward unchanged: **P10**,
+**DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1.
+

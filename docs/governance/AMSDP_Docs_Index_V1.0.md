@@ -1298,6 +1298,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_26_November_2026_V1.0.md` | 11,482 | Before touching operational reporting (MP-23), the voice-pack admin UI (MP-04) or browser-based voice-pack upload (MP-47): it records **MP-23 Option A**, **MP-04 Option B**, the PO-05 supersession **for MP-04 only**, the two definitions adopted for "queue activity" and "utilisation", what each decision does **not** authorise, plus **§5** status cross-reference and **§7 = PO-D1 Option C** (browser upload is its own package, MP-47) | — |
 | `AMSDP_Owner_Decisions_2_December_2026_V1.0.md` | 9,322 | **Before changing anything about what a doctor may see** — the authority for **P-DRS-1** (appointment-linked patient scope only; no `patient.create`), **P-DRS-2** (Management Reports kept, own figures only, export included) and **P-DRS-3** (doctor directory is administrator-configurable: `own_profile_only` default, `branch_directory_read_only` opt-in, enforced server-side, read-only, no sensitive fields). States what each decision settles and does **not** authorise, where the setting is stored (existing `organizations.config`, no migration), and the evidence levels reached | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 30,523 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **§14 records the Product Owner's approval in principle (2026-12-01), the ten conditions and their status**, and **§15** the CI run that verified the behavioural half; **§16** records the 2026-12-02 acceptance and the application to `amsdp`. The code is implemented, 17 contract and 6 behavioural tests pass, the migration is **VERIFIED · ACCEPTED · APPLIED** (`c9a2f4b8d1e7`, live), and **O-MP33-7 is closed** — MP-33 stays open only for the owner's acceptance | — |
+| `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 10,774 B / 151 lines | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **RECORDED ONLY — not approved, not implemented, not scheduled** | — |
 
 
 ---
@@ -1423,6 +1424,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 
 | `AMSDP_DR_SCOPE_01_Deployment_and_Live_Verification_Record_V1.0.md` | 24,742 B / 333 lines | **Before demonstrating the doctor role on the Ubuntu host, before claiming DR-SCOPE-01 is live, and before re-running either verifier** — the evidence record for deploying `8d7f99b`: the gates (backup `sha256 c188a050…f857`, no migration needed, no seed, no `.env` edit), the nine-image rebuild with the `db` service explicitly excluded and every image/container id, the **no-change proof** (identical whole-database counts and `alembic_version c9a2f4b8d1e7` before and after), the **152 live API assertions** (groups P1–P12) and **27 live browser assertions** (U1–U7) both `OVERALL: PASS` with zero failures, the 12 disclosed `doctor_directory_config.updated` audit rows the verification itself wrote, 0 error lines across nine service logs with no migration/seed activity, the honest footnote on four of my own `psql` probe errors, the DB-derived-count fix to the verifier, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
 | `AMSDP_DR_SCOPE_02_Deployment_and_Live_Verification_Record_V1.0.md` | 33,721 B / 364 lines | **Before claiming DR-SCOPE-02 is live, before re-running either verifier, and before any rollback** — the evidence record for deploying `f97c1d3`: the separate non-destructive readiness phase (six checks, plus the in-image proof that the old images carried **none** of the new code), the owner's decision to rebuild **all nine** images rather than the four that strictly needed it, the verified bundle transport (`2607970`→`f97c1d3`, 25 files, +1,916/−58, the host still unable to fetch), the nine-image rebuild with `db` excluded and every image id before/after, the **no-change proof** across three snapshots (`alembic_version c9a2f4b8d1e7`, 11 whole-database counts, the live queue population per doctor, the `db` container never recreated), the **nine in-image code markers** flipping 0 → present, **104 live API assertions** and **26 live browser assertions** both `OVERALL: PASS`, the plan's eight §11.3 steps answered one by one, the live figures (Dr Kamal waiting 1 / called 1 / in consultation 1 / skipped 1 / active 4), the 38 `request.denied` audit rows itemised as the run's own refusals, the observed `200`-with-empty-board foreign-branch queue read raised for the owner, the ten expectation errors I corrected in the **tests** rather than the product, the nine screenshots, rollback by image tag that was armed and not needed, and DEPLOYED/VERIFIED stated separately from ACCEPTED (**nothing accepted**) | — |
+| `AMSDP_DR_WORK_01_Deployment_Readiness_Assessment_V1.0.md` | 28,914 B / 460 lines | **Before authorising or running the DR-WORK-01 deployment, and before claiming it is live** — the non-destructive readiness phase for `85c4667`: the three checkouts (workstation `85c4667` = origin, host `f97c1d3`, fast-forward provable), the **18-path** change set, the host's inability to fetch (bundle + `scp`, and why `[ahead 82]` is a stale ref rather than a divergence), the **five untracked owner artefacts** and the no-collision proof, the service/component map (**minimum two services — `appointment` + `frontend`**; consistency nine), the **content proof that the deployed images carry none of the code** (`/app/worklist.py` absent, `bucket_of` 0, `worklist` 0 in the image's `next.config.js`, `dayList` absent from `.next`; live `worklist/day` **404** vs `dashboard/today` **401**), the rewrite and the three GET-only routes, DR-SCOPE-01/02 compatibility with **R-1** (live dashboard equivalence) and **R-4** (one branch per token), the **no-migration determination** (`c9a2f4b8d1e7` on both sides) with the read-only baseline counts, health checks, backup and paired rollback by image tag, risks **B-1…B-3 / R-1…R-6**, the **SAFE TO DEPLOY** verdict with the ten-step scope and the four decisions **D-R-1…D-R-4**, the ten-point post-deployment verification plan, and the open items **O-R-1…O-R-3**. Nothing deployed, nothing VERIFIED, nothing ACCEPTED | — |
 
 | `AMSDP_Hackathon_MVP_Push_and_Ubuntu_Verification_Handover_V1.0.md` | 43,147 | **Before pulling the code tip `62b2fac` onto Ubuntu, before any `alembic upgrade`, and before judging any "new" screen** — the commit/push record (`31fcb45` code + `62b2fac` docs, `fd4d365..62b2fac`, verified 0 ahead / 0 behind after a fetch), the secret / artefact / debug review, the test and build evidence **with what was not run**, the migration assessment from `c4d8e2a91f60` to head `e1b7c4a9d236` (three additive revisions, schema, demo-data compatibility, backup requirement, risks R-M1…R-M6), the exact pull / backup / migrate / rebuild / health commands, and the browser checklist V-04 / V-23 / V-AUTH / V-39 / V-47 with the account each check needs | — |
 | `AMSDP_M8_Cloud_Deployment_Architecture.md` | 29,056 | Any Docker/compose/port/environment change | — |
@@ -6085,4 +6087,53 @@ deleted and no historical version was rewritten; no migration ran, so no manifes
 **nothing ACCEPTED**. Carried forward unchanged: **P10**, **DV-6**, **D-8**, **O-MP33-6** and
 DR-SCOPE-02's §9.1 `200`-vs-404 question. One limitation is raised for DR-WORK-03 rather than
 patched here: a doctor who serves two branches still reads **one branch per token**, so `by_branch`
+
+### Revision 117 — 2026-12-03 (DR-WORK-01 readiness assessed — safe to deploy, nothing deployed; the DR-WORK-03 recommendation recorded as a proposal only)
+
+**A separate, non-destructive readiness phase, not a deployment.** DR-WORK-01 was published at
+`85c4667` and had never been on the host. This revision records the assessment that decided whether it
+may be: the three checkouts (workstation `85c4667` = `origin/hackathon-mvp` = `git ls-remote`; host
+`f97c1d3`; `merge-base --is-ancestor` **exit 0**, so the update is a fast-forward), the **18-path**
+change set, the host's still-broken transport (`Permission denied (publickey)` → bundle + `scp`, and
+`[ahead 82]` explained as a stale remote-tracking ref rather than a divergence), the **five untracked
+owner artefacts** preserved (two deployment documents and `docs/qwaiting/`) with a proof that no
+incoming path collides, and the service map: **two services strictly need rebuilding** (`appointment`,
+`frontend`) while `backend/appointment/Dockerfile` copies `common/` into all eight backend images, so
+**nine** is the consistency option.
+
+**The finding that mattered for truthfulness.** The running images contain **none** of the code:
+`/app/worklist.py` and `/app/common/appointment_view.py` do not exist, `bucket_of` is 0 in
+`/app/dashboard.py`, `worklist` is 0 in the image's `next.config.js`, `dayList` appears nowhere in
+`/app/.next`; live, `GET :8115/api/v1/worklist/day` answers **404** while `GET
+:8115/api/v1/dashboard/today` answers **401**. Content, not uptime.
+
+**No migration, and the reason is checkable, not asserted.** Repository head `python -m alembic heads`
+= **`c9a2f4b8d1e7`**; live `alembic_version` = **`c9a2f4b8d1e7`**; no file under `backend/alembic` and no
+`backend/common/models.py` in the change set; no new dependency and no environment variable. A read-only
+baseline is recorded for the no-write proof (organizations 421, patients 2,994, appointments 2,384,
+queue_entries 51, audit_events 20,743, plus today's two status distributions). Three report suites
+remain **unexecuted** behind the A-3 fail-safe harness and are not described as passing.
+
+**Verdict: SAFE TO DEPLOY, and nothing was deployed.** Ten-step scope, four decisions requested from
+the Product Owner (**D-R-1** rebuild two or nine, **D-R-2** authorise, **D-R-3** backup anyway,
+**D-R-4** include a browser walk-through), a ten-point post-deployment verification plan including the
+live dashboard-equivalence assertion **R-1**, paired rollback by image tag
+(`pre-drwork01`/`pre-drscope02`/`pre-f5a` all still present), and open items **O-R-1…O-R-3**.
+
+**The DR-WORK-03 direction is recorded, not taken.** A decision brief sets out branch-specific tokens
+(one active branch per session), branch-specific queues (already the data model), a branch picker
+backed by the principal's real assignments, and an optional read-only combined overview — with Options
+C (client-side filter) and D (one login per branch) explicitly **rejected**, the schema consequence
+stated honestly, and questions **Q-1…Q-5** awaiting the owner. Nothing in DR-WORK-02, DR-WORK-04 or
+DR-WORK-06 was started.
+
+**Two new documents, both indexed above:** `deployment/AMSDP_DR_WORK_01_Deployment_Readiness_Assessment_V1.0.md`
+and `decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md`. The
+register gains **§75**. No file was moved, renamed or deleted, no historical version was rewritten, and
+no migration ran, so no manifest entry is required.
+
+**Status.** Readiness assessed; DR-WORK-01 still IMPLEMENTED and TESTED, **not VERIFIED**, **not
+deployed**, **nothing ACCEPTED**. Carried forward unchanged: **P10**, **DV-6**, **D-8**, **O-MP33-6**
+and DR-SCOPE-02 §9.1.
+
 answers the multi-branch question for an organization-wide reader only.
