@@ -6816,3 +6816,43 @@ published and `.clinerules` §14.2 forbids rewriting published history. No code 
 adds this sentence is not recorded here, for the reason this register gives elsewhere: a document cannot cite
 the commit that contains it, and `git log` is the record.
 
+
+**Deployment record (added 2026-12-04, after the section above was published).** The Product Owner authorised
+delivering `f4ed31b` and rebuilding **only** the frontend container, explicitly withholding any live write test.
+The sections above therefore stand as written — *"not deployed"* was true when they were — and this paragraph is
+what superseded it.
+
+* **Range checked first, as instructed.** `c535349..f4ed31b` = **six** commits and **11 paths**: 7 documentation,
+  4 frontend. No backend, compose file, migration, `.env` or `backend/common/`. Nothing unrelated → no stop.
+* **Delivery.** Bundle `schedmulti.bundle` (51,893 B, `sha256 a92e65bd…`, *verify → okay*, requires `c535349…`),
+  `git fetch` + `merge --ff-only` → host `f4ed31b`. The three pre-existing untracked host documents kept their
+  checksums (`86303a93…`, `dad15787…`; `docs/qwaiting/` still 3 files).
+* **Rollback point.** `amsdp-frontend:pre-schedmultiday` = `b1d02feb0bb3`, the pre-feature image.
+* **Two rebuilds, both frontend-only.** `_tools/amsdp_rebuild.sh frontend` → image `7a0c634a2131`, then, after
+  the fix below, `a4284561e33e`. Each time: readiness gate *"every service is ready"*, 10/10 `running healthy ok`,
+  and `db` never restarted.
+* **The first browser run found a real defect — in the page.** Run 1 = **7 pass / 3 fail**: two checker defects
+  (the group selector swallowed the heading; the "no write" assertion counted the login and the branch switch)
+  and one genuine **markup defect** — the weekday heading was a bare `<label>` *inside* the checkbox group, so the
+  group had no accessible name. Fixed in **`656db8e`** as `<fieldset class="day-group">` + `<legend>` (the shape
+  `doctors.js` already uses) plus an additive `.day-group` rule; re-delivered; re-run → **11 / 11 PASS**.
+* **The browser check is now a committed tool.** `_tools/amsdp_schedules_multiday_browser_check.py` — Playwright
+  against the host's Chrome, Bangla, **Uttara Branch**, read-only: it opens the dialog, asserts one weekday group,
+  seven tick-boxes, the Bangla labels in storage order, no pre-ticked day, tick/untick, the day summary, and that
+  Save exists but is never clicked. It fails on any non-GET request other than the login and the DR-WORK-03 branch
+  switch it causes. The demo password is read from the gitignored `.env` inside the process and never printed.
+* **Live state.** Schema `d1a4c7e92b38` before and after; business counts **identical** (patients 2,994,
+  appointments 2,384, schedules 17, schedule_sessions **7**, staff_users 1,748, organizations 421, branches 268,
+  doctors 605). `audit_events` 20,914 → **20,916**, both rows `identity / session.branch.switched` at 17:34:39Z and
+  17:40:02Z — one per browser run, caused by the check selecting Uttara Branch. **No** `schedule.session.*` and no
+  `schedule.templates_changed` was written. The residue is disclosed rather than glossed: the check is read-only in
+  payload, but a branch selection is an audited act.
+* **Independent probe.** `_tools/amsdp_live_readonly_check.py` → **PASSED**, 26/26 pages served, deployed head =
+  tree head, 0 failures. Frontend logs: **0** error lines across both rebuilds and both runs.
+* **Still not verified.** That the publish itself succeeds against live data — withheld by the authorisation, not
+  overlooked. **O-MD-5** is that write test, pending separate approval. **O-MD-1** and **O-MD-3** close here.
+
+**Publication of the deployment.** Code `79e312a` (the feature), `f4ed31b` (documentation correction),
+`656db8e` (the fieldset fix + the browser check); documentation in the commit carrying this paragraph, Docs Index
+**Revision 129** and the report's §9–§10.
+

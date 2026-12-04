@@ -1330,7 +1330,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_CI_First_Run_Failure_Investigation_V1.0.md` | 25,424 | Diagnosing why the CI pipeline fails, `alembic`/`python -m` invocation questions, or the frontend test failures in `banglanamesense-integration.test.mjs` | — |
 | `AMSDP_Appointment_Calendar_View_Implementation_Report_V1.0.md` | 67,732 | Appointment booking UI, the week/day calendar grid and card anatomy, `lib/calendar/grid.js` + `lib/calendar/list.js`, `chipLayout()` overflow, slot capacity, the `date_from`/`date_to` window on `GET /api/v1/appointments`, the paged `GET /api/v1/appointments/list` (search/sort/paging/scope, §11.4) and how the component's markup is asserted without a browser (§7.4, §11.5); **§12** — the toolbar's search/status/branch now reach Week and Day through one shared filter builder, the counts-only `GET /api/v1/appointments/matches` date index, the "matched elsewhere" banner, hit highlighting, and the 167/108 + 24-step browser evidence | — |
 | `AMSDP_Facility_Doctor_Frontend_Implementation_Report_V1.0.md` | 20,296 | Doctor Management (`/doctors`), chamber assignment (`/schedules`), the facility tree (`/facilities`), `lib/phone.js`, `lib/facility.js`, BMDC verification UI, why a conflicting session is warned about client-side but still decided by the server, and what the post-rebuild runtime probes do and do not prove (§5.4) | — |
-| `AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` | 14,270 | **Before changing how a clinic session is added on `/schedules`, or before proposing a batch `days_of_week` endpoint** — why the add dialog publishes one window on a *set* of weekdays as N calls to the existing single-day endpoint instead of a new write contract (so the 409 overlap check, the 422 branch-assignment check and one `schedule.session.create` audit event per session all stay exactly where they were), the partial-failure rule (accepted days are never rolled back; only refused days stay ticked and are named with the server's reason), the four pure helpers (`toggleDay`, `dayListText`, `dayConflicts`, `sessionBodies`), the five bilingual keys, and an honest evidence statement: 871/869 frontend tests + negative control + `next build`, **no DOM harness, so the rendered control is unverified** | — |
+| `AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` | 20,737 | **Before changing how a clinic session is added on `/schedules`, or before proposing a batch `days_of_week` endpoint** — why the add dialog publishes one window on a *set* of weekdays as N calls to the existing single-day endpoint instead of a new write contract (so the 409 overlap check, the 422 branch-assignment check and one `schedule.session.create` audit event per session all stay exactly where they were), the partial-failure rule (accepted days are never rolled back; only refused days stay ticked and are named with the server's reason), the four pure helpers (`toggleDay`, `dayListText`, `dayConflicts`, `sessionBodies`), the five bilingual keys, the **fieldset/legend fix the first browser run forced**, and the evidence ladder as it actually stands: 871 frontend tests + negative control + `next build`, then the committed Playwright check **11/11 on the live stack at Uttara Branch**, with the publish itself still withheld (**O-MD-5**) | — |
 
 | `AMSDP_Frontend_Usability_Shared_Design_System_and_Demo_Readiness_V1.0.md` | 45,536 | **Before touching a dialog, a form field, the shared UI primitives, `/doctors`, `/facilities`, the appointment calendar, or the demo dataset** — the focus-loss root cause (`useEffect(… el.focus() …, [onClose])`) and why the Radix rewrite removes it, the token/Tailwind layer and the 14 primitives, the legacy `.flex` alias that shadowed Tailwind and the two layout defects it caused (§6), what was redesigned where, the calendar polish that keeps its SSR contract green, the hydrated-session fix and the page-level hydration remainder (**O-1**), the reset+reseed of the developer database with its audit-preserving `--reset` (54 husk organisations, **O-4**), and the full evidence set: 96/96 frontend, 216 backend, build exit 0, 6/6 demo logins, and the headless-Chrome run that typed three chunks into a real dialog while asserting the caret stayed — **12/12 checks**. §9.7 explains what the shipped focus test does and does not prove | — |
 | `AMSDP_Appointment_Symptoms_and_Onset_Implementation_Report_V1.0.md` | 67,128 | **Before touching the booking form's symptom control, the symptom catalogue, the onset question, or any appointment payload** — why the catalogue is one API response searched in memory (and why server-side search would fork the Bengali normaliser), the `symptom_catalog` / `appointment_symptoms` model with its booking-time name snapshot and two partial unique indexes, the closed onset vocabulary versus a forced date, the four optional booking fields and the three response keys, the copy-forward rule for reschedule/transfer, the ranking order (`rank → speciality tie-break → sort_order → code`) and why age/sex are never used, the 79-entry curated catalogue and its `curated` (not clinically validated) review status, the authorization matrix, the exact test/build results including the **9 pre-existing doctor-module failures**, the explicit statement that **no browser run was performed** in the morning (§12, superseded by §18), and open items O-1…O-10; **§18 is the Phase-1 runtime record** — rebuilt `appointment`/`frontend` images, only those two containers recreated, the six booking cases with their HTTP/DB/audit evidence, the Bangla/English search matrix executed against the live 79 entries, and the real-Chrome keyboard/focus run (34/35 checks, 7/7 on the detail read path), plus the O-1/O-3 closures and new items O-11…O-15 | — |
@@ -6828,4 +6828,56 @@ report says so under its §8.
 `implementation/` row, register **§86**, and the new report. The SHA of the commit that carries this
 paragraph is not recorded here, for the reason Revision 122 gives — a commit cannot cite itself, and
 `git log` is the record.
+
+
+### Revision 129 — 2026-12-04 (the multi-day picker deployed and rendered: one frontend image rebuilt twice, 11/11 browser assertions on Uttara Branch, tenant data unchanged, and a markup defect the browser found)
+
+**Nothing new in the document set; one row and one document updated.** `implementation/AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md`
+grew from 14,270 B / 177 lines to **20,737 B / 245 lines** with **§9 Deployment** and **§10 Live verification**,
+so its `implementation/` row above carries the new size. Measured on-disk total of `*.md` under `docs/`:
+**251**, unchanged — no document was created, moved, renamed or deleted, so no migration-manifest entry.
+
+**What was authorised, and the one thing that was not.** The Product Owner approved delivering `f4ed31b` and
+rebuilding **only** the frontend container, with an explicit restriction: *do not publish a multi-day schedule,
+do not create schedule/session rows, do not generate related audit events — do not perform a live write test.*
+That restriction held: no Save was clicked, and the browser check fails if any write request leaves the page.
+
+**Range verified before delivery.** `c535349..f4ed31b` = **six** commits, **11 paths** (7 documentation,
+4 frontend). No backend, compose file, migration, `.env` or `backend/common/`; nothing unrelated to stop for.
+Delivered as a git bundle (`51,893 B`, `sha256 a92e65bd…`, *verify → okay*, requires `c535349…`), fast-forward
+merged to `f4ed31b`; the three pre-existing untracked host documents kept their checksums exactly.
+
+**Two frontend rebuilds, and why the second one exists.** `_tools/amsdp_rebuild.sh frontend` recreated
+`amsdp-frontend-1` alone — readiness gate *"every service is ready"*, 10/10 `running healthy ok`, `db` never
+restarted — from `b1d02feb0bb3` (kept as `amsdp-frontend:pre-schedmultiday`, the rollback point) to
+`7a0c634a2131`. The first browser run then scored **7 pass / 3 fail**. Two failures were defects in the new
+checker; the third was a **real defect in the delivered page**: the weekday heading was a bare `<label>` inside
+the checkbox group, labelling no control, so the group had no accessible name. Fixed in **`656db8e`** —
+`<fieldset class="day-group">` named by its `<legend>`, the shape `doctors.js` already uses, plus an additive
+`.day-group` rule so the legend reads like every other form label — re-delivered, rebuilt again to
+`a4284561e33e`, and re-run: **11 / 11 PASS**. This revision exists because verification is allowed to find
+defects in the thing being verified, and because a green unit suite would never have found this one.
+
+**What the 11 assertions actually show.** In Bangla, on **Uttara Branch**, in the host's real Chrome: the
+add-session dialog opens; the group is named **"বার (একাধিক বেছে নিন)"**; **seven** tick-boxes labelled
+**সোমবার … রবিবার** in storage order; **no day pre-ticked**; Mon/Wed/Fri tick exactly those three; the
+window-and-days summary appears; a second click unticks; the Save button is present and **was not clicked**; no
+schedule/session write request left the page. The only non-GET calls were the login and the DR-WORK-03 branch
+switch the check itself causes by choosing Uttara.
+
+**What was not touched.** Schema `d1a4c7e92b38` before and after. Business counts identical: organizations 421,
+branches 268, staff_users 1,748, doctors 605, patients 2,994, schedules 17, **schedule_sessions 7**, appointments
+2,384. `audit_events` 20,914 → **20,916** — both `identity / session.branch.switched` (17:34:39Z, 17:40:02Z,
+`org_admin`), one per browser run, attributable to the check's branch selection and disclosed as such. **No**
+`schedule.session.create`, `schedule.session.update` or `schedule.templates_changed`. Independent probe
+`_tools/amsdp_live_readonly_check.py`: **PASSED**, 26/26 pages served, deployed head = tree head. Frontend logs:
+0 error lines.
+
+**Still not verified.** The publish itself against live data — withheld by the authorisation, recorded as
+**O-MD-5** for a separately approved run. **O-MD-1** (deploy) and **O-MD-3** (browser click-through) close here;
+**O-MD-2** and **O-MD-4** stand. Nothing **ACCEPTED**.
+
+**Publication.** Code `79e312a`, documentation correction `f4ed31b`, fieldset fix + committed browser check
+`656db8e`; documentation in the commit carrying this revision and register **§86**'s deployment record. The SHA
+of that commit is not recorded here, for the reason Revision 122 gives — a commit cannot cite itself.
 

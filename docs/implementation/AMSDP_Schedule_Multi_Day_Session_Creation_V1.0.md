@@ -2,9 +2,10 @@
 
 **Work package:** AMSDP-SCHEDULE-MULTIDAY-01
 **Date:** 2026-12-04
-**Status:** **IMPLEMENTED** and **TESTED** (frontend suite + build). **Not DEPLOYED.** **Nothing VERIFIED**
-in the §7 sense — no second, independent artefact (browser run, live call) has confirmed the rendered
-control yet. **Nothing ACCEPTED.**
+**Status:** **IMPLEMENTED**, **TESTED** and **VERIFIED live** on `192.168.68.108` — see §9 and §10, added
+after the deployment the Product Owner authorised on 2026-12-04. **Nothing ACCEPTED.** This line read
+*"Not DEPLOYED, nothing VERIFIED"* when §1–§8 were written; §9 is what changed it, and no earlier statement
+has been rewritten.
 
 ---
 
@@ -175,3 +176,70 @@ calls the existing single-day endpoint. `next build` proves the file compiles. *
 dialog.** This host has no DOM harness — jsdom was abandoned here for memory reasons and that is recorded in
 the front-end UX report — so "seven tick-boxes appear and tick" is **not** verified. It is a browser
 click-through against the deployed page (**O-MD-3**).
+
+## 9. Deployment to the Ubuntu host (2026-12-04)
+
+**Authorisation.** The Product Owner approved delivering `f4ed31b` and rebuilding **only** the frontend
+container, under eight conditions plus one restriction: *"This approval does NOT authorise publishing a
+multi-day schedule, creating schedule/session rows, changing existing schedules, or generating related audit
+events in `amsdp`. Do not perform a live write test."* That restriction is honoured — no Save was ever
+clicked, and the browser check asserts that no write request leaves the page (§10).
+
+**Range verified before delivery, as instructed.** `git log --oneline c535349..f4ed31b` → **six** commits
+(`9d34bb8`, `996e8df`, `1abf0a9`, `131de40`, `79e312a`, `f4ed31b`). `git diff --name-status` → **11 paths**:
+**7 documentation** (the DR-WORK-04 deployment set + this work package's three) and **4 frontend**
+(`pages/schedules.js`, `lib/facility.js`, `lib/i18n.js`, `tests/facility-doctor.test.mjs`). **No backend, no
+compose file, no migration, no `.env`, no `backend/common/`.** Nothing unrelated; nothing to stop for.
+
+**Delivery.** Git bundle `schedmulti.bundle`, **51,893 B**, `sha256 a92e65bd…`; `git bundle verify` → *okay*,
+*requires `c53534959faa…`*; `git fetch` + `git merge --ff-only` → host **`f4ed31b`**, *11 files changed,
+1,461 insertions(+), 36 deletions(−)*. The three pre-existing untracked host documents were preserved
+**byte-for-byte**: `86303a93…` and `dad15787…` identical before and after, `docs/qwaiting/` still 3 files.
+
+**Image and rebuild.** `docker tag amsdp-frontend:latest amsdp-frontend:pre-schedmultiday` →
+**`b1d02feb0bb3`**, the pre-feature image, retained for rollback. `_tools/amsdp_rebuild.sh frontend` built and
+recreated **only** `amsdp-frontend-1`: readiness gate *"every service is ready"*, **10/10** services
+`running healthy ok`, `db` never restarted, image **`7a0c634a2131`**.
+
+**The first browser run found a real defect.** Run 1 scored **7 pass / 3 fail**. Two failures were defects in
+the *checker* (its group selector included the group heading, and its "no non-GET request" assertion counted
+the login itself and the DR-WORK-03 branch switch). The third was a genuine **markup defect in the page**: the
+group heading was a bare `<label>` sitting *inside* the checkbox group — it labels no control, so the group had
+no accessible name and a screen reader announced nothing useful. Fixed in **`656db8e`** by using the shape
+`doctors.js` already uses — `<fieldset class="day-group">` named by its `<legend>`, with an additive
+`.day-group` rule in `global.css` so the legend reads like every other form label. Delivered by a second
+bundle, host **`656db8e`**, second `_tools/amsdp_rebuild.sh frontend` → healthy again, image
+**`a4284561e33e`**. Nothing outside the frontend was rebuilt, at either step.
+
+
+## 10. Live verification
+
+| Check | Result |
+|---|---|
+| `_tools/amsdp_schedules_multiday_browser_check.py` (re-run after the fix, host Chrome via Playwright 1.62, headless, Bangla, **Uttara Branch**) | **11 / 11 PASS** — the **7 tick-boxes** render; the legend names the group **"বার (একাধিক বেছে নিন)"**; the labels are **সোমবার … রবিবার** in storage order; **no day is pre-ticked**; ticking Mon/Wed/Fri ticks exactly those three; the window-and-days summary appears; a second click unticks; the **Save button exists and was never clicked**; **no schedule/session write request left the page** |
+| Non-GET requests observed during the run | `POST /api/v1/staff/login` and `POST /api/v1/staff/session/branch` only — the login, and the DR-WORK-03 branch switch the check causes by selecting Uttara Branch (a re-issued session token, not a row) |
+| Schema revision | `d1a4c7e92b38` **before and after** (read through `alembic_version`), unchanged by a frontend rebuild |
+| Business data | **identical**: organizations 421, branches 268, staff_users 1,748, doctors 605, patients 2,994, schedules 17, schedule_sessions **7**, appointments 2,384 |
+| Audit trail | 20,914 → **20,916**, and the two rows are `identity / session.branch.switched` (17:34:39Z and 17:40:02Z, `org_admin`) — one per browser run, caused by the check selecting Uttara Branch. **No** `schedule.session.create`, `schedule.session.update` or `schedule.templates_changed` was written. Disclosed, not hidden: the check is read-only in intent and in payload, but a branch selection is an audited act. |
+| Independent probe | `_tools/amsdp_live_readonly_check.py --host 192.168.68.108 --ssh …` → **PASSED — every assertion held**: every service healthy and self-naming, 75 route probes (72 × `401`, 3 × `404` public-by-design), 8 OpenAPI documents, **26/26 pages served** including `/schedules` `200`, deployed head = tree head |
+| Frontend logs | **0** error/unhandled lines in the 20 minutes covering both rebuilds and both browser runs |
+| Health | 10/10 `running healthy ok` after both recreations |
+
+**What VERIFIED now means here, and what it still does not.** VERIFIED = a second, independent artefact
+confirms it: the deployment serves the control, and a real browser renders and operates it, in Bangla, on
+Uttara Branch. **Still not verified: that the publish itself succeeds against live data** — that would create
+`schedule_sessions` rows and audit events, which this authorisation explicitly withheld. It is the Product
+Owner's own next step, or a separately approved write test (**O-MD-5**). The unit-tested behaviour of the
+per-day requests remains the only evidence for the write path, and it is stated that way.
+
+**Open items after deployment.** **O-MD-1 closed** (deployed, as authorised). **O-MD-3 closed** (browser
+click-through done, 11/11). **O-MD-5 new** — a live write test of a multi-day publish, pending separate
+approval. **O-MD-2** and **O-MD-4** stand unchanged.
+
+**Rollback.** `amsdp-frontend:pre-schedmultiday` (`b1d02feb0bb3`) is the pre-feature image: retag and recreate
+`frontend` only. No database change was made, so nothing else needs undoing.
+
+**Publication.** Code and tooling in `79e312a` and `656db8e`; the documentation correction in `f4ed31b`; this
+section, register **§86**'s deployment record and Docs Index **Revision 129** travel together in the commit
+that carries them.
+
