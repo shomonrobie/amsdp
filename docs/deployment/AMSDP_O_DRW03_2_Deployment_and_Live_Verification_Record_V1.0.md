@@ -493,11 +493,12 @@ docker compose -p amsdp up -d --no-deps appointment frontend
 | Screenshots | `var/odrw032/evidence/shots/01…09_*.png` (§8.1) — **all nine re-hashed on the workstation** and identical to the values in §8.1 |
 | Harness sources (reproducible) | `var/odrw032/{api.py,ui.py,ui.sh,markers.sh,post.sh,final.sh,health.sh,logs.sh,q.sql,results.sh,groups.sh}` |
 
-**Committed, and preserved-but-not-committed.** The record, register **§82** and Docs Index **Revision 124** are
-committed (`.clinerules` §14). The `var/odrw032/` tree named in the last three rows is **not**: it sits under the
-gitignored `var/` (`.gitignore` line 50) and stays a scratch tree on the workstation and on the host, so this record
-— not a log excerpt — is what a reader is asked to trust, and every figure in it is traceable to a named file or
-command.
+**Committed, and preserved-but-not-committed.** This record, register **§82** and Docs Index **Revision 124** were
+published in **`c593669`** (3 files, **+665/−0**, pushed `061d07f..c593669`) under `.clinerules` §14, and the commit
+that records that SHA carries nothing but the sentence you are reading and its two equivalents. The `var/odrw032/`
+tree named in the last three rows is **not** committed: it sits under the gitignored `var/` (`.gitignore` line 50)
+and stays a scratch tree on the workstation and on the host, so this record — not a log excerpt — is what a reader is
+asked to trust, and every figure in it is traceable to a named file or command.
 
 **Status of the package, stated once more:** O-DRW03-2 is **IMPLEMENTED, TESTED, DEPLOYED and VERIFIED**. It is
 **not ACCEPTED** — that word belongs to the Product Owner, and no part of this record presumes it.

@@ -6585,6 +6585,9 @@ login, so it is exercised through the staff row the tenant holds (`SKIP`/`INFO`,
 window by decision. Carried unchanged: **R-1**, **R-2**, **R-3**, **D-W3-5 remainder**, **Q-3**, **Q-5**,
 **O-DRW03-1**, **P10**, **DV-6**, **D-8**, **O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **PO-10**, **B-2**.
 
-**Publication.** Per `.clinerules` §14 the record, register §82 and this revision ship as one documentation commit
-on `hackathon-mvp`, carrying no code, no migration and no test. The SHA of the commit that carries *this* paragraph
-is not recorded here, for the reason Revision 122 gives: a commit cannot cite itself, and `git log` is the record.
+**Publication.** Per `.clinerules` §14 the record, register §82 and this revision shipped as one documentation commit
+on `hackathon-mvp` — **`c593669`** (`docs(odrw03-2): record the deployment and its live verification - two images,
+176/176 API and 67/67 browser checks, database untouched`; 3 files, **+665/−0**), pushed `061d07f..c593669` with the
+remote ref verified. It carries no code, no migration and no test, and the gitignored `var/` evidence tree is not in
+it. The SHA of the commit that carries *this* paragraph is not recorded here, for the reason Revision 122 gives: a
+commit cannot cite itself, and `git log` is the record.

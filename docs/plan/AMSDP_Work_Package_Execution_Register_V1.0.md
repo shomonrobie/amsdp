@@ -6473,8 +6473,11 @@ ran, so no migration-manifest entry is required. The harness sources and raw log
 (`.gitignore` line 50) and on the host's `/tmp/odrw032/`; they are preserved, not committed, and the record is the
 durable artefact.
 
-**Publication.** Per `.clinerules` §14 the record, this section and Revision 124 ship as one documentation commit
-on `hackathon-mvp`, carrying no code, no migration and no test. This paragraph's own commit SHA is not recorded
+**Publication.** Per `.clinerules` §14 the record, this section and Revision 124 shipped as **one documentation
+commit** on `hackathon-mvp` — **`c593669`** (`docs(odrw03-2): record the deployment and its live verification - two
+images, 176/176 API and 67/67 browser checks, database untouched`; 3 files, **+665/−0**), pushed `061d07f..c593669`
+with `git ls-remote origin hackathon-mvp` read back equal to the local SHA. It carries no code, no migration and no
+test, and the gitignored `var/` evidence tree is **not** in it. This paragraph's own commit SHA is not recorded
 here for the reason §80 gives: a commit cannot cite itself, and `git log` is the record.
 
 
