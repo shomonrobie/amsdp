@@ -7,8 +7,9 @@ import { LoadingState, EmptyState, ErrorAlert, RequireLogin } from '../component
 import { getUser, apiFetch, getActiveBranch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
-  activityQuery, activityRows, dashboardQuery, perDoctorRows, queueFigures,
-  quickActionsFor, selectableBranches,
+  activityQuery, activityRows, dashboardQuery, defaultBranchScope,
+  perDoctorRows, queueFigures, quickActionsFor, scopeOptions, scopeSummary,
+  selectableBranches,
 } from '../lib/dashboard';
 // DR-WORK-01: a tile now opens the list behind its figure. The mapping, the
 // query builders and the row shapes live in `lib/worklist/day.js` so they can be
@@ -39,10 +40,18 @@ import { historyPath } from '../lib/patients/history';
 // and in-consultation are published by name in the queue panel, and the live total
 // is labelled *active*, not *waiting*. `lib/dashboard.js::queueFigures` holds the
 // reading and its reasoning; this page only renders it.
+// O-DRW03-2 (Product Owner approval, 2026-12-04): an organization-wide role opens
+// on the **whole organization** — every branch of its own tenant — instead of the
+// single branch the header context carries, which is why `org_admin` used to read
+// 0 tiles against a 30-appointment day. A branch is now an explicit choice in the
+// selector below, and the scope line states which one the figures cover, from the
+// server's own answer (`today.scoped_branch_id`). `lib/dashboard.js::defaultBranchScope`
+// holds the rule; a branch-scoped role keeps exactly the branch it had, and the
+// server still narrows it to that branch even when none is sent.
 export default function Dashboard() {
   const user = getUser();
   const activeBranch = getActiveBranch();
-  const [branchId, setBranchId] = React.useState(activeBranch || '');
+  const [branchId, setBranchId] = React.useState(() => defaultBranchScope(user, activeBranch));
   const [date, setDate] = React.useState('');
   const [branches, setBranches] = React.useState([]);
   const [today, setToday] = React.useState(null);
@@ -130,6 +139,7 @@ export default function Dashboard() {
   };
 
   const queue = queueFigures(today);
+  const scope = scopeSummary({ user, branchId, branches, payload: today });
   const cards = today ? [
     { label: t('booked'), value: today.scheduled || 0 },
     { label: t('checkedIn'), value: today.checked_in || 0 },
@@ -149,9 +159,16 @@ export default function Dashboard() {
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
           <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
             <span>{t('branch')}</span>
+            {/* O-DRW03-2: the options come from `scopeOptions` — the
+                organization-wide choice exists only for a role the server answers
+                organization-wide for, so a branch user is never offered a filter
+                that would silently be narrowed back to their own branch. */}
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)} aria-label={t('branch')}>
-              <option value="">{t('allBranches')}</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {scopeOptions(branches, user).map((b) => (
+                <option key={b.id || 'all'} value={b.id}>
+                  {b.organization ? t('allBranches') : b.name}
+                </option>
+              ))}
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
@@ -160,6 +177,22 @@ export default function Dashboard() {
           </label>
           {date && <button type="button" onClick={() => setDate('')}>{t('today')}</button>}
         </div>
+
+        {/* O-DRW03-2 — the active scope, stated before any figure. It is read from
+            the server's answer (`today.scoped_branch_id`), so it can never label a
+            response with a scope that response was not computed for. */}
+        {today && (
+          <p role="status" data-testid="dashboard-scope"
+            style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1a5c7a', margin: '0 0 8px' }}>
+            {t('scopeLabel')}: {
+              scope.kind === 'branch'
+                ? scope.name
+                : t(scope.labelKey || 'branchNone')
+            }
+            {scope.kind === 'organization' && branches.length > 0
+              ? ' · ' + branches.length + ' ' + t('branches') : ''}
+          </p>
+        )}
 
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {loading && <LoadingState />}

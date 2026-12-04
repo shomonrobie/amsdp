@@ -41,6 +41,77 @@ export function selectableBranches(branches, user) {
 }
 
 /**
+ * The scope the dashboard opens on (O-DRW03-2, Product Owner approval 2026-12-04).
+ *
+ * An **organization-wide** role opens on the whole organization: every branch of
+ * the tenant the token belongs to, not the single branch the session happens to
+ * carry.  That is the defect the live run measured — `org_admin`'s tiles read
+ * **0** while the organization held **30** appointments that day, because the
+ * screen sent the header's branch and the server honestly answered for it.  The
+ * organization is now the default, and a branch is an explicit choice.
+ *
+ * Every other role keeps exactly the branch rule it had (`getActiveBranch()` —
+ * the branch the fresh token carries, or the one the doctor switched to), so the
+ * doctor's branch picker and every branch-scoped restriction are untouched.
+ * Returning `''` is not "no filter": the server narrows a branch-scoped caller to
+ * its own branch when none is named (`appt_filters.scoped_branch_id`), so nothing
+ * here can widen what a receptionist may read.
+ */
+export function defaultBranchScope(user, activeBranch) {
+  if (mayChooseAnyBranch(user)) return '';
+  const saved = String(activeBranch || '');
+  if (saved) return saved;
+  return String((user && user.branch_id) || '');
+}
+
+/**
+ * The branch selector's options.
+ *
+ * The organization-wide choice (`id: ''`) is offered only to a role the server
+ * would actually answer organization-wide for.  A branch-scoped user gets their
+ * own branch and nothing else — a blank option would be a choice the server
+ * silently narrows back to their branch, which reads as a broken "all branches".
+ */
+export function scopeOptions(branches, user) {
+  const rows = (Array.isArray(branches) ? branches : [])
+    .map((b) => ({ id: String((b && b.id) || ''), name: String((b && (b.name || b.id)) || '') }))
+    .filter((b) => b.id);
+  if (!mayChooseAnyBranch(user)) return rows;
+  return [{ id: '', name: '', organization: true }].concat(rows);
+}
+
+/**
+ * What the figures on screen actually cover, as a label the page can render.
+ *
+ * The **server's** answer wins: `payload.scoped_branch_id` (and its companion
+ * `payload.scope`) is what the counts were computed for, so a stale client value
+ * can never mislabel a response.  Three honest outcomes:
+ *
+ *  * `organization` — an organization-wide principal, every branch of the tenant;
+ *  * `branch` — one named branch (the roster supplies its name);
+ *  * `none` — a branch-scoped principal with no branch of its own: the server
+ *    read nothing, and the screen says so instead of implying "all branches".
+ */
+export function scopeSummary({ user, branchId, branches, payload } = {}) {
+  const rows = Array.isArray(branches) ? branches : [];
+  const nameOf = (id) => {
+    const found = rows.find((b) => String((b && b.id) || '') === String(id));
+    return String((found && (found.name || found.id)) || '') || String(id || '');
+  };
+  const serverScoped = payload && typeof payload.scoped_branch_id === 'string'
+    ? payload.scoped_branch_id
+    : null;
+  const effective = serverScoped !== null ? String(serverScoped) : String(branchId || '');
+  if (effective) {
+    return { kind: 'branch', branchId: effective, name: nameOf(effective), labelKey: '' };
+  }
+  if (mayChooseAnyBranch(user)) {
+    return { kind: 'organization', branchId: '', name: '', labelKey: 'scopeOrganization' };
+  }
+  return { kind: 'none', branchId: '', name: '', labelKey: 'branchNone' };
+}
+
+/**
  * Navigation shortcuts. They are links, not authority: every target page and
  * every write behind it enforces its own permission, so the only question here
  * is which surfaces are worth one click for this role.

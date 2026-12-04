@@ -705,6 +705,9 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     branchActive: 'বর্তমান',
     branchSwitchFailed: 'শাখা পরিবর্তন করা যায়নি',
     branchNext: 'পরবর্তী তারিখ',
+    /* O-DRW03-2 — the dashboard's active scope, stated by the server */
+    scopeLabel: 'পরিধি',
+    scopeOrganization: 'প্রতিষ্ঠান-ব্যাপী (সব শাখা)',
   },
   en: {
     /* MP-28 - shared verbs the legacy screens used to hard-code in English */
@@ -1410,6 +1413,9 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     branchActive: 'current',
     branchSwitchFailed: 'The branch could not be switched',
     branchNext: 'Next date',
+    /* O-DRW03-2 — the dashboard's active scope, stated by the server */
+    scopeLabel: 'Scope',
+    scopeOrganization: 'Organisation-wide (all branches)',
   },
 };
 
