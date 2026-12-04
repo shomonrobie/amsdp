@@ -629,3 +629,40 @@ appended to.
 
 *End of document.*
 
+---
+
+## 12. Execution status — the §6 procedure has now been run (4 December 2026)
+
+*Appended under `.clinerules` §11. Nothing above this line is rewritten; §6's table described a procedure
+that was, at the time, unauthorised.*
+
+The Product Owner authorised the step on 4 December 2026, and the nine gated steps of §6 were executed
+against **`amsdp`** in order. The result, in this document's own terms:
+
+| §6 step | What answered |
+|---|---|
+| 1 — record the host state | host at `061d07f…`, 7 commits behind, **no migration file**; tree delivered by verified git bundle, fast-forward only |
+| 2 — back up first | `backups/amsdp_amsdp_20261204-222712.sql.gz`, 1,789,552 B, `sha256 961d82b0…`, `gzip -t` OK, 34 tables, no `schedule_change_requests`, copy off-host |
+| 3 — read the revision twice | `c9a2f4b8d1e7` from Alembic **and** from `alembic_version` |
+| 4 — `upgrade head` | exactly one `Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38`, exit 0 |
+| 5 — `upgrade head` again | **no** migration line |
+| 6 — re-read the catalogue | 21 columns / 6 indexes / 2 checks / 5 FKs / 1 PK — the same as §4's E4, on a different database |
+| 7 — re-read the counts | **all 34 pre-existing tables identical**; only the new table appeared |
+| 8 — smoke the feature through the API | eleven live checks through the deployed proxy: 201 / 409 duplicate / 403 self-approve / 409 `impact_mismatch` / 200 reject / 409 `already_decided`, appointments untouched |
+| 9 — keep the dump, record the revision | dump retained on the host **and** off-host with the same checksum; revision `d1a4c7e92b38` |
+
+Two things this document predicted and the deployment confirmed:
+
+* **§6.1** — the chain had one head and the runtime's revision was its parent, so the upgrade was one step.
+* **§8** — once a request exists, `alembic downgrade` refuses. The live-verification run created such a row,
+  so the runtime now has **no schema-revert path**: rollback is forward-fix or restore `961d82b0…`.
+
+Both open items this review raised are now **operative on the live table** and still unanswered: **O-M1**
+(no `CHECK` on `status`) and **O-M2** (no composite tenant key). This document's verdict is unchanged —
+the migration was safe to apply under these steps, and it was applied that way.
+
+The full record is
+`docs/deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md`
+(register **§85**, plan **Amendment A-12**, Docs Index **Revision 127**).
+
+

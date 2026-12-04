@@ -6661,3 +6661,95 @@ Amendment A-11, and the addendum after §11 of the DR-WORK-04 implementation rep
 not recorded here, for the reason the register already gives elsewhere: a document cannot cite the
 commit that contains it.
 
+
+## 85. DR-WORK-04 deployed: migration `d1a4c7e92b38` applied once to `amsdp`, two images rebuilt, eleven live checks passed, tenant data unchanged
+
+**Task.** The Product Owner's explicit authorisation of 2026-12-04 to deploy migration `d1a4c7e92b38` to
+the runtime database **`amsdp`** on `192.168.68.108`, under nine execution requirements: confirm the
+target, confirm the chain, take a **verified** backup, apply the migration **once** and unmodified,
+rebuild only what genuinely requires it, verify revision/table/health/functionality, confirm tenant data
+intact with no reseeding, record the evidence, and **do not** use `alembic downgrade` as the rollback plan.
+`amsdp_test` was explicitly out of scope this time.
+
+**Two stop conditions found before anything was written.**
+
+* The host tree at `061d07f…` **did not contain the migration at all** (`ls` → *No such file*;
+  `alembic heads` → `c9a2f4b8d1e7 (head)`), because it was **7 commits behind** `origin/hackathon-mvp`.
+  `061d07f` **is an ancestor** of `c535349`, and `git diff --stat 061d07f..c535349 -- backend frontend`
+  touches **only** DR-WORK-04's 16 files — so the update is a fast-forward that carries nothing unrelated.
+  Delivered as a **git bundle** (`sha256 f11a5f3c…`; `git bundle verify` → *okay*; requires `061d07f`),
+  the route the two preceding deployments used, because the host has **no GitHub key**
+  (`git@github.com: Permission denied (publickey)`). Tracked tree clean afterwards; the **three untracked
+  host documents** (`AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`,
+  `AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) were preserved
+  **byte-for-byte** (before/after diff identical) and deliberately not committed.
+* The host had **no DSN for Alembic**: `alembic current` raised *"AMSDP_DATABASE_URL is not set"*, `.env`
+  defines only `POSTGRES_PASSWORD`, `AMSDP_DEMO_PASSWORD` and `AMSDP_PUBLIC_BASE_URL`, and the images ship
+  no Alembic (`ModuleNotFoundError`). The migration therefore ran from the **host venv** the runbook §4.3
+  names — Alembic 1.20.1, Python 3.14.4, psycopg2 2.9.13 — with the DSN assembled in-process and every
+  line passed through a redacting filter. No secret was printed anywhere.
+
+**The file deployed is the file reviewed.** Windows and host file hashes differ (`1c28d7e1…` vs
+`acf184ff…`) purely because the Windows clone runs `core.autocrlf=true`; the **committed blob** is
+`50a4b3d00960211ba7020ded832885493503b6dc` on both sides, and `git diff HEAD -- <file>` on the host is
+empty. The discrepancy was checked and explained rather than reported as a match or as a defect.
+
+**What ran, and the numbers.**
+
+| Evidence | Result |
+|---|---|
+| Backup | `backups/amsdp_amsdp_20261204-222712.sql.gz` — **1,789,552 B**, `sha256 961d82b05d2a239e768fc3147291118777d62bc324f79dfe8e2f3c78727898c0`, `gzip -t` **OK**, 33,645 decompressed lines, **34** `CREATE TABLE`, **34** `COPY public.*`, `PostgreSQL database dump complete` present, **no** `schedule_change_requests` string (a true pre-migration snapshot), `COPY` blocks for appointments/organizations/branches/staff_users/patients confirmed; second copy off-host with the **same** checksum |
+| Revision before | `c9a2f4b8d1e7` (Alembic **and** `alembic_version`); `to_regclass` → `NULL`; one head `d1a4c7e92b38` |
+| Upgrade | exactly one `Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38, add_schedule_change_requests`, **exit 0** |
+| Second upgrade | **no** `Running upgrade` line — idempotent on the live database |
+| Revision after | `d1a4c7e92b38`, read both through Alembic and by `select version_num from alembic_version` |
+| Catalogue | **21** columns, **6** indexes (including `uq_request_pending_duplicate`, partial on `status='pending'`, coalescing both time columns), **2** check constraints, **5** foreign keys, **1** primary key |
+| Counts | all 34 pre-existing tables **identical**; the only diff line was the new table at 0 rows |
+| Rebuild | `_tools/amsdp_rebuild.sh scheduling frontend` — both recreated and started; readiness gate *"every service is ready"*; 10/10 `running healthy ok`; `db` **never restarted** (up 32 h) |
+| Images | `amsdp-scheduling` `997dd602b2e4`, `amsdp-frontend` `b1d02feb0bb3`; predecessors tagged `amsdp-*:pre-drwork04` |
+| Live API, 11 checks through the `:3100` proxy | 201 create (`89ed3f4f-b3a3-4ff4-b87b-3a00e9f882ba`) · **409** `duplicate_request` · reviewer queue contains it · impact count 0 · **403** doctor self-approve · **409** `impact_mismatch` (named 7, window held 0) · **200** reject with the reason kept · **409** `already_decided` · listed as `rejected`, absent from `pending` |
+| Audit | `schedule.request_submitted` (doctor) + `schedule.request_rejected` (org_admin) + `request.denied … status=403`; `audit_events` 20890 → **20893** |
+| Health | 8/8 readiness `200`; `/` **200**; `/schedule-requests` **200**; **0** error lines in both rebuilt services |
+| Independent probe | `_tools/amsdp_live_readonly_check.py` → **PASSED — every assertion held**: 75 route probes (72 × `401`, 3 × `404` public-by-design), 8 OpenAPI documents / 121 declared paths, **26/26** pages served, deployed head = tree head, **0** failures |
+
+**The rebuild scope is a stated deviation, not a silent choice.** `_tools/amsdp_rebuild.sh` documents that a
+`backend/common/` change requires **all eight** backends; DR-WORK-04 changed `common/models.py` and
+`common/permissions.py`, yet only `scheduling` and `frontend` were rebuilt. The reasons are recorded in the
+deployment record §6.1 — `scheduling` is the only service importing the new model and routes, the `common/`
+additions are additive and unreferenced elsewhere, the probe exercises 75 routes across all eight backends
+with 0 failures, and the authorisation forbids carrying unrelated feature changes. Consequence carried: the
+other seven images hold the pre-DR-WORK-04 `common/`, inert until a service uses the new model.
+
+**The rollback position, restated because it is now live.** One request row exists, so `alembic downgrade -1`
+**refuses** (`RuntimeError`) — the guard the review proved, now operative on the real database. Rollback is
+**forward-fix** or **restore `961d82b0…`** (accepting the loss of everything written after it), plus image
+rollback through the `pre-drwork04` tags. `downgrade` was **not** attempted.
+
+**Not true, and therefore not claimed.** Nothing **ACCEPTED**. One controlled workflow, not a suite, was
+exercised against PostgreSQL; **approve was not run live**, because it would create a `schedule_blocks` row
+and change a doctor's availability as a side effect of a deployment check. No restore of the dump was
+performed, so it is integrity-checked, not restore-proven. No load, concurrency or query-plan measurement on
+`amsdp`. No browser automation, so nothing is claimed about rendering beyond 26/26 pages served. `amsdp_demo`
+was not opened. The three untracked host documents remain untracked. **O-M1** (no `CHECK` on `status`) and
+**O-M2** (no composite tenant key) are now operative on the live table and still need an owner decision;
+**O-1 … O-5** are untouched.
+
+**One residue, disclosed rather than hidden.** The verification row `89ed3f4f…` stays in
+`schedule_change_requests` as a `rejected` request with its reason, `applied_block_id` `NULL` and
+`impact_snapshot` `{}`. Deleting it is a destructive act this authorisation does not cover, and it would
+strand the two audit events that name it.
+
+**Documents.** `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md`
+(**new**, 37,428 B / 535 lines); this section; Docs Index **Revision 127** with a `deployment/` row;
+**Appendix O / Amendment A-12** in the master plan; a **second addendum** to the DR-WORK-04 implementation
+report; and an **execution-status** note appended to the PostgreSQL review so its §6 procedure no longer
+reads as hypothetical. No file moved, renamed or deleted → no migration-manifest entry; no owner-controlled
+document modified.
+
+**Publication.** Documentation only — no code, migration, test, compose file or `.env` changed in the Windows
+tree. One documentation commit under `.clinerules` §14 carries the new record, the two appended documents,
+this section, Amendment A-12 and Revision 127. The SHA of the commit that carries this sentence is not
+recorded here, for the reason the register gives elsewhere: a document cannot cite the commit that contains
+it, and `git log` is the record.
+
+

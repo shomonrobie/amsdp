@@ -427,3 +427,65 @@ carries both.
 
 *End of addendum.*
 
+---
+
+## Deployment addendum — the migration is now applied to `amsdp`, and the feature is live (4 December 2026)
+
+*Appended under `.clinerules` §11: nothing above this line is rewritten. Read §6 ("prepared, not applied"),
+§9's "not verified" list and the first addendum together with this one.*
+
+### De-1 What changed
+
+The Product Owner authorised deployment of migration `d1a4c7e92b38` to the runtime database **`amsdp`** on
+`192.168.68.108`, with the necessary service rebuild. Everywhere this report says the migration is
+**"not applied to `amsdp`"**, or that the feature is **"not deployed"**, read instead:
+
+> `d1a4c7e92b38` is **applied to `amsdp`** (revision `c9a2f4b8d1e7 → d1a4c7e92b38`, once, idempotent on
+> re-run). `scheduling` and `frontend` were rebuilt from the published tree and are running. The workflow
+> has been exercised **live** through the deployed stack. **Still not ACCEPTED.**
+
+### De-2 What the live run proved that §8 could not
+
+| Observation | Result |
+|---|---|
+| Doctor files `planned_leave` for their own schedule | `201`, row `89ed3f4f-b3a3-4ff4-b87b-3a00e9f882ba`, `pending`, whole-day, scope taken from the schedule row |
+| The same request filed twice | `409 duplicate_request` — the three-way partial unique index answering through the API |
+| Reviewer's queue | the request visible to `org_admin`, with the impact preview (0 affected appointments) |
+| A doctor approving their own request | `403`, and **audited** as `request.denied … status=403` |
+| An approval naming the wrong impact count | `409 impact_mismatch`, **nothing written** |
+| Rejection with a reason | `200`, `decided_by` + `decided_at` stamped, the reason kept verbatim, **no block created** |
+| A second decision | `409 already_decided` |
+| Data integrity | appointments 2384, schedules 17, blocks 0, organizations 421, branches 268, staff 1748, patients 2994 — **identical**; `audit_events` +3 (submitted, rejected, denied) |
+| Health | 10/10 containers healthy, 8/8 readiness `200`, `/schedule-requests` `200`, 0 error lines |
+| Independent probe | `_tools/amsdp_live_readonly_check.py` → **PASSED**, 75 routes, 26/26 pages, deployed head = tree head, 0 failures |
+| Suites re-run at the deployed commit | **60** backend, **26** frontend — all pass |
+
+**Deliberately not done live:** approve. It creates a `schedule_blocks` row and would change a doctor's
+availability as a *side effect* of a deployment check; its refusal path was exercised instead. So the
+approval branch's live behaviour remains covered by the tests, not by this run.
+
+### De-3 What is still not true
+
+**Nothing is ACCEPTED.** One controlled workflow is not a suite on PostgreSQL. The pre-migration dump is
+integrity-checked but **not restore-proven** (no scratch database was authorised). No load or query-plan
+measurement. No browser automation — pages are proved *served*, not *rendered*.
+
+**Two gaps are now live**, both raised by the first addendum and unchanged by deployment: **O-M1** (no `CHECK`
+on `status`) and **O-M2** (no composite tenant key). Applying the migration made them operative on the real
+table; it did not answer them. **O-1 … O-5** of §10 remain open.
+
+**One row remains by design:** the rejected verification request stays in `schedule_change_requests`, because
+deleting it was not authorised and would strand the audit events that name it.
+
+### De-4 Where the evidence lives
+
+`docs/deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md`
+— the full deployment and live-verification record, with the backup's checksum, the upgrade output, the live
+catalogue, the eleven API checks, the count-by-count integrity proof, the probe's findings and the rollback
+position. Registered as **§85** of `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`, **Amendment
+A-12** in the master plan, and **Revision 127** of the Docs Index; the PostgreSQL review now carries an
+execution-status note so its §6 procedure is no longer hypothetical.
+
+*End of deployment addendum.*
+
+

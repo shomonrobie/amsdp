@@ -1356,3 +1356,90 @@ record of who asked, who decided and why is never deleted to make a migration ea
 
 *End of Amendment A-11.*
 
+
+## Appendix O — Amendment A-12: DR-WORK-04 deployed — `d1a4c7e92b38` applied to `amsdp`, two images rebuilt, live verification passed (4 December 2026)
+
+### O.1 What this amendment records
+
+Amendment **A-11** closed the PostgreSQL evidence gap and left one act outstanding: applying `d1a4c7e92b38`
+to the runtime database. The Product Owner authorised it on 4 December 2026 with nine execution
+requirements and four explicit prohibitions (no unrelated migration, no feature change, no reseeding, no
+other database, and no `downgrade` rollback). It has been done, and this appendix records the result.
+
+### O.2 DR-WORK-04: state before and after this amendment
+
+| Dimension | Before A-12 | After A-12 |
+|---|---|---|
+| Code, routes, contracts, tests | implemented; 60 backend + 26 frontend tests green | **unchanged**, and re-run at `c535349`: **60 passed**, **26 passed** |
+| Migration `d1a4c7e92b38` | exercised on `amsdp_test`, reverted, **absent from `amsdp`** | **APPLIED to `amsdp`**, `c9a2f4b8d1e7 → d1a4c7e92b38`, once, exit 0, idempotent on re-run |
+| Host tree | `061d07f…`, 7 commits behind, **no migration file** | `c53534959faa…`, fast-forwarded by a verified bundle, tracked tree clean |
+| Backup | the review's dump of `amsdp_test` | **new verified dump of `amsdp`** before the change: 1,789,552 B, `sha256 961d82b0…`, `gzip -t` OK, 34 tables, no `schedule_change_requests`, copy off-host |
+| Deployed services | `scheduling` (26 h) and `frontend` (4 h) images carrying no DR-WORK-04 | both rebuilt from `c535349`, recreated, readiness gate passed, 10/10 healthy; `db` untouched |
+| Tenant data | 2384 appointments / 17 schedules / 421 organizations / 1748 staff | **identical**, count by count; the only growth is `audit_events` +3 |
+| Verification | schema and lock proved on `amsdp_test`; API only on SQLite | **live**: eleven API checks through the deployed proxy, plus an independent probe (**PASSED**, 75 routes, 26/26 pages, head match, 0 failures) |
+| VERIFIED live / ACCEPTED | not verified, not accepted | **VERIFIED live; still not ACCEPTED** |
+| O-M1 / O-M2 | raised by A-11, not scheduled | **now operative on the live table**; still awaiting an owner decision |
+
+An implementation state therefore reads: **DR-WORK-04 = IMPLEMENTED + TESTED + migration APPLIED to
+`amsdp` + VERIFIED live; NOT ACCEPTED; O-M1/O-M2 open.**
+
+### O.3 The two stop conditions, which are the reusable part
+
+1. **A migration that is not in the deployed tree cannot be applied.** The host was seven commits behind and
+   had no `d1a4c7e92b38`. Delivering the tree was necessary, so it was done the way this host has been
+   updated before — a **git bundle** over SSH (`sha256 f11a5f3c…`, `git bundle verify` → okay) and a
+   **fast-forward only** merge. Two readings made it safe: `061d07f` is an ancestor of `c535349`, and the
+   backend/frontend diff between them contains **only** DR-WORK-04's files. The three pre-existing untracked
+   documents on the host were preserved byte-for-byte and left uncommitted.
+2. **Alembic could not reach the database from the host as configured.** No `AMSDP_DATABASE_URL` in `.env`,
+   no Alembic in the images. The migration ran from the host venv with the DSN assembled in-process from
+   `POSTGRES_PASSWORD` and every line redacted. That is a **gap worth fixing in the deployment tooling**
+   (O-D4-1), not something to rediscover next time.
+
+### O.4 The rebuild decision, and the rule it deviates from
+
+`_tools/amsdp_rebuild.sh` states that a `backend/common/` change requires **all eight** backends; only
+`scheduling` and `frontend` were rebuilt. The reasoning and its evidence are in the deployment record §6.1:
+`scheduling` is the only importer of the new model and routes, the `common/` additions are additive, the live
+probe exercised 75 routes across all eight backends with 0 failures, and the authorisation forbids carrying
+unrelated feature changes. The consequence — seven images holding the pre-DR-WORK-04 `backend/common/` — is
+carried as an obligation for whichever future package makes another service use `ScheduleChangeRequest`.
+
+### O.5 Open items this amendment adds or advances
+
+| ID | Item | Owner action |
+|---|---|---|
+| **O-M1** | No `CHECK` on `schedule_change_requests.status`; now operative on the live table | forward-only `CHECK` package, or accept as application-enforced for the MVP |
+| **O-M2** | No composite tenant key; now operative on the live table | a composite FK needs a unique index on core `branches` and `R-2` cleaned first |
+| **O-D4-1** | No `AMSDP_DATABASE_URL` for host-side Alembic, and no Alembic in the application images | decide the deployment tooling: a documented host-level migration path, or a migration-capable image |
+| **O-D4-2** | The verification request row `89ed3f4f…` remains in `amsdp` as a `rejected` example | authorise removal by an approved procedure, or accept it as the tested example |
+| **O-D4-3** | The pre-migration dump is integrity-checked but **not restore-proven** | authorise `_tools/pg_restore_test.sh` against a scratch target, or accept the stated risk |
+
+### O.6 What A-12 does **not** claim
+
+* **Nothing ACCEPTED.** Deployment is not acceptance, and one workflow is not a test suite.
+* **Approve was not executed live** — it creates a `schedule_blocks` row and would change a doctor's
+  availability as a side effect of a deployment check. The refusal path (`impact_mismatch`) was exercised.
+* No load, concurrency or query-plan measurement on `amsdp`; the lock-contention evidence remains A-11's on
+  `amsdp_test`.
+* No browser automation: 26/26 pages served, `/schedule-requests` `200`, and every API call the page makes was
+  driven directly — rendering is not claimed.
+* `amsdp_demo` was not opened or migrated.
+
+### O.7 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-12, 4 December 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-12**; append-only |
+| Effect | Records one authorised deployment. **No task renumbered, renamed, re-estimated or re-prioritised**; O-D4-1…O-D4-3 added, O-M1/O-M2 advanced from raised to operative |
+| Authority | `.clinerules` §1 level 2 (owner authorisation of 2026-12-04), §3, §7, §11, §13, §14 |
+| Record | `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md` |
+| Review | `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md` (**A-11**) |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§85** |
+| Report | `docs/implementation/AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md` — **Deployment addendum** after the first addendum |
+| Index | `docs/governance/AMSDP_Docs_Index_V1.0.md` — **Revision 127** |
+
+*End of Amendment A-12.*
+
+
