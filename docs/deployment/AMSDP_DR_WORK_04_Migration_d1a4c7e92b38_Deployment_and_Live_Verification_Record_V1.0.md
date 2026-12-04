@@ -509,6 +509,15 @@ No file was moved, renamed or deleted → **no migration-manifest entry is requi
 document (`docs/AMSDP_Master_Feature_List_*`, `Business_Rules_V1.0/V1.1`, `MVP_SCOPE`, the system architecture
 document, the UI/UX blueprint, the demo credentials or limitations reports) was modified.
 
+**The host stays at `c535349` on purpose.** The two documentation commits published after the deployment
+(`9d34bb8`, the record and its appends; `996e8df`, the register's publication note) change no code, no
+migration, no compose file and no `.env`, so the host was **not** fast-forwarded again — its `git log -3`
+still reads `c535349`, `1ef3fbf`, `d127bb1`. When the host is next updated, the bundle routine of §2.2
+carries them trivially. (Note for anyone re-running a probe: a `"… $(git rev-parse HEAD) …"` inside a
+double-quoted `ssh` command is expanded **locally** by the caller's shell, so it reports the Windows
+checkout's HEAD, not the host's. Use a host-side script, as §2.2 did, or single-quote the command.)
+
+
 ---
 
 ### Document control
