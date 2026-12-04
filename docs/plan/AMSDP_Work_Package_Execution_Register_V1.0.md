@@ -6371,4 +6371,10 @@ no migration-manifest entry is required. One open check from §80 is closed with
 amended documents' size/line cells in the index were measured against disk and are **exact** (20,424 B / 291;
 22,597 B / 345; 42,532 B / 537; 39,174 B / 581).
 
+**Publication.** One documentation commit, **`a4a90fe`** (`docs(readiness): assess the O-DRW03-2 deployment - two
+images, proved, nothing deployed`; 3 files, **+685/−0**: the new assessment 535 lines, this section, and Docs Index
+Revision 123), pushed to `origin/hackathon-mvp` under `.clinerules` §14. It carries no code, no migration and no
+test, so `hackathon-mvp` is documentation-only ahead of the deployment gate. This paragraph's own commit SHA is not
+recorded here for the reason §80 gives: a commit cannot cite itself, and `git log` is the record.
+
 

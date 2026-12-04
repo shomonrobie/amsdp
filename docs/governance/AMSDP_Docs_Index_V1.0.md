@@ -6522,6 +6522,8 @@ until the Product Owner says so.**
 match disk — was measured this session and all four are **exact** (20,424 B / 291; 22,597 B / 345; 42,532 B / 537;
 39,174 B / 581). No cell needed correcting.
 
-**Publication.** Per `.clinerules` §14 the assessment and register §81 ship as one documentation commit on
-`hackathon-mvp`; `git log` and register §81 record the SHA, because a commit cannot cite itself.
+**Publication.** Per `.clinerules` §14 the assessment and register §81 shipped as one documentation commit,
+**`a4a90fe`** (3 files, +685/−0), pushed to `origin/hackathon-mvp`. That commit carries no code, no migration and
+no test. The SHA of the commit that carries *this* paragraph is not recorded here, for the reason Revision 122
+gives: a commit cannot cite itself, and `git log` is the record.
 
