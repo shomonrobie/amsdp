@@ -6464,3 +6464,10 @@ DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **PO-10**, **B-2**.
 revision. Publication follows `.clinerules` §14 — focused commits on `hackathon-mvp`, with the SHA recorded
 in §80 after the push, because a commit cannot cite itself.
 
+**Publication.** **`5a91f37`** (backend: 7 files, +646/−20, including the new 511-line test module),
+**`aab761d`** (frontend: 4 files, +321/−5) and **`e207d59`** (documentation: 7 files, +677/−3) were pushed
+to `origin/hackathon-mvp` (`fe98e69..e207d59`); `git ls-remote origin hackathon-mvp` answered
+`e207d590e402cb9ddadaa59a0c5fb75608543bf27` = local `HEAD`, and the working tree was clean afterwards. A
+fourth, documentation-only commit records those SHAs here and in register §80, because a commit cannot cite
+itself.
+

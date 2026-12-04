@@ -6264,4 +6264,15 @@ record **§17** (amendment); this section; a roadmap amendment (**A-10**, Append
 plus revision. No file was moved, renamed or deleted and no migration ran, so no migration-manifest entry
 is required.
 
+**Publication.** Three focused commits, in the import-closed layers §14.2 allows: **`5a91f37`** — backend
+(`feat(dashboard): organization-wide scope for org_admin, and the tenant boundary on a named branch`; 7
+files, **+646/−20**, including the new 511-line test module); **`aab761d`** — frontend
+(`feat(dashboard): open on the whole organization for an org-wide role, and say so`; 4 files,
+**+321/−5**); **`e207d59`** — documentation (7 files, **+677/−3**). Pushed to `origin/hackathon-mvp`
+(`fe98e69..e207d59`); `git ls-remote origin hackathon-mvp` answered
+`e207d590e402cb9ddadaa59a0c5fb75608543bf27`, equal to the local `HEAD`, and `git status --porcelain` was
+empty afterwards. Commit messages were written through `[IO.File]::WriteAllText` with a BOM-less
+`UTF8Encoding`, as the previous packages did. This paragraph was written after the push, so the SHA of the
+commit that carries it is not recorded here; `git log` is the record of it.
+
 
