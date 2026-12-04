@@ -6881,3 +6881,57 @@ branches 268, staff_users 1,748, doctors 605, patients 2,994, schedules 17, **sc
 `656db8e`; documentation in the commit carrying this revision and register **§86**'s deployment record. The SHA
 of that commit is not recorded here, for the reason Revision 122 gives — a commit cannot cite itself.
 
+
+### Revision 130 — 2026-12-04 (the enhanced multi-dimensional scheduling requirement is analysed and answered with a proposal: orchestration over a bulk endpoint, a read-only preview route, and two requirement-level conflicts referred to the owner)
+
+**One new document, nothing moved.** `docs/plan/AMSDP_Enhanced_Multi_Dimensional_Doctor_Scheduling_Proposal_V1.0.md`
+(**61,939 B / 542 lines**, `sha256 08DB3F44…`) is registered here. Measured on-disk total of `*.md` under `docs/`:
+**252** — the previous 251 plus this one, counted with `Get-ChildItem docs -Recurse -Filter *.md -File`, not
+inferred from the tables. No document was moved, renamed, overwritten or deleted, so no migration-manifest
+entry is required.
+
+**What the Product Owner asked for, and what this document does.** A requirements analysis, architecture review
+and implementation proposal for scheduling several doctors, branches, dates and time periods in one workflow —
+explicitly *not* an implementation. The document answers the twelve required deliverables and stops: it changes
+no application code, no migration, no schema, no permission and no deployment, and it says so in its §13–§15.
+
+**The central recommendation.** Keep the **frontend orchestration** established by `79e312a` — one
+`POST /schedules/{id}/sessions` per accepted session — and add **one read-only preview route**
+(`POST /api/v1/scheduling/preview`, which writes nothing and takes no lock) so the preview is computed by the
+**same** Python guards the write path uses (`overlapping_session`, `resolve_chamber`,
+`_require_branch_assignment`, `first_covering`) instead of a second rule engine in JavaScript. A bulk write
+endpoint is recommended **against**, for five reasons recorded in §3.1: per-row 409/422 semantics, per-row audit
+events, per-row row locks, simpler partial failure, and not adding write surface to the most safety-critical
+scheduling code.
+
+**Two requirement-level conflicts, referred rather than absorbed.** **(1)** The role table gives the
+**receptionist** multi-day scheduling, but `common/permissions.py` grants that role **no** `schedule.*`
+capability at all and `DELEGABLE_CAPABILITIES` cannot add one — so the receptionist cannot publish a session
+today (**D-1**). **(2)** Requirement 4.B's several **specific dates** cannot be stored when they share a
+weekday and a start: the **live** partial unique index
+`uq_session_doctor_start (doctor_id, day_of_week, start_time) WHERE status='active'` is **date-blind**
+(**D-3**). Both are recorded as decisions with options and costs, not worked around silently.
+
+**What exists, verified read-only in this session.** `schedule_sessions` already models weekday + window +
+chamber with its own `effective_from`/`effective_to`; `appointment/main.py:404` honours those bounds in
+availability *and* booking, so date-*bounded* sessions work end to end today. Live readings: schema
+`d1a4c7e92b38` (one `alembic_version` row), `schedules` **17**, active `schedule_sessions` **5**,
+active `doctor_branches` **15**, doctors with 2+ branches **1**, and the three partial/whole unique indexes
+listed from `pg_indexes`. No row was written.
+
+**The phased plan.** P1 multi-period → P2 preview/results/retry → P3 multiple doctors → P4 `org_admin`
+multi-branch → P5 dates (contiguous ranges and distinct weekdays) — **none of which needs a migration** —
+then P6 (dates sharing a weekday/start, one migration, *only if D-3 approves a conflict-rule change*) and P7
+(holidays). About **9.5–12 engineer-days** to P5. Preview precedes multi-doctor deliberately: a matrix without a
+preview only multiplies the ways to be wrong.
+
+**Evidence ceiling, stated.** No DB-backed test was run — `.clinerules` §13.5 forbids pointing the purging
+suites at `amsdp` and no dedicated test database exists — so every backend claim is a **code reading**. One
+observation is explicitly unverified: `GET /api/v1/doctors/{id}/sessions` without `branch_id` spans branches and
+does not apply `branch_accessible` per row; whether that is a disclosure for a `branch_admin` needs a branch-admin
+login and is recorded as **O-2**. **Nothing is ACCEPTED; nothing is implemented.**
+
+**Publication.** One documentation commit under `.clinerules` §14 carries this revision and the proposal. The
+SHA of the commit that carries this paragraph is not recorded here, for the reason Revision 122 gives — a commit
+cannot cite itself, and `git log` is the record.
+
