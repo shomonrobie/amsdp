@@ -6275,4 +6275,100 @@ empty afterwards. Commit messages were written through `[IO.File]::WriteAllText`
 `UTF8Encoding`, as the previous packages did. This paragraph was written after the push, so the SHA of the
 commit that carries it is not recorded here; `git log` is the record of it.
 
+---
+
+## 81. O-DRW03-2 deployment readiness assessed: two images, not nine — and the reason is proved, not assumed (still not deployed)
+
+**Phase 1 only, 2026-12-04.** The Product Owner's O-DRW03-2 instruction authorised implementation and publication
+and *not* deployment; the follow-up task set a non-destructive readiness phase first, then an explicit
+authorisation gate. This section records that phase. **Nothing was deployed, restarted, rebuilt, migrated, seeded
+or written**; every host command was read-only.
+
+**The three checkouts.** Workstation `70a931c3c8acc480ed868f1404be38a0d638b4df` = `origin/hackathon-mvp` (via
+`git ls-remote`), tree clean. Host `/home/shomonrobie/amsdp` at `99d13abd6346c25849aa70629c2c80f5b413974c`, **6
+commits behind**, **0 tracked changes**, 3 untracked entries (the owner's five artefacts), `git status -sb` showing
+the stale `[ahead 95]` ref that **B-2** has described since DR-WORK-03. Fast-forward provable: linear range, and no
+incoming path collides with any untracked file.
+
+**The change set.** `99d13ab..70a931c` = **6 commits, 18 paths, +2,417/−27**, of which only two commits carry
+executable change (`5a91f37` backend, `aab761d` frontend). Verified absence, by name: no `backend/alembic/` path,
+no `docker-compose*`, no `next.config.js`, no `seed/`, no `_tools/`, no `requirements*`, no `.env`. No new
+`process.env` or `os.environ` read, so **no environment variable is required** and the host `.env` (312 B, mtime
+2026-12-03 00:32) is read-only for the deployment.
+
+**The finding that changes the plan: the import-closed set is TWO images (`appointment`, `frontend`), not nine.**
+`backend/common/branch_scope.py` gained two functions and the diff is **purely additive — 42 insertions, 0
+deletions** (`git diff --numstat` → `42  0`). The importers of `common.branch_scope` in the tree are
+`appointment/appt_filters.py` and `appointment/worklist.py` (which use the **new** names), plus
+`common/auth.py`, `identity/main.py` and `organization/main.py` (which use only pre-existing names and are **not**
+in the change set). DR-WORK-03 needed nine because `common/auth.py` — executed on every request in every backend —
+changed; here the shared **behaviour** did not move, so rebuilding seven more backends would redeploy byte-identical
+code. Residual stated: those seven keep an older copy of the shared file **minus two functions nothing in them
+references**, with the standing rule that whoever first imports them rebuilds that service in the same package.
+Recorded as decision **D-O32-2** (uniformity over minimality remains the owner's call; `--all` is one command).
+
+**Proof the running images carry none of it.** Eight in-container probes, all **0**: `branch_in_organization` and
+`require_organization_branch` in `appointment`'s `/app/common/branch_scope.py`; `scope_kind` in
+`/app/appt_filters.py`, `/app/dashboard.py` (expected 3 after rebuild — import, import, use) and `/app/worklist.py`
+(expected 4); `dashboard-scope` and `defaultBranchScope` files under `frontend`'s `/app/.next`; and
+`branch_in_organization` in `identity` (which will **stay 0**, since `identity` is not rebuilt — a flip there would
+mean an unplanned service was rebuilt). No HTTP probe was used, because an unauthenticated call to a live route
+appends `request.denied` rows and Phase 1 must write nothing.
+
+**The D-W3-F2 rule applied to this package's own markers.** Every marker was measured on both repository trees
+before being trusted, with `git show` rather than memory: **0 → 2** (`branch_in_organization`), **0 → 1**
+(`require_organization_branch`, `appt_filters.scope_kind`, `pages/dashboard.js dashboard-scope`,
+`lib/dashboard.js defaultBranchScope`), **0 → 3** (`dashboard.py scope_kind`, `pages/dashboard.js scopeOptions`),
+**0 → 4** (`worklist.py scope_kind`). Two **controls** were run beside them and read **3/3** and **1/1** — equality
+there is correct, and proves the grep is reading the intended file rather than a wrong path that would fake an
+"absent".
+
+**No migration, and no way to run one.** Repository head `c9a2f4b8d1e7` = live `alembic_version` = `amsdp_test`;
+zero Alembic paths in the range; no column, table, index or constraint touched. `alembic upgrade head` **cannot**
+run on this host (no Alembic runtime on the host or in the images — DR-WORK-03 record §5), so the substitute
+evidence is the revision read before and after, plus a log search for migration/seed activity. Read-only
+baseline recorded: orgs 421, branches 268, staff_users 1,748, doctor_branches 15, appointments 2,384,
+queue_entries 51, **audit_events 20,828** (six above the DR-WORK-03 end figure — ordinary activity, not this
+phase's: it issued no request that could be denied).
+
+**Health and rollback.** 10/10 containers healthy, **restart counts 0**, `db` `StartedAt
+2026-12-03T09:01:15.840086713Z` (unchanged, never recreated), eight backends `/health` 200,
+`appointment /health/ready` 200, frontend `/` 200, 457 G free. The five owner artefacts re-hash **identical** to
+their recorded values; `.env` untouched; the 2026-12-03 backup re-hashes to the recorded
+`9b1b0c22…8573fb`. The running image ids are the DR-WORK-03 "after" ids; `amsdp-appointment:pre-odrw032` and
+`amsdp-frontend:pre-odrw032` will be armed **before** the build, and both roll back together (**R-1**).
+
+**The verification data was measured before it was promised.** Facility day 2026-12-04, `demo-org-001`:
+appointments today **6** (`demo-br-003`) + **5** (`demo-br-001`) + **2** (`demo-br-004`) = **13** organization-wide
+— so the additive assertion the Product Owner asked for can be made on real data; 140 appointments from today
+forward; **0** queue entries today in any branch, so queue panels can prove equality-with-zero only, and that is
+stated in advance; six branch rows including the duplicate Uttara row (**R-2**), so the selector must offer "all
+branches" + six names. Principals unchanged: `org_admin`/`demo-br-hq`, `receptionist`/`demo-br-001`,
+`doctor`/`demo-br-001`, `dr_mizanur`/`demo-br-001`+`demo-br-002`, `admin`/`demo-br-hq`.
+
+**The recorded risk that the workstation cannot discharge.** The dashboard's JSX has never been machine-compiled
+here (the suite's two SWC-dependent JSX tests skip in this install and neither covers the dashboard). It fails
+**safe**: `frontend/Dockerfile` runs `npm run build` before `up -d --no-deps`, so a JSX error fails the build and
+leaves the running container and image untouched — and the browser pass is what finally sees the page rendered,
+with screenshots of the organization-wide and one branch-specific dashboard.
+
+**The exact scope, and the gate.** Twelve gated steps: bundle · `scp` · preserve-and-`merge --ff-only` · confirm and
+re-hash · fresh verified backup · no-migration proof · arm two rollback tags · `_tools/amsdp_rebuild.sh
+appointment frontend` · re-read the eight markers · live API verification · live browser verification with
+screenshots · record. Out of scope: no migration, seed, `.env` change, `db` rebuild, compose edit, audit deletion,
+no **DR-WORK-04** combination, no queue-action change and no reseeding.
+
+**Status.** **IMPLEMENTED** and **TESTED** (unchanged). **Not DEPLOYED** — the host is still on `99d13ab`.
+**Nothing VERIFIED** — no live API call, no browser session, no screenshot. **Nothing ACCEPTED.** Five decisions
+stand before anything runs: **D-O32-1** authorise the window · **D-O32-2** two images or nine · **D-O32-3** fresh
+backup · **D-O32-4** API + browser depth · **D-O32-5** the verification's own `request.denied` rows are expected.
+Carried unchanged: **D-W3-5 remainder**, **R-2**, **Q-3**, **Q-5**, **O-DRW03-1**, **P10**, **DV-6**, **D-8**,
+**O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **PO-10**, **B-2**.
+
+**Documents.** `deployment/AMSDP_O_DRW03_2_Deployment_Readiness_Assessment_V1.0.md` (**new**); this section; a
+Docs Index `deployment/` row and **Revision 123**. No file was moved, renamed or deleted and no migration ran, so
+no migration-manifest entry is required. One open check from §80 is closed with a positive result: the four
+amended documents' size/line cells in the index were measured against disk and are **exact** (20,424 B / 291;
+22,597 B / 345; 42,532 B / 537; 39,174 B / 581).
+
 
