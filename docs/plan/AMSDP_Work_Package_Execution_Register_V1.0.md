@@ -6762,3 +6762,50 @@ here, for the same reason.
 
 
 
+
+## 86. Multi-day session creation on `/schedules`: one window published on several weekdays, frontend only (not deployed)
+
+**Task.** The Product Owner, adding schedules for doctors at Uttara Branch: *"one doctor can, for example,
+schedule for the branch for multiple days and same time, rather than creating schedule for each day one by
+one, I want to have option to select multiple days."*
+
+**Decision: repeat the existing write, do not invent a bulk one.** The same window, chamber, slot length and
+capacity on several weekdays is several distinct clinic sessions — one per weekday, which is what
+`schedule_sessions.day_of_week` stores, what `uq_session_doctor_start` / `uq_session_room_start` constrain and
+what `assert_no_conflict` decides per weekday. So the *add* dialog collects a **set** of days and issues one
+`POST /schedules/{id}/sessions` per ticked day. A `days_of_week: [...]` batch body was rejected because it
+would be a new write contract with its own partial-failure semantics, its own audit question ("one event or
+five?") and its own deployment, while the repeat keeps every existing guard in place and writes one
+`schedule.session.create` event per session — the trail an auditor expects after five sessions.
+
+**Partial failure, stated as a rule.** Accepted days are **never** rolled back; only the refused days stay
+ticked, the success line names what was created, and the error line names each refused day with the server's
+own reason. The pre-flight warning (`dayConflicts`) repeats the server rule per day and still only warns.
+
+**Scope.** Frontend only — `pages/schedules.js`, `lib/facility.js` (`toggleDay`, `dayListText`, `dayConflicts`,
+`sessionBodies`), `lib/i18n.js` (five keys × two languages), `tests/facility-doctor.test.mjs` (21 → 26 tests).
+`git diff --stat`: 4 files, **+283 / −36**. No backend, schema, migration, permission, audit or compose change.
+The edit dialog keeps its single weekday picker: a row *is* one weekday.
+
+| Evidence | Result |
+|---|---|
+| `facility-doctor.test.mjs` | **26 tests — 25 pass, 0 fail, 1 skip** |
+| Full frontend suite | **871 tests — 869 pass, 0 fail, 2 skipped** (both pre-existing), 66 files |
+| i18n | Green — five new keys present in `bn` and `en`; every literal `t('…')` on the page resolves |
+| JSX / build | `schedules.js` parses via SWC; `npm run build` **exit 0**, `/schedules` 3.31 kB / 150 kB |
+| Negative control | `sessionBodies` sending `day_of_week + 1` → **1 fail**; restored, `sha256 759F9A81…` unchanged |
+
+**Not claimed.** Nothing **VERIFIED** (no DOM harness on this host, so the rendered tick-boxes are unproven),
+nothing **DEPLOYED**, nothing **ACCEPTED**. `.clinerules` §14.3 puts service recreation outside commit/push
+authority, so **O-MD-1** (rebuild `frontend`) awaits the owner, and **O-MD-3** (browser click-through) is the
+step that would upgrade the evidence. **O-MD-2** records the atomicity trade-off as an owner question;
+**O-MD-4** notes that the sessions the owner then creates are real rows with real audit events — by design.
+
+**Documents.** `implementation/AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` (**new**, 14,241 B / 177
+lines); this section; Docs Index **Revision 128** with its `implementation/` row. No file moved, renamed or
+deleted → no migration-manifest entry; no owner-controlled document touched.
+
+**Publication.** One commit carries the code, the tests and this documentation set. The SHA of the commit that
+adds this sentence is not recorded here, for the reason this register gives elsewhere: a document cannot cite
+the commit that contains it, and `git log` is the record.
+

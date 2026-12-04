@@ -29,7 +29,8 @@ import {
   WEEKDAYS, BMDC_TRANSITIONS, dayName, minutesOf, isHhmm, windowText, overlaps,
   windowConflicts, chamberText, activeOnly, groupRoomsByFloor, roomOptions,
   roomUsage, facilityCounts, initials, assignmentText, bmdcLabel, bmdcBadgeClass,
-  bmdcTransitions, specialityName,
+  bmdcTransitions, specialityName, toggleDay, dayListText, dayConflicts,
+  sessionBodies,
 } from '../lib/facility.js';
 import { DICT } from '../lib/i18n.js';
 
@@ -148,6 +149,70 @@ test('windowConflicts reproduces both 409s, and only for active rows', () => {
   assert.deepEqual(windowConflicts(
     { doctor_id: 'd1', day_of_week: 0, start_time: '12:00', end_time: '09:00' }, sessions),
   { doctor: [], chamber: [] });
+});
+
+/* AMSDP-SCHEDULE-MULTIDAY-01 — one window on several weekdays.  The screen
+ * publishes a repeated session by calling the single-day endpoint once per
+ * ticked day, so these helpers define *which* days are sent and *which* days
+ * would be refused.  The rule they must not break is the server's: one active
+ * session per (doctor, weekday, start) and per (room, weekday, start), which is
+ * why a repeat is a set of independent rows and never a collapsed one. */
+
+test('a ticked day is added once, removed on a second click, and always sorted', () => {
+  assert.deepEqual(toggleDay([], 2), [2]);
+  assert.deepEqual(toggleDay([2], 0), [0, 2], 'selection is stored in weekday order');
+  assert.deepEqual(toggleDay([0, 2], 5), [0, 2, 5]);
+  assert.deepEqual(toggleDay([0, 2, 5], 2), [0, 5], 'a second click unticks the day');
+  // The value arrives from a DOM change event, so it can be a string.
+  assert.deepEqual(toggleDay([], '3'), [3]);
+  // Junk is ignored rather than stored: only 0..6 can become a request.
+  assert.deepEqual(toggleDay([1], 7), [1]);
+  assert.deepEqual(toggleDay([1], -1), [1]);
+  assert.deepEqual(toggleDay([1], 'monday'), [1]);
+  assert.deepEqual(toggleDay(undefined, 4), [4]);
+  assert.deepEqual(toggleDay(['1', 'x', 1], 6), [1, 6], 'duplicates collapse');
+});
+
+test('one request body per ticked day, same window and chamber, never a stray day', () => {
+  const window = {
+    start_time: '09:00', end_time: '13:00',
+    slot_duration_minutes: 15, max_patients: 4,
+  };
+  assert.deepEqual(sessionBodies(window, [4, 0, 2]), [
+    { ...window, day_of_week: 0 },
+    { ...window, day_of_week: 2 },
+    { ...window, day_of_week: 4 },
+  ]);
+  assert.deepEqual(sessionBodies(window, []), []);
+  assert.deepEqual(sessionBodies(window, [0, 9, 'x']).map((b) => b.day_of_week), [0]);
+  assert.equal(sessionBodies(window, [0]).length, 1, 'one day is still one request');
+});
+
+test('the per-day report names only the days that would be refused', () => {
+  const sessions = [
+    { id: 's1', doctor_id: 'd1', room_id: 'r1', day_of_week: 0, start_time: '09:00', end_time: '12:00', status: 'active' },
+    { id: 's2', doctor_id: 'd2', room_id: 'r1', day_of_week: 2, start_time: '09:00', end_time: '12:00', status: 'active' },
+    { id: 's3', doctor_id: 'd1', room_id: 'r3', day_of_week: 4, start_time: '09:00', end_time: '12:00', status: 'inactive' },
+  ];
+  const base = { doctor_id: 'd1', room_id: 'r1', start_time: '09:00', end_time: '13:00' };
+  const clashes = dayConflicts(base, [0, 1, 2, 4], sessions);
+  assert.deepEqual(clashes.map((c) => c.day), [0, 2], 'Monday: doctor, Wednesday: chamber');
+  assert.deepEqual(clashes[0].doctor.map((s) => s.id), ['s1']);
+  assert.deepEqual(clashes[1].chamber.map((s) => s.id), ['s2']);
+  // Friday's session is retired, so that day is free; Tuesday was always free.
+  assert.deepEqual(dayConflicts(base, [1, 4], sessions), []);
+  // No chamber chosen: only the doctor rule can fire, exactly as the service does.
+  assert.deepEqual(dayConflicts({ ...base, room_id: '' }, [2], sessions), []);
+  assert.deepEqual(dayConflicts(base, [], sessions), []);
+});
+
+test('the day list reads in the active language, in weekday order', () => {
+  assert.equal(dayListText([0, 2], 'bn'), 'সোম, বুধ');
+  assert.equal(dayListText([0, 2], 'en'), 'Mon, Wed');
+  assert.equal(dayListText([2, 0], 'en'), 'Wed, Mon',
+    'callers pass a sorted selection; an unsorted one is printed as given');
+  assert.equal(dayListText([], 'bn'), '');
+  assert.equal(dayListText([9], 'bn'), '');
 });
 
 test('a chamber reads the way it is spoken, and skips what it does not have', () => {
@@ -336,6 +401,18 @@ test('the pages read the shared model instead of re-deriving the rules', () => {
   // Retiring must be a DELETE against the resource, never a local hide.
   assert.match(facilities, /method: 'DELETE'/);
   assert.match(facilities, /status: 'active'/, 'a retired record can be restored');
+});
+
+test('the schedules dialog asks for several weekdays and posts one request per day', () => {
+  const src = fs.readFileSync(path.join(FE, 'pages/schedules.js'), 'utf8');
+  assert.match(src, /toggleDay\(/, 'the day picker uses the shared toggle');
+  assert.match(src, /dayConflicts\(/, 'the per-day warning uses the shared conflict rule');
+  assert.match(src, /sessionBodies\(window, days\)/, 'one request body per ticked day');
+  assert.match(src, /days_of_week/, 'the form carries the ticked set');
+  // The repeat goes through the existing single-day endpoint, so its guards and
+  // its per-session audit event still apply to every day.
+  assert.match(src, /\/schedules\/' \+ schedule\.id \+ '\/sessions'/);
+  assert.match(src, /daysRequired/, 'an empty selection is refused, not guessed');
 });
 
 test('every API resource the pages call is proxied by next.config.js', () => {

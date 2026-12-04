@@ -1330,6 +1330,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_CI_First_Run_Failure_Investigation_V1.0.md` | 25,424 | Diagnosing why the CI pipeline fails, `alembic`/`python -m` invocation questions, or the frontend test failures in `banglanamesense-integration.test.mjs` | — |
 | `AMSDP_Appointment_Calendar_View_Implementation_Report_V1.0.md` | 67,732 | Appointment booking UI, the week/day calendar grid and card anatomy, `lib/calendar/grid.js` + `lib/calendar/list.js`, `chipLayout()` overflow, slot capacity, the `date_from`/`date_to` window on `GET /api/v1/appointments`, the paged `GET /api/v1/appointments/list` (search/sort/paging/scope, §11.4) and how the component's markup is asserted without a browser (§7.4, §11.5); **§12** — the toolbar's search/status/branch now reach Week and Day through one shared filter builder, the counts-only `GET /api/v1/appointments/matches` date index, the "matched elsewhere" banner, hit highlighting, and the 167/108 + 24-step browser evidence | — |
 | `AMSDP_Facility_Doctor_Frontend_Implementation_Report_V1.0.md` | 20,296 | Doctor Management (`/doctors`), chamber assignment (`/schedules`), the facility tree (`/facilities`), `lib/phone.js`, `lib/facility.js`, BMDC verification UI, why a conflicting session is warned about client-side but still decided by the server, and what the post-rebuild runtime probes do and do not prove (§5.4) | — |
+| `AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` | 14,241 | **Before changing how a clinic session is added on `/schedules`, or before proposing a batch `days_of_week` endpoint** — why the add dialog publishes one window on a *set* of weekdays as N calls to the existing single-day endpoint instead of a new write contract (so the 409 overlap check, the 422 branch-assignment check and one `schedule.session.create` audit event per session all stay exactly where they were), the partial-failure rule (accepted days are never rolled back; only refused days stay ticked and are named with the server's reason), the four pure helpers (`toggleDay`, `dayListText`, `dayConflicts`, `sessionBodies`), the five bilingual keys, and an honest evidence statement: 871/869 frontend tests + negative control + `next build`, **no DOM harness, so the rendered control is unverified** | — |
+
 | `AMSDP_Frontend_Usability_Shared_Design_System_and_Demo_Readiness_V1.0.md` | 45,536 | **Before touching a dialog, a form field, the shared UI primitives, `/doctors`, `/facilities`, the appointment calendar, or the demo dataset** — the focus-loss root cause (`useEffect(… el.focus() …, [onClose])`) and why the Radix rewrite removes it, the token/Tailwind layer and the 14 primitives, the legacy `.flex` alias that shadowed Tailwind and the two layout defects it caused (§6), what was redesigned where, the calendar polish that keeps its SSR contract green, the hydrated-session fix and the page-level hydration remainder (**O-1**), the reset+reseed of the developer database with its audit-preserving `--reset` (54 husk organisations, **O-4**), and the full evidence set: 96/96 frontend, 216 backend, build exit 0, 6/6 demo logins, and the headless-Chrome run that typed three chunks into a real dialog while asserting the caret stayed — **12/12 checks**. §9.7 explains what the shipped focus test does and does not prove | — |
 | `AMSDP_Appointment_Symptoms_and_Onset_Implementation_Report_V1.0.md` | 67,128 | **Before touching the booking form's symptom control, the symptom catalogue, the onset question, or any appointment payload** — why the catalogue is one API response searched in memory (and why server-side search would fork the Bengali normaliser), the `symptom_catalog` / `appointment_symptoms` model with its booking-time name snapshot and two partial unique indexes, the closed onset vocabulary versus a forced date, the four optional booking fields and the three response keys, the copy-forward rule for reschedule/transfer, the ranking order (`rank → speciality tie-break → sort_order → code`) and why age/sex are never used, the 79-entry curated catalogue and its `curated` (not clinically validated) review status, the authorization matrix, the exact test/build results including the **9 pre-existing doctor-module failures**, the explicit statement that **no browser run was performed** in the morning (§12, superseded by §18), and open items O-1…O-10; **§18 is the Phase-1 runtime record** — rebuilt `appointment`/`frontend` images, only those two containers recreated, the six booking cases with their HTTP/DB/audit evidence, the Bangla/English search matrix executed against the live 79 entries, and the real-Chrome keyboard/focus run (34/35 checks, 7/7 on the detail read path), plus the O-1/O-3 closures and new items O-11…O-15 | — |
 | `AMSDP_Appointment_and_Calendar_Reliability_Remediation_Report_V1.0.md` | 28,589 | **Before changing an appointment/scheduling write path, a slot or capacity rule, or the booking dialog's messages** — what each of F-01…F-19 was fixed by (with the function and test that prove it), the two partial closures (F-01's database constraint, F-18's *unscheduled* marking) — **§10** records how the owner decisions Q1–Q5 then closed both, with a pointer to the Q1–Q5 report — and the original evidence: 12 pre-existing failures accounted for, 269/269 on the affected backend subset, 179/179 frontend, `next build` compiled | — |
@@ -6773,6 +6775,57 @@ authorised.
 `deployment/` row above, register **§85**, plan **Appendix O / Amendment A-12**, a **deployment addendum** to
 the DR-WORK-04 implementation report, and an **execution-status** note appended to the PostgreSQL review. No
 code, migration, test, compose file or `.env` changed in this tree. The SHA of the commit that carries this
+paragraph is not recorded here, for the reason Revision 122 gives — a commit cannot cite itself, and
+`git log` is the record.
+
+
+### Revision 128 — 2026-12-04 (a clinic session can be published on several weekdays at once: the add dialog ticks days and repeats one window, frontend only, nothing deployed)
+
+**One new document, nothing moved.** `docs/implementation/AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md`
+(**14,241 B / 177 lines**) is added to the `implementation/` table above. Measured on-disk total of `*.md`
+under `docs/`: **251** — the previous 250 plus this one, counted with
+`Get-ChildItem docs -Recurse -Filter *.md -File`, not inferred from the tables.
+
+**What the Product Owner asked for.** Adding a schedule for Uttara Branch one weekday at a time. A doctor
+holding one chamber at one set of hours on three weekdays needed three complete trips through the dialog.
+
+**What was built, and the shape of the decision.** The *add* dialog now asks for a **set** of weekdays (seven
+tick-boxes, nothing pre-ticked) and publishes the **same** window, chamber, slot length and capacity once per
+ticked day. The submission is still **one `POST /schedules/{id}/sessions` per day** — the existing single-day
+endpoint, unmodified. That is the whole design argument: a batch body (`days_of_week: [...]`) would have been
+a new write contract with its own partial-failure semantics, its own audit question ("one event or five?") and
+its own deployment, whereas the repeat keeps the 409 overlap check, the 422 branch-assignment check, the
+`SELECT … FOR UPDATE` serialisation and one `schedule.session.create` event per session exactly where they
+already are. A doctor who works three days now leaves three sessions and three audit events — which is what
+an auditor should find.
+
+**Partial failure is a rule, not an accident.** Accepted days are **never** rolled back: each is a real,
+individually audited row, and withdrawing it because a later day was refused would delete work the operator
+watched succeed. The dialog stays open with only the refused days ticked, the success line names what was
+created, and the error line names each refused day with the server's own reason. The pre-flight warning uses
+`dayConflicts`, which repeats the server's own rule per day and still only warns — the service decides.
+
+**Frontend only.** Four files, **+283 / −36**: `pages/schedules.js`, `lib/facility.js` (four pure helpers),
+`lib/i18n.js` (five keys in both languages) and `tests/facility-doctor.test.mjs` (21 → 26 tests). **No
+backend, no schema, no migration, no permission, no audit change, no compose change.** Editing a session keeps
+its single weekday picker, because a row *is* one weekday.
+
+**Evidence, and its ceiling.** `facility-doctor.test.mjs` **25 pass / 0 fail / 1 skip**; the full frontend
+suite **871 tests — 869 pass, 0 fail, 2 pre-existing skips**; `i18n-coverage` green for the five new keys;
+`schedules.js` parses through the SWC transform; a **negative control** (`sessionBodies` sending
+`day_of_week + 1`) turned the intended test red and the file was restored byte-for-byte
+(`sha256 759F9A81…`); `npm run build` **exit 0** with `/schedules` at 3.31 kB / 150 kB. **The ceiling is
+stated rather than glossed:** this host has no DOM harness, so the tests prove the helpers, the wiring, the
+dictionary and the compile — **not** that seven tick-boxes render and tick. That browser step, and the
+`frontend` image rebuild it needs, are open items **O-MD-3** and **O-MD-1**.
+
+**Not claimed.** Nothing **ACCEPTED**, nothing **VERIFIED**, nothing **DEPLOYED**. `.clinerules` §14.3 puts
+service recreation outside commit/push authority, so the rebuild awaits the owner. No Business-Rules paragraph
+was re-read line by line; the rule applied is the executable one in `backend/scheduling/sessions.py`, and the
+report says so under its §8.
+
+**Publication.** One commit under `.clinerules` §14 carries the four source/test files, this revision and its
+`implementation/` row, register **§86**, and the new report. The SHA of the commit that carries this
 paragraph is not recorded here, for the reason Revision 122 gives — a commit cannot cite itself, and
 `git log` is the record.
 

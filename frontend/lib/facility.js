@@ -113,6 +113,65 @@ export function windowConflicts(candidate, sessions) {
   return result;
 }
 
+/* ------------------------------------------------------------------------- */
+/* AMSDP-SCHEDULE-MULTIDAY-01 — publish one window on several weekdays       */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Add `day` to a selected-days array, or remove it when already selected.
+ *
+ * The result is always sorted 0..6 without duplicates, because that order is
+ * both the order the API is called in and the order a day list is printed in.
+ * An order that followed click order would make the same selection read
+ * differently in the confirmation and in the partial-failure report.
+ */
+export function toggleDay(days, day) {
+  const value = Number(day);
+  const chosen = new Set((days || []).map(Number)
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6));
+  if (!Number.isInteger(value) || value < 0 || value > 6) return [...chosen].sort((a, b) => a - b);
+  if (chosen.has(value)) chosen.delete(value);
+  else chosen.add(value);
+  return [...chosen].sort((a, b) => a - b);
+}
+
+/** "সোম, বুধ, শুক্র" / "Mon, Wed, Fri" — the days as one localised list. */
+export function dayListText(days, locale = 'bn', short = true) {
+  return (days || []).map((d) => dayName(d, locale, short)).filter(Boolean).join(', ');
+}
+
+/**
+ * The conflicts each selected weekday would hit, for the *same* window and
+ * chamber created on several days.
+ *
+ * `windowConflicts` answers one candidate at a time; repeating a session is
+ * still one candidate per day, and the operator needs to see which days clash
+ * before the request goes out. Only clashing days are returned, so an empty
+ * array means "nothing to warn about" — the server still decides.
+ */
+export function dayConflicts(candidate, days, sessions) {
+  if (!candidate) return [];
+  return (days || []).map(Number)
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort((a, b) => a - b)
+    .map((day) => ({ day, ...windowConflicts({ ...candidate, day_of_week: day }, sessions) }))
+    .filter((row) => row.doctor.length > 0 || row.chamber.length > 0);
+}
+
+/**
+ * One `POST /schedules/{id}/sessions` body per selected day — the same window,
+ * chamber and capacity repeated across the chosen weekdays.
+ *
+ * Kept pure so the request set is asserted rather than described: the screen
+ * must never send a day the operator did not tick, nor drop one they did.
+ */
+export function sessionBodies(window, days) {
+  return (days || []).map(Number)
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort((a, b) => a - b)
+    .map((day) => ({ ...window, day_of_week: day }));
+}
+
 /** "৩য় তলা · কার্ডিওলজি · রুম ৩০২" for any payload carrying chamber names. */
 export function chamberText(row) {
   if (!row) return '';

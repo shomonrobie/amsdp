@@ -15,6 +15,13 @@ export async function getServerSideProps() { return { props: {} }; }
  *    409 — the same doctor overlapping, and the same chamber overlapping —
  *    using `windowConflicts` from `lib/facility.js`.  The server still decides;
  *    the warning only saves a round trip.
+ *
+ * AMSDP-SCHEDULE-MULTIDAY-01 — one doctor commonly holds the same chamber at
+ * the same hours on several weekdays, so *adding* a session asks for a set of
+ * days, not one.  The submission is still one `POST .../sessions` per day: the
+ * single-day endpoint, its 409/422 guards and its per-session audit event are
+ * untouched, and a day that is refused does not silently take the accepted days
+ * with it.  Editing keeps a single weekday, because a row *is* one weekday.
  */
 import React from 'react';
 import AppShell from '../components/AppShell';
@@ -24,11 +31,13 @@ import { getUser, apiFetch, can, getActiveBranch } from '../lib/auth';
 import { t, getLocale } from '../lib/i18n';
 import {
   WEEKDAYS, dayName, roomOptions, chamberText, windowConflicts, windowText,
-  isHhmm, minutesOf, activeOnly,
+  isHhmm, minutesOf, activeOnly, toggleDay, dayListText, dayConflicts,
+  sessionBodies,
 } from '../lib/facility';
 
 const EMPTY_SESSION = {
-  doctor_id: '', day_of_week: 0, start_time: '09:00', end_time: '13:00',
+  doctor_id: '', day_of_week: 0, days_of_week: [],
+  start_time: '09:00', end_time: '13:00',
   room_id: '', slot_duration_minutes: '15', max_patients: '4',
 };
 
@@ -123,7 +132,9 @@ export default function Schedules() {
   const openAdd = () => {
     setErr('');
     setNotice('');
-    setForm({ ...EMPTY_SESSION, doctor_id: doctorId || '' });
+    // No day is ticked by default: the operator states which days the window
+    // applies to, and `save` refuses an empty set rather than guessing today's.
+    setForm({ ...EMPTY_SESSION, doctor_id: doctorId || '', days_of_week: [] });
   };
 
   const field = (key) => (e) => {
@@ -139,7 +150,18 @@ export default function Schedules() {
     start_time: form.start_time,
     end_time: form.end_time,
   };
-  const conflicts = form ? windowConflicts(candidate, sessions) : { doctor: [], chamber: [] };
+  // An edit moves exactly one row, so the single-window check still answers it.
+  // A new session is asked for on a set of days, so it gets the per-day report.
+  const conflicts = form && form.id
+    ? windowConflicts(candidate, sessions)
+    : { doctor: [], chamber: [] };
+  const chosenDays = (form && form.days_of_week) || [];
+  const clashes = form && !form.id
+    ? dayConflicts(
+      { doctor_id: form.doctor_id, room_id: form.room_id,
+        start_time: form.start_time, end_time: form.end_time },
+      chosenDays, sessions)
+    : [];
   const windowInvalid = !!form && minutesOf(form.end_time) !== null
     && minutesOf(form.start_time) !== null
     && minutesOf(form.end_time) <= minutesOf(form.start_time);
@@ -148,14 +170,18 @@ export default function Schedules() {
     if (!form) return;
     setErr('');
     setNotice('');
-    if (!form.doctor_id) { setErr(t('select')); return; }
+    if (!form.doctor_id && !form.id) { setErr(t('select')); return; }
+    // A row carries one weekday; a new submission carries the ticked set.
+    const days = form.id
+      ? [Number(form.day_of_week)]
+      : chosenDays.slice().sort((a, b) => a - b);
+    if (!days.length) { setErr(t('daysRequired')); return; }
     if (!isHhmm(form.start_time) || !isHhmm(form.end_time) || windowInvalid) {
       setErr(t('invalidWindow'));
       return;
     }
     setSaving(true);
     const window = {
-      day_of_week: Number(form.day_of_week),
       start_time: form.start_time,
       end_time: form.end_time,
       slot_duration_minutes: Number(form.slot_duration_minutes) || 15,
@@ -165,7 +191,7 @@ export default function Schedules() {
       if (form.id) {
         // `room_id: null` means *unchanged* on this endpoint, so a cleared
         // chamber must say so explicitly.
-        const patch = { ...window };
+        const patch = { ...window, day_of_week: days[0] };
         if (form.room_id) patch.room_id = form.room_id;
         else patch.clear_chamber = true;
         await apiFetch('/api/v1/sessions/' + form.id, {
@@ -178,7 +204,7 @@ export default function Schedules() {
         return;
       }
       // Sessions live inside a schedule, so resolve (or lazily create) the
-      // doctor's schedule for this branch first.
+      // doctor's schedule for this branch first — once, for every day.
       const found = await apiFetch(
         '/api/v1/schedules?doctor_id=' + form.doctor_id + '&branch_id=' + branchId);
       const list = Array.isArray(found) ? found : (found.items || []);
@@ -195,13 +221,39 @@ export default function Schedules() {
           }),
         });
       }
-      await apiFetch('/api/v1/schedules/' + schedule.id + '/sessions', {
-        method: 'POST',
-        body: JSON.stringify({ ...window, room_id: form.room_id || null }),
-      });
-      setForm(null);
-      setNotice(t('sessionCreated'));
+      // One request per weekday: the single-day endpoint keeps its own 409/422
+      // guards and writes one audit event per session, so a repeated publish is
+      // still an ordinary publish, not a bulk write with its own rules.
+      const created = [];
+      const failed = [];
+      for (const body of sessionBodies(window, days)) {
+        try {
+          await apiFetch('/api/v1/schedules/' + schedule.id + '/sessions', {
+            method: 'POST',
+            body: JSON.stringify({ ...body, room_id: form.room_id || null }),
+          });
+          created.push(body.day_of_week);
+        } catch (e) {
+          failed.push({ day: body.day_of_week, message: String(e.message || e) });
+        }
+      }
       await loadBranch(branchId);
+      if (!failed.length) {
+        setForm(null);
+        setNotice(created.length === 1
+          ? t('sessionCreated')
+          : t('sessionsCreatedOn') + ' — ' + dayListText(created, locale));
+        return;
+      }
+      // Partial success is never rolled back: each accepted day is a real,
+      // individually audited session. The refused days stay ticked so the
+      // operator can change the window and retry only those.
+      setForm((cur) => (cur ? { ...cur, days_of_week: failed.map((f) => f.day) } : cur));
+      if (created.length) {
+        setNotice(t('sessionsCreatedOn') + ' — ' + dayListText(created, locale));
+      }
+      setErr(t('sessionsNotAdded') + ' — ' + failed.map(
+        (f) => dayName(f.day, locale) + ': ' + f.message).join(' · '));
     } catch (e) {
       setErr(String(e.message || e));
     } finally {
@@ -226,6 +278,20 @@ export default function Schedules() {
       setSaving(false);
     }
   };
+
+  // The chamber picker is identical for a new session and an edit; declared once
+  // so the two branches in the dialog cannot drift apart.
+  const chamberField = form ? (
+    <div className="form-group">
+      <label>{t('chamber')}</label>
+      <select aria-label={t('chamber')} value={form.room_id} onChange={field('room_id')}>
+        <option value="">{t('noChamber')}</option>
+        {roomOptions(rooms).map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+    </div>
+  ) : null;
 
   return (
     <RequireLogin>
@@ -290,7 +356,13 @@ export default function Schedules() {
                       {mayManage ? (
                         <button className="btn-outline"
                           style={{ width: 'auto', padding: '0.2rem 0.6rem' }}
-                          onClick={() => { setErr(''); setForm({ ...EMPTY_SESSION, ...s, id: s.id }); }}>
+                          onClick={() => {
+                            setErr('');
+                            setForm({
+                              ...EMPTY_SESSION, ...s, id: s.id,
+                              days_of_week: [Number(s.day_of_week)],
+                            });
+                          }}>
                           {t('edit')}
                         </button>
                       ) : <span className="muted">—</span>}
@@ -333,25 +405,49 @@ export default function Schedules() {
               </div>
             )}
 
-            <div className="grid-2">
-              <div className="form-group">
-                <label>{t('weekday')}</label>
-                <select value={form.day_of_week} onChange={field('day_of_week')}>
-                  {WEEKDAYS.map((d) => (
-                    <option key={d.value} value={d.value}>{dayName(d.value, locale)}</option>
-                  ))}
-                </select>
+            {form.id ? (
+              /* One row *is* one weekday, so an edit keeps the single picker. */
+              <div className="grid-2">
+                <div className="form-group">
+                  <label>{t('weekday')}</label>
+                  <select value={form.day_of_week} onChange={field('day_of_week')}>
+                    {WEEKDAYS.map((d) => (
+                      <option key={d.value} value={d.value}>{dayName(d.value, locale)}</option>
+                    ))}
+                  </select>
+                </div>
+                {chamberField}
               </div>
-              <div className="form-group">
-                <label>{t('chamber')}</label>
-                <select aria-label={t('chamber')} value={form.room_id} onChange={field('room_id')}>
-                  <option value="">{t('noChamber')}</option>
-                  {roomOptions(rooms).map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            ) : (
+              /* AMSDP-SCHEDULE-MULTIDAY-01 — tick every weekday the window
+                 applies to. `save` publishes the one window per ticked day. */
+              <>
+                <div className="form-group" role="group" aria-label={t('daysMulti')}>
+                  <label>{t('daysMulti')}</label>
+                  <div className="grid-2">
+                    {WEEKDAYS.map((d) => (
+                      <label className="checkbox-row" key={d.value}>
+                        <input type="checkbox"
+                          checked={chosenDays.includes(d.value)}
+                          onChange={() => setForm((cur) => (cur
+                            ? { ...cur, days_of_week: toggleDay(cur.days_of_week, d.value) }
+                            : cur))} />
+                        {dayName(d.value, locale)}
+                      </label>
+                    ))}
+                  </div>
+                  {chosenDays.length === 0 && (
+                    <span className="muted">{t('daysRequired')}</span>
+                  )}
+                  {chosenDays.length > 1 && (
+                    <p className="muted">
+                      {windowText(form.start_time, form.end_time)} · {dayListText(chosenDays, locale)}
+                    </p>
+                  )}
+                </div>
+                <div className="grid-2">{chamberField}</div>
+              </>
+            )}
 
             <div className="grid-2">
               <div className="form-group">
@@ -378,11 +474,18 @@ export default function Schedules() {
             </div>
 
             {windowInvalid && <div className="error">{t('invalidWindow')}</div>}
-            {!windowInvalid && conflicts.doctor.length > 0 && (
+            {!windowInvalid && form.id && conflicts.doctor.length > 0 && (
               <div className="error" role="alert">{t('conflictDoctor')}</div>
             )}
-            {!windowInvalid && conflicts.chamber.length > 0 && (
+            {!windowInvalid && form.id && conflicts.chamber.length > 0 && (
               <div className="error" role="alert">{t('conflictChamber')}</div>
+            )}
+            {!windowInvalid && !form.id && clashes.length > 0 && (
+              /* A warning, not a block: the operator may still submit and let the
+                 service refuse the colliding days, which is reported per day. */
+              <div className="error" role="alert">
+                {t('dayBusyWarning')} — {dayListText(clashes.map((c) => c.day), locale)}
+              </div>
             )}
             {form.id && (
               <p className="muted">{t('retireSession')}: {windowText(form.start_time, form.end_time)}</p>

@@ -116,6 +116,10 @@ export const DICT = {
     allDoctors: 'সব ডাক্তার', slotLength: 'স্লটের দৈর্ঘ্য', order: 'ক্রম',
     invalidWindow: 'শেষ সময় শুরুর সময়ের পরে হতে হবে',
     sessionCreated: 'সেশন যোগ হয়েছে', sessionRetired: 'সেশন নিষ্ক্রিয় হয়েছে',
+    // AMSDP-SCHEDULE-MULTIDAY-01 — one window published on several weekdays
+    daysMulti: 'বার (একাধিক বেছে নিন)', daysRequired: 'অন্তত একটি বার বেছে নিন',
+    sessionsCreatedOn: 'সেশন যোগ হয়েছে', sessionsNotAdded: 'যোগ হয়নি',
+    dayBusyWarning: 'এই বারগুলোতে আগের সেশন আছে',
     // AMSDP-FRONTEND-UX-DEMO-01 — doctor directory & facility structure redesign
     addDoctor: 'ডাক্তার যোগ করুন', doctorProfile: 'ডাক্তার প্রোফাইল', profile: 'প্রোফাইল',
     contact: 'যোগাযোগ', professional: 'পেশাগত তথ্য', view: 'প্রদর্শন',
@@ -886,6 +890,10 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     allDoctors: 'All doctors', slotLength: 'Slot length', order: 'Order',
     invalidWindow: 'The end time must be after the start time',
     sessionCreated: 'Session added', sessionRetired: 'Session retired',
+    // AMSDP-SCHEDULE-MULTIDAY-01 — one window published on several weekdays
+    daysMulti: 'Days (choose one or more)', daysRequired: 'Choose at least one day',
+    sessionsCreatedOn: 'Sessions added', sessionsNotAdded: 'Not added',
+    dayBusyWarning: 'These days already have a session',
     // AMSDP-FRONTEND-UX-DEMO-01 — doctor directory & facility structure redesign
     addDoctor: 'Add doctor', doctorProfile: 'Doctor profile', profile: 'Profile',
     contact: 'Contact', professional: 'Professional', view: 'View',
