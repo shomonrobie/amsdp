@@ -6652,7 +6652,12 @@ scopes its "not run against any database" statement to `amsdp`/`amsdp_demo` with
 file was moved, renamed or deleted, so no migration-manifest entry is required; no owner-controlled
 document was modified.
 
-**Publication.** Documentation only — no code, no migration, no test changed, so this ships as a single
-documentation commit under `.clinerules` §14. Its own SHA is not recorded in the document it publishes,
-for the reason the register already gives elsewhere: a document cannot cite the commit that contains it.
+**Publication.** Documentation only — no code, no migration, no test changed, so this shipped as a single
+documentation commit under `.clinerules` §14: **`1ef3fbf`**, 5 files, **+917 / −0** (the new review
+document, Docs Index Revision 126 with its `deployment/` row, this section, plan Appendix N /
+Amendment A-11, and the addendum after §11 of the DR-WORK-04 implementation report). Pushed
+`d127bb1..1ef3fbf` to `origin/hackathon-mvp` and the remote verified at
+`1ef3fbf9407c4cf2e703765bba05568fce0c1ac1`. The SHA of the follow-up commit that adds this sentence is
+not recorded here, for the reason the register already gives elsewhere: a document cannot cite the
+commit that contains it.
 
