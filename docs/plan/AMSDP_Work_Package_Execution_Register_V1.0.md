@@ -6481,3 +6481,98 @@ test, and the gitignored `var/` evidence tree is **not** in it. This paragraph's
 here for the reason §80 gives: a commit cannot cite itself, and `git log` is the record.
 
 
+---
+
+## 83. DR-WORK-04 implemented: a doctor can ask for leave, an administrator decides, and no appointment is moved (not deployed, migration not applied)
+
+**Task.** The work order of 2026-12-04: implement a controlled workflow letting a doctor request
+planned leave, sick leave, adjusted working hours or a schedule change; give the request a pending
+status; let an appropriately authorised administrator approve or reject it with an auditable decision;
+identify the affected appointments **before** the decision is applied; never silently cancel, transfer
+or reschedule an appointment; record actor, timestamps, previous and new values and the decision
+reason; prevent conflicting or duplicate requests; confine a doctor to their own requests and assigned
+branches; keep administrators inside their organization and branch. Prepare a migration but stop for
+approval before applying it, and do not deploy, seed or modify the Ubuntu runtime.
+
+**What already existed, and was reused rather than duplicated.** A blocked period could be written
+(`scheduling/blocks.py`, MP-16) with `schedule.manage`, and both the availability read and the booking
+guard consult it through `common/schedule_blocks`. That is the enforcement; DR-WORK-04 adds the
+**request and the review**, and approval writes an ordinary block through those same rules. The impact
+query asks `common.schedule_blocks.covers` which bookings a request's window covers, so "affected
+appointment" has one definition in the tree. Scope reuses `scheduling/blocks.scoped_schedule`; branch
+and doctor scope reuse `common.auth`; and the service already records every 403/404/422 through
+`install_denial_audit`.
+
+**What was built.** `common/schedule_requests.py` (the rules, pure: four types, four statuses, eleven
+refusal codes, interval overlap, duplicate detection, impact summary, enforceability);
+`common.models.ScheduleChangeRequest` (one table, two check constraints, a partial unique duplicate
+index); `scheduling/requests.py` (seven routes: file, list per schedule, review queue, impact preview,
+approve, reject, withdraw); migration `d1a4c7e92b38`; `frontend/lib/scheduling/requests.js` and
+`frontend/pages/schedule-requests.js`; and the two capability additions.
+
+**The design decisions, stated instead of implied.**
+
+* A request records **unavailability**; `request_type` is the reason class it is filed under, and the
+  created block's reason is labelled with it (`planned leave: family wedding`).
+* Approval writes **exactly one** `schedule_blocks` row. It **never** edits a schedule, a session or an
+  appointment. Adjusting hours *upward* or into another chamber is schedule configuration with its own
+  audited administrative path; duplicating it here would put a room-conflict failure inside a decision.
+  That narrowing is open item **O-1** in the implementation report, not a silent gap.
+* The impact gate is **mechanical**: `POST …/approve` requires `acknowledge_impact` — the count the
+  reviewer was shown — recomputed inside `SELECT … FOR UPDATE`; a mismatch is a **409** that writes
+  nothing.
+* A pending request changes **nothing**: `pending` is not a block status, because one forgotten filter in
+  an availability read would then make a doctor unavailable *because they asked*.
+* Rule 6 is enforced three ways: an AST guard that no route mutates an `Appointment`, a post-approval
+  database check that the statuses and `status_history` are untouched, and the `rule` sentence the
+  impact payload itself carries to the reviewer.
+
+**Permissions.** `schedule.request` is a **new** capability, held by `doctor` and by the administrative
+roles through the existing `schedule.*` namespace. `schedule.approve` is a new *name*, not a new
+authority: it resolves through `schedule.*`, so `super_admin`, `org_admin` and `branch_admin` hold it and
+**nobody else** does — a doctor can neither approve their own request nor hold the capability at all.
+Neither name was added to `DELEGABLE_CAPABILITIES` (open item **O-4**). The client mirror in
+`frontend/lib/auth.js` was updated in the same commit, and `permissions-mirror.test.mjs` passes.
+
+**Tests, and the real numbers.** From `backend/`, `pytest tests/test_schedule_request_contract.py -q`
+→ **38 passed**; `pytest tests/test_schedule_change_requests.py -q` → **22 passed** (both together
+**60 passed** in 1.98 s). The API module runs against a **disposable SQLite file** built from the
+product's own metadata, with real JWTs from real `staff_users` rows, so every assertion travels
+token → role → capability → tenant/branch/doctor scope; `amsdp`, `amsdp_demo` and `amsdp_test` were
+never opened, which is why no destructive-test approval was needed (`.clinerules` §13.5). The
+pre-existing scheduling guards still pass: `test_schedule_audit_coverage.py`,
+`test_service_import_modes.py` and `test_doctor_schedule_and_queue_scope.py` → **42 passed**. Frontend:
+`npm test` → **866 tests, 864 passed, 0 failed, 2 skipped** (both skips pre-existing,
+`next/dist/build/swc unavailable`), including the new **26**; `npm run build` succeeded with
+`/schedule-requests` compiled.
+
+**Migration `d1a4c7e92b38` — prepared and NOT applied.** One table, two check constraints
+(`ck_request_dates_ordered`, `ck_request_window_pair`), five indexes including the partial unique
+`uq_request_pending_duplicate` (`WHERE status = 'pending'`, times coalesced because PostgreSQL treats
+NULLs as distinct), `down_revision = 'c9a2f4b8d1e7'`. Forward-only and idempotent (`has_table` guard,
+`CREATE INDEX IF NOT EXISTS`); the downgrade **refuses** while any row exists, because dropping the
+table would delete the record of who asked, who decided and why. A test recomputes the revision graph
+from every file and asserts `d1a4c7e92b38` is the **single** head (the chain contains one merge
+revision, `a9c4e1f7b2d8`, with two parents, so the assertion is a real check). **It has not been run
+against any database**, and applying it needs its own Product Owner approval under the approved
+deployment procedure (backup first, `alembic current`, a second `upgrade` for idempotency, catalogue
+re-read).
+
+**Not true, and therefore not claimed.** Not deployed; no container rebuilt; no Ubuntu change. Not
+VERIFIED live: no API call and no browser run against a deployed stack. No PostgreSQL run, so the
+database-level duplicate guarantee and `SELECT … FOR UPDATE` under contention are unexercised (SQLite
+serialises writers). **Nothing ACCEPTED** — that word is the Product Owner's. Open items **O-1…O-5** in
+the implementation report (the second effect for hours changes; receptionist visibility; notifications;
+delegation; mid-leave filing) each need a decision, and none was assumed.
+
+**Documents.** `implementation/AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md`
+(**new**); this section; the plan's DR-WORK-04 row; a Docs Index `implementation/` row and **Revision
+125**. No file was moved, renamed or deleted and no migration ran, so no migration-manifest entry is
+required. No owner-controlled document was modified.
+
+**Publication.** Per `.clinerules` §14 the code shipped first as **`67b6aeb`**
+(`feat(scheduling): DR-WORK-04 leave and schedule-change requests - a doctor can ask, an administrator
+decides, appointments are never moved`; 16 files, **+3,957/−1**), and this record with its register,
+index and plan entries followed in a documentation-only commit, because a document cannot cite the SHA
+of the commit that contains it. The documentation commit's own SHA is not recorded here for the reason
+§80 gives; `git log` is the record.

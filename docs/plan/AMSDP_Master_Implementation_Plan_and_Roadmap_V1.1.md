@@ -1176,7 +1176,7 @@ here. What A-9 records is the **state** of the family after this delivery:
 | **DR-WORK-01** — day view, upcoming totals, patient history | IMPLEMENTED, TESTED, **DEPLOYED and VERIFIED live** (§76); **not ACCEPTED** |
 | **DR-WORK-03** — multi-branch tokens, queues and overview | **IMPLEMENTED and TESTED; not deployed, not VERIFIED live, not ACCEPTED**; evidence in register **§77** |
 | **DR-WORK-02** — queue hold, internal notes, queue-level transfer | Not started. Needs owner decisions on hold semantics, note visibility and transfer notification, plus migration approval for any new state |
-| **DR-WORK-04** — schedule-change requests | Not started. New entity, approval workflow and impact analysis; migration approval |
+| **DR-WORK-04** — schedule-change requests | **IMPLEMENTED and TESTED; not deployed, not VERIFIED live, not ACCEPTED.** Migration `d1a4c7e92b38` written and **unapplied**; evidence in register **§83** and `docs/implementation/AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md` |
 | **DR-WORK-05** — doctor analytics | Not started. `/dashboard/period` is already doctor-scoped |
 | **DR-WORK-06** — synthetic demo data | Not started. A written plan and explicit approval before any seed runs |
 

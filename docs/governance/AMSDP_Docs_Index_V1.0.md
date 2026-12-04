@@ -1309,6 +1309,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 |---|---:|---|---|
 | `AMSDP_Multi_Branch_Demo_Dataset_Implementation_Report_V1.0.md` | 17,989 B / 223 lines | **Before believing any claim about the demo dataset, or before the Ubuntu refresh** — the requirement-to-delivery table (instruction §1–§10), the real test runs (**78 passed in 2.35 s**; 1 895 collected) and **CI 46920346453 on `b40160f` green** (PostgreSQL 16 + frontend), the read-back counts (1 organisation, 5 branches, 29 accounts, 14 doctors, 60 patients, 1 770 appointments over 97 days, 45 queue rows), the clean integrity/duplicate blocks, the zero-row second run, the files changed, the eight design decisions, the governance and skill-compliance statement with **seven recorded deviations**, the open items and the verdict (**IMPLEMENTED, TESTED, VERIFIED on SQLite and on CI's PostgreSQL seed step; the PostgreSQL report and a browser walk-through are unverified; nothing ACCEPTED**) | — |
 | `AMSDP_DR_SCOPE_02_Schedule_Queue_Slip_and_Count_Reconciliation_V1.0.md` | 23,677 B / 395 lines | **Before changing a schedule or session read, the queue payload, a slip action, or a dashboard queue figure — and before claiming the doctor role's reach is fully scoped** — DR-SCOPE-02, the follow-up to DR-SCOPE-01's deployment: the three live findings (a schedules page listing colleagues, a slip button on another doctor's queue entry, and "2 waiting" beside one waiting and one called entry with the root cause of each), the nine scheduling routes now scoped by `apply_doctor_scope`/`require_doctor_scope`, the `slip_available` field and `may_open_slip`, the shared `common/queue_view.status_counts` behind both the queue and dashboard figures, the before/after table by role, the reconciliation evidence with its six tests, the 25-test scratch-database suite (173 with the regression set; backend 2026 collected; frontend 770/768/0/2 skipped), the two deliberately **unexecuted** destructive modules, and the eight live steps that remain — **IMPLEMENTED and TESTED, not VERIFIED live, nothing ACCEPTED** | — |
+| `AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md` | 26,913 B / 369 lines | **Before changing a doctor's leave/availability request, an approval, or the impact preview — and before applying migration `d1a4c7e92b38`** — DR-WORK-04: the nine work-order rules restated as acceptance, what already existed and was reused (the `schedule_blocks` enforcement, `common/schedule_blocks.covers`, the scope helpers, the audit helper, the scratch-SQLite harness), the seven new routes, the **deliberate narrowing** that a request records *unavailability* and an approval writes **one block** rather than editing a schedule (open item **O-1**), the mechanical impact gate (`acknowledge_impact` + `SELECT … FOR UPDATE`, mismatch = 409), the eleven refusal codes and their HTTP answers, the migration prepared and **not applied**, the real runs (**38** contract + **22** API backend tests, **42** scheduling regression tests, frontend **866/864/0/2 skipped** including the new **26**, `npm run build` green), and open items **O-1…O-5** — **IMPLEMENTED and TESTED, not deployed, not VERIFIED live, nothing ACCEPTED** | — |
 
 | `AMSDP_SEQ_02_COMPLETION_REPORT.md` | 21,344 | Touching patient queue visibility (DQDS) | — |
 | `AMSDP_SEQ_03_COMPLETION_REPORT.md` | 30,485 | Touching missed-turn recovery, scheduling or the notification outbox | — |
@@ -6591,3 +6592,56 @@ on `hackathon-mvp` — **`c593669`** (`docs(odrw03-2): record the deployment and
 remote ref verified. It carries no code, no migration and no test, and the gitignored `var/` evidence tree is not in
 it. The SHA of the commit that carries *this* paragraph is not recorded here, for the reason Revision 122 gives: a
 commit cannot cite itself, and `git log` is the record.
+---
+
+### Revision 125 — 2026-12-04 (DR-WORK-04: a doctor can request leave or a schedule change, an administrator decides with the affected appointments in front of them, and no booking is moved; nothing deployed, migration not applied, nothing accepted)
+
+**One new document, one row and no other change to this index.** `implementation/
+AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md` (**26,913 B / 369 lines**) is
+registered in the `implementation/` table above with a full *read when* cell.
+`plan/AMSDP_Work_Package_Execution_Register_V1.0.md` gains **§83** (a section, not a rewrite; §1–§82
+intact) and the plan's DR-WORK-04 row moves from "Not started" to its delivered state. No file was
+renamed, deleted or migrated, so no migration-manifest entry is required, and no owner-controlled
+document was read-modified, moved or renamed.
+
+**What the package is.** A doctor had no way to *ask*: a blocked period could only be written through
+`POST /api/v1/schedules/{id}/blocks`, which needs `schedule.manage` — a capability the clinical role
+does not hold. DR-WORK-04 adds the request and the review, and reuses the existing enforcement rather
+than duplicating it: an approval writes **one ordinary `schedule_blocks` row**, so `available-slots`
+and the booking guard in `appointment` are unchanged and cannot disagree with the request. One new
+table (`schedule_change_requests`), seven routes, two capabilities (`schedule.request` for the doctor,
+`schedule.approve` for the administrative namespace), four audit events plus the block's own
+`schedule.blocked`, one migration — and one screen.
+
+**The three properties that make it safe rather than merely present.** First, a **pending request
+changes nothing**: `pending` is not a block status, because one forgotten filter in an availability
+read would make a doctor unavailable *because they asked*. Second, the impact gate is **mechanical**:
+`POST …/approve` requires `acknowledge_impact` — the count the reviewer was shown — recomputed inside
+`SELECT … FOR UPDATE`, and a mismatch is a **409** that writes nothing. Third, **no appointment is
+touched**: approval adds unavailability and *reports* the bookings inside it, so the desk acts
+deliberately through the routes that already own cancellation and rescheduling. That is asserted by an
+AST guard on the service, by a post-approval database check, and by the sentence the review dialog
+carries.
+
+**What ran.** From `backend/`: **38** contract tests (rules, permission matrix, table constraints,
+migration idempotency and single-head property, source guards) and **22** API tests against a
+**disposable SQLite file** with real JWTs — **60 passed** in 1.98 s — plus **42** pre-existing scheduling
+guards, all green. Frontend: **866 tests, 864 passed, 0 failed, 2 skipped** (both skips pre-existing,
+`next/dist/build/swc unavailable`), including the new **26**, and `npm run build` compiled
+`/schedule-requests`. `amsdp`, `amsdp_demo` and `amsdp_test` were never opened, so no destructive-test
+approval was needed (`.clinerules` §13.5).
+
+**What did not happen, and is therefore not claimed.** No deployment, no container rebuild, no Ubuntu
+change. No live API call and no browser run against a deployed stack — so nothing is VERIFIED live. No
+PostgreSQL run: migration `d1a4c7e92b38` is **written, reviewed and unapplied**, and applying it needs
+its own Product Owner approval; the database-level duplicate guarantee and `SELECT … FOR UPDATE` under
+contention are consequently unexercised. **Nothing ACCEPTED.** Open items **O-1…O-5** (a second effect
+for hours changes, receptionist visibility, notifications, delegation, mid-leave filing) each need a
+decision and none was assumed.
+
+**Publication.** Per `.clinerules` §14 the code shipped as **`67b6aeb`** (16 files, **+3,957/−1**) and
+this revision, the report, register §83 and the plan row followed in a documentation-only commit,
+because a commit cannot cite itself. That commit carries no code, no migration and no test. The SHA of
+the commit that carries *this* paragraph is not recorded here, for the reason Revision 122 gives:
+`git log` is the record.
+
