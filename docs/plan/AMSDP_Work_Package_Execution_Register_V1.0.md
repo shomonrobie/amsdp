@@ -6790,7 +6790,7 @@ The edit dialog keeps its single weekday picker: a row *is* one weekday.
 | Evidence | Result |
 |---|---|
 | `facility-doctor.test.mjs` | **26 tests — 25 pass, 0 fail, 1 skip** |
-| Full frontend suite | **871 tests — 869 pass, 0 fail, 2 skipped** (both pre-existing), 66 files |
+| Full frontend suite | **871 tests — 869 pass, 0 fail, 2 skipped** (both pre-existing), across **65** files |
 | i18n | Green — five new keys present in `bn` and `en`; every literal `t('…')` on the page resolves |
 | JSX / build | `schedules.js` parses via SWC; `npm run build` **exit 0**, `/schedules` 3.31 kB / 150 kB |
 | Negative control | `sessionBodies` sending `day_of_week + 1` → **1 fail**; restored, `sha256 759F9A81…` unchanged |
@@ -6801,9 +6801,16 @@ authority, so **O-MD-1** (rebuild `frontend`) awaits the owner, and **O-MD-3** (
 step that would upgrade the evidence. **O-MD-2** records the atomicity trade-off as an owner question;
 **O-MD-4** notes that the sessions the owner then creates are real rows with real audit events — by design.
 
-**Documents.** `implementation/AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` (**new**, 14,241 B / 177
+**Documents.** `implementation/AMSDP_Schedule_Multi_Day_Session_Creation_V1.0.md` (**new**, 14,270 B / 177
 lines); this section; Docs Index **Revision 128** with its `implementation/` row. No file moved, renamed or
 deleted → no migration-manifest entry; no owner-controlled document touched.
+
+**Correction, recorded rather than quietly edited.** The first commit (`79e312a`) recorded two measured values
+that were then re-measured and found wrong: the full-suite run states **65** test files, not 66
+(`Get-ChildItem frontend/tests -Filter *.test.mjs` — 65), and fixing that sentence moved this report from
+14,241 B to **14,270 B**, so the size registered in the Docs Index row and in Revision 128 was corrected with
+it. Both are documentation-only corrections, made in a follow-up commit because `79e312a` is already
+published and `.clinerules` §14.2 forbids rewriting published history. No code and no test result changed.
 
 **Publication.** One commit carries the code, the tests and this documentation set. The SHA of the commit that
 adds this sentence is not recorded here, for the reason this register gives elsewhere: a document cannot cite

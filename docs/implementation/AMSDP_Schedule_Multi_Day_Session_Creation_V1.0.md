@@ -95,7 +95,7 @@ one, for N ≤ 7 small writes on a local network. It is stated as a trade-off, n
 |---|---|
 | `cd frontend && node --test tests/facility-doctor.test.mjs` | **26 tests — 25 pass, 0 fail, 1 skip** (the SWC JSX test only skips when the Next build helper is unavailable) |
 | Five new tests named | *a ticked day is added once, removed on a second click, and always sorted* · *one request body per ticked day, same window and chamber, never a stray day* · *the per-day report names only the days that would be refused* · *the day list reads in the active language, in weekday order* · *the schedules dialog asks for several weekdays and posts one request per day* |
-| Full frontend suite `npm test` | **871 tests — 869 pass, 0 fail, 2 skipped** (both skips pre-existing), 66 test files |
+| Full frontend suite `npm test` | **871 tests — 869 pass, 0 fail, 2 skipped** (both skips pre-existing), across the **65** files `tests/*.test.mjs` |
 | i18n contract | Green — the five new keys exist in `bn` **and** `en` with non-empty values; every literal `t('…')` key the page asks for resolves (`i18n-coverage.test.mjs`) |
 
 ## 6. Stated limitations
