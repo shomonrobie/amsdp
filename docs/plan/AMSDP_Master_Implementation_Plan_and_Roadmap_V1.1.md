@@ -1217,3 +1217,64 @@ here. What A-9 records is the **state** of the family after this delivery:
 
 *End of Amendment A-9.*
 
+
+## Appendix M — Amendment A-10: O-DRW03-2 applied — the dashboard opens organization-wide for `org_admin` (4 December 2026)
+
+### M.1 Trigger
+
+The Product Owner's approval of **O-DRW03-2** on 4 December 2026, together with an explicit work package:
+organization-wide dashboard behaviour for `org_admin` (all branches of its own organization by default, an
+optional branch selector, the active scope labelled, every figure following that one scope, organisation
+boundaries enforced server-side, the doctor picker and branch-admin restrictions preserved, regression
+tests for a multi-branch organization and for cross-tenant denial) — plus the instruction to investigate
+**D-W3-F1** and **D-W3-F2** before changing any assertion, to correct the readiness marker and document its
+validation, and to **deploy nothing**. The decision is recorded in the DR-WORK-03 decision brief **§10**.
+
+### M.2 The doctor-work family, after this package
+
+Nothing is renumbered, renamed or re-estimated; A-10 records **state** only.
+
+| Package | State after O-DRW03-2 |
+|---|---|
+| **DR-WORK-01** — day view, upcoming totals, patient history | IMPLEMENTED, TESTED, **DEPLOYED and VERIFIED live** (§76); not ACCEPTED |
+| **DR-WORK-03** — multi-branch tokens, queues and overview | IMPLEMENTED, TESTED, **DEPLOYED and VERIFIED live** 3 Dec (§79); not ACCEPTED |
+| **DR-WORK-03 follow-up (O-DRW03-2)** — organization-wide dashboard | **IMPLEMENTED and TESTED; not deployed, nothing VERIFIED, nothing ACCEPTED**; evidence in register **§80** |
+| **DR-WORK-02 / 04 / 05 / 06** | Unchanged — not started, each still needing its owner decisions and (where relevant) migration approval |
+
+### M.3 What changed in the plan, in plan terms
+
+| Item | Was | Now |
+|---|---|---|
+| `org_admin`'s dashboard scope | The branch the header context carried — **0** tiles against an organization holding **30** appointments on 3 Dec | **The whole organization** by default, a branch on request, and the active scope labelled on screen from the server's own answer |
+| A named branch outside the caller's organization | `200` with zeros (the org filter emptied the result) | The non-disclosing **404** on `/dashboard/{today,period,audit}` and `/worklist/{day,upcoming,patients/{id}/appointments}`, byte-identical to an unknown branch |
+| Scope statement in the payload | Implicit (`branch_id`, `scoped_branch_id`) | Explicit: `scope: "organization" \| "branch"` on `/dashboard/today`, `/worklist/day`, `/worklist/upcoming` |
+| Branch-scoped roles | Confined to their own branch | Unchanged, and now asserted in both directions (naming none, naming another) |
+| Doctor branch picker / branch switch (DR-WORK-03) | Session-level branch | **Unchanged** — the dashboard's scope is a read filter and never switches a session |
+| Migration | — | **None.** No schema change was needed, written or run |
+
+### M.4 What is still not true
+
+* **Not deployed.** The host still runs `99d13ab`'s images; a deployment needs its own authorisation
+  (`.clinerules` §14.3) and none was requested for this package.
+* **Nothing VERIFIED**: no live API call, no browser run, no database read. The rendered scope line has
+  not been seen, and the page's JSX was not machine-compiled in this run.
+* **Nothing ACCEPTED.**
+* **Q-3** (non-doctor multi-branch), **Q-5** (travel/conflict) and **O-DRW03-1** (switch reason) remain as
+  recorded; **D-W3-5 remainder** (inactive/revoked assignment refusal) stays TESTED, not verified live;
+  **R-2** (duplicate Uttara branch row) remains disclosed and uncleaned.
+
+### M.5 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-10, 4 December 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-10**; append-only |
+| Effect | Records one package delivered under an owner approval. **No task renumbered, renamed, re-estimated or re-prioritised**; no new task added |
+| Authority | `.clinerules` §1 level 2 (explicit owner approval), §11 (append-only), §14 (publication) |
+| Decision | `docs/decisions/AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` **§10** |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§80** |
+| Record | `docs/implementation/AMSDP_DR_WORK_03_Org_Wide_Dashboard_and_Test_Contract_Corrections_V1.0.md` |
+| Index | `docs/governance/AMSDP_Docs_Index_V1.0.md` — the revision that registers this package |
+
+*End of Amendment A-10.*
+

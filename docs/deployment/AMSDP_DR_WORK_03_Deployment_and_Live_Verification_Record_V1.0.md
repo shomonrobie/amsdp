@@ -553,6 +553,26 @@ found by the verification itself and are recorded rather than hidden (§8.8, §9
 | Host-side logs (not committed) | `/tmp/drwork03_preflight_{pre,post}.log`, `drwork03_merge.log`, `drwork03_backup_tag.log`, `drwork03_markers.log`, `drwork03_api{,2}.log`, `drwork03_ui{,2}.log`, `drwork03_final.log`; screenshots in `/tmp/drwork03_shots/` |
 | The backup | `/home/shomonrobie/amsdp-backups/amsdp_amsdp_20261203-205530.sql.gz`, sha256 in §4.1 |
 
+---
+
+## 17. Amendment — 2026-12-04: O-DRW03-2 approved, D-W3-F1 and D-W3-F2 closed
+
+The Product Owner approved **O-DRW03-2** and instructed that the two findings this record raised be
+investigated and corrected, with the correct contract established before any assertion changed:
+
+| Item (§15) | Status after 2026-12-04 | Where |
+|---|---|---|
+| **O-DRW03-2** — should an organization-wide role carry a header branch context at all? | **Decided and implemented.** The dashboard now opens organization-wide for `org_admin` (all branches of its own organization), the selector narrows on demand, the active scope is labelled on screen from the server's answer, and a *named* branch outside the organization is the non-disclosing 404. The header context itself is unchanged — it remains the branch a session works in. **Not deployed**: the host still runs `99d13ab`'s images | decision brief §10; `implementation/AMSDP_DR_WORK_03_Org_Wide_Dashboard_and_Test_Contract_Corrections_V1.0.md` |
+| **D-W3-F1** — `test_dashboard.py` asserted the pre-DR-SCOPE-02 meaning of `queue.completed` | **Resolved.** The contract was established first (five sources, §2.1 of the new record), the assertion corrected to `== 1` — stricter, not weaker — and the same PostgreSQL batch that returned `1 failed, 115 passed` now returns **116 passed, 0 failed** on `amsdp_test` | ditto §2.1, §5.3 |
+| **D-W3-F2** — the readiness assessment's marker 5 measured nothing | **Corrected in place**, with the marker kept beside its correction and its discriminating power proven against both trees (`f8211e0` 0 → `99d13ab` 1) | this repository, `deployment/AMSDP_DR_WORK_03_Deployment_Readiness_Assessment_V1.0.md` **§6.1** |
+
+Everything else in §13–§16 stands unchanged: the deployment itself is still **IMPLEMENTED · TESTED ·
+DEPLOYED · VERIFIED** for DR-WORK-03 as it was on 2026-12-03, the follow-up work package is **IMPLEMENTED
+and TESTED only — not DEPLOYED, nothing VERIFIED, nothing ACCEPTED**, and **D-W3-5 remainder** (inactive /
+revoked assignment refusal: TESTED, not verified live) and **R-2** (the duplicate Uttara branch row) remain
+open exactly as recorded. No database was touched by this amendment's work package.
+
+
 
 
 

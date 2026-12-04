@@ -6183,3 +6183,85 @@ the commit that carries it is not recorded here; `git log` is the record of it.
 
 
 
+
+
+## 80. O-DRW03-2 implemented: the dashboard opens organization-wide, the tenant boundary closes on a named branch, and two contract defects are corrected (not deployed)
+
+**Product Owner decision, 2026-12-04.** O-DRW03-2 was approved and a work package ordered: an
+organization-wide dashboard for `org_admin` (all branches of its own organization by default, an optional
+branch selector, the active scope labelled, every figure following that one scope, organisation boundaries
+enforced server-side, the doctor picker and branch-admin restrictions preserved, and regression tests for a
+multi-branch organization and for cross-tenant denial) — with **D-W3-F1** and **D-W3-F2** investigated
+*before* any assertion was changed, the readiness marker corrected with its validation documented, this
+section and the Docs Index updated, focused commits published under §14, and **nothing deployed, migrated,
+seeded or written to the live Ubuntu database** without separate authorisation.
+
+**The defect, as measured on 2026-12-03 (§79 and this package's §1).** `org_admin`'s tiles read **0**
+against an organization holding **30** appointments that day. Two causes: the page seeded its branch from
+the header context and sent it (`getActiveBranch()` for *every* role), and `require_branch_access` returned
+for an `org_admin` before it looked at the branch, so naming *another tenant's* branch was answered `200`
+with zeros instead of the non-disclosing 404 §3 requires.
+
+**D-W3-F1 — the contract first.** `test_dashboard.py` asserted `queue.completed == 0` with the comment "a
+completed entry has left the queue". The comment's *queue* half is right and is preserved
+(`active == 3`, `waiting == 2`), but `queue.completed` is not a queue population: `dashboard.py` documents
+it as *consultations finished today*, `common/queue_view.status_counts` counts every status by name,
+`lib/dashboard.js::queueFigures` reads it the same way, `test_doctor_schedule_and_queue_scope.py` (written
+with the same change) asserts `== 1` and passes, and the live verification measured `API = SQL = 1`. The
+assertion was corrected to `== 1` with the five sources written beside it — **stricter** than what it
+replaced, because it now fails if the field stops counting today's completions. The same five-module
+PostgreSQL batch that returned **`1 failed, 115 passed`** on 2026-12-03 now returns **`116 passed`** on
+`amsdp_test`, identity proven in-connection (`connected database = amsdp_test; alembic revision =
+c9a2f4b8d1e7`) and no migration, seed or create/drop.
+
+**D-W3-F2 — the marker corrected where it is defined.** Readiness-assessment §6 row 4 greps
+`worklist/branches` inside `/app/worklist.py`, a string that appears in no version of that file (the route
+is `@router.get("/branches")` under a `/api/v1/worklist` prefix), so it read 0 before **and** after.
+**§6.1** of the assessment now keeps the defective marker beside its correction and proves the corrected
+one discriminates on the repository itself: as written `f8211e0` 0 → `99d13ab` 0; corrected
+`router.get("/branches")` 0 → **1**; the unchanged marker 6 (`permitted_branches`) 0 → **3**. The lesson is
+recorded for future assessments: a marker that reads the same before and after measures nothing.
+
+**The change.** Server-side: `common/branch_scope.branch_in_organization` / `require_organization_branch`
+(non-disclosing 404, never 403), applied inside `appt_filters.scoped_branch_id` and
+`appt_filters.apply_branch_scope` through an **optional** `session` argument that every route in the
+appointment service now passes — so `/dashboard/{today,period,audit}`,
+`/worklist/{day,upcoming,patients/{id}/appointments}`, the calendar grid, the paged list and the match index
+all refuse a foreign or unknown branch identically. `/dashboard/today`, `/worklist/day` and
+`/worklist/upcoming` publish `scope: "organization" | "branch"` from the same decision that produced the
+figures (`appt_filters.scope_kind`). Client-side: `lib/dashboard.js` gains `defaultBranchScope` (the
+organization for an organization-wide role; the session's own branch for everyone else, unchanged),
+`scopeOptions` (the "all branches" entry only where the server honours it) and `scopeSummary` (the label,
+taken from the server's `scoped_branch_id`, with three honest outcomes: organization / branch / none);
+`pages/dashboard.js` seeds its scope from that rule, renders the gated selector and states the active scope
+in a `data-testid="dashboard-scope"` line; two i18n keys were added in **both** languages. The header
+branch context, the branch-switch endpoint, the doctor's picker and the one-branch queue board are
+deliberately unchanged.
+
+**Tests and their real results.** Frontend: `npm test` → **840 tests, 838 passed, 0 failed, 2 skipped**
+(the two skips are pre-existing JSX-compilation tests that skip because `next/dist/build/swc` is absent in
+this install; neither covers the dashboard), of which **20 are new** in
+`tests/dashboard-org-scope.test.mjs`. Backend without a database: **17 passed** in the new
+`tests/test_dashboard_org_scope.py`, which seeds two organizations (the caller's with two branches; another
+tenant with its own branch, doctor, patient and a same-day appointment) and proves the org-wide default,
+the branch narrowing, the queue/period/activity/day-list/upcoming consistency, the byte-identical 404 for a
+foreign and an unknown branch on five routes, the confinement of `branch_admin` and `receptionist`, and the
+doctor's untouched own-day scope. Backend on PostgreSQL: the five-module batch above, **116 passed**.
+Regression on the shared helpers: **146 passed** re-running the five existing SQLite doctor/work-list
+suites unchanged.
+
+**Status, in the five words.** **IMPLEMENTED** and **TESTED**. **Not DEPLOYED** — no image rebuilt, no
+container restarted, nothing copied to the host; the host still runs `99d13ab`'s images. **Nothing
+VERIFIED** — no browser run, no live API call, no database read confirmed any part of it, and the page's
+JSX was not machine-compiled in this run, so the rendered scope line has not been seen. **Nothing
+ACCEPTED.** Carried unchanged: **Q-3**, **Q-5**, **O-DRW03-1**, **D-W3-5 remainder** (inactive/revoked
+assignment refusal: TESTED, not verified live), **R-2**, **P10**, **DV-6**, **D-8**, **O-MP33-6**,
+DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **PO-10**, and the stale-ref **B-2**.
+
+**Documents.** `implementation/AMSDP_DR_WORK_03_Org_Wide_Dashboard_and_Test_Contract_Corrections_V1.0.md`
+(**new**); decision brief **§10**; readiness assessment **§6.1** (the marker correction); the deployment
+record **§17** (amendment); this section; a roadmap amendment (**A-10**, Appendix M); and a Docs Index row
+plus revision. No file was moved, renamed or deleted and no migration ran, so no migration-manifest entry
+is required.
+
+

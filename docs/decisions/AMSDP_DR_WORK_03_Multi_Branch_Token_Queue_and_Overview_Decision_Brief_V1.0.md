@@ -231,3 +231,61 @@ Implementation, test results, deviations and the publication record are in
 `plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md` **Appendix L (Amendment A-9)**. No file was
 moved, renamed or deleted, so no migration-manifest entry is required.
 
+---
+
+## 10. Product Owner decision — 2026-12-04 (O-DRW03-2 approved; §1–§9 above stand as issued)
+
+### 10.1 The decision
+
+The Product Owner **approved O-DRW03-2**, and asked for it as its own work package:
+
+> Implement organisation-wide dashboard behaviour for `org_admin`:
+>
+> * default to an organisation-wide overview across all branches belonging to the authenticated
+>   organisation;
+> * provide an optional branch selector for branch-specific operational views;
+> * clearly label the active scope;
+> * ensure dashboard tiles, appointment lists, upcoming totals and queue summaries consistently follow
+>   the selected scope;
+> * enforce organisation boundaries server-side;
+> * preserve existing doctor branch-picker behaviour and branch-admin restrictions;
+> * add backend and frontend regression tests, including organisations with multiple branches and
+>   cross-tenant denial.
+
+The same instruction asked for **D-W3-F1** (`test_dashboard.py`, the `queue.completed` assertion) and
+**D-W3-F2** (the readiness assessment's defective marker 5) to be investigated before any assertion was
+changed, with the correct test contract established first and no test weakened to obtain a green run;
+for the marker to be corrected and its validation documented; for this brief, the roadmap, the execution
+register and the Docs Index to be updated; for commits to be published under `.clinerules` §14; and for
+**nothing to be deployed, migrated, seeded or written to the live Ubuntu database** without separate
+authorisation.
+
+### 10.2 What that changes in the product
+
+* `org_admin`'s dashboard now **opens organization-wide** — every branch of its own organization — where
+  it used to open on whichever branch the header context carried (§9.4 of the deployment record records
+  the live measurement: **0** tiles against an organization with **30** appointments that day).
+* The branch selector narrows the same figures on demand, and the screen states the scope it is showing,
+  taken from the server's own answer.
+* A **named branch that is not this organization's** is now the non-disclosing **404** on the dashboard
+  and work-list reads, instead of `200` with zeros. That is the tenant boundary `.clinerules` §3 requires,
+  and it closes the last place where an `org_admin` could ask about another tenant's branch and not be
+  refused.
+* **Unchanged, deliberately:** the doctor's branch picker and the branch-switch endpoint (DR-WORK-03),
+  the branch-admin and receptionist confinement, the queue page's one-branch board, and the header's
+  branch context (which remains the branch a *session* works in).
+
+### 10.3 Open items this decision does not close
+
+* **Q-3** (non-doctor multi-branch), **Q-5** (travel/conflict), **O-DRW03-1** (switch reason) — unchanged.
+* **D-W3-5 remainder** — the inactive/revoked assignment refusal remains TESTED (SQLite), not verified
+  live; proving it live needs a write that no approval covers.
+* **R-2** — the duplicate Uttara branch row is still in the demo tenant, disclosed and not cleaned.
+
+### 10.4 Evidence
+
+`implementation/AMSDP_DR_WORK_03_Org_Wide_Dashboard_and_Test_Contract_Corrections_V1.0.md` (this work
+package: the investigation, the change, the test results and the statuses kept distinct);
+`plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§80**; the docs index revision that registers both.
+
+

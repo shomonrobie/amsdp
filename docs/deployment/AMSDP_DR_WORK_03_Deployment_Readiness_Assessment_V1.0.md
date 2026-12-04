@@ -163,6 +163,40 @@ the deployed-code proof. **No HTTP probe was used in this phase**: an unauthenti
 that exists would have appended `request.denied` rows to the append-only audit trail, and Phase 1 must
 write nothing (`.clinerules` §3, §13.5).
 
+### 6.1 Correction — the fourth marker measured nothing (D-W3-F2, corrected 2026-12-04)
+
+**The marker as written is defective and is kept above, not deleted.** Row 4 greps
+`worklist/branches` inside `/app/worklist.py`. That literal appears in **no** version of that file: the
+route is `@router.get("/branches")` under `APIRouter(prefix="/api/v1/worklist")`, so the URL exists only
+where the router is mounted and never in the source. The marker therefore read **0 before the rebuild and
+0 after it** — six of the seven markers flipped, and this one could not have flipped if the deployment had
+been perfect. It was replaced in practice by **marker 5c**, and the corrected form is now the recorded
+probe:
+
+| Marker | Form | Reading before (`f8211e0`) | Reading after (`99d13ab`) |
+|---|---|---|---|
+| ~~`grep -c "worklist/branches" /app/worklist.py`~~ | as originally written | **0** | **0** — cannot discriminate |
+| `grep -c 'router.get("/branches")' /app/worklist.py` | corrected | **0** | **1** |
+| `grep -c permitted_branches /app/worklist.py` | row 5, unchanged | **0** | **3** |
+
+**Validation, on the two trees rather than on a claim.** The corrected marker was run against the
+pre-deployment tip and the deployed tip from the repository itself —
+`git show f8211e0:backend/appointment/worklist.py` and `git show 99d13ab:backend/appointment/worklist.py` —
+with the same `grep -c` semantics:
+
+```
+marker as written (literal worklist/branches):   pre 0   post 0     <- measures nothing
+corrected marker (router.get("/branches")):      pre 0   post 1     <- discriminates
+permitted_branches in the same file (marker 6):  pre 0   post 3     <- unchanged marker, also flips
+```
+
+Those two readings are what the host run recorded after the rebuild (marker 5c = `1`, marker 6 = `3`, §7
+of the deployment record), and a live `200` from `GET /api/v1/worklist/branches` with a real token
+confirms the endpoint independently. The lesson recorded for future assessments: a marker must be written
+against a string that **changes**, and a marker that reads the same before and after is a defect in the
+checking, not evidence of a failed deployment.
+
+
 ---
 
 ## 7. No migration — the determination and the read-only baseline
