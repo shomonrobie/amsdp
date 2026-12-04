@@ -6752,4 +6752,13 @@ this section, Amendment A-12 and Revision 127. The SHA of the commit that carrie
 recorded here, for the reason the register gives elsewhere: a document cannot cite the commit that contains
 it, and `git log` is the record.
 
+**Publication record.** Committed as **`9d34bb8`** — 6 files, **+876 / −0**: the new deployment record
+(535 lines), the PostgreSQL review's execution-status note, the DR-WORK-04 implementation report's deployment
+addendum, this section, plan Appendix O / Amendment A-12, and Docs Index Revision 127 with its `deployment/`
+row. Pushed `c535349..9d34bb8` to `origin/hackathon-mvp` and the remote verified at
+`9d34bb88200d17f934089adf44662ab9201938c1`. Nothing but documentation was staged: `git diff --cached` before
+the commit showed those six paths and no other. The SHA of the commit that adds this sentence is not recorded
+here, for the same reason.
+
+
 
