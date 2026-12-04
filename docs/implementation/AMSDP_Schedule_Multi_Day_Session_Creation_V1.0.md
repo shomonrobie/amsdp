@@ -90,6 +90,11 @@ one, for N ≤ 7 small writes on a local network. It is stated as a trade-off, n
 
 `git diff --stat`: 4 files, **+283 / −36**. The "Before" columns are the same files at `131de40`.
 
+**The whole work package, after the deployment's fix commit** (`c535349..ff1b2f0`, code and tooling only):
+**6 files, +525 / −36** — the four above plus `frontend/styles/global.css` (**+5**, the additive `.day-group`
+legend rule) and `_tools/amsdp_schedules_multiday_browser_check.py` (**new, 234 lines**, the Playwright check
+that §10 reports). No other code path was touched.
+
 ## 5. Evidence
 
 | Check | Result |
