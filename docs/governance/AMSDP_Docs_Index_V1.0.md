@@ -6968,3 +6968,37 @@ Owner alone grants that.
 both documents and this revision. The SHA is not cited here for the reason Revision 122 gives — a commit
 cannot record itself, and `git log` is the record.
 
+
+### Revision 132 — 2026-12-04 (correction: the dedicated test database already exists; Revision 131's two documents are corrected in place, no document added or removed)
+
+**A wrong premise was found and corrected inside the same working session, before it could become a second
+answer in the tree.**
+
+Revision 131 registered the P1 report and a test-database "strategy". The strategy asserted that **"no
+dedicated test database exists"** and asked for approval to create `amsdp_test`, a role and a migration run.
+That claim was inherited from §11.1 of the scheduling proposal and written **without reading
+`docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md`** — the
+document this index maps to exactly that subject. While recording the work package in the execution register,
+its §84 ("`amsdp_test` restored") contradicted the claim; the register was right.
+
+**What is actually true, from that record.** `amsdp_test` exists on the Ubuntu host; it was brought to Alembic
+head `c9a2f4b8d1e7` by a forward-only migration; its identity is **VERIFIED** from inside the connection
+(`current_database()`); it is driven by the approved instrument `_tools/amsdp_test_db_env.ps1`, which refuses
+`amsdp`, `amsdp_demo`, `postgres` and `template*` **by name before any credential is read**; and it has already
+executed **240 database-backed tests, 0 failures** (2026-12-02), with CI as the independent witness.
+
+**What changed in the two documents.** Both are corrected **in place** — no document was added, moved,
+renamed or deleted, and the disk count stays **254**:
+
+| Document | Now | Change |
+|---|---|---|
+| `docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` | 17,382 B / 260 lines | a visible *Correction record* at the top; the target is described as **existing**, not proposed; the instrument and its guard rules are stated; the four "create" acts are **withdrawn** and replaced by **A-TD-1** (a scoped destructive-class run) and **A-TD-2** (the new front-desk module), with A-TD-3 (no migration) and A-TD-4 (retention already settled) requiring no new approval; least privilege is now an **open recommendation (O-TD-1)**, not a proposal passed off as fact |
+| `docs/implementation/AMSDP_Scheduling_P1_Multi_Period_Implementation_Report_V1.0.md` | 20,833 B / 317 lines | §6 states the target **does exist** and that the owner's §10 (present the strategy first) is the actual reason nothing ran; §8 gains item 4 recording the stale claim and its correction; §9 records that the test-database record was read late, in the same session |
+
+**Not claimed.** No database operation of any kind was performed in this window — no connection to `amsdp`,
+`amsdp_demo` or `amsdp_test`, no migration, no seed, no reset. The correction is a documentation act, and it
+was found by reading the register rather than by assuming.
+
+**Publication.** One documentation correction commit under `.clinerules` §14, pushed to `origin/hackathon-mvp`
+after `b85f730`. As Revision 122 explains, a commit cannot cite its own SHA; `git log` is the record.
+

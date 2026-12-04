@@ -191,10 +191,16 @@ is what makes the control meaningful rather than decorative.
 
 ## 6. What was NOT run, and why (evidence ceiling)
 
-**No database-backed backend test was executed.** `.clinerules` §13.5 forbids pointing the purging suites
-at `amsdp`, no approved dedicated test database exists, and the owner's §10 requires a presented strategy and
-an explicit approval before any protected database operation. So the following remain **unexecuted and are
-reported as unexecuted**, not as passing:
+**No database-backed backend test was executed.** An approved isolated target **does exist** — `amsdp_test` on the
+Ubuntu host, driven by `_tools/amsdp_test_db_env.ps1` and verified in
+`docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md`, which has
+already run 240 DB-backed tests green. The reason these modules did not run here is the owner's **§10**: the
+strategy had to be **presented and approved before any protected database operation**, and a destructive-class
+run against the shared test target is exactly that. No run was attempted, and none is claimed. What the strategy
+now asks for is narrow — a scoped run authorisation (A-TD-1/A-TD-2) — rather than a database that already
+exists.
+
+So the following remain **unexecuted and are reported as unexecuted**, not as passing:
 
 * `tests/test_scheduling.py`, `tests/test_facility_doctor.py` — session create/edit, chambers, conflicts;
 * `tests/test_security.py`, `tests/test_doctor_scope_isolation.py`, `tests/test_schedule_change_requests.py`
@@ -238,18 +244,24 @@ live stack — is a separate authorisation and is **not** claimed.
    `POST /schedules/{id}/sessions`, leave stored history alone, and state the behaviour change in the API
    documentation. It needs a DB-backed test, which open item 3 below blocks.
 2. **The `POST /schedules` widening needs the owner's eye** (§3.2).
-3. **DB-backed suites unexecuted** — the largest evidence gap, and the reason for
-   `docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` (§10 of the authorisation).
-4. **No preview yet (P2).** An operator can publish without a pre-flight read; the only guard today is the
+3. **DB-backed suites unexecuted** — the largest evidence gap. The strategy
+   (`docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md`) now asks for a **scoped run authorisation**
+   (A-TD-1/A-TD-2) against the target that already exists; its first version proposed creating a database that
+   already existed, and states that correction openly.
+4. **A stale claim was found and corrected.** §11.1 of the scheduling proposal (Revision 130) records "a dedicated
+   test database for DB-backed tests **does not exist**". That is wrong: `amsdp_test` exists and was verified on
+   2026-12-02. The proposal is left as published — it is the analysis that was current then — and the correction
+   is recorded here and in the strategy's correction record, so the tree does not silently hold two answers.
+5. **No preview yet (P2).** An operator can publish without a pre-flight read; the only guard today is the
    server's per-session 409/422 plus the client's own period validation. P2 closes this, and the proposal's
    §8.2 verdict mapping becomes observable only then.
-5. **The front desk sees no local conflict hints.** A receptionist holds no `schedule.read`, so the page
+6. **The front desk sees no local conflict hints.** A receptionist holds no `schedule.read`, so the page
    cannot list existing sessions for the branch. This is deliberate (D-1 gave session-create, not read) and
    is recorded as behaviour, not a defect: the server still refuses a clash with 409 and the reason is shown.
-6. **O-P1-6 — two tests anchor on the first textual occurrence of a name** in `permissions.py`
+7. **O-P1-6 — two tests anchor on the first textual occurrence of a name** in `permissions.py`
    (`staff-page.test.mjs`) and on `block.indexOf(')')`. A comment containing the name moved the slice. The
    tests currently pass; the pattern is fragile and deserves its own change.
-7. **Copy-row duplicates a row to the same doctor.** Cross-doctor copy-to is P3.
+8. **Copy-row duplicates a row to the same doctor.** Cross-doctor copy-to is P3.
 
 ---
 
@@ -260,13 +272,13 @@ live stack — is a separate authorisation and is **not** claimed.
 | §1 precedence | verified runtime state (none needed — no service contacted) → owner decisions of 2026-12-04 → `.clinerules` → adapted engineering rules |
 | §2 routing | domain rows used: *Backend API*, *Authentication/RBAC*, *Multi-tenant isolation*, *Frontend UI*, *Documentation* |
 | §3 non-negotiables | server-side enforcement untouched; cross-branch stays a non-disclosing 404; organization from the token, never the body; audit append-only and untouched; no secret written or quoted; no schema change, so no migration |
-| §4 documents read this session | `.clinerules`; `docs/governance/AMSDP_Docs_Index_V1.0.md` (head, Revision 130, document table); `docs/plan/AMSDP_Enhanced_Multi_Dimensional_Doctor_Scheduling_Proposal_V1.0.md` §§4–12; the code under change (`common/permissions.py`, `common/auth.py`, `scheduling/main.py`, `scheduling/sessions.py`, `frontend/lib/{auth,facility,i18n}.js`, `frontend/pages/schedules.js`, `frontend/components/AppShell.js`, `frontend/tests/*`). The Business Rules V1.0 were **not** re-read in full this session; the relevant rules (BR §7.4/§7.5/§8, §23.3) were reached through the modules that cite and enforce them, which is stated rather than implied. |
+| §4 documents read this session | `.clinerules`; `docs/governance/AMSDP_Docs_Index_V1.0.md` (head, Revision 130, document table); `docs/plan/AMSDP_Enhanced_Multi_Dimensional_Doctor_Scheduling_Proposal_V1.0.md` §§4–12; the code under change (`common/permissions.py`, `common/auth.py`, `scheduling/main.py`, `scheduling/sessions.py`, `frontend/lib/{auth,facility,i18n}.js`, `frontend/pages/schedules.js`, `frontend/components/AppShell.js`, `frontend/tests/*`). `docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` was read **later in the same session**, when a contradiction appeared in the register — too late, and §8 item 4 records that. The Business Rules V1.0 were **not** re-read in full; the relevant rules (BR §7.4/§7.5/§8, §23.3) were reached through the modules that cite and enforce them, which is stated rather than implied. |
 | §5 skills | **none installed** — no `.clinerules/skills/`, `.claude/skills/` or repo `skills/`. Governance documents were used instead, and no skill is claimed |
 | §7 evidence | IMPLEMENTED (code reachable, page builds) · TESTED (frontend suite, matrix suite, build, negative control) · VERIFIED (**only** by the build and the pure tests; no live or database artefact) · ACCEPTED: **not granted, and not claimed** |
 | §9 execution boundaries | no server started, no container touched, no destructive Git command, no database operation |
 | §11 output location | one report in `docs/implementation/`, one strategy in `docs/testing/`; no document moved, renamed or deleted; no collision (checked) |
 | §12 reading first | the index was read before planning; when the index and the tree differ the tree wins, and nothing here says otherwise |
-| §13.5 database safety | nothing was pointed at `amsdp` or `amsdp_demo`; the only backend run is a database-free module |
+| §13.5 database safety | nothing was pointed at `amsdp`, `amsdp_demo` **or** `amsdp_test`; the only backend run is a database-free module; no migration, seed, reset or drop |
 | §14 publication | the work package is committed alone, the diff reviewed and the SHA pushed (§10) |
 
 **Skills unavailable or not applicable:** all of them (none installed). Nothing in this report is attributed

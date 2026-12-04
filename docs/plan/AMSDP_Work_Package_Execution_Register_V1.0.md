@@ -6856,3 +6856,58 @@ what superseded it.
 `656db8e` (the fieldset fix + the browser check); documentation in the commit carrying this paragraph, Docs Index
 **Revision 129** and the report's §9–§10.
 
+
+## 87. Scheduling P1 implemented: several time periods per configuration row, a new `/scheduling` workspace, and a narrow front-desk session-create capability (code `b85f730`, not deployed, no database touched)
+
+**Task.** The Product Owner's decision document of 2026-12-04 authorised incremental implementation of the
+approved scheduling scope, decision by decision, with D-1 (receptionist scheduling authority) required to land
+in the **permission and workflow phase** rather than be postponed. This work package is **P1** of
+`docs/plan/AMSDP_Enhanced_Multi_Dimensional_Doctor_Scheduling_Proposal_V1.0.md` §10: multiple time periods per
+row and the row-editor shell — plus the narrow capability, because P1 is the phase that introduces the
+authoring workflow.
+
+**What shipped.** Backend: the capability `schedule.session.create` (receptionist only, not in the closed grant
+list), a `require_any_permission()` dependency factory, `create_session` entering through `schedule.manage`
+**or** the narrow capability with every guard unchanged, and `create_schedule` accepting it **only** for the
+empty container (no templates, no effective dates, no appointment-model change, else `403`). Frontend: the new
+`pages/scheduling.js`, pure helpers `normalisePeriods`/`periodsProblem`/`rowSessions`/`builderSessions`/
+`rowsProblem` plus `BUILDER_ROW_LIMIT` in `lib/facility.js`, 21 bilingual keys, the client mirror of the new
+capability, and the nav entry. `/schedules` untouched (D-7). No schema change, so no migration.
+
+**Evidence, with the numbers.**
+
+| Check | Result |
+|---|---|
+| `node --test tests/*.test.mjs` (frontend) | **884 tests · 882 pass · 0 fail · 2 pre-existing skips** — 13 of them new in `scheduling-builder.test.mjs` |
+| `python -m pytest tests/test_role_coverage.py -q` | **45 passed in 0.74s** — database-free; now asserts the capability allowed and `schedule.manage`/`schedule.approve`/`schedule.read` denied |
+| `npx --no-install next build` | **exit 0**; `ƒ /scheduling 2.89 kB / 126 kB` first load |
+| Negative control | `rowSessions` broken (`day + 1`): **13 tests · 11 pass · 2 fail**, the two named assertions red; restored, `facility.js` `sha256 4A63C920…B19D` identical, suite green again |
+
+**What is not claimed.** No DB-backed module was executed — `test_scheduling`, `test_facility_doctor`,
+`test_security`, `test_doctor_scope_isolation`, `test_schedule_change_requests` remain **UNEXECUTED**, because
+the owner's §10 required the test-database strategy to be presented before any protected database operation, and
+a destructive-class run is exactly that. No request reached any service; no container was rebuilt; nothing was
+deployed; no session was published to `amsdp` (D-8). **Not VERIFIED** live and **not ACCEPTED**. **D-6** is
+approved but deliberately **not** folded into P1; it is the first item of P2.
+
+**A wrong premise in this window, found and corrected.** The test-database strategy first asserted that *"no
+dedicated test database exists"* — inherited from the proposal's §11.1 and written without reading
+`docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md`. It is wrong:
+`amsdp_test` exists, is instrument-verified and ran 240 DB-backed tests green on 2026-12-02. **This register is
+what caught it** — §84 above says "`amsdp_test` restored", which contradicts the claim. Both documents were
+corrected in place, with a visible correction record, in a follow-up commit; the proposal is left as published
+because it was the analysis current at the time, and the correction is recorded in the report, the strategy and
+Docs Index **Revision 132** rather than spread silently. **The lesson is a §12 lesson:** the index maps this
+subject to a document that existed and was not read.
+
+**Documents.** `implementation/AMSDP_Scheduling_P1_Multi_Period_Implementation_Report_V1.0.md` (**new**),
+`testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` (**new**, corrected in place), Docs Index
+**Revision 131** (registration) and **Revision 132** (the correction), this section. No file was moved, renamed
+or deleted; no owner-controlled document was modified; no migration-manifest entry is required.
+
+**Publication.** Code and first documentation commit **`b85f730`** — 14 files, **+1,475 / −6**, pushed
+`73a0339..b85f730` to `origin/hackathon-mvp`, remote verified at
+`b85f730efaea2d8c9d963bfad7d50502ae881b5f`. The correction (Revision 132, this section, the two corrected
+documents) follows as one documentation commit; as the register says elsewhere, a document cannot cite the
+commit that contains it.
+
