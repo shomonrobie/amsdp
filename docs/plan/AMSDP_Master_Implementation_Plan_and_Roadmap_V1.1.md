@@ -1278,3 +1278,81 @@ Nothing is renumbered, renamed or re-estimated; A-10 records **state** only.
 
 *End of Amendment A-10.*
 
+
+---
+
+## Appendix N — Amendment A-11: the DR-WORK-04 migration exercised against PostgreSQL and reverted (4 December 2026)
+
+### N.1 What this amendment records
+
+Amendment **A-10** closed the O-DRW03-2 package and left DR-WORK-04 as it was written: **implemented and
+tested, its migration `d1a4c7e92b38` prepared and never applied to any database.** The Product Owner
+authorised the missing half of that work on 4 December 2026 — exercise the migration against
+**`amsdp_test` only**, then leave that database exactly as found — and it has been done.
+
+This appendix records the result. It **does not** apply the migration to `amsdp`, does not deploy
+anything, and does not close DR-WORK-04.
+
+### N.2 DR-WORK-04: state before and after this amendment
+
+| Dimension | Before A-11 | After A-11 |
+|---|---|---|
+| Code, routes, contracts, tests | implemented; 38 contract + 22 API backend tests, 42 scheduling regression, 26 frontend, build green | **unchanged** — no code was touched |
+| Migration `d1a4c7e92b38` | written, single head, **never run anywhere** | **exercised on PostgreSQL (`amsdp_test`)** and reverted; still **not applied to `amsdp`** |
+| Idempotency | asserted from `has_table` + `CREATE INDEX IF NOT EXISTS` | **proved**: a second `upgrade head` produced no migration line and no seventh index |
+| Partial duplicate index (NULL times coalesced, pending only) | asserted; unprovable on SQLite | **proved**: `23505` on an identical pending insert, `23505` on the same window, an identical *decided* period accepted, and a **two-session race** with exactly one surviving row |
+| `SELECT … FOR UPDATE` reviewer gate | asserted | **proved at the lock level**: the second reviewer is refused at once (`55P03`, `NOWAIT`) or cancelled by `lock_timeout` (`55P03`), while a different request stays lockable |
+| Downgrade refusal | written, never executed | **proved**: `RuntimeError` with `alembic current` unchanged while a row existed; a clean drop on the empty table |
+| Deployed / VERIFIED live / ACCEPTED | not deployed, not verified, not accepted | **unchanged: not deployed, not verified, not accepted** |
+
+An implementation state therefore reads: **DR-WORK-04 = IMPLEMENTED + TESTED (SQLite harness) + migration
+EXERCISED on PostgreSQL; NOT deployed, NOT VERIFIED live, NOT ACCEPTED, migration NOT applied to `amsdp`.**
+
+### N.3 Two open items this raises, carried and not scheduled
+
+| ID | Finding | Why it is not fixed here |
+|---|---|---|
+| **O-M1** | No `CHECK` on `schedule_change_requests.status`. The database accepted `status='banana'`; the four legal values exist only in `common/schedule_requests.py` | Adding a `CHECK` is a schema change **beyond DR-WORK-04's approved scope** and needs its own owner decision and its own package |
+| **O-M2** | No composite tenant key. The database accepted `organization_id='demo-org-001'` together with `branch_id='m6-branch'`, a branch of another organization | A composite FK needs a unique index on the **core** table `branches(organization_id, id)`; `R-2` (the duplicate Uttara branch row) is still disclosed and uncleaned, so the data must be reviewed first |
+
+Neither blocks applying the migration to `amsdp`; both are recorded so that "the API cannot do it" is not
+mistaken for "the database forbids it" (`.clinerules` §3). If the Product Owner approves either, it
+arrives as a **new** work package in a later amendment — no existing task is renumbered, renamed,
+re-estimated or re-prioritised by A-11.
+
+### N.4 What A-11 does **not** claim
+
+* Nothing deployed, no container rebuilt, no service restarted — the Ubuntu runtime is exactly as A-10
+  left it.
+* **Not VERIFIED live**: no API call and no browser run against a deployed stack. The review proves the
+  **schema and the lock primitive**, not the API layer, whose only coverage remains the SQLite harness.
+* **`d1a4c7e92b38` is not applied to `amsdp`.** The review states a nine-gated procedure for doing so
+  (its §6, backup first, idempotency re-checked, counts re-read, then an API smoke) and that procedure
+  **remains unauthorised**.
+* No performance or query-plan measurement; six indexes on an empty table say nothing about plans once
+  thousands of requests exist.
+* Open items **O-1 … O-5** of the implementation report are untouched.
+* **Nothing ACCEPTED.**
+
+### N.5 One consequence worth carrying into deployment planning
+
+Once a single real request exists, **`alembic downgrade` stops working** — by design, and now proved. The
+rollback plan for any deployment that applies `d1a4c7e92b38` is therefore *forward-fix* or *restore the
+pre-migration dump*, not a schema revert. That is a planning fact, not a defect: the guard exists so the
+record of who asked, who decided and why is never deleted to make a migration easier.
+
+### N.6 Document control
+
+| Field | Value |
+|---|---|
+| Amendment | A-11, 4 December 2026 |
+| Version | The plan remains **V1.1 with Amendments A-1 … A-11**; append-only |
+| Effect | Records one authorised evidence exercise. **No task renumbered, renamed, re-estimated or re-prioritised**; no new task added |
+| Authority | `.clinerules` §1 level 2 (explicit owner approval for `amsdp_test` only), §11 (append-only), §13 (environment), §14 (publication) |
+| Review | `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md` |
+| Register | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§84** |
+| Report | `docs/implementation/AMSDP_DR_WORK_04_Doctor_Leave_and_Schedule_Change_Requests_V1.0.md` — **Addendum** after §11 |
+| Index | `docs/governance/AMSDP_Docs_Index_V1.0.md` — **Revision 126** |
+
+*End of Amendment A-11.*
+

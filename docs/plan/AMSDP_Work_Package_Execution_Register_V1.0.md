@@ -6576,3 +6576,83 @@ decides, appointments are never moved`; 16 files, **+3,957/−1**), and this rec
 index and plan entries followed in a documentation-only commit, because a document cannot cite the SHA
 of the commit that contains it. The documentation commit's own SHA is not recorded here for the reason
 §80 gives; `git log` is the record.
+
+---
+
+## 84. DR-WORK-04 migration `d1a4c7e92b38` exercised against PostgreSQL: idempotent, constraints and locks proved, two database-level gaps disclosed, `amsdp_test` restored (not applied to `amsdp`)
+
+**Task.** The Product Owner's instruction of 2026-12-04 to close the one limitation §83 stated in the
+plainest terms: migration `d1a4c7e92b38` was *"written, reviewed and never run against any database"*,
+so the partial unique index, the `SELECT … FOR UPDATE` gate and the downgrade refusal were unexercised.
+The approval was to exercise the migration against **`amsdp_test` only** and to leave that database
+*exactly* as found — revision `c9a2f4b8d1e7`, table dropped, zero residue. `amsdp` and `amsdp_demo`
+were out of scope, and nothing was to be deployed.
+
+**What ran, and the numbers.** From `backend/`, with `_tools/amsdp_test_db_env.ps1` dot-sourced so the
+target is the dedicated test database on `192.168.68.108:5433`:
+
+| Evidence | Result |
+|---|---|
+| `alembic upgrade head` | one `Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38` |
+| `alembic upgrade head` a second time | **no migration line** — `has_table` and `CREATE INDEX IF NOT EXISTS` both held; the catalogue still showed **6** indexes, not 12 |
+| `\d schedule_change_requests` | 21 columns, 6 indexes (the duplicate one **partial** on `status = 'pending'` and **coalescing** both time columns), 2 check constraints, 5 foreign keys |
+| 16 constraint probes in one rolled-back transaction | `23505` ×2 (duplicate pending, and the same window), `23514` ×3 (half window twice, inverted range), `23502` ×1 (NULL reason), `23503` ×2 (unknown doctor, unknown block); single-day range accepted; `status` defaulted to `pending`; **`rows after rollback = 0`** |
+| Duplicate **race** (two sessions, same key, 0.3 s apart) | one `INSERT 0 1` + `COMMIT`; the other `23505` with the full key in `DETAIL`; **one** surviving row |
+| `SELECT … FOR UPDATE` contention | second reviewer refused at once (`55P03`, `NOWAIT`) and cancelled under `lock_timeout = '2s'` (`55P03`); a **different** request stayed lockable — the lock is row-scoped |
+| `alembic downgrade -1` with 1 committed row | **refused**: `RuntimeError: refusing to downgrade DR-WORK-04 …`, `alembic current` still `d1a4c7e92b38 (head)` |
+| `alembic downgrade -1` on the emptied table | one `Running downgrade … -> c9a2f4b8d1e7`, table and all 6 indexes gone |
+
+**The two database-level gaps this found — both carried, neither fixed.**
+
+* **O-M1 — no CHECK on `status`.** `status='banana'` was **accepted** (`INSERT 0 1`). The four legal
+  values live only in `common/schedule_requests.py`, and because the duplicate index is partial on
+  `status = 'pending'`, a stray status silently escapes duplicate protection as well as every review
+  filter. The API cannot produce one; a script or a manual fix can.
+* **O-M2 — no composite tenant key.** `organization_id='demo-org-001'` with `branch_id='m6-branch'`
+  (a branch of a **different** organization) was **accepted**. Reads stay safe — every query filters
+  `organization_id` first — so this is an *incoherent row*, not a disclosure; but the tenant key is
+  unenforced at row level.
+
+Both need a **forward-only migration beyond DR-WORK-04's approved scope** (a `CHECK`, and a composite
+FK which needs a unique index on `branches(organization_id, id)` — a **core** table, with `R-2`, the
+duplicate Uttara branch row, still disclosed and uncleaned). Neither blocks applying the migration;
+deciding them is the Product Owner's.
+
+**What changed in the tree: nothing.** No migration file, model, route, test, compose file, `.env` or
+Ubuntu service. The probe `.sql` and host `.sh` drivers live in `var/drwork04/` (gitignored) and are
+deliberately uncommitted: they are the instrument, and the readings are quoted verbatim in the review
+document's §4.
+
+**Restore proved, not asserted.** After the final downgrade, read in one ordered session:
+`amsdp_test` → `version_num = c9a2f4b8d1e7`, `to_regclass('public.schedule_change_requests')` → `NULL`,
+**0** leftover indexes, counts `staff_users=209 / schedules=11 / schedule_blocks=0 / appointments=103` —
+equal to the pre-review baseline. `amsdp` was read only and is unchanged (`c9a2f4b8d1e7`,
+1748 / 17 / 0 / 2384). `amsdp_demo` was never opened (`.clinerules` §13.5).
+
+**Not true, and therefore not claimed.** Nothing deployed; no container rebuilt; no service restarted.
+**Not VERIFIED live** — no API call and no browser run against a deployed stack, and **no route was
+exercised here**: the review proves the schema and the lock primitive, not the API layer, whose only
+coverage remains the SQLite harness of §83. No performance or query-plan measurement. **Nothing
+ACCEPTED.** `d1a4c7e92b38` is still **not applied to `amsdp`**; the review states the nine gated steps
+that would apply it (its §6) and they remain unauthorised. Open items **O-1…O-5** of §83 are untouched,
+as are the two new **O-M1 / O-M2**.
+
+**Deviations, disclosed.** A second upgrade cycle was run to capture SQLSTATE codes the terse run only
+summarised and to exercise the duplicate race — same database, cleaned up, reverted. Three defects in
+the review harness are recorded rather than hidden (§3.3 of the review): CRLF in host scripts, `docker
+cp` interpolation inside a `for` loop, and a probe whose unconditional trailer printed "inserted" after
+its `INSERT` had failed — the `ERROR` is the evidence there, and the document says so. One concurrent
+catalogue read is disclosed as out of order (§4, E13) because raw logs would otherwise appear to
+contradict the ordered restore proof.
+
+**Documents.** `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md`
+(**new**); this section; Docs Index **Revision 126** with a `deployment/` row; **Appendix N /
+Amendment A-11** in the master plan; and an **addendum** to the DR-WORK-04 implementation report that
+scopes its "not run against any database" statement to `amsdp`/`amsdp_demo` without rewriting it. No
+file was moved, renamed or deleted, so no migration-manifest entry is required; no owner-controlled
+document was modified.
+
+**Publication.** Documentation only — no code, no migration, no test changed, so this ships as a single
+documentation commit under `.clinerules` §14. Its own SHA is not recorded in the document it publishes,
+for the reason the register already gives elsewhere: a document cannot cite the commit that contains it.
+

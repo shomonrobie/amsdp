@@ -367,3 +367,63 @@ contains it. The code is **`67b6aeb`** (16 files, +3,957/−1); this record's ow
 | Register entry | `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §83 |
 | Plan state | `docs/plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md`, the DR-WORK-04 row |
 | Index | `docs/governance/AMSDP_Docs_Index_V1.0.md`, the `implementation/` row and **Revision 125** |
+
+---
+
+## Addendum — the migration has now been exercised against PostgreSQL (4 December 2026)
+
+*Appended under `.clinerules` §11: nothing above this line is rewritten. Read §9's "not verified" list
+and §10's open items together with this addendum.*
+
+### Ad-1 What changed
+
+The Product Owner authorised the exercise this report said was outstanding, against **`amsdp_test` only**
+and with the instruction to restore that database afterwards. Migration `d1a4c7e92b38` was therefore
+applied, exercised and reverted. Everywhere this report says the migration **"has not been run against
+any database"**, read instead:
+
+> The migration has been run against **`amsdp_test`** and reverted (revision back to `c9a2f4b8d1e7`,
+> table dropped, zero residue). It has **not** been run against `amsdp` or `amsdp_demo`.
+
+### Ad-2 What it proved, and what it did not
+
+| Property | Outcome |
+|---|---|
+| Idempotent upgrade | a second `alembic upgrade head` produced no migration line and no duplicate index |
+| Partial duplicate index (`pending` only, NULL times coalesced) | `23505` on an identical pending insert and on the same window; an identical *decided* period accepted; a two-session race left exactly **one** row |
+| Check constraints | `23514` for a half window (twice) and an inverted range; a single-day range accepted |
+| Not-null and foreign keys | `23502` for a NULL `reason`; `23503` for an unknown doctor and an unknown `applied_block_id` |
+| `SELECT … FOR UPDATE` reviewer gate | the second reviewer is refused at once (`55P03`, `NOWAIT`) or cancelled by `lock_timeout` (`55P03`); the neighbouring request stays lockable |
+| Downgrade refusal | `RuntimeError` while a row exists, `alembic current` unchanged; a clean drop on the empty table |
+
+**Not proved, and not claimed:** the **API layer** on PostgreSQL. No route was called — the review
+exercises the schema and the lock primitive only. §8's 22 API backend tests and the frontend figures stay
+SQLite/vitest results exactly as reported above, and **nothing in this report becomes VERIFIED live**.
+**Nothing is ACCEPTED**, and the migration is **not applied to `amsdp`**.
+
+### Ad-3 Two findings raised by the exercise
+
+* **O-M1** — `schedule_change_requests.status` has **no CHECK constraint**: the database accepted
+  `status='banana'`, and because the duplicate index is partial on `status = 'pending'`, a stray status
+  also escapes duplicate protection. The four legal values live only in
+  `common/schedule_requests.py`.
+* **O-M2** — there is **no composite tenant key**: the database accepted
+  `organization_id='demo-org-001'` with `branch_id='m6-branch'`, a branch of another organization. Reads
+  stay safe (every query filters `organization_id` first), so no cross-tenant disclosure is created —
+  but the tenant key is unenforced at row level.
+
+Both are **beyond this package's approved scope** and are carried to the Product Owner; neither blocks
+applying the migration. Open items **O-1 … O-5** of §10 are unaffected and remain open.
+
+### Ad-4 Where the evidence lives
+
+`docs/deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md` — the full review,
+with every command's output quoted verbatim (its §4, E1–E18), the restore proof (its §7), the nine gated
+steps that would apply the migration to `amsdp` (its §6), and the risks that follow from a guarded
+downgrade (its §8). Registered as **§84** of
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` and **Amendment A-11** in
+`docs/plan/AMSDP_Master_Implementation_Plan_and_Roadmap_V1.1.md`; the Docs Index revision that records it
+carries both.
+
+*End of addendum.*
+

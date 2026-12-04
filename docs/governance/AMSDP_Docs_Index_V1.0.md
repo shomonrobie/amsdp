@@ -1444,6 +1444,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` | 14,427 | **After any code change, before claiming a change is live** — why code is baked into the images and `docker compose restart` therefore redeploys nothing; the minimum action per changed path (`backend/common/` ⇒ all eight backends); `_tools/amsdp_rebuild.sh` (`--check` / `--verify` / `--all`, rebuilds only what changed, waits for `/health/ready`); the full-platform commands via `_tools/amsdp_stack.sh` and in raw compose; what a restart never does (no migrations, no re-seed, no `.env` change); the L0–L5 verification ladder; a symptom→fix table; open items **O-W** (untracked `_tools/`) and **O-X** (readiness ≠ behaviour) | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Set_Null_Application_Record_V1.0.md` | 24,316 B / 406 lines | **Before stating that `c9a2f4b8d1e7` "is applied", before re-running it, or before syncing/rebuilding the Ubuntu host** — the 2026-12-02 application of O-MP33-7's migration to `amsdp` under ten owner-named safeguards, each answered with its reading: clean tree + synced remote, a **verified** backup (`sha256 50a3102e…f16b`, gzip-tested, proven to carry the *pre-migration* FK and `b8e4c1a7d930`), `alembic current` `b8e4c1a7d930 → c9a2f4b8d1e7`, a repeat `upgrade` that was a no-op, the catalogue re-read (`attnotnull = f`, `confdeltype = 'n'`, 4 indexes unchanged, siblings still `'a'`), a **rolled-back** behavioural probe proving the delete now succeeds and leaves `queue_entry_id IS NULL` with `call_event_id = qce:qe_om33_probe:0`, smoke tests (8/8 `200`, three protected GETs `401`, no error in logs, **no container restarted**), identical row counts, and the host divergence (checkout 41 commits behind, one uncommitted `slip.py` equal to published `2392b20`, two untracked documents) **reported rather than repaired** | — |
 | `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 99,672 B / 1,345 lines — **§20** records the 2026-11-30 **owner's phone scan**: V5 and V6's rendering half **VERIFIED** from an owner-supplied screenshot (host `192.168.68.108`, token `T-DEMO-D-001`, Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, `Waiting (কিউতে)`, 0 ahead, `≈ 0 minutes`), `now serving` and the no-identity rule **not reported**, the **physical thermal print NOT VERIFIED**, **F-5 OPEN — narrowed to the print half**, the redaction rule (only a redacted copy may be committed; the raw tracking token is never transcribed) and new open item **O-F5-1** (the binary is not in this workspace); **§19** records the 2026-11-30 **remediation and A-6b re-run**: the two revisions applied (`b8e4c1a7d930` = head), `queuing` rebuilt on the fixed slip import, check-in **201**, preview **200**, print **200** with `queue.slip_printed`, QR and tracking **200** through the deployed base URL, physical print and phone scan still the owner's act; **§18** records the 2026-11-30 **A-6b attempt**: the approved check-in was refused by the deployment (unapplied migrations, no `/slip` route in the stale queuing image) with **zero writes**; **§17** records the 2026-11-30 **A-6 attempt**: the slip-QR journey has no eligible candidate, **zero writes**, and the three minimum approvals (A-6b/A-6c/A-6d) that would unblock it | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
+| `AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md` | 38,756 B / 631 lines | **Before applying migration `d1a4c7e92b38` to `amsdp`, before describing that migration as unexercised, or when asked whether the duplicate rule and the reviewer lock are enforced by the database rather than only by the service** — the PostgreSQL review of DR-WORK-04's migration, run against **`amsdp_test`** and reverted to `c9a2f4b8d1e7`: the **idempotent** upgrade (a second `upgrade head` produced no migration line and no seventh index), the table as PostgreSQL actually built it (21 columns, 6 indexes including the **partial, coalescing** duplicate index, 2 check constraints, 5 foreign keys), **sixteen** constraint probes quoted with their SQLSTATEs (`23505` ×2, `23514` ×3, `23502`, `23503` ×2) and rolled back to `0` rows, the **two-session duplicate race** leaving exactly one `pending` row, `SELECT … FOR UPDATE` contention refused with `55P03` under `NOWAIT` and under `lock_timeout` while a neighbouring request stayed lockable, the **downgrade refusal** with a committed row (`RuntimeError`, `alembic current` unchanged) and a clean drop on the emptied table; the two new database-level gaps **O-M1** (no `CHECK` on `status` — `banana` accepted, and a stray status also escapes the partial duplicate index) and **O-M2** (no composite tenant key — another organization's branch accepted), both carried to the Product Owner; the ordered **restore proof** (`c9a2f4b8d1e7`, `to_regclass` `NULL`, 0 indexes, 209/11/0/103) and the read-only proof that `amsdp` was untouched; the nine gated steps that would apply it to `amsdp`; and the limitation it does **not** close — no API call, no browser run, nothing VERIFIED live, **nothing ACCEPTED** | — |
+
 
 ---
 
@@ -6644,4 +6646,70 @@ this revision, the report, register §83 and the plan row followed in a document
 because a commit cannot cite itself. That commit carries no code, no migration and no test. The SHA of
 the commit that carries *this* paragraph is not recorded here, for the reason Revision 122 gives:
 `git log` is the record.
+
+### Revision 126 — 2026-12-04 (the DR-WORK-04 migration exercised against PostgreSQL: idempotent, the duplicate index and the reviewer lock proved, two database-level gaps disclosed, and `amsdp_test` restored — still not applied to `amsdp`)
+
+**One new document, nothing moved.** `docs/deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md`
+(38,753 B / 631 lines) is added to the `deployment/` table above. It exists because Revision 125 had to
+state, honestly, that migration `d1a4c7e92b38` was *"written, reviewed and unapplied"* — and with that
+sentence stood three guarantees the DR-WORK-04 design rests on: the **partial duplicate index**, the
+`SELECT … FOR UPDATE` reviewer gate, and the **downgrade refusal**. None of the three can be demonstrated
+on SQLite, where writers are serialised by a file lock. The Product Owner authorised exercising the
+migration against **`amsdp_test` only**, with the database to be left exactly as found, and that is what
+the document records.
+
+**What was done.** From `backend/`, with `_tools/amsdp_test_db_env.ps1` dot-sourced so the target was the
+dedicated test database on `192.168.68.108:5433`: `alembic upgrade head`, then `upgrade head` again for
+idempotency, then a catalogue read; sixteen constraint probes in **one rolled-back transaction**; a
+committed-row lock probe; a two-session duplicate **race**; a downgrade attempt **with** a row; a
+downgrade on the emptied table; and a final ordered state read. Every command's output is quoted
+verbatim in the document's **§4** (E1–E18), because this revision should not have to be trusted on
+anyone's summary.
+
+**What it proved.** A second `upgrade head` produced **no migration line** and no seventh index. The
+duplicate rule is real: `23505` for an identical *pending* request and for the same window, while an
+identical **decided** period was accepted (history may repeat; only the pending slot is exclusive), and
+two sessions racing the same key left **exactly one** row. The three check/not-null/FK promises answered
+`23514`, `23502` and `23503` by name. Two reviewers cannot both act on one request: the second is refused
+at once (`55P03`, `NOWAIT`) or cancelled by `lock_timeout` (`55P03`), and a neighbouring request stays
+lockable — the contention is row-scoped, not a table bottleneck. The downgrade **refused** with
+`RuntimeError` while a row existed and left `alembic current` unchanged; it dropped the table cleanly
+once the table was empty.
+
+**What it found — and did not fix.** The database is **looser than the service** in two places, both now
+open items rather than silent assumptions: **O-M1**, `schedule_change_requests.status` has **no CHECK
+constraint** — `status='banana'` was accepted, and because the duplicate index is partial on
+`status = 'pending'`, a stray status also escapes duplicate protection and every review filter; **O-M2**,
+there is **no composite tenant key** — `organization_id='demo-org-001'` with `branch_id='m6-branch'` (a
+branch of another organization) was accepted, creating an *incoherent row* while leaving cross-tenant
+**disclosure** impossible, because every read filters `organization_id` first. Both need a forward-only
+migration beyond DR-WORK-04's approved scope — O-M2 additionally needs a unique index on the **core**
+table `branches`, with `R-2` (the duplicate Uttara branch row) still disclosed and uncleaned — so both
+are carried to the Product Owner and neither blocks applying the migration.
+
+**What did not happen, and is therefore not claimed.** Nothing was deployed; no container was rebuilt,
+no service restarted, no code, test, compose file or `.env` changed — the only artefacts are this
+document, the index row, register **§84**, plan **Amendment A-11** and an **addendum** to the DR-WORK-04
+implementation report that scopes its "not run against any database" sentence. **No API call and no
+browser run** were made against a deployed stack, and **no route was exercised**: the review proves the
+schema and the lock primitive, not the API layer, whose only coverage remains Revision 125's SQLite
+harness. So **nothing is VERIFIED live**, and **nothing is ACCEPTED**. Migration `d1a4c7e92b38` is still
+**not applied to `amsdp`** — the review sets out a nine-gated procedure for that (backup first, both
+revisions read, idempotency re-checked, counts re-read, then an API smoke) and it remains unauthorised.
+
+**One planning consequence worth carrying.** From the first real request onwards, `alembic downgrade`
+**stops working** for this table — by design and now proved. Any deployment that applies
+`d1a4c7e92b38` therefore rolls back by *forward-fix* or by *restoring the pre-migration dump*, not by
+schema revert. That belongs in the deployment plan, not in a surprise.
+
+**Restore proved.** `amsdp_test` is back at `c9a2f4b8d1e7`, `to_regclass('public.schedule_change_requests')`
+is `NULL`, **0** leftover indexes, and the counts (`staff_users=209`, `schedules=11`,
+`schedule_blocks=0`, `appointments=103`) equal the pre-review baseline. `amsdp` was read only and is
+unchanged (`c9a2f4b8d1e7`, 1748 / 17 / 0 / 2384). `amsdp_demo` was never opened (`.clinerules` §13.5).
+
+**Publication.** Documentation only: one commit carrying this revision, the new `deployment/` document,
+register §84, plan Amendment A-11 and the implementation-report addendum. The SHA of the commit that
+carries this paragraph is not recorded here, for the reason Revision 122 gives — a commit cannot cite
+itself, and `git log` is the record.
+
 
