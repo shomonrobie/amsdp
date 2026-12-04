@@ -58,6 +58,8 @@ Deferred on purpose (recorded, not silently dropped)
 
 from typing import Iterable, Optional
 
+from fastapi import HTTPException
+
 from .models import Branch, DoctorBranch
 
 #: Source of a permitted branch, in the API payload.
@@ -196,3 +198,43 @@ def branch_permitted(session, branch_id: str, **kwargs) -> bool:
     if not target:
         return False
     return target in permitted_branch_ids(session, **kwargs)
+
+
+def branch_in_organization(session, branch_id: Optional[str],
+                           organization_id: Optional[str]) -> bool:
+    """True when *branch_id* names a branch owned by *organization_id*.
+
+    **The tenant boundary for a named branch (O-DRW03-2, 2026-12-04).**  Every
+    read in the appointment service already filters on
+    ``organization_id == auth.organization_id``, so another tenant's rows can
+    never be returned — but a *named* branch of another organization was still
+    answered with `200` and zeros, because ``require_branch_access`` returns for
+    an ``org_admin`` before it looks at the branch at all.  An empty page is not
+    a disclosure, yet it is not the answer ``.clinerules`` §3 asks for either:
+    cross-tenant access must fail closed with the same **non-disclosing 404** an
+    unknown identifier gets, so "the branch exists in some other tenant" and
+    "there is no such branch" cannot be told apart.
+
+    A blank branch is ``False`` — "no branch named" is a different question,
+    answered by the scope helpers (organization-wide, or the caller's own
+    branch), never a membership claim.
+    """
+    target = str(branch_id or "").strip()
+    org = str(organization_id or "").strip()
+    if not target or not org:
+        return False
+    return (session.query(Branch.id)
+            .filter(Branch.id == target, Branch.organization_id == org)
+            .first()) is not None
+
+
+def require_organization_branch(session, organization_id: Optional[str],
+                                branch_id: Optional[str]) -> None:
+    """Refuse a *named* branch that is not one of the organization's own.
+
+    Raises the non-disclosing **404** — never a 403, which would confirm that the
+    identifier exists somewhere else (``.clinerules`` §3).  A blank branch passes:
+    nothing was named, so there is nothing to check.
+    """
+    if branch_id and not branch_in_organization(session, branch_id, organization_id):
+        raise HTTPException(404, "not found")

@@ -58,9 +58,9 @@ from common.timeutil import operational_today
 # ``appt_filters.apply_branch_scope``), so the two screens cannot answer a
 # branch question differently.
 try:                                                  # package import
-    from .appt_filters import scoped_branch_id
+    from .appt_filters import scoped_branch_id, scope_kind
 except ImportError:                                   # pragma: no cover - direct
-    from appt_filters import scoped_branch_id          # type: ignore
+    from appt_filters import scoped_branch_id, scope_kind   # type: ignore
 
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
@@ -74,7 +74,7 @@ router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 QUEUE_ACTIVE = list(ACTIVE_QUEUE_STATUSES)
 
 
-def _scoped_branch(auth: AuthContext, branch_id: str) -> str:
+def _scoped_branch(auth: AuthContext, branch_id: str, session=None) -> str:
     """The branch this read is confined to — derived from the token (§3).
 
     The decision itself is :func:`appt_filters.scoped_branch_id`, shared with the
@@ -86,8 +86,15 @@ def _scoped_branch(auth: AuthContext, branch_id: str) -> str:
     view.  The dashboard used to answer an organization-wide count to a
     receptionist who simply omitted ``branch_id``, which is the same defect the
     reports route fixed with ``scoped_branch``.
+
+    O-DRW03-2 (Product Owner approval, 2026-12-04): an organization-wide principal
+    is now answered **organization-wide by default** — the whole organization is
+    the scope a dashboard opens on for ``org_admin``, and naming one branch
+    narrows it.  The supplied ``session`` also proves that a *named* branch
+    belongs to this organization, so another tenant's branch is the same
+    non-disclosing 404 an unknown id gets instead of a `200` full of zeros.
     """
-    return scoped_branch_id(auth, branch_id)
+    return scoped_branch_id(auth, branch_id, session=session)
 
 
 def _doctor_ids(auth: AuthContext, doctor_id: str):
@@ -133,7 +140,7 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
     """
     session = SessionFactory()
     try:
-        scoped_branch = _scoped_branch(auth, branch_id)
+        scoped_branch = _scoped_branch(auth, branch_id, session=session)
         doctor_ids = _doctor_ids(auth, doctor_id)
         # Facility-local day (BR §8), never the UTC date.
         facility_today = operational_today(session, auth.organization_id)
@@ -195,6 +202,11 @@ def dashboard_today(doctor_id: str = Query(None), branch_id: str = Query(None),
         return {
             "date": str(today), "facility_today": str(facility_today),
             "branch_id": branch_id, "scoped_branch_id": scoped_branch,
+            # O-DRW03-2: what the figures actually cover, stated by the server so
+            # the screen can label the active scope from the answer itself.  An
+            # organization-wide principal that named no branch is answered for
+            # the whole organization — this is the field that says so.
+            "scope": scope_kind(scoped_branch),
             "doctor_id": doctor_id,
             # DR-SCOPE-01: the doctor ids the figures are confined to (``None``
             # for a branch/organization-wide reader).  The screen uses it to say
@@ -226,7 +238,7 @@ def dashboard_period(from_date: str = Query(...), to_date: str = Query(...),
     """
     session = SessionFactory()
     try:
-        scoped_branch = _scoped_branch(auth, branch_id)
+        scoped_branch = _scoped_branch(auth, branch_id, session=session)
         doctor_ids = _doctor_ids(auth, doctor_id)
         try:
             d0 = datetime.strptime(from_date, "%Y-%m-%d").date()
@@ -302,7 +314,7 @@ def dashboard_audit(action: str = Query(None), target_type: str = Query(None),
     """
     session = SessionFactory()
     try:
-        scoped_branch = _scoped_branch(auth, branch_id)
+        scoped_branch = _scoped_branch(auth, branch_id, session=session)
         q = session.query(AuditEvent).filter(
             AuditEvent.organization_id == auth.organization_id)
         if action: q = q.filter(AuditEvent.action == action)

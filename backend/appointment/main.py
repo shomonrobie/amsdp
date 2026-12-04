@@ -1353,7 +1353,7 @@ def list_appointments(
         date_from, date_to = _calendar_window(
             session, auth, single_day=date, date_from=date_from, date_to=date_to)
         rows = appointment_rows(session, auth)
-        rows = apply_branch_scope(rows, auth, branch_id)
+        rows = apply_branch_scope(rows, auth, branch_id, session=session)
         # BR §7.4/§8.5 — the grid reads only the caller's own appointments when the
         # caller is a doctor/assistant.  The branch scope says *where*, this says
         # *whose*; both are needed, and neither is decided by the browser.
@@ -1510,7 +1510,7 @@ def list_appointments_page(
         # ``appt_filters``, so "the list shows four and the week shows none"
         # cannot happen again (diagnosis report F-3).
         query = appointment_rows(session, auth)
-        query = apply_branch_scope(query, auth, branch_id)
+        query = apply_branch_scope(query, auth, branch_id, session=session)
         query = apply_doctor_scope(query, auth, doctor_id)
         query = apply_filters(query, q=q, doctor_id=doctor_id, status=status,
                               date_from=date_from, date_to=date_to,

@@ -59,12 +59,12 @@ from common.timeutil import operational_today
 try:                                              # service import style follows main.py
     from .appt_filters import (appointment_rows, apply_branch_scope,
                                apply_doctor_scope, parse_day, row_context,
-                               scoped_branch_id)
+                               scope_kind, scoped_branch_id)
     from .symptoms import symptom_record_payload, symptoms_by_appointment
 except ImportError:                               # pragma: no cover - direct import
     from appt_filters import (appointment_rows, apply_branch_scope,   # type: ignore
                               apply_doctor_scope, parse_day, row_context,
-                              scoped_branch_id)
+                              scope_kind, scoped_branch_id)
     from symptoms import symptom_record_payload, symptoms_by_appointment  # type: ignore
 
 router = APIRouter(prefix="/api/v1/worklist", tags=["worklist"])
@@ -193,9 +193,15 @@ def _queue_status_by_appointment(session, auth, day: date,
 
 
 def _scoped_appointment_query(session, auth, branch_id, doctor_id):
-    """The shared join shape with both scopes applied — *where* and *whose*."""
+    """The shared join shape with both scopes applied — *where* and *whose*.
+
+    O-DRW03-2: the session is handed to :func:`apply_branch_scope` so a *named*
+    branch of another organization is the non-disclosing 404 rather than an empty
+    page.  ``/day``, ``/upcoming`` and the patient history all come through here,
+    so the three cannot answer that question differently.
+    """
     query = appointment_rows(session, auth)
-    query = apply_branch_scope(query, auth, branch_id)
+    query = apply_branch_scope(query, auth, branch_id, session=session)
     query = apply_doctor_scope(query, auth, doctor_id)
     return query
 
@@ -239,7 +245,7 @@ def worklist_day(
     try:
         facility_today = operational_today(session, auth.organization_id)
         target = _day(date_value, facility_today)
-        scoped_branch = scoped_branch_id(auth, branch_id)
+        scoped_branch = scoped_branch_id(auth, branch_id, session=session)
         query = _scoped_appointment_query(session, auth, branch_id, doctor_id)
         rows = (query.filter(Appointment.appointment_date == target)
                 .order_by(Appointment.start_time.asc().nulls_last(),
@@ -262,6 +268,9 @@ def worklist_day(
         return {
             "date": str(target), "facility_today": str(facility_today),
             "branch_id": branch_id or "", "scoped_branch_id": scoped_branch,
+            # O-DRW03-2: what the list covers, stated by the server so the panel
+            # opening it can label the scope from the answer, not the request.
+            "scope": scope_kind(scoped_branch),
             "doctor_id": doctor_id or "",
             # DR-SCOPE-01: whose day this is, so the screen can say it rather
             # than imply it is everyone's.
@@ -312,6 +321,7 @@ def worklist_upcoming(
     try:
         facility_today = operational_today(session, auth.organization_id)
         horizon_end = facility_today + timedelta(days=horizon - 1)
+        scoped_branch = scoped_branch_id(auth, branch_id, session=session)
         query = _scoped_appointment_query(session, auth, branch_id, doctor_id)
         rows = (query.filter(Appointment.appointment_date >= facility_today,
                              Appointment.appointment_date <= horizon_end,
@@ -345,6 +355,10 @@ def worklist_upcoming(
             "from": str(facility_today), "to": str(horizon_end),
             "horizon_days": horizon,
             "branch_id": branch_id or "", "doctor_id": doctor_id or "",
+            # O-DRW03-2: the same statement of scope the dashboard publishes, so
+            # the upcoming panel is labelled by the server's answer too.
+            "scoped_branch_id": scoped_branch,
+            "scope": scope_kind(scoped_branch),
             "doctor_scope": auth.doctor_scope(),
             "total": len(rows),
             "next_appointment_date": (str(rows[0][0].appointment_date)
@@ -428,7 +442,7 @@ def patient_appointment_history(
     try:
         patient = _patient_in_scope(session, auth, patient_id)
         facility_today = operational_today(session, auth.organization_id)
-        scoped_branch = scoped_branch_id(auth, branch_id)
+        scoped_branch = scoped_branch_id(auth, branch_id, session=session)
         query = _scoped_appointment_query(session, auth, branch_id, None)
         rows = (query.filter(Appointment.patient_id == patient_id)
                 .order_by(Appointment.appointment_date.desc(),

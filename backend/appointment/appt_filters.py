@@ -44,6 +44,9 @@ from common.models import Appointment, Branch, Doctor, Patient
 #: Request paths reach ``require_branch_access`` through :func:`scoped_branch_id`,
 #: so the branch answer is the same one the dashboard and the reports give.
 from common.auth import require_branch_access
+#: O-DRW03-2: the tenant boundary for a *named* branch — one helper, so every
+#: read that narrowed by a branch answers a foreign one identically (§3, 404).
+from common.branch_scope import require_organization_branch
 
 #: Longest search term the read paths accept.  Longer is a paste accident, not a
 #: name — the bound keeps an unbounded LIKE pattern off the database.
@@ -169,7 +172,8 @@ def apply_filters(query, *, q: str = "", doctor_id: Optional[str] = None,
 # Authorization — branch scope from the token (D-1)
 # ---------------------------------------------------------------------------
 
-def apply_branch_scope(query, auth, branch_id: Optional[str] = None):
+def apply_branch_scope(query, auth, branch_id: Optional[str] = None,
+                       session=None):
     """Narrow ``query`` to the branches ``auth`` may read.
 
     ``super_admin``/``org_admin`` see every branch of their organization and may
@@ -181,7 +185,15 @@ def apply_branch_scope(query, auth, branch_id: Optional[str] = None):
 
     The frontend never decides this.  The branch picker offers only the branches
     ``/api/v1/me/branches`` returns, but the grant is here, server-side.
+
+    O-DRW03-2: when a ``session`` is supplied, a **named** branch must also
+    belong to the caller's organization (``common.branch_scope.
+    require_organization_branch``) — the non-disclosing 404.  Without a session
+    the caller keeps the older behaviour, so this helper stays usable from code
+    that has no connection; every route in this service passes one.
     """
+    if session is not None:
+        require_organization_branch(session, auth.organization_id, branch_id)
     if auth.is_org_admin or auth.is_super_admin:
         if branch_id:
             return query.filter(Appointment.branch_id == branch_id)
@@ -193,7 +205,7 @@ def apply_branch_scope(query, auth, branch_id: Optional[str] = None):
     return query.filter(Appointment.branch_id == auth.branch_id)
 
 
-def scoped_branch_id(auth, branch_id: Optional[str] = None) -> str:
+def scoped_branch_id(auth, branch_id: Optional[str] = None, session=None) -> str:
     """The branch a read is confined to — derived from the token (DR-WORK-01).
 
     ``""`` means "no branch narrowing": an organization-wide principal named no
@@ -207,14 +219,34 @@ def scoped_branch_id(auth, branch_id: Optional[str] = None) -> str:
     This is the string form of :func:`apply_branch_scope`'s decision, for the
     routes that also need to stamp the same branch onto a *second* query (the
     work list's queue lookup).  Both live here so the two answers cannot differ.
+
+    O-DRW03-2: a supplied ``session`` additionally proves that a **named** branch
+    belongs to the caller's organization, so an organization-wide role cannot be
+    answered `200` with zeros for another tenant's branch (§3, non-disclosing
+    404).  The ``""`` answer is what the dashboard's organization-wide view is
+    built on, so it must stay exactly as it is for a principal naming no branch.
     """
     if branch_id:
         require_branch_access(branch_id)(auth)
+        if session is not None:
+            require_organization_branch(session, auth.organization_id, branch_id)
         return branch_id
     if getattr(auth, "is_org_admin", False) or getattr(auth, "is_super_admin", False) \
             or getattr(auth, "can_cross_org", False):
         return ""
     return auth.branch_id or ""
+
+
+def scope_kind(scoped_branch: str) -> str:
+    """``"organization"`` or ``"branch"`` — what a scoped read actually covers.
+
+    O-DRW03-2: published in the payload so a screen can *label* the active scope
+    from the server's own answer rather than from the value the browser last
+    sent — a label derived from the request can disagree with the response, and
+    this one cannot.  It is derived from :func:`scoped_branch_id`'s answer, never
+    re-decided, so the label and the figures are the same decision.
+    """
+    return "branch" if scoped_branch else "organization"
 
 
 def apply_doctor_scope(query, auth, doctor_id: Optional[str] = None):
@@ -343,7 +375,7 @@ def match_index(session, auth, *, q: str = "", branch_id: Optional[str] = None,
     database.  ``truncated`` says that more dates exist than are listed.
     """
     query = search_rows(session, auth)
-    query = apply_branch_scope(query, auth, branch_id)
+    query = apply_branch_scope(query, auth, branch_id, session=session)
     query = apply_doctor_scope(query, auth, doctor_id)
     query = apply_filters(query, q=q, doctor_id=doctor_id, status=status,
                           date_from=date_from, date_to=date_to,

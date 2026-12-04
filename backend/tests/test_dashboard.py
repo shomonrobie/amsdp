@@ -221,8 +221,23 @@ class TestDashboardToday:
         # show the figures by name instead of one standing in for four.
         assert body["queue"]["waiting"] == 2, body["queue"]
         assert body["queue"]["skipped"] == 1, body["queue"]
-        assert body["queue"]["completed"] == 0, (
-            "a completed entry has left the queue")
+        # D-W3-F1 (resolved with owner approval, 2026-12-04): this assertion used
+        # to read ``== 0`` with the comment "a completed entry has left the queue".
+        # The *queue* half of that sentence is right — a completed entry is outside
+        # ``queue.active``/``queue.waiting``, which is what the two assertions
+        # around this one pin — but ``queue.completed`` is not a queue population:
+        # DR-SCOPE-02 publishes it as **consultations finished today**
+        # (``appointment/dashboard.py``), ``common.queue_view.status_counts`` counts
+        # every status by name, the frontend's ``queueFigures`` reads it the same
+        # way, live verification on 2026-12-03 measured API == SQL == 1, and the
+        # sibling test written with that change
+        # (``test_doctor_schedule_and_queue_scope.py``) asserts ``== 1``.  The
+        # fixture below holds exactly one completed entry on the facility day, so
+        # one is the number the documented contract requires.  Expecting zero was
+        # the stale half of a correct idea, not a stricter check.
+        assert body["queue"]["completed"] == 1, (
+            "queue.completed counts the consultations finished today; the entry "
+            "has left the *queue* (active == 3) but is still today's completed one")
         assert body["queue"]["active"] == body["queue_length"] == 3, body["queue"]
 
     def test_a_queue_entry_from_another_day_is_not_todays_waiting(self, admin):
