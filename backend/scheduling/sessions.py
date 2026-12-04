@@ -24,7 +24,7 @@ this code at all — the organization always comes from the token.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -39,9 +39,11 @@ from common.auth import (
 from common.database import SessionFactory
 from common.models import (
     Doctor, DoctorBranch, FacilityDepartment, FacilityFloor, FacilityRoom,
-    Schedule, ScheduleSession,
+    Schedule, ScheduleBlock, ScheduleSession,
 )
+from common.schedule_blocks import first_covering, window_label
 from common.slots import normalise_template
+from common.timeutil import operational_today
 
 router = APIRouter()
 
@@ -146,6 +148,19 @@ class SessionUpdate(BaseModel):
     status: Optional[str] = None
 
 
+class SessionPreviewRequest(BaseModel):
+    """A batch of *proposed* sessions to judge without writing anything.
+
+    One request per doctor, because the doctor is the thing every verdict is
+    about: the branch is in the path, the doctor in the body, and each session
+    entry has exactly the shape ``SessionCreate`` accepts — so the preview and the
+    publish cannot disagree about what a session is.
+    """
+
+    doctor_id: str
+    sessions: list[SessionCreate] = []
+
+
 # ---------------------------------------------------------------------------
 # Validation helpers
 # ---------------------------------------------------------------------------
@@ -197,6 +212,75 @@ def _window(start: str, end: str):
     if _minutes(end) <= _minutes(start):
         raise HTTPException(422, "end_time must be later than start_time")
     return start, end
+
+
+def _effective_from(value, field: str, session, org_id: str):
+    """Parse a request-supplied ``effective_from`` and refuse a past date (D-6).
+
+    Owner decision D-6 (approved 2026-12-04) makes the facility's **operating
+    day** the floor for a date the *client supplies*: a session that starts before
+    today publishes hours that can never be booked, so the operator would be shown
+    a success that changes nothing.
+
+    The convention is the one the rest of the product already uses (BR §8):
+    :func:`common.timeutil.operational_today` — the organization's own time zone,
+    never the container's UTC date.  An org with no readable zone falls back to
+    ``AMSDP_FACILITY_TZ`` and then ``Asia/Dhaka``, so the rule never becomes
+    "always refuse" on a host with a different clock.
+
+    **Only a request-supplied value is judged.**  A date already stored is history
+    and is left exactly as it is: an edit that does not name ``effective_from``
+    cannot rewrite it, and this function is never applied to a value read back
+    from the database.
+    """
+    day = _date(value, field)
+    if day is None:
+        return None
+    today = operational_today(session, org_id)
+    if day < today:
+        raise HTTPException(
+            422, f"{field} must not be earlier than the facility operating day "
+                 f"({today.isoformat()})")
+    return day
+
+
+# ---------------------------------------------------------------------------
+# Preview vocabulary (P2)
+# ---------------------------------------------------------------------------
+
+#: The most proposed sessions one preview will judge.  A bound, not a policy: the
+#: preview is read-only, but an unbounded batch is an unbounded number of overlap
+#: reads against a table the operator is about to write to.
+PREVIEW_MAX_SESSIONS = 200
+
+#: Verdict codes a preview may return.  A **closed** vocabulary — the client
+#: renders a label per code and publishes only where the server set
+#: ``publishable``, so a code this module has never heard of can never be read as
+#: a green light.
+#:
+#: ``ok`` / ``covered_by_leave`` / ``outside_effective_range`` publish (201);
+#: ``duplicate`` / ``doctor_overlap`` / ``chamber_overlap`` are the 409 family;
+#: the rest are 422.  The two warning codes are publishable on purpose: a session
+#: under approved leave is legitimate (the leave may be temporary) and a window
+#: outside its own effective range is the operator's own date choice — but both
+#: must be *seen*, so they carry ``warning = True``.
+PREVIEW_PUBLISHABLE = ("ok", "covered_by_leave", "outside_effective_range")
+
+#: Chamber refusals, mapped from the exact message :func:`resolve_chamber` raises
+#: to the preview's own code.  Exact matching, with a fallback, because the create
+#: path deliberately answers one 422 family: a message that is re-worded lands on
+#: ``chamber_invalid`` (still a refusal, still 422) rather than on a false ``ok``.
+PREVIEW_CHAMBER_REFUSALS = {
+    "chamber not found in this branch": ("chamber_not_in_branch", 422),
+    "chamber is retired; choose an active chamber": ("chamber_retired", 422),
+    "chamber belongs to a different floor": ("chamber_conflicting_parent", 422),
+    "chamber belongs to a different department": ("chamber_conflicting_parent", 422),
+    "floor not found in this branch": ("floor_not_in_branch", 422),
+    "floor is retired; choose an active floor": ("floor_retired", 422),
+    "department not found in this branch": ("department_not_in_branch", 422),
+    "department is retired; choose an active one": ("department_retired", 422),
+    "department belongs to a different floor": ("department_conflicting_parent", 422),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +420,21 @@ def overlapping_session(session, *, org_id: str, doctor_id: str,
     return (None, None)
 
 
+def _conflict_message(kind: str, row, day_of_week: int) -> str:
+    """The 409 sentence for a collision — one wording for create and preview.
+
+    The preview's ``reason`` has to be the answer publish *will* give, or the
+    operator is told two different things about one window.  Both callers
+    therefore build the sentence here; the strings are unchanged from the
+    messages ``assert_no_conflict`` has always returned.
+    """
+    if kind == "doctor":
+        return (f"this doctor already holds {row.start_time}-{row.end_time} "
+                f"on {DAY_NAMES[day_of_week]}")
+    return (f"this chamber is already booked {row.start_time}-{row.end_time} "
+            f"on {DAY_NAMES[day_of_week]}")
+
+
 def assert_no_conflict(session, *, org_id: str, doctor_id: str,
                        branch_id: str, room_id=None, day_of_week: int,
                        start_time: str, end_time: str, exclude_id=None) -> None:
@@ -358,14 +457,8 @@ def assert_no_conflict(session, *, org_id: str, doctor_id: str,
         session, org_id=org_id, doctor_id=doctor_id, room_id=room_id,
         day_of_week=day_of_week, start_time=start_time, end_time=end_time,
         exclude_id=exclude_id)
-    if kind == "doctor":
-        raise HTTPException(
-            409, f"this doctor already holds {row.start_time}-{row.end_time} "
-                 f"on {DAY_NAMES[day_of_week]}")
-    if kind == "chamber":
-        raise HTTPException(
-            409, f"this chamber is already booked {row.start_time}-"
-                 f"{row.end_time} on {DAY_NAMES[day_of_week]}")
+    if kind in ("doctor", "chamber"):
+        raise HTTPException(409, _conflict_message(kind, row, day_of_week))
 
 
 def sync_slot_templates(session, schedule: Schedule) -> None:
@@ -464,6 +557,155 @@ def audit_template_projection(session, schedule: Schedule, auth: AuthContext,
 
 
 # ---------------------------------------------------------------------------
+# Preview (P2) — the read-only pre-flight
+# ---------------------------------------------------------------------------
+
+def _preview_verdict(session, *, auth: AuthContext, doctor: Doctor, schedule,
+                     branch_id: str, data: SessionCreate, index: int, today,
+                     assigned: bool, blocks, simulated: list) -> dict:
+    """One proposed session's verdict.  **Reads only — never writes.**
+
+    The checks run in the *same order* ``create_session`` runs them, so the
+    answer here is the answer publish will give rather than a second opinion:
+    payload shape → past date (D-6) → branch assignment → chamber → conflict.
+
+    Two deliberate differences from the write path:
+
+    * no row lock.  ``assert_no_conflict`` takes ``SELECT … FOR UPDATE`` to
+      serialise concurrent writers; a read-only pre-flight must not, or an
+      operator pressing *Preview* would block a colleague's commit.  The
+      consequence is honest and is stated in the answer: a preview is a snapshot
+      and publish re-runs every guard, so a window that became occupied between
+      the two is refused at publish time with 409.  The preview is advisory;
+      publish is authoritative.
+    * a proposed session is also compared with the ones this batch already found
+      acceptable (``simulated``), because a batch that publishes two overlapping
+      windows would fail on its own second row.
+    """
+    payload = {
+        "index": index,
+        "day_of_week": data.day_of_week,
+        "start_time": (data.start_time or "").strip(),
+        "end_time": (data.end_time or "").strip(),
+        "room_id": data.room_id or "",
+        "effective_from": "",
+        "effective_to": "",
+        "verdict": "invalid",
+        "status_code": 422,
+        "reason": "",
+        "publishable": False,
+        "warning": False,
+    }
+
+    def judge(code: str, status_code: int, reason: str = "") -> dict:
+        payload.update(verdict=code, status_code=status_code, reason=reason,
+                       publishable=code in PREVIEW_PUBLISHABLE,
+                       warning=code in PREVIEW_PUBLISHABLE and code != "ok")
+        return dict(payload)
+
+    try:
+        day = _day(data.day_of_week)
+        start, end = _window(_hhmm(data.start_time, "start_time"),
+                             _hhmm(data.end_time, "end_time"))
+        _bounded(data.slot_duration_minutes, "slot_duration_minutes", 5, 480)
+        _bounded(data.max_patients, "max_patients", 1, 500)
+    except HTTPException as exc:
+        return judge("invalid", 422, str(exc.detail))
+    payload["day_of_week"] = day
+    payload["start_time"], payload["end_time"] = start, end
+
+    try:
+        effective_from = (_effective_from(data.effective_from, "effective_from",
+                                          session, auth.organization_id)
+                          or (schedule.effective_from if schedule else None))
+        effective_to = (_date(data.effective_to, "effective_to")
+                        or (schedule.effective_to if schedule else None))
+        if effective_from and effective_to and effective_to < effective_from:
+            return judge("invalid", 422,
+                         "effective_to must not be earlier than effective_from")
+    except HTTPException as exc:
+        # D-6 is the only date rule about *time* rather than shape, so it keeps
+        # its own code: the operator must see "in the past", not "malformed".
+        code = "past_date" if "operating day" in str(exc.detail) else "invalid"
+        return judge(code, 422, str(exc.detail))
+    payload["effective_from"] = str(effective_from) if effective_from else ""
+    payload["effective_to"] = str(effective_to) if effective_to else ""
+
+    if not assigned:
+        return judge("branch_not_assigned", 422,
+                     "doctor is not assigned to this branch; assign the branch "
+                     "first")
+    try:
+        _, _, room_id = resolve_chamber(
+            session, auth.organization_id, branch_id,
+            data.floor_id, data.department_id, data.room_id)
+    except HTTPException as exc:
+        code, status_code = PREVIEW_CHAMBER_REFUSALS.get(
+            str(exc.detail), ("chamber_invalid", 422))
+        return judge(code, status_code, str(exc.detail))
+    payload["room_id"] = room_id or ""
+    kind, conflict = overlapping_session(
+        session, org_id=auth.organization_id, doctor_id=doctor.id,
+        room_id=room_id, day_of_week=day, start_time=start, end_time=end)
+    if kind:
+        identical = (conflict.doctor_id == doctor.id
+                     and conflict.day_of_week == day
+                     and conflict.start_time == start
+                     and conflict.end_time == end)
+        if identical:
+            return judge("duplicate", 409,
+                         f"this session already exists — {start}–{end} on "
+                         f"{DAY_NAMES[day]}")
+        return judge("doctor_overlap" if kind == "doctor" else "chamber_overlap",
+                     409, _conflict_message(kind, conflict, day))
+
+    for other in simulated:
+        if other["day_of_week"] != day:
+            continue
+        if not (start < other["end_time"] and end > other["start_time"]):
+            continue
+        if other["doctor_id"] == doctor.id:
+            return judge(
+                "doctor_overlap", 409,
+                f"another session in this preview already holds "
+                f"{other['start_time']}–{other['end_time']} on {DAY_NAMES[day]}")
+        if room_id and other["room_id"] == room_id:
+            return judge(
+                "chamber_overlap", 409,
+                f"another session in this preview already books this chamber "
+                f"{other['start_time']}–{other['end_time']} on {DAY_NAMES[day]}")
+
+    # Publishable from here on.  A session is *availability* and a block is
+    # unavailability that wins at booking time (MP-16), so neither warning below
+    # is a refusal — but both must be *seen* before publish, which is why they are
+    # verdicts rather than silence.
+    first_day = today + timedelta(days=(day - today.weekday()) % 7)
+    if effective_from and effective_from > first_day:
+        first_day = effective_from
+    if effective_to and first_day > effective_to:
+        verdict = judge(
+            "outside_effective_range", 201,
+            f"the window never opens: the next {DAY_NAMES[day]} is "
+            f"{first_day.isoformat()}, after effective_to "
+            f"{effective_to.isoformat()}")
+    else:
+        block = first_covering(blocks, first_day, start, end)
+        if block is not None:
+            verdict = judge(
+                "covered_by_leave", 201,
+                f"the doctor is blocked {block.start_date.isoformat()}–"
+                f"{block.end_date.isoformat()} "
+                f"({window_label(getattr(block, 'start_time', None), getattr(block, 'end_time', None))}) "
+                f"on {first_day.isoformat()}")
+        else:
+            verdict = judge("ok", 201)
+
+    simulated.append({"doctor_id": doctor.id, "room_id": room_id,
+                      "day_of_week": day, "start_time": start, "end_time": end})
+    return verdict
+
+
+# ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
 
@@ -531,7 +773,8 @@ def create_session(
             slot_duration_minutes=_bounded(
                 data.slot_duration_minutes, "slot_duration_minutes", 5, 480),
             max_patients=_bounded(data.max_patients, "max_patients", 1, 500),
-            effective_from=(_date(data.effective_from, "effective_from")
+            effective_from=(_effective_from(data.effective_from, "effective_from",
+                                            session, auth.organization_id)
                             or schedule.effective_from),
             effective_to=(_date(data.effective_to, "effective_to")
                           or schedule.effective_to),
@@ -555,6 +798,86 @@ def create_session(
     except Exception:
         session.rollback()
         raise
+    finally:
+        session.close()
+
+
+@router.post("/api/v1/branches/{branch_id}/sessions/preview")
+def preview_sessions(
+    branch_id: str, data: SessionPreviewRequest,
+    # D-1: whoever may publish may preview.  The preview writes nothing, so this
+    # is the same entrance, not a wider one.
+    auth: AuthContext = Depends(
+        require_any_permission("schedule.manage", "schedule.session.create")),
+):
+    """Judge proposed sessions **without writing anything** (P2).
+
+    Why an endpoint rather than client-side guesswork: a duplicate, a doctor
+    double-booking and a chamber clash are all facts only the server holds, and a
+    receptionist holds no ``schedule.read`` — the front desk cannot list the
+    sessions it must not collide with (D-1).  The pre-flight is therefore the one
+    way an operator can see the verdicts *before* the partial-failure report.
+
+    It is deliberately keyed on the **branch and doctor**, not on a
+    ``schedule_id``: the front desk's first publish has no schedule container yet,
+    and a preview that had to create one would no longer be read-only.
+
+    Reads only: no ``session.add``, no row lock, no commit.  A denial inside the
+    batch is a *verdict in a 200*, not a 4xx — the batch itself succeeded — while
+    a foreign branch or foreign doctor is still the non-disclosing 404 the rest of
+    the service gives, and is recorded by the denial middleware.
+    """
+    require_branch_access(branch_id, service=SERVICE)(auth)
+    require_doctor_scope(auth, data.doctor_id)
+    if len(data.sessions) > PREVIEW_MAX_SESSIONS:
+        raise HTTPException(
+            422, f"at most {PREVIEW_MAX_SESSIONS} sessions may be previewed at "
+                 "once")
+    session = SessionFactory()
+    try:
+        doctor = session.query(Doctor).filter(
+            Doctor.id == data.doctor_id,
+            Doctor.organization_id == auth.organization_id).first()
+        if doctor is None:
+            raise HTTPException(404, "not found")
+        if (doctor.status or "active").lower() != "active":
+            raise HTTPException(
+                422, "doctor is not active and cannot be scheduled")
+        # The schedule the publish loop will resolve: the doctor's active schedule
+        # at this branch.  Read, never created — an empty container is a write.
+        schedule = session.query(Schedule).filter(
+            Schedule.doctor_id == doctor.id,
+            Schedule.organization_id == auth.organization_id,
+            Schedule.branch_id == branch_id,
+            Schedule.status == "active").first()
+        today = operational_today(session, auth.organization_id)
+        assigned = session.query(DoctorBranch).filter(
+            DoctorBranch.doctor_id == doctor.id,
+            DoctorBranch.branch_id == branch_id,
+            DoctorBranch.status == "active").first() is not None
+        # per **doctor**, not per schedule (MP-16): a block is the doctor's
+        # unavailability wherever they hold a clinic.
+        blocks = session.query(ScheduleBlock).filter(
+            ScheduleBlock.organization_id == auth.organization_id,
+            ScheduleBlock.doctor_id == doctor.id,
+            ScheduleBlock.status == "active").all()
+        simulated = []
+        verdicts = [
+            _preview_verdict(
+                session, auth=auth, doctor=doctor, schedule=schedule,
+                branch_id=branch_id, data=item, index=index, today=today,
+                assigned=assigned, blocks=blocks, simulated=simulated)
+            for index, item in enumerate(data.sessions)]
+        return {
+            "branch_id": branch_id,
+            "doctor_id": doctor.id,
+            "doctor_name": doctor.name or "",
+            "schedule_id": schedule.id if schedule is not None else "",
+            "facility_today": today.isoformat(),
+            "verdicts": verdicts,
+            "publishable": sum(1 for v in verdicts if v["publishable"]),
+            "refused": sum(1 for v in verdicts if not v["publishable"]),
+        }
     finally:
         session.close()
 
@@ -602,7 +925,13 @@ def update_session(
                  else row.department_id),
                 row.room_id)
         if data.effective_from is not None:
-            row.effective_from = _date(data.effective_from, "effective_from")
+            # D-6: a *request-supplied* date is judged against the facility's
+            # operating day.  A stored date is history: this branch is reached
+            # only when the body names a value, so an unrelated edit (a chamber
+            # move, a capacity change) cannot rewrite the past.
+            row.effective_from = _effective_from(
+                data.effective_from, "effective_from", session,
+                row.organization_id)
         if data.effective_to is not None:
             row.effective_to = _date(data.effective_to, "effective_to")
         if data.status is not None:

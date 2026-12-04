@@ -157,6 +157,19 @@ chain head by a forward-only migration on 2026-12-02 and the current head is sti
 `amsdp` by §85 of the register). The first approved run begins with `-Verify`, not `-Migrate`; if the revision
 read disagrees with the chain head the run stops and reports rather than migrates.
 
+> **Run record — 2026-12-04 (A-TD-1, first approved run).** The rule above did its job, and the answer was
+> not the expected one. `_tools/amsdp_test_db_env.ps1 -Verify` printed
+> `connected database = amsdp_test; alembic revision = c9a2f4b8d1e7`, while `alembic heads` on this tree is
+> `d1a4c7e92b38 (head)`. **`amsdp_test` is one revision behind the chain**, so `schedule_change_requests` does
+> not exist in it and `amsdp_test_support.purge_org` — which names that table unconditionally — errors at
+> setup. Result of the five named modules: `test_security.py` **25 passed**, `test_doctor_scope_isolation.py`
+> **38 passed**, `test_schedule_change_requests.py` **22 passed** (both on disposable SQLite),
+> `test_facility_doctor.py` **40 errors** and `scheduling/tests/test_scheduling.py` **54 errors**, all of them
+> `psycopg2.errors.UndefinedTable: relation "schedule_change_requests" does not exist`. No migration was run, no
+> row was removed (`purge_org` runs inside `db_session`, which rolls back on exception). The gap is carried as
+> **A-TD-5** in `implementation/AMSDP_Scheduling_P2_Preview_Results_and_Retry_Implementation_Report_V1.0.md`:
+> approval to apply `d1a4c7e92b38` to **`amsdp_test` only**.
+
 **A-TD-4 — retention.** Already settled by the 2026-12-02 record (§11.3 there): `amsdp_test` is a
 **persistent shared test target, not a per-run disposable database**, and residue from an interrupted run is
 disclosed rather than cleaned up silently. No truncate, reset or drop is requested here. If the target drifts,

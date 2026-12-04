@@ -17,10 +17,25 @@ export async function getServerSideProps() { return { props: {} }; }
  *  * refused sessions are never rolled back: what the operator watched succeed
  *    stays, and each refusal is shown with the server's own reason.
  *
- * P2 adds the read-only preview and the retry of refused rows; P3 adds several
- * doctors per publish; P4 adds several branches for an `org_admin`; P5 adds
- * date-bounded rows.  Those are not here yet, and the page does not pretend
- * otherwise: it publishes through the single-session endpoint and says so.
+ * P2 (this revision) adds the **read-only preview** and the **retry of refused
+ * rows**:
+ *  * publishing is a two-step act.  *Preview* asks the server what it would do
+ *    with the current matrix — `POST /branches/{id}/sessions/preview`, one call
+ *    per doctor, one verdict per session, no writes at all — and *Publish* is
+ *    refused until the configuration that was previewed is the configuration on
+ *    screen (`plannedFingerprint`).  A receptionist holds no `schedule.read`, so
+ *    the preview is the only way the front desk can see a clash before it happens;
+ *  * every row carries its own result: created, refused (with the server's own
+ *    reason), failed, or *skipped* — refused by the preview and therefore never
+ *    sent.  A created row is final and is never resubmitted;
+ *  * *Retry* resubmits only the refused/failed/skipped rows, and re-previews them
+ *    first, so a chamber freed in the meantime is retried against current state.
+ *
+ * P3 adds several doctors per configuration row as one act; P4 adds several
+ * branches for an `org_admin`; P5 adds date-bounded rows.  Those are not here
+ * yet, and the page does not pretend otherwise: every session is still posted
+ * through the single-session endpoint, one request per accepted
+ * (weekday × period) pair.
  *
  * Authorisation is server-side, always: `schedule.manage` for the administrative
  * roles and the narrow `schedule.session.create` for the front desk (owner
@@ -36,7 +51,31 @@ import { t, getLocale } from '../lib/i18n';
 import {
   WEEKDAYS, dayName, dayListText, roomOptions, toggleDay, windowText,
   activeOnly, rowsProblem, builderSessions, rowSessions, BUILDER_ROW_LIMIT,
+  previewGroups, previewPayload, plannedFingerprint, verdictsFor, mayPublish,
+  newRun, markResult, retryIndices, runSummary,
 } from '../lib/facility';
+
+/** Verdict code → the bilingual label the results table shows. */
+const VERDICT_KEYS = {
+  ok: 'verdictOk',
+  duplicate: 'verdictDuplicate',
+  doctor_overlap: 'verdictDoctorOverlap',
+  chamber_overlap: 'verdictChamberOverlap',
+  branch_not_assigned: 'verdictBranchNotAssigned',
+  past_date: 'verdictPastDate',
+  invalid: 'verdictInvalid',
+  covered_by_leave: 'verdictLeave',
+  outside_effective_range: 'verdictOutsideRange',
+  unpreviewed: 'previewNotRun',
+};
+
+/** Row status → its label.  `pending` is never shown as a result. */
+const STATUS_KEYS = {
+  created: 'statusCreated',
+  refused: 'statusRefused',
+  failed: 'statusFailed',
+  skipped: 'statusSkipped',
+};
 
 /** A fresh configuration row: one weekday set, one period, no chamber. */
 function emptyRow() {
@@ -69,6 +108,7 @@ export default function Scheduling() {
   const [rooms, setRooms] = React.useState([]);
   const [rows, setRows] = React.useState([]);
   const [results, setResults] = React.useState(null);
+  const [preview, setPreview] = React.useState(null);
   const [err, setErr] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -147,76 +187,167 @@ export default function Scheduling() {
   // configuration would create.  Rendering it writes nothing.
   const planned = builderSessions(rows.map((row) => ({ ...row, branch_id: branchId })));
 
-  const publish = async () => {
+  // One label per row, in one place: the preview's verdict before a run and the
+  // run's own outcome afterwards.  A refusal keeps the server's own sentence, so
+  // the report and the tooltip cannot tell two stories.
+  const verdictText = (verdict) => {
+    if (!verdict) return t('previewNotRun');
+    const label = t(VERDICT_KEYS[verdict.verdict] || 'verdictOther');
+    return verdict.reason ? label + ' — ' + verdict.reason : label;
+  };
+  const statusText = (row) => {
+    const label = t(STATUS_KEYS[row.status] || 'verdictOther');
+    return row.message ? label + ' — ' + row.message : label;
+  };
+  // Publish is offered only for the configuration that was previewed (§8.4).
+  const previewed = Boolean(preview)
+    && preview.fingerprint === plannedFingerprint(planned);
+  // What publish would actually send: the rows the server said are publishable.
+  const publishable = preview
+    ? planned.filter((_, i) => mayPublish(preview.verdicts[i])).length
+    : planned.length;
+  const summary = runSummary(results);
+  const retryable = retryIndices(results);
+
+  const runPreview = async () => {
     setErr('');
     setNotice('');
-    setResults(null);
     if (!mayAuthor) { setErr(t('manageOnly')); return; }
     const problem = rowsProblem(rows);
     if (problem) { setErr(t(problem.code)); return; }
-    const jobs = builderSessions(rows.map((row) => ({ ...row, branch_id: branchId })));
-    if (!jobs.length) { setErr(t('rowsRequired')); return; }
+    if (!planned.length) { setErr(t('rowsRequired')); return; }
     setSaving(true);
-    const created = [];
-    const refused = [];
-    const schedules = {};
     try {
-      for (const job of jobs) {
-        try {
-          // Sessions live inside a schedule, so resolve the doctor's schedule for
-          // this branch once per publish, and create the **empty** container only
-          // when none exists.  A schedule with no sessions and no published hours
-          // books nothing, which is why creating it early is harmless — and it is
-          // the one write the narrow front-desk capability is allowed to make.
-          const key = job.doctor_id + '|' + job.branch_id;
-          if (!schedules[key]) {
-            const found = await apiFetch('/api/v1/schedules?doctor_id='
-              + encodeURIComponent(job.doctor_id)
-              + '&branch_id=' + encodeURIComponent(job.branch_id));
-            const list = Array.isArray(found) ? found : (found.items || []);
-            let schedule = list.find((s) => (s.status || 'active') === 'active');
-            if (!schedule) {
-              schedule = await apiFetch('/api/v1/schedules', {
-                method: 'POST',
-                body: JSON.stringify({
-                  doctor_id: job.doctor_id,
-                  organization_id: orgId,
-                  branch_id: job.branch_id,
-                  appointment_model: 'time_slot',
-                  slot_templates: [],
-                }),
-              });
-            }
-            schedules[key] = schedule;
-          }
-          // One request per session: the single-session endpoint keeps its own
-          // 409/422 guards, its row lock and its one audit event per created
-          // session, and row 3 of this loop sees row 1 because each call commits
-          // before the next begins.
-          await apiFetch('/api/v1/schedules/' + schedules[key].id + '/sessions', {
+      const verdicts = {};
+      // One request per doctor: a verdict is about a doctor at this branch, so
+      // the doctor is the unit of the batch.  Nothing is written — that is the
+      // whole property this step buys (§8.3).
+      for (const group of previewGroups(planned)) {
+        const payload = await apiFetch(
+          '/api/v1/branches/' + branchId + '/sessions/preview', {
             method: 'POST',
-            body: JSON.stringify({
-              day_of_week: job.day_of_week,
-              start_time: job.start_time,
-              end_time: job.end_time,
-              room_id: job.room_id || null,
-              slot_duration_minutes: job.slot_duration_minutes,
-              max_patients: job.max_patients,
-            }),
+            body: JSON.stringify(previewPayload(
+              group.doctor_id, group.entries.map((entry) => entry.job))),
           });
-          created.push(job);
-        } catch (e) {
-          refused.push({ ...job, message: String(e.message || e) });
-        }
-        // The result list fills as the loop runs, so a long publish is visible
-        // rather than a frozen button.
-        setResults({ created: created.slice(), refused: refused.slice() });
+        verdictsFor(payload, group.entries, verdicts);
       }
-      // Partial success is never rolled back and never hidden: every accepted
-      // session is a real, individually audited row that the operator watched
-      // succeed.  The refusals keep the server's own reason, row by row.
-      if (created.length) {
-        setNotice(t('sessionsCreatedOn') + ' — ' + String(created.length));
+      setPreview({ fingerprint: plannedFingerprint(planned), verdicts });
+      setResults(null);
+    } catch (e) {
+      setErr(String(e.message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Resolve the doctor's schedule for this branch, creating the **empty**
+  // container once when none exists.  A schedule with no sessions and no
+  // published hours books nothing, which is why creating it early is harmless —
+  // and it is the one write the narrow front-desk capability may make besides a
+  // session itself.
+  const scheduleFor = async (job, cache) => {
+    const key = job.doctor_id + '|' + job.branch_id;
+    if (cache[key]) return cache[key];
+    const found = await apiFetch('/api/v1/schedules?doctor_id='
+      + encodeURIComponent(job.doctor_id)
+      + '&branch_id=' + encodeURIComponent(job.branch_id));
+    const list = Array.isArray(found) ? found : (found.items || []);
+    let schedule = list.find((s) => (s.status || 'active') === 'active');
+    if (!schedule) {
+      schedule = await apiFetch('/api/v1/schedules', {
+        method: 'POST',
+        body: JSON.stringify({
+          doctor_id: job.doctor_id,
+          organization_id: orgId,
+          branch_id: job.branch_id,
+          appointment_model: 'time_slot',
+          slot_templates: [],
+        }),
+      });
+    }
+    cache[key] = schedule;
+    return schedule;
+  };
+
+  /**
+   * Send the rows named by `indices`, one session per accepted
+   * (weekday × period) — the single-session endpoint, unchanged, so every
+   * request keeps its own 409/422 guards, row lock and audit event.
+   *
+   * A row the preview refused is never attempted: it is recorded as `skipped`
+   * with the preview's own reason, which keeps "the server refused it" distinct
+   * from "we did not send it".  A created row is final (`markResult`), which is
+   * what makes a retry safe rather than a second submit.
+   */
+  const attempt = async (indices, verdicts, run) => {
+    let state = run;
+    const cache = {};
+    for (const index of indices) {
+      const job = planned[index];
+      if (!job) continue;
+      const verdict = verdicts[index];
+      if (verdict && !mayPublish(verdict)) {
+        state = markResult(state, index, 'skipped', verdict.status_code,
+          verdict.reason);
+        setResults(state);
+        continue;
+      }
+      try {
+        const schedule = await scheduleFor(job, cache);
+        await apiFetch('/api/v1/schedules/' + schedule.id + '/sessions', {
+          method: 'POST',
+          body: JSON.stringify({
+            day_of_week: job.day_of_week,
+            start_time: job.start_time,
+            end_time: job.end_time,
+            room_id: job.room_id || null,
+            slot_duration_minutes: job.slot_duration_minutes,
+            max_patients: job.max_patients,
+          }),
+        });
+        state = markResult(state, index, 'created', 201, '');
+      } catch (e) {
+        const status = Number(e.status) || 0;
+        state = markResult(state, index,
+          status >= 400 && status < 500 ? 'refused' : 'failed',
+          status, String(e.message || e));
+      }
+      // The table fills as the loop runs, so a long publish stays visible
+      // instead of freezing the button.
+      setResults(state);
+    }
+    return state;
+  };
+  // %%P2_PUBLISH%%
+
+  const publish = async () => {
+    setErr('');
+    setNotice('');
+    if (!mayAuthor) { setErr(t('manageOnly')); return; }
+    const problem = rowsProblem(rows);
+    if (problem) { setErr(t(problem.code)); return; }
+    if (!planned.length) { setErr(t('rowsRequired')); return; }
+    // §8.4 guard 1: publish only what was previewed, and only the configuration
+    // that is on screen.  A stale preview is never treated as approval.
+    if (!preview || preview.fingerprint !== plannedFingerprint(planned)) {
+      setErr(t('previewRequired'));
+      return;
+    }
+    const indices = planned.map((_, i) => i);
+    if (!indices.some((i) => mayPublish(preview.verdicts[i]))) {
+      setErr(t('nothingToPublish'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const state = await attempt(indices, preview.verdicts,
+        newRun(planned, preview.fingerprint));
+      setResults(state);
+      // Partial success is named, never smoothed: what was created, what was
+      // refused and what was never sent.
+      const summary = runSummary(state);
+      if (summary.created) {
+        setNotice(t('sessionsCreatedOn') + ' — ' + String(summary.created));
       }
     } catch (e) {
       setErr(String(e.message || e));
@@ -224,6 +355,59 @@ export default function Scheduling() {
       setSaving(false);
     }
   };
+
+  const retry = async () => {
+    setErr('');
+    setNotice('');
+    if (!mayAuthor) { setErr(t('manageOnly')); return; }
+    if (!results) return;
+    // A retry is addressed by row index, so a changed matrix would address the
+    // wrong rows.  Refusing is the only honest answer; the operator previews
+    // again and gets a fresh record.
+    if (results.fingerprint !== plannedFingerprint(planned)) {
+      setErr(t('configChangedRepreview'));
+      return;
+    }
+    const indices = retryIndices(results);
+    if (!indices.length) { setErr(t('retryNone')); return; }
+    setSaving(true);
+    try {
+      // §8.3 rule 3: a retry previews first, so a row that has since become
+      // valid — a chamber freed, an assignment added — is judged against *now*
+      // rather than against the state that refused it.
+      const verdicts = {};
+      const byDoctor = new Map();
+      indices.forEach((index) => {
+        const key = planned[index].doctor_id;
+        if (!byDoctor.has(key)) byDoctor.set(key, []);
+        byDoctor.get(key).push({ index, job: planned[index] });
+      });
+      for (const [doctorId, entries] of byDoctor.entries()) {
+        const payload = await apiFetch(
+          '/api/v1/branches/' + branchId + '/sessions/preview', {
+            method: 'POST',
+            body: JSON.stringify(previewPayload(
+              doctorId, entries.map((entry) => entry.job))),
+          });
+        verdictsFor(payload, entries, verdicts);
+      }
+      // Only the retryable rows are passed in, and `markResult` refuses to
+      // touch a created one, so a successful session can never be resubmitted.
+      const state = await attempt(indices, verdicts, results);
+      setResults(state);
+      const merged = Object.assign({}, (preview && preview.verdicts) || {}, verdicts);
+      setPreview({ fingerprint: plannedFingerprint(planned), verdicts: merged });
+      const summary = runSummary(state);
+      if (summary.created) {
+        setNotice(t('sessionsCreatedOn') + ' — ' + String(summary.created));
+      }
+    } catch (e) {
+      setErr(String(e.message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
 
   const periodLabel = (pIndex) => t('period') + ' ' + String(pIndex + 1);
 
@@ -381,26 +565,52 @@ export default function Scheduling() {
                       <th scope="col">{t('doctor')}</th>
                       <th scope="col">{t('weekday')}</th>
                       <th scope="col">{t('window')}</th>
+                      <th scope="col">{t('colStatus')}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {planned.map((job, i) => (
-                      <tr key={i}>
-                        <td>{doctorName(job.doctor_id)}</td>
-                        <td>{dayName(job.day_of_week, locale)}</td>
-                        <td>{windowText(job.start_time, job.end_time)}</td>
-                      </tr>
-                    ))}
+                    {planned.map((job, i) => {
+                      const verdict = preview ? preview.verdicts[i] : null;
+                      const result = results ? results.rows[i] : null;
+                      // A finished row shows what happened; until then the row
+                      // shows what the preview says would happen.
+                      const settled = result && result.status !== 'pending';
+                      return (
+                        <tr key={i}>
+                          <td>{doctorName(job.doctor_id)}</td>
+                          <td>{dayName(job.day_of_week, locale)}</td>
+                          <td>{windowText(job.start_time, job.end_time)}</td>
+                          <td>{settled ? statusText(result) : verdictText(verdict)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
 
               <div className="toolbar">
-                <button className="btn" style={{ width: 'auto' }} disabled={saving}
-                  onClick={publish}>
-                  {t('publishSessions')} — {planned.length}
+                <button className="btn-outline" style={{ width: 'auto' }}
+                  disabled={saving || !planned.length} onClick={runPreview}>
+                  {t('previewSessions')} — {planned.length}
                 </button>
+                {' '}
+                <button className="btn" style={{ width: 'auto' }}
+                  disabled={saving || !previewed} onClick={publish}>
+                  {t('publishSessions')} — {previewed ? publishable : planned.length}
+                </button>
+                {retryable.length > 0 && (
+                  <>
+                    {' '}
+                    <button className="btn-outline" style={{ width: 'auto' }}
+                      disabled={saving} onClick={retry}>
+                      {t('retryRefused')} — {retryable.length}
+                    </button>
+                  </>
+                )}
               </div>
+              {planned.length > 0 && !previewed && (
+                <p className="muted">{t('previewRequired')}</p>
+              )}
             </>
           )}
 
@@ -408,18 +618,30 @@ export default function Scheduling() {
             <div>
               <h2 className="section-title">{t('publishResults')}</h2>
               <p role="status">
-                {t('sessionsCreatedOn')}: {results.created.length}
+                {t('sessionsCreatedOn')}: {summary.created}
                 {' · '}
-                {t('sessionsNotAdded')}: {results.refused.length}
+                {t('sessionsNotAdded')}: {summary.refused + summary.failed}
+                {' · '}
+                {t('sessionsSkipped')}: {summary.skipped}
               </p>
-              {results.refused.length > 0 && (
+              {summary.refused + summary.failed + summary.skipped > 0 && (
                 <div role="alert">
-                  {results.refused.map((row, i) => (
-                    <p key={i}>
-                      {doctorName(row.doctor_id)} · {dayName(row.day_of_week, locale)} ·{' '}
-                      {windowText(row.start_time, row.end_time)} — {row.message}
-                    </p>
-                  ))}
+                  {results.rows.map((row, i) => {
+                    if (row.status === 'created' || row.status === 'pending') return null;
+                    // The job is only named when the matrix still matches the run
+                    // that produced this record; otherwise the indices no longer
+                    // address the rows the operator is looking at.
+                    const job = results.fingerprint === plannedFingerprint(planned)
+                      ? planned[i] : null;
+                    return (
+                      <p key={i}>
+                        {job ? doctorName(job.doctor_id) + ' · ' : ''}
+                        {job ? dayName(job.day_of_week, locale) + ' · ' : ''}
+                        {job ? windowText(job.start_time, job.end_time) + ' — ' : ''}
+                        {statusText(row)}
+                      </p>
+                    );
+                  })}
                 </div>
               )}
             </div>

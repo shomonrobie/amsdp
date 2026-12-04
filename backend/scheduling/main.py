@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import func
 
 from common.database import SessionFactory
-from common.models import Schedule, Branch, Doctor, ScheduleBlock
+from common.models import Schedule, Branch, Doctor, DoctorBranch, ScheduleBlock
 from common.auth import (AuthContext, require_any_permission, require_permission,
                          get_current_user, branch_accessible)
 from common.audit import record_audit
@@ -231,6 +231,23 @@ def create_schedule(
             Branch.organization_id == auth.organization_id).first()
         if not branch:
             raise HTTPException(404, "branch not found")
+        # PO condition on the empty-container extension (approved 2026-12-04): the
+        # narrow capability may create a container **only for a doctor assigned to
+        # the authenticated branch**.  The administrative path is unchanged — an
+        # administrator may still prepare a schedule before the assignment exists,
+        # because ``create_session`` refuses the session with 422 until it does —
+        # but the front desk may not use the container route as a way to reach a
+        # doctor it cannot schedule.  Same message and status as the session path,
+        # so the two answers to one fact cannot drift apart.
+        if not auth.has_capability("schedule.manage"):
+            assigned = session.query(DoctorBranch).filter(
+                DoctorBranch.doctor_id == data.doctor_id,
+                DoctorBranch.branch_id == data.branch_id,
+                DoctorBranch.status == "active").first()
+            if assigned is None:
+                raise HTTPException(
+                    422, "doctor is not assigned to this branch; assign the "
+                         "branch first")
         # F-12: an inactive doctor must not become schedulable.  The employment
         # state is the gate; registration state is a separate question and is
         # left to the doctor service.

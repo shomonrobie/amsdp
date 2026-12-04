@@ -6911,3 +6911,63 @@ or deleted; no owner-controlled document was modified; no migration-manifest ent
 documents) follows as one documentation commit; as the register says elsewhere, a document cannot cite the
 commit that contains it.
 
+
+## 88. Scheduling P2: a read-only server-side preview, per-row publication results, retry of refused rows only, D-6 and the container condition (not deployed, no protected database written, one migration still owed)
+
+**Task.** P2 of `docs/plan/AMSDP_Enhanced_Multi_Dimensional_Doctor_Scheduling_Proposal_V1.0.md` §10, authorised
+by the Product Owner's decision document of 2026-12-04 and by the P2 instruction of the same date: the
+read-only preview route, per-row publish results with retry, **D-6** (a request-supplied `effective_from` may
+not be in the past), the PO's condition on the empty-container extension, and the **A-TD-2** module that proves
+the front desk's create path from the API.
+
+**What shipped.** Backend: `POST /api/v1/branches/{branch_id}/sessions/preview` with a closed verdict
+vocabulary (`ok` / `duplicate` / `doctor_overlap` / `chamber_overlap` / `branch_not_assigned` / `past_date` /
+`invalid`) that answers the status publish will give, writes nothing and takes no row lock; `_effective_from`
+(D-6) wired into `create_session` **and** `update_session`; `_conflict_message` extracted so create and preview
+return byte-identical 409 sentences; `create_schedule`'s narrow path now requires an **active doctor↔branch
+assignment**. Frontend: `previewGroups`/`previewPayload`/`plannedFingerprint`/`verdictsFor`/`mayPublish`/
+`newRun`/`markResult`/`retryIndices`/`runSummary` in `lib/facility.js`, the preview→publish→retry flow and a
+per-row status column in `pages/scheduling.js`, 22 bilingual keys. No bulk endpoint (D-2), `/schedules`
+untouched (D-7), no schema change, no migration, no deployment, nothing written to `amsdp` (D-8).
+
+**Evidence, with the numbers.**
+
+| Check | Result |
+|---|---|
+| `python -m pytest tests/test_scheduling_front_desk.py -q` (new, disposable SQLite) | **31 passed in 1.92s** — 31 tests: the capability, the container boundary, the 404 non-disclosure, D-6, and the preview |
+| Regression set, six SQLite-backed modules | **135 passed in 8.52s** |
+| `python -m pytest tests/test_security.py -q` on `amsdp_test`, `-Verify`-proven target | **25 passed in 51.91s** |
+| `python -m pytest tests/test_doctor_scope_isolation.py -q` / `tests/test_schedule_change_requests.py -q` | **38 passed** / **22 passed** |
+| `test_facility_doctor.py` / `scheduling/tests/test_scheduling.py` on `amsdp_test` | **UNEXECUTED** — 40 and 54 errors, all `relation "schedule_change_requests" does not exist` (A-TD-1 finding, A-TD-5) |
+| `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs` | **891 tests · 889 pass · 0 fail · 2 pre-existing skips**; `scheduling-builder.test.mjs` **20 passed**, 7 of them new |
+| `npx --no-install next build` | **exit 0**; `ƒ /scheduling 3.87 kB / 129 kB` first load (P1: 2.89 kB / 126 kB) |
+| Negative controls (throw-away pytest plugin, deleted, never committed) | `_effective_from` neutralised → **5 failed**; overlap/leave helpers neutralised → **13 failed**; container assignment check neutralised → **2 failed**. The tests bite |
+
+**Two findings this window produced.** (1) **`amsdp_test` is one Alembic revision behind head** —
+`c9a2f4b8d1e7` against `d1a4c7e92b38 (head)` — so `schedule_change_requests` is absent and `purge_org` errors at
+setup. The run stopped exactly where the test-database strategy requires it to stop; no migration was run and no
+row was removed (`purge_org` rolls back on exception). Carried as **A-TD-5**. (2) **The MP-18 audit guard caught
+the new route** — `sessions.py::preview_sessions writes with no audit` — and it was right to: it treats every
+POST as a writer. Rather than exempt it, `tests/test_schedule_audit_coverage.py` gained
+`READ_ONLY_POST_ROUTES` plus two tests that make the allowlist earn its place (the named route is scanned with
+every same-module helper it reaches; a stale entry also fails). Pointing it at `create_session` fails with
+`create_session → .add(), .commit(), .flush(), sync_slot_templates → .add()` — the transitive walk caught a
+write one call deeper, which a comment exemption would have missed.
+
+**What is not claimed.** The two PostgreSQL-backed A-TD-1 modules are **UNEXECUTED**, not passing. The
+database-level duplicate guarantee and concurrent publish are **unrun** — SQLite cannot exercise PostgreSQL
+partial unique indexes or `SELECT … FOR UPDATE`, so the survey-level pre-check is tested and the row lock is
+not. The preview's advisory (not authoritative) status is a design decision, not a proof of race-freedom. No
+migration, seed, reset, drop or deployment was performed; nothing was ACCEPTED. **Open items for the owner:**
+**A-TD-5** (authorise `d1a4c7e92b38` on `amsdp_test` only) and **O-P2-1** (should D-6 also cover
+`POST /api/v1/schedules`?).
+
+**Documents.** `implementation/AMSDP_Scheduling_P2_Preview_Results_and_Retry_Implementation_Report_V1.0.md`
+(**new**), `testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` (**corrected in place** — the A-TD-3 run
+record), Docs Index **Revision 133** (registration), this section. No file was moved, renamed or deleted; no
+owner-controlled document was modified; no migration-manifest entry is required.
+
+**Publication.** One commit under `.clinerules` §14 — eight code and test files, the new module, both
+documents and this section — pushed to `origin/hackathon-mvp`, with the SHA recorded in the follow-up
+documentation commit for the reason Revision 122 gives: a document cannot cite the commit that contains it.
+

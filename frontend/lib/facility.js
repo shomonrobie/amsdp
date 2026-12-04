@@ -315,6 +315,162 @@ export function rowsProblem(rows) {
   return null;
 }
 
+/* ------------------------------------------------------------------------- */
+/* AMSDP-SCHED-MULTI-DIM-01 / P2 — preview and the per-row publication record */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * The planned jobs grouped per doctor — the shape the preview endpoint takes.
+ *
+ * The preview is keyed on one doctor at a branch (the whole verdict is about
+ * that doctor), so a matrix naming several doctors becomes one request per
+ * doctor.  Each entry keeps its **global** index in `planned`, because that is
+ * what the results table and the retry set are addressed by; the server's
+ * per-row `index` is local to its own batch and is never used as an identity.
+ */
+export function previewGroups(planned) {
+  const groups = new Map();
+  (planned || []).forEach((job, index) => {
+    const key = (job && job.doctor_id) || '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ index, job });
+  });
+  return [...groups.entries()].map(([doctor_id, entries]) => ({ doctor_id, entries }));
+}
+
+/**
+ * The POST body for one doctor's preview.
+ *
+ * Deliberately not `builderSessions` output: the preview takes exactly the
+ * session fields, and sending `row_index`/`doctor_id` per row would be a second
+ * shape of the same request that the server would then have to ignore.
+ */
+export function previewPayload(doctorId, jobs) {
+  return {
+    doctor_id: doctorId || '',
+    sessions: (jobs || []).map((job) => ({
+      day_of_week: Number(job.day_of_week),
+      start_time: job.start_time,
+      end_time: job.end_time,
+      room_id: job.room_id || null,
+      slot_duration_minutes: Number(job.slot_duration_minutes) || 15,
+      max_patients: Number(job.max_patients) || 1,
+    })),
+  };
+}
+
+/**
+ * A stable fingerprint of the planned set, used to refuse a stale publish.
+ *
+ * Publish is only allowed for the configuration that was previewed (§8.4 guard
+ * 1).  The fingerprint is the *plan*, not the form: editing a row in a way that
+ * changes no request (a chamber the operator then un-picks) must not force a new
+ * preview, and changing any of these eight values must.
+ */
+export function plannedFingerprint(planned) {
+  return JSON.stringify((planned || []).map((job) => [
+    job.doctor_id || '', job.branch_id || '', Number(job.day_of_week),
+    job.start_time, job.end_time, job.room_id || '',
+    Number(job.slot_duration_minutes) || 15, Number(job.max_patients) || 1,
+  ]));
+}
+
+/** A verdict for a row the server did not answer for — never publishable. */
+export const UNPREVIEWED_VERDICT = Object.freeze({
+  verdict: 'unpreviewed',
+  status_code: 0,
+  reason: '',
+  publishable: false,
+  warning: false,
+});
+
+/**
+ * Fold one preview response into the page's verdict map, keyed by global index.
+ *
+ * A row the server did not answer for is recorded as `unpreviewed` and is **not**
+ * publishable: the fail-closed direction is the only safe one when the two lists
+ * disagree, and it can then only cost a request, never a bad write.
+ */
+export function verdictsFor(payload, entries, into = {}) {
+  const verdicts = (payload && payload.verdicts) || [];
+  (entries || []).forEach((entry, position) => {
+    const verdict = verdicts[position];
+    into[entry.index] = verdict
+      ? Object.assign({}, verdict, { index: entry.index })
+      : Object.assign({}, UNPREVIEWED_VERDICT, { index: entry.index });
+  });
+  return into;
+}
+
+/**
+ * May this verdict be published?
+ *
+ * The server decides — `publishable` is its own statement about what publish will
+ * do — and anything else, including a code this client has never seen, is a no.
+ * Re-deriving the rule here from a list of codes would be a second authority that
+ * could drift from the first.
+ */
+export function mayPublish(verdict) {
+  return Boolean(verdict && verdict.publishable === true);
+}
+
+/** A fresh per-row record for one publish (or retry) pass. */
+export function newRun(planned, fingerprint) {
+  return {
+    fingerprint: fingerprint || plannedFingerprint(planned),
+    rows: (planned || []).map((job, index) => ({
+      index,
+      status: 'pending',
+      status_code: 0,
+      message: '',
+    })),
+  };
+}
+
+/** The statuses a retry may resubmit — never `created`, never `pending`. */
+export const RETRYABLE_STATUSES = Object.freeze(['refused', 'failed', 'skipped']);
+
+/**
+ * Record one row's outcome.
+ *
+ * A `created` row is **final**: it is never demoted, never marked refused and
+ * never resubmitted, because the session it names is a real, individually audited
+ * row that a person watched succeed (§8.3 rule 1).  That is enforced here rather
+ * than at each call site, so no later edit can reintroduce a double submit.
+ */
+export function markResult(run, index, status, statusCode = 0, message = '') {
+  if (!run) return run;
+  const rows = run.rows.map((row) => {
+    if (row.index !== index) return row;
+    if (row.status === 'created') return row;
+    return Object.assign({}, row, {
+      status,
+      status_code: statusCode,
+      message: String(message || ''),
+    });
+  });
+  return Object.assign({}, run, { rows });
+}
+
+/** The row indices a retry may resubmit, in plan order. */
+export function retryIndices(run) {
+  return ((run && run.rows) || [])
+    .filter((row) => RETRYABLE_STATUSES.includes(row.status))
+    .map((row) => row.index);
+}
+
+/** The counts behind the summary line: created / refused / failed / skipped. */
+export function runSummary(run) {
+  const rows = (run && run.rows) || [];
+  const out = { total: rows.length, pending: 0, created: 0, refused: 0,
+    failed: 0, skipped: 0 };
+  rows.forEach((row) => {
+    if (out[row.status] === undefined) return;
+    out[row.status] += 1;
+  });
+  return out;
+}
+
 /** "৩য় তলা · কার্ডিওলজি · রুম ৩০২" for any payload carrying chamber names. */
 export function chamberText(row) {
   if (!row) return '';

@@ -7002,3 +7002,52 @@ was found by reading the register rather than by assuming.
 **Publication.** One documentation correction commit under `.clinerules` §14, pushed to `origin/hackathon-mvp`
 after `b85f730`. As Revision 122 explains, a commit cannot cite its own SHA; `git log` is the record.
 
+
+### Revision 133 — 2026-12-04 (scheduling P2: a read-only server-side preview, per-row publication results, retry of refused rows only, D-6 and the container condition; and the first A-TD-1 run, which found `amsdp_test` one revision behind head)
+
+**One new document; one existing document corrected in place; nothing moved.** No file was renamed,
+moved or deleted, and no owner-controlled document was touched (`.clinerules` §11). `docs/` on disk
+measured **255** markdown files after this revision (`Get-ChildItem docs -Recurse -Filter *.md`, the
+mechanical count Revisions 130–132 used: 254 → 255).
+
+| Document | Size | What it is, and when to read it |
+|---|---|---|
+| `docs/implementation/AMSDP_Scheduling_P2_Preview_Results_and_Retry_Implementation_Report_V1.0.md` | 25,888 B / 412 lines | The P2 phase report: `POST /api/v1/branches/{branch_id}/sessions/preview` and its closed verdict vocabulary, the per-row publish/retry model and its pure helpers, the **D-6** past-`effective_from` guard, the PO's condition on the empty-container path, the 31-test front-desk module, the strengthened MP-18 audit guard, every number that actually ran, what did **not** run, six open items and the compliance section. *Read before touching the preview route, the `/scheduling` publish loop, `_effective_from`, or `test_schedule_audit_coverage.py`'s allowlist.* |
+| `docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` | 18,612 B / 273 lines | **Corrected in place** — a *Run record* added under **A-TD-3**: the first approved A-TD-1 run stopped exactly as the document required, on a revision read that disagreed with the chain head |
+
+**What P2 shipped, and what it deliberately did not.** The preview answers the HTTP verdict publish will
+give, one row at a time, **without writing and without taking a row lock** — it is advisory, publish is
+authoritative. Publishing reports a per-row result, and a retry submits only the rows that were refused,
+re-previewed first; a `created` row is final by construction (`markResult` refuses to touch it). **D-6** is
+now enforced on `POST …/sessions` and `PATCH /api/v1/sessions/{id}`, and the front desk's empty-container
+path requires an active doctor↔branch assignment. No bulk endpoint (D-2), `/schedules` untouched (D-7),
+no schema change, no migration, no deployment, nothing written to `amsdp` (D-8).
+
+**The finding this window produced: `amsdp_test` is one Alembic revision behind head.** `-Verify` printed
+`connected database = amsdp_test; alembic revision = c9a2f4b8d1e7` against `alembic heads` =
+`d1a4c7e92b38 (head)`, so `schedule_change_requests` is absent and `purge_org` errors at setup. Three of the
+five A-TD-1 modules ran green (`test_security.py` 25, `test_doctor_scope_isolation.py` 38,
+`test_schedule_change_requests.py` 22); the two PostgreSQL-backed ones — `test_facility_doctor.py` (40 errors)
+and `scheduling/tests/test_scheduling.py` (54 errors) — are **unexecuted**, every error being that one missing
+relation. No migration was run and no row was removed. The gap is **A-TD-5**, a request for approval to apply
+`d1a4c7e92b38` to `amsdp_test` **only**.
+
+**A guard caught the new route, and the guard was strengthened rather than exempted.** The MP-18 source guard
+in `tests/test_schedule_audit_coverage.py` treats every POST as a writer, so the preview failed it — rightly.
+Instead of a comment exemption, the module gained `READ_ONLY_POST_ROUTES` plus two tests that make the
+allowlist earn its place: the named route is scanned **with every same-module helper it reaches**, and an entry
+naming a route that no longer exists also fails. Pointing it at `create_session` fails with
+`create_session → .add(), .commit(), .flush(), sync_slot_templates → .add()`.
+
+**Evidence ceiling, stated plainly.** New front-desk module: **31 passed** (disposable SQLite, no protected
+database opened). Regression set, six modules: **135 passed**. Frontend, whole suite: **891 tests · 889 pass ·
+0 fail · 2 pre-existing skips**. All three guards were also **neutralised in a throw-away plugin** and the
+module re-run to prove the tests bite (5, 13 and 2 failures respectively). PostgreSQL-level duplicate
+protection and concurrent publish remain **unrun, never passing** — SQLite cannot exercise partial unique
+indexes or `SELECT … FOR UPDATE`. Nothing here is **VERIFIED** live and nothing is **ACCEPTED**; the Product
+Owner alone grants that.
+
+**Publication.** One commit under `.clinerules` §14 carries the seven code files, the one new test module,
+both documents and this revision. As Revision 122 and 131 explain, a commit cannot cite its own SHA;
+`git log` and `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §88 are the record.
+

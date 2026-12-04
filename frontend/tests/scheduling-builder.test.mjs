@@ -19,8 +19,10 @@
  *      `role="alert"`).
  *
  * What this file does not prove: that the service accepts or refuses any of it.
- * That needs PostgreSQL, which this workstation has no approved test database
- * for (`.clinerules` §13.5), so the backend half is reported as **unexecuted**.
+ * The service half is proved through the API in
+ * `backend/tests/test_scheduling_front_desk.py` — a disposable SQLite file built
+ * from the product's own metadata, so no protected database is touched — and the
+ * arithmetic here is what feeds it.
  *
  * Run: cd frontend && npm test
  */
@@ -35,6 +37,9 @@ import { hasPermission } from '../lib/auth.js';
 import {
   periodsProblem, rowSessions, builderSessions, rowsProblem, normalisePeriods,
   BUILDER_ROW_LIMIT,
+  previewGroups, previewPayload, plannedFingerprint, verdictsFor, mayPublish,
+  newRun, markResult, retryIndices, runSummary, UNPREVIEWED_VERDICT,
+  RETRYABLE_STATUSES,
 } from '../lib/facility.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -143,6 +148,116 @@ test('a bad period list is reported against the row that holds it', () => {
 });
 
 /* ------------------------------------------------------------------------- */
+/* P2 — the preview batch, the per-row record and the retry set               */
+/* ------------------------------------------------------------------------- */
+
+const job = (over = {}) => ({
+  row_index: 0, doctor_id: 'doc-1', branch_id: 'br-1', day_of_week: 0,
+  start_time: '09:00', end_time: '13:00', room_id: null,
+  slot_duration_minutes: 15, max_patients: 1, ...over,
+});
+
+test('the preview is one request per doctor, keeping each row global index', () => {
+  const groups = previewGroups([
+    job({ doctor_id: 'doc-1' }),
+    job({ doctor_id: 'doc-2' }),
+    job({ doctor_id: 'doc-1', day_of_week: 2 }),
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].doctor_id, 'doc-1');
+  // The index addresses the plan, not the doctor batch: the server restarts its
+  // own per-row index at 0 for every request it answers.
+  assert.deepEqual(groups[0].entries.map((e) => e.index), [0, 2]);
+  assert.deepEqual(groups[1].entries.map((e) => e.index), [1]);
+  assert.deepEqual(previewGroups(null), []);
+});
+
+test('the preview body carries the session fields and nothing else', () => {
+  const body = previewPayload('doc-1', [job({ room_id: '' })]);
+  assert.equal(body.doctor_id, 'doc-1');
+  assert.deepEqual(body.sessions, [{
+    day_of_week: 0, start_time: '09:00', end_time: '13:00', room_id: null,
+    slot_duration_minutes: 15, max_patients: 1,
+  }]);
+  assert.equal('row_index' in body.sessions[0], false);
+});
+
+test('the fingerprint follows the plan, not the form', () => {
+  const base = [job(), job({ day_of_week: 1 })];
+  assert.equal(plannedFingerprint(base),
+    plannedFingerprint(base.map((one) => ({ ...one }))));
+  assert.notEqual(plannedFingerprint(base),
+    plannedFingerprint([job(), job({ day_of_week: 2 })]));
+  assert.notEqual(plannedFingerprint(base),
+    plannedFingerprint([job({ room_id: 'room-1' }), base[1]]));
+  assert.notEqual(plannedFingerprint(base),
+    plannedFingerprint([job({ max_patients: 4 }), base[1]]));
+  assert.notEqual(plannedFingerprint(base), plannedFingerprint([base[0]]));
+});
+
+test('a row the server did not answer for is never publishable', () => {
+  const verdicts = verdictsFor({ verdicts: [{ verdict: 'ok', publishable: true }] },
+    [{ index: 3, job: job() }, { index: 7, job: job() }]);
+  assert.equal(verdicts[3].verdict, 'ok');
+  assert.equal(verdicts[3].index, 3);
+  assert.equal(verdicts[7].verdict, 'unpreviewed');
+  assert.equal(verdicts[7].publishable, false);
+  assert.equal(mayPublish(verdicts[7]), false);
+  assert.equal(verdictsFor(null, [{ index: 1, job: job() }])[1].verdict, 'unpreviewed');
+});
+
+test('only the server own flag makes a row publishable', () => {
+  assert.equal(mayPublish({ verdict: 'ok', publishable: true }), true);
+  assert.equal(mayPublish({ verdict: 'covered_by_leave', publishable: true }), true);
+  for (const verdict of [
+    { verdict: 'ok' },                          // no flag at all
+    { verdict: 'ok', publishable: 'true' },     // truthy, not true
+    { verdict: 'ok', publishable: 1 },
+    { verdict: 'something_new', publishable: false },
+    UNPREVIEWED_VERDICT,
+    null,
+    undefined,
+  ]) {
+    assert.equal(mayPublish(verdict), false);
+  }
+});
+
+test('a created row is final: it is never resubmitted or demoted', () => {
+  const run = newRun([job(), job({ day_of_week: 1 }), job({ day_of_week: 2 })]);
+  assert.deepEqual(run.rows.map((row) => row.status), ['pending', 'pending', 'pending']);
+  let state = markResult(run, 0, 'created', 201, '');
+  state = markResult(state, 1, 'refused', 409, 'this doctor already holds 10:00-11:00 on Tuesday');
+  state = markResult(state, 2, 'skipped', 409, 'this session already exists');
+  assert.equal(state.rows[0].status, 'created');
+  assert.ok(state.rows[1].message.includes('already holds'));
+  // Re-marking a created row — a retry that walked the whole list — changes
+  // nothing at all, which is what stops a double submit.
+  state = markResult(state, 0, 'refused', 409, 'should not happen');
+  assert.equal(state.rows[0].status, 'created');
+  assert.equal(state.rows[0].message, '');
+  // Only the unresolved rows may be resubmitted.
+  assert.deepEqual(retryIndices(state), [1, 2]);
+  assert.deepEqual(RETRYABLE_STATUSES, ['refused', 'failed', 'skipped']);
+  assert.deepEqual(retryIndices(null), []);
+  assert.deepEqual(runSummary(state),
+    { total: 3, pending: 0, created: 1, refused: 1, failed: 0, skipped: 1 });
+  assert.deepEqual(runSummary(null),
+    { total: 0, pending: 0, created: 0, refused: 0, failed: 0, skipped: 0 });
+});
+
+test('the page refuses a stale publish and a retry on a changed matrix', () => {
+  // §8.4 guard 1 and §8.3 rule 3 are page behaviour, so they are asserted on the
+  // page source: a preview fingerprint is compared before either act.
+  assert.match(PAGE, /preview\.fingerprint !== plannedFingerprint\(planned\)/);
+  assert.match(PAGE, /results\.fingerprint !== plannedFingerprint\(planned\)/);
+  assert.match(PAGE, /retryIndices\(results\)/);
+  assert.match(PAGE, /newRun\(planned, preview\.fingerprint\)/);
+  // The publish button is disabled until the preview matches the plan.
+  assert.match(PAGE, /disabled=\{saving \|\| !previewed\}/);
+});
+
+
+/* ------------------------------------------------------------------------- */
 /* The page's contract — what it may send, and what it must keep             */
 /* ------------------------------------------------------------------------- */
 
@@ -151,12 +266,18 @@ test('the page posts the single-session endpoint, never a bulk write', () => {
   // page's, and every session keeps the endpoint's own guards and audit event.
   assert.doesNotMatch(PAGE, /apiFetch\(\s*'[^']*bulk/i,
     'a request to a bulk write path must not reappear');
-  assert.match(PAGE, /\/api\/v1\/schedules\/' \+ schedules\[key\]\.id \+ '\/sessions'/);
+  assert.match(PAGE, /\/api\/v1\/schedules\/' \+ schedule\.id \+ '\/sessions'/);
   assert.match(PAGE, /method: 'POST'/);
   // The request set comes from the tested helper, not from a second expansion.
   assert.match(PAGE, /builderSessions\(/);
   assert.match(PAGE, /rowsProblem\(/);
   assert.doesNotMatch(PAGE, /sessionBodies\(/, 'the single-window helper is not the matrix');
+  // P2 adds exactly one other call, and it is a read: the preview is keyed on
+  // the branch and never on a schedule the page would have to create first.
+  assert.match(PAGE, /\/api\/v1\/branches\/' \+ branchId \+ '\/sessions\/preview'/);
+  assert.match(PAGE, /previewPayload\(/);
+  assert.doesNotMatch(PAGE, /preview[^\n]*slot_templates/,
+    'the preview must not carry a container body');
 });
 
 test('both capabilities open the page, and only they do', () => {

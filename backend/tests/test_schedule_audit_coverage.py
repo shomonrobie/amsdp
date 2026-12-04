@@ -35,6 +35,19 @@ SCHEDULING = Path(__file__).resolve().parents[1] / "scheduling"
 WRITE_METHODS = ("post", "put", "patch", "delete")
 #: Calls that satisfy "this route audits".
 AUDIT_CALLS = ("record_audit", "audit_template_projection")
+#: POST routes that are **read-only by design** (P2's preview: POST only because
+#: it carries a session matrix in the body).  An allowlist entry is not an
+#: exemption from proof — ``test_an_allowlisted_read_only_route_really_is_read_only``
+#: rejects any route named here that mutates, so the list cannot be used to hide a
+#: silent writer.
+READ_ONLY_POST_ROUTES = {
+    "preview_sessions": "POST for its body, not its effect: it judges and returns",
+}
+#: Calls that mutate state.  Matched on the attribute name, so ``session.add`` and
+#: ``query(...).delete()`` are both caught wherever they appear.
+MUTATING_CALLS = ("add", "add_all", "delete", "commit", "flush", "merge",
+                  "bulk_save_objects", "execute", "record_audit",
+                  "audit_template_projection", "sync_slot_templates")
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +259,47 @@ def _calls(function):
             yield node.func.id, node
 
 
+def _mutating_calls(functions):
+    """Every ``attr.NAME(...)`` in *functions* whose NAME mutates state.
+
+    Matched on the attribute name (``session.add``, ``query(...).delete()``,
+    ``record_audit`` …) so no import style can hide one, and applied
+    **transitively** over the module's own helpers: a read-only route that
+    delegates its write to a private helper is still a writer, and the static
+    guard would otherwise be defeated by moving one line.
+    """
+    found = []
+    for function in functions:
+        for node in ast.walk(function):
+            if (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in MUTATING_CALLS):
+                found.append(f"{function.name} → .{node.func.attr}()")
+    return found
+
+
+def _module_functions(path: Path):
+    """``name → function node`` for the module-level functions in *path*."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {node.name: node for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def _closure(function, functions):
+    """*function* plus every same-module helper it calls, transitively."""
+    seen, queue = [], [function]
+    while queue:
+        current = queue.pop()
+        if current.name in [f.name for f in seen]:
+            continue
+        seen.append(current)
+        for name, _call in _calls(current):
+            helper = functions.get(name)
+            if helper is not None:
+                queue.append(helper)
+    return seen
+
+
 def _scheduling_sources():
     sources = sorted(SCHEDULING.glob("*.py"))
     assert sources, "the scheduling package must be where this test looks"
@@ -257,6 +311,8 @@ def test_every_write_route_in_the_scheduling_service_audits_with_after():
     for path in _scheduling_sources():
         for function in _write_route_functions(path):
             checked.append(f"{path.name}::{function.name}")
+            if function.name in READ_ONLY_POST_ROUTES:
+                continue
             audits = [call for name, call in _calls(function)
                       if name in AUDIT_CALLS]
             if not audits:
@@ -272,6 +328,40 @@ def test_every_write_route_in_the_scheduling_service_audits_with_after():
                     f"{path.name}::{function.name} audits without an 'after'")
     assert checked, "no write routes found — the guard would be vacuous"
     assert not missing, "silent schedule mutations: " + "; ".join(missing)
+
+
+def test_an_allowlisted_read_only_route_really_is_read_only():
+    """The audit guard's only escape hatch has to be earned, not declared.
+
+    ``READ_ONLY_POST_ROUTES`` exists for P2's preview, which is a POST because it
+    carries a session matrix, not because it changes anything.  A route named
+    there is scanned **together with every same-module helper it reaches**, so a
+    write cannot be hidden one call deeper, and the behavioural counterpart
+    (``test_scheduling_front_desk.TestPreview::test_the_preview_writes_nothing``)
+    reads the rows back to prove it.
+    """
+    assert READ_ONLY_POST_ROUTES, "an empty allowlist means the guard is unused"
+    offenders = []
+    for path in _scheduling_sources():
+        functions = _module_functions(path)
+        for name in READ_ONLY_POST_ROUTES:
+            route = functions.get(name)
+            if route is None:
+                continue
+            mutating = _mutating_calls(_closure(route, functions))
+            if mutating:
+                offenders.append(f"{path.name}::{name} mutates: "
+                                 + ", ".join(sorted(set(mutating))))
+    assert not offenders, "allowlisted as read-only, but writes: " + "; ".join(offenders)
+
+
+def test_the_allowlist_names_a_route_that_exists():
+    """A stale allowlist entry would silently exempt a future route of that name."""
+    names = {function.name for path in _scheduling_sources()
+             for function in _write_route_functions(path)}
+    assert set(READ_ONLY_POST_ROUTES) <= names, (
+        "READ_ONLY_POST_ROUTES names a route that no longer exists: "
+        + str(sorted(set(READ_ONLY_POST_ROUTES) - names)))
 
 
 def test_the_projection_helper_is_the_only_caller_of_sync_slot_templates():
