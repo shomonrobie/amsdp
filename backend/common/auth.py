@@ -453,6 +453,38 @@ def require_permission(resource: str):
     return _dependency
 
 
+def require_any_permission(*resources: str):
+    """Dependency factory: raise 403 unless the caller holds **at least one**.
+
+    A route that two different capabilities legitimately open needs to say so in
+    one place, rather than nesting routers or re-implementing the check in the
+    handler.  The first user is the clinic-session write path
+    (AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1): ``schedule.manage`` holds it
+    by role for the administrative roles, and the front desk holds the narrow
+    ``schedule.session.create`` instead.
+
+    *Any* of the named capabilities is enough — this is a deliberate widening of
+    the **route's** entrance, not of any role: which roles hold which capability
+    is still decided solely by :mod:`common.permissions`, and the handler's
+    branch, tenant and doctor-scope checks are unchanged.
+
+    Usage::
+
+        auth: AuthContext = Depends(
+            require_any_permission("schedule.manage", "schedule.session.create"))
+    """
+    from .permissions import check_granted
+
+    def _dependency(auth: AuthContext = Depends(get_current_user)) -> AuthContext:
+        granted = [row["capability"] for row in auth.capability_grants]
+        if not any(check_granted(resource, auth.role, granted)
+                   for resource in resources):
+            raise HTTPException(403, "insufficient permissions")
+        return auth
+
+    return _dependency
+
+
 def _organization_of_branch(branch_id: str) -> Optional[str]:
     """Owning organization of *branch_id*, or ``None`` when it cannot be read.
 

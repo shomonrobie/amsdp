@@ -92,9 +92,15 @@ ROLE_EXPECTATIONS = {
     "receptionist": (
         ("patient.create", "patient.read", "patient.search", "appointment.create",
          "appointment.modify", "appointment.check_in", "queue.checkin",
-         "queue.manage", "facility.read", "symptom.read"),
+         "queue.manage", "facility.read", "symptom.read",
+         # AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1 (2026-12-04): the front
+         # desk publishes a doctor's clinic sessions for its **own** branch.  The
+         # capability is deliberately narrow — asserted below, in the same
+         # parametrised test, that it does not bring `schedule.manage` with it.
+         "schedule.session.create"),
         ("patient.update", "staff.read", "audit.read", "schedule.read",
-         "doctor.manage", "queue.consult", "platform.admin"),
+         "schedule.manage", "schedule.approve", "doctor.manage", "queue.consult",
+         "platform.admin"),
     ),
     "doctor": (
         ("patient.read", "patient.search", "schedule.read", "appointment.read",

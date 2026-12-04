@@ -23,6 +23,12 @@ const NAV = [
   { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors' },
   { href: '/staff', perms: ['staff.manage'], key: 'staff' },
   { href: '/schedules', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'schedules' },
+  // AMSDP-SCHED-MULTI-DIM-01 — the *authoring* workspace, beside the occupancy
+  // view rather than inside it (owner decision D-7).  Entry follows the two
+  // capabilities the page's requests need: `schedule.manage` for the
+  // administrative roles and the narrow `schedule.session.create` for the front
+  // desk (D-1).  A hidden entry is still not a boundary — the API decides.
+  { href: '/scheduling', perms: ['schedule.manage', 'schedule.session.create'], key: 'scheduling' },
   // MP-16 / W4.2 — a schedule's blocked periods. Readable by anyone who can read
   // the schedule; creating and cancelling need `schedule.manage`, which the screen
   // states and the API enforces.

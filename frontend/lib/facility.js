@@ -172,6 +172,149 @@ export function sessionBodies(window, days) {
     .map((day) => ({ ...window, day_of_week: day }));
 }
 
+/* ------------------------------------------------------------------------- */
+/* AMSDP-SCHED-MULTI-DIM-01 — a configuration row declares several periods   */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * A row's periods, normalised to `{start_time, end_time}` string pairs.
+ *
+ * The row editor starts with one period and lets the operator add more, so the
+ * shape it holds is whatever the inputs produced.  Every reader below goes
+ * through this function, which is what keeps a half-typed period from reaching
+ * the cross product as `undefined`.
+ */
+export function normalisePeriods(periods) {
+  return (periods || []).map((p) => ({
+    start_time: String((p && p.start_time) || '').trim(),
+    end_time: String((p && p.end_time) || '').trim(),
+  }));
+}
+
+/**
+ * What is wrong with a row's period list — `''` when nothing is.
+ *
+ * A closed vocabulary (`'empty' | 'incomplete' | 'inverted' | 'overlap'`) rather
+ * than a message: the page maps the code to its own bilingual string, so this
+ * module stays free of both languages, exactly as `windowConflicts` does.
+ *
+ * Touching periods (09:00–12:00 then 12:00–15:00) are accepted — the service's
+ * overlap rule is half-open, and two windows that meet at a boundary do not
+ * clash.  Only a real intersection is `'overlap'`, because the row would ask the
+ * service for two sessions it is guaranteed to refuse.
+ */
+export function periodsProblem(periods) {
+  const rows = normalisePeriods(periods);
+  if (!rows.length) return 'empty';
+  const windows = [];
+  for (const row of rows) {
+    const start = minutesOf(row.start_time);
+    const end = minutesOf(row.end_time);
+    if (start === null || end === null) return 'incomplete';
+    if (end <= start) return 'inverted';
+    windows.push([start, end]);
+  }
+  const sorted = windows.slice().sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i][0] < sorted[i - 1][1]) return 'overlap';
+  }
+  return '';
+}
+
+/**
+ * One entry per session a row would create: the cross product of its chosen
+ * weekdays and its periods, ordered by weekday then start.
+ *
+ * The order is fixed rather than click-ordered because it is the order the
+ * requests go out in and the order a partial-failure report is read in; two
+ * operators making the same selection must not see two different sequences.
+ */
+export function rowSessions(row) {
+  if (!row) return [];
+  const days = (row.days_of_week || []).map(Number)
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort((a, b) => a - b);
+  const periods = normalisePeriods(row.periods);
+  const out = [];
+  for (const day of days) {
+    for (const period of periods) {
+      out.push({
+        day_of_week: day,
+        start_time: period.start_time,
+        end_time: period.end_time,
+      });
+    }
+  }
+  return out.sort((a, b) => (a.day_of_week - b.day_of_week)
+    || ((minutesOf(a.start_time) || 0) - (minutesOf(b.start_time) || 0)));
+}
+
+/** A ceiling on rows in one publish, so the act's size stays visible (R1). */
+export const BUILDER_ROW_LIMIT = 50;
+
+/**
+ * The complete request set for a matrix of configuration rows.
+ *
+ * One body per (row, weekday, period) — the same shape the single-session
+ * endpoint already accepts, carrying `row_index` so a refusal can be reported
+ * against the row that caused it.  There is deliberately **no** bulk payload
+ * here: the owner rejected a bulk write endpoint (D-2), so the page posts these
+ * one at a time through `POST /api/v1/schedules/{id}/sessions`.
+ */
+export function builderSessions(rows) {
+  const out = [];
+  (rows || []).forEach((row, index) => {
+    for (const session of rowSessions(row)) {
+      out.push({
+        row_index: index,
+        doctor_id: (row && row.doctor_id) || '',
+        branch_id: (row && row.branch_id) || '',
+        day_of_week: session.day_of_week,
+        start_time: session.start_time,
+        end_time: session.end_time,
+        room_id: (row && row.room_id) || null,
+        slot_duration_minutes: Number(row && row.slot_duration_minutes) || 15,
+        max_patients: Number(row && row.max_patients) || 1,
+      });
+    }
+  });
+  return out;
+}
+
+/**
+ * The first thing that stops the whole matrix being published, or `null`.
+ *
+ * Returns `{ row_index, code }` with the same closed vocabulary style as
+ * `periodsProblem`.  The page refuses in this order — an empty matrix, then a
+ * row without a doctor, then a row without a day, then a row whose periods do
+ * not make sense — so the operator is told the first thing to fix rather than a
+ * list they have to triage.  The server still decides; this only saves the round
+ * trip, and every field it checks is re-validated there.
+ */
+export function rowsProblem(rows) {
+  const list = rows || [];
+  if (!list.length) return { row_index: -1, code: 'rowsRequired' };
+  if (list.length > BUILDER_ROW_LIMIT) return { row_index: -1, code: 'rowLimit' };
+  for (let i = 0; i < list.length; i += 1) {
+    const row = list[i] || {};
+    if (!row.doctor_id) return { row_index: i, code: 'rowDoctorRequired' };
+    if (!(row.days_of_week || []).length) return { row_index: i, code: 'rowDaysRequired' };
+    const problem = periodsProblem(row.periods);
+    if (problem) {
+      return {
+        row_index: i,
+        code: {
+          empty: 'periodEmpty',
+          incomplete: 'periodIncomplete',
+          inverted: 'periodInverted',
+          overlap: 'periodOverlap',
+        }[problem],
+      };
+    }
+  }
+  return null;
+}
+
 /** "৩য় তলা · কার্ডিওলজি · রুম ৩০২" for any payload carrying chamber names. */
 export function chamberText(row) {
   if (!row) return '';

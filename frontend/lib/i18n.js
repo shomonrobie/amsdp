@@ -120,6 +120,15 @@ export const DICT = {
     daysMulti: 'বার (একাধিক বেছে নিন)', daysRequired: 'অন্তত একটি বার বেছে নিন',
     sessionsCreatedOn: 'সেশন যোগ হয়েছে', sessionsNotAdded: 'যোগ হয়নি',
     dayBusyWarning: 'এই বারগুলোতে আগের সেশন আছে',
+    scheduling: 'সময়সূচি প্রস্তুতকারক', schedulingIntro: 'একই ডাক্তারের একাধিক সময়কাল একসঙ্গে যোগ করুন — প্রতিটি সেশন আলাদাভাবে যাচাই হয়।',
+    configRows: 'কনফিগারেশন সারি', addRow: 'সারি যোগ করুন', duplicateRow: 'সারি কপি করুন', removeRow: 'সারি বাদ দিন',
+    timePeriods: 'সময়কাল', addPeriod: 'সময়কাল যোগ করুন', removePeriod: 'সময়কাল বাদ দিন', period: 'সময়কাল',
+    sessionsToCreate: 'তৈরি হবে এমন সেশন', publishSessions: 'সেশন প্রকাশ করুন', publishResults: 'প্রকাশের ফলাফল',
+    rowsRequired: 'অন্তত একটি কনফিগারেশন সারি যোগ করুন', rowLimit: 'একবারে সর্বোচ্চ ৫০টি সারি প্রকাশ করা যায়',
+    rowDoctorRequired: 'প্রতিটি সারিতে একজন ডাক্তার বেছে নিন', rowDaysRequired: 'প্রতিটি সারিতে অন্তত একটি বার বেছে নিন',
+    periodEmpty: 'প্রতিটি সারিতে অন্তত একটি সময়কাল দিন', periodIncomplete: 'সময়কালের শুরু ও শেষ দুটোই দিন',
+    periodInverted: 'প্রতিটি সময়কালের শেষ সময় শুরুর পরে হতে হবে', periodOverlap: 'একই সারির সময়কালগুলো একে অপরকে ছুঁয়ে যায় না',
+
     // AMSDP-FRONTEND-UX-DEMO-01 — doctor directory & facility structure redesign
     addDoctor: 'ডাক্তার যোগ করুন', doctorProfile: 'ডাক্তার প্রোফাইল', profile: 'প্রোফাইল',
     contact: 'যোগাযোগ', professional: 'পেশাগত তথ্য', view: 'প্রদর্শন',
@@ -894,6 +903,15 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     daysMulti: 'Days (choose one or more)', daysRequired: 'Choose at least one day',
     sessionsCreatedOn: 'Sessions added', sessionsNotAdded: 'Not added',
     dayBusyWarning: 'These days already have a session',
+    scheduling: 'Schedule builder', schedulingIntro: 'Add several clinic periods for a doctor at once — every session is validated on its own.',
+    configRows: 'Configuration rows', addRow: 'Add row', duplicateRow: 'Copy row', removeRow: 'Remove row',
+    timePeriods: 'Time periods', addPeriod: 'Add period', removePeriod: 'Remove period', period: 'Period',
+    sessionsToCreate: 'Sessions to create', publishSessions: 'Publish sessions', publishResults: 'Publish results',
+    rowsRequired: 'Add at least one configuration row', rowLimit: 'At most 50 rows can be published at once',
+    rowDoctorRequired: 'Choose a doctor in every row', rowDaysRequired: 'Choose at least one day in every row',
+    periodEmpty: 'Give every row at least one time period', periodIncomplete: 'Give each period both a start and an end',
+    periodInverted: 'Every period must end after it starts', periodOverlap: 'Periods in the same row must not overlap',
+
     // AMSDP-FRONTEND-UX-DEMO-01 — doctor directory & facility structure redesign
     addDoctor: 'Add doctor', doctorProfile: 'Doctor profile', profile: 'Profile',
     contact: 'Contact', professional: 'Professional', view: 'View',

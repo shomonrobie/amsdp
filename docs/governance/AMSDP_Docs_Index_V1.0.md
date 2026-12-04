@@ -6935,3 +6935,36 @@ login and is recorded as **O-2**. **Nothing is ACCEPTED; nothing is implemented.
 SHA of the commit that carries this paragraph is not recorded here, for the reason Revision 122 gives — a commit
 cannot cite itself, and `git log` is the record.
 
+
+### Revision 131 — 2026-12-04 (owner decisions D-1…D-8 are implemented as P1: multiple time periods per configuration row on a new `/scheduling` workspace, and a narrowly scoped front-desk session-create capability)
+
+**Two new documents, nothing moved.** Both are registered here; neither replaces anything, and no file was
+renamed, moved or deleted. `docs/*.md` on disk measured **252 → 254** (the same mechanical `Get-ChildItem`
+count Revision 130 used).
+
+| Document | Size | What it is, and when to read it |
+|---|---|---|
+| `docs/implementation/AMSDP_Scheduling_P1_Multi_Period_Implementation_Report_V1.0.md` | 19,451 B / 305 lines | The P1 phase report: the D-1 capability (`schedule.session.create` plus the guarded empty-container path), the new page and its pure helpers, the evidence that actually ran (frontend suite 884/882/0, the database-free matrix suite 45 passed, `next build` exit 0, a negative control with before/after SHA-256), the modules that were **not** executed, seven open items and the compliance section. *Read before touching `/scheduling`, the session-create route or the receptionist matrix.* |
+| `docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` | 12,337 B / 225 lines | The answer to the owner's §10 prerequisite: a dedicated `amsdp_test` database on the existing instance, a least-privilege test role, the five acts that need separate approval (A-TD-1…A-TD-5), what the first approved run would prove module by module, and what it would still not prove. **Nothing in it has been executed.** *Read before any DB-backed test run, and before creating, migrating or dropping any database.* |
+
+**What P1 changed in the product, in one paragraph.** A receptionist can now publish a doctor's clinic
+sessions for **its own branch** through a capability that opens exactly two things: the session-create route
+and the empty schedule container that route needs (refused with `403` if anything else is in the body). The
+new `/scheduling` page authors several weekday sets and **several time periods per row**, resolves the matrix
+client-side, and posts one request per session — no bulk endpoint (D-2). `/schedules` is untouched (D-7). No
+schema change, no migration, no live write, no deployment (D-8).
+
+**Owner decisions honoured as written.** D-1 in a permission-and-workflow phase (P1, not postponed); D-2
+single-session orchestration; D-3 and D-5 untouched; D-4 left for its own behaviour presentation; D-6
+**approved but deliberately not folded into P1**, recorded as the first item of P2; D-7 a separate page; D-8
+nothing published to `amsdp`.
+
+**Evidence ceiling, unchanged.** The backend half of P1 is a **code reading** plus a database-free matrix
+test — the API-level assertions (doctor `403`, foreign-branch `404`, front-desk `201`, duplicate `409`) need
+PostgreSQL and remain **unexecuted** until A-TD-1…A-TD-4 are decided. Nothing here is ACCEPTED; the Product
+Owner alone grants that.
+
+**Publication.** One commit under `.clinerules` §14 carries the four backend files, the six frontend files,
+both documents and this revision. The SHA is not cited here for the reason Revision 122 gives — a commit
+cannot record itself, and `git log` is the record.
+

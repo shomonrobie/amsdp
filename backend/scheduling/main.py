@@ -11,7 +11,8 @@ from sqlalchemy import func
 
 from common.database import SessionFactory
 from common.models import Schedule, Branch, Doctor, ScheduleBlock
-from common.auth import AuthContext, require_permission, get_current_user, branch_accessible
+from common.auth import (AuthContext, require_any_permission, require_permission,
+                         get_current_user, branch_accessible)
 from common.audit import record_audit
 from common.health import install_health
 from common.denial_audit import install_denial_audit
@@ -179,7 +180,15 @@ def _optional_date(value, field: str):
 
 
 @app.post("/api/v1/schedules", status_code=201)
-def create_schedule(data: ScheduleCreate, auth=Depends(require_permission("schedule.*"))):
+def create_schedule(
+    data: ScheduleCreate,
+    # AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1: a schedule is the container
+    # a clinic session lives in, and the front desk's narrow
+    # ``schedule.session.create`` cannot publish a session without one.  The
+    # capability therefore reaches this route, and the guard below keeps what it
+    # may create to the **empty** container.
+    auth=Depends(require_any_permission("schedule.*", "schedule.session.create")),
+):
     import uuid
     session = SessionFactory()
     try:
@@ -187,6 +196,19 @@ def create_schedule(data: ScheduleCreate, auth=Depends(require_permission("sched
         et = _optional_date(data.effective_to, "effective_to")
         if ef and et and et < ef:
             raise HTTPException(422, "effective_to must not be earlier than effective_from")
+        # D-1, narrowly scoped.  A caller without ``schedule.manage`` may create
+        # only the empty container: no published hours, no effective dates, no
+        # appointment-model change.  Creating it grants no availability — a
+        # schedule with no session and no template books nothing — and every
+        # session written into it is still validated one at a time by
+        # ``create_session``.  Anything else in the body is a 403, so the narrow
+        # capability cannot be used to declare clinic hours directly.
+        if not auth.has_capability("schedule.manage"):
+            if (data.slot_templates
+                    or (data.effective_from or "").strip()
+                    or (data.effective_to or "").strip()
+                    or (data.appointment_model or "time_slot") != "time_slot"):
+                raise HTTPException(403, "insufficient permissions")
         # P0-6: enforce branch scope.  organization_id comes from the token
         # (never the body).  The caller must be authorized for the target
         # branch, and the doctor + branch must belong to the caller's

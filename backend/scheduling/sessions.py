@@ -33,7 +33,8 @@ from sqlalchemy.exc import IntegrityError
 
 from common.audit import record_audit
 from common.auth import (
-    AuthContext, get_current_user, require_branch_access, require_permission,
+    AuthContext, get_current_user, require_any_permission, require_branch_access,
+    require_permission,
 )
 from common.database import SessionFactory
 from common.models import (
@@ -491,7 +492,13 @@ def list_schedule_sessions(
 @router.post("/api/v1/schedules/{schedule_id}/sessions", status_code=201)
 def create_session(
     schedule_id: str, data: SessionCreate,
-    auth: AuthContext = Depends(require_permission("schedule.manage")),
+    # AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1: the administrative roles
+    # keep entering through ``schedule.manage``; the front desk enters through the
+    # narrow ``schedule.session.create``.  Nothing below this line changed — the
+    # branch assignment, chamber, conflict, tenant and doctor-scope checks, the
+    # row lock and the per-session audit event all still apply to both.
+    auth: AuthContext = Depends(
+        require_any_permission("schedule.manage", "schedule.session.create")),
 ):
     """Add a clinic session — weekday, window and chamber — to a schedule.
 

@@ -60,6 +60,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'appointment.check_in', 'appointment.create_unscheduled',
     'queue.view', 'queue.reorder', 'queue.checkin', 'queue.manage',
     'queue.recover', 'queue.reposition',
+    // AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1: the front desk publishes a
+    // doctor's clinic sessions for its **own** branch and nothing else — no
+    // `schedule.manage`, so no edit, no retire, no hours change.  Kept identical
+    // to `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
+    // enforces in both directions.
+    'schedule.session.create',
   ]),
   doctor: Object.freeze([
     'patient.read', 'patient.search', 'facility.read', 'symptom.read',

@@ -100,6 +100,23 @@ PERMISSIONS: dict[str, list[str]] = {
         "queue.view", "queue.reorder", "queue.checkin", "queue.manage",
         # Sequence 3 / BR §27A: staff-confirmed missed-turn recovery.
         "queue.recover", "queue.reposition",
+        # AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1 (2026-12-04): the front
+        # desk publishes a doctor's clinic **sessions** — the weekday, window and
+        # chamber a patient books into — for its **own** branch.  This is a
+        # deliberately narrow capability, *not* ``schedule.manage``:
+        #
+        # * it opens ``POST /api/v1/schedules/{id}/sessions`` and the **empty**
+        #   schedule container that route needs, and nothing else;
+        # * editing (``PATCH``), retiring (``DELETE``), chamber reassignment,
+        #   branch assignment, leave and schedule-change approval, and every
+        #   other ``schedule.*`` action stay with the administrative roles;
+        # * the branch is the caller's token branch — ``require_branch_access``
+        #   and ``scoped_schedule`` answer a non-disclosing 404 for any other, and
+        #   the organization still comes from the token, never the body.
+        #
+        # It is deliberately **not** in the closed grant list: the role is the
+        # grant, and a per-staff grant cannot widen it further.
+        "schedule.session.create",
     ],
     "doctor": [
         "patient.read", "patient.search",
