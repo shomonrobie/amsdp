@@ -6740,7 +6740,7 @@ was not opened. The three untracked host documents remain untracked. **O-M1** (n
 strand the two audit events that name it.
 
 **Documents.** `deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md`
-(**new**, 37,428 B / 535 lines); this section; Docs Index **Revision 127** with a `deployment/` row;
+(**new**, 38,167 B / 544 lines); this section; Docs Index **Revision 127** with a `deployment/` row;
 **Appendix O / Amendment A-12** in the master plan; a **second addendum** to the DR-WORK-04 implementation
 report; and an **execution-status** note appended to the PostgreSQL review so its §6 procedure no longer
 reads as hypothetical. No file moved, renamed or deleted → no migration-manifest entry; no owner-controlled
