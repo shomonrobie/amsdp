@@ -50,7 +50,8 @@ from common import test_safety                                    # noqa: E402
 from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
                            DoctorBranch, Notification, Organization, Patient,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
-                           ScheduleSession, StaffCapabilityGrant,
+                           ScheduleChangeRequest, ScheduleSession,
+                           StaffCapabilityGrant,
                            StaffDoctorAssignment, StaffUser, SymptomCatalog,
                            TrackingToken)
 
@@ -399,6 +400,11 @@ def purge_org(org_id: str) -> None:
             s.query(Appointment).filter(
                 Appointment.id.in_(appointment_ids)).delete(
                 synchronize_session=False)
+        # DR-WORK-04: a request points at the block its approval created, so the
+        # requests go before the blocks they reference (and before the schedules).
+        s.query(ScheduleChangeRequest).filter(
+            ScheduleChangeRequest.organization_id == org_id).delete(
+            synchronize_session=False)
         # MP-16: blocked periods are business rows of the organization and point
         # at schedules, so they go before the schedules they reference.
         s.query(ScheduleBlock).filter(

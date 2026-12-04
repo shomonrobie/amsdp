@@ -64,6 +64,10 @@ export const ROLE_PERMISSIONS = Object.freeze({
   doctor: Object.freeze([
     'patient.read', 'patient.search', 'facility.read', 'symptom.read',
     'schedule.read', 'appointment.read', 'queue.view', 'queue.consult',
+    // DR-WORK-04: filing a leave/availability request is its own capability, so
+    // a doctor gains it without gaining `schedule.manage`. Reviewing
+    // (`schedule.approve`) stays with the administrative roles.
+    'schedule.request',
     'appointment.create', 'appointment.check_in', 'appointment.create_unscheduled',
     'queue.recover', 'queue.reposition',
   ]),

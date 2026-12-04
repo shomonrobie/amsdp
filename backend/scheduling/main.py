@@ -45,6 +45,14 @@ try:
 except ImportError:                                   # script-mode import
     from blocks import router as blocks_router        # type: ignore
 app.include_router(blocks_router)
+# DR-WORK-04 — a doctor's leave/availability request and its review.  Approval
+# writes an ordinary block above, so this router adds a workflow, not a second
+# definition of availability.
+try:
+    from .requests import router as requests_router
+except ImportError:                                   # script-mode import
+    from requests import router as requests_router    # type: ignore
+app.include_router(requests_router)
 
 
 

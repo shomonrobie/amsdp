@@ -30,6 +30,12 @@ const nextConfig = {
       { source: '/api/v1/schedules/:path*', destination: 'http://scheduling:8004/api/v1/schedules/:path*' },
       // Scheduling — a single clinic session (edit / retire)
       { source: '/api/v1/sessions/:path*', destination: 'http://scheduling:8004/api/v1/sessions/:path*' },
+      // Scheduling — DR-WORK-04, leave and schedule-change requests: the review
+      // queue, the impact preview and the three decisions. Its own prefix because
+      // the routes are not nested under a schedule, and it must sit before the
+      // `/api/v1/schedules` rule for the fielding route to stay unambiguous.
+      { source: '/api/v1/schedule-requests/:path*', destination: 'http://scheduling:8004/api/v1/schedule-requests/:path*' },
+      { source: '/api/v1/schedule-requests', destination: 'http://scheduling:8004/api/v1/schedule-requests' },
       // Appointment
       { source: '/api/v1/appointments/:path*', destination: 'http://appointment:8005/api/v1/appointments/:path*' },
       // Appointment — the bilingual symptom catalogue the booking form searches

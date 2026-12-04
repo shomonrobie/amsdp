@@ -649,6 +649,115 @@ class ScheduleBlock(Base):
 
 
 # ---------------------------------------------------------------------------
+# Schedule-change requests — service: scheduling (DR-WORK-04)
+# ---------------------------------------------------------------------------
+
+class ScheduleChangeRequest(Base):
+    """A doctor's request to change their availability, and its review — DR-WORK-04.
+
+    Why a separate table instead of a ``status`` on ``schedule_blocks``
+    ---------------------------------------------------------------
+    A block is an *enforced* fact: ``available-slots`` reads it and the booking
+    guard refuses a booking inside it (BR §15, MP-16).  A pending request must
+    change **nothing** — the doctor is still available until somebody decides.
+    Putting ``pending`` on a block would mean every availability read and every
+    booking guard learns about a workflow state, and one forgotten filter would
+    make a doctor unavailable because they asked.  The two tables are therefore
+    separate, and the link is one column: ``applied_block_id``.
+
+    What a row records
+    ------------------
+    * **who asked** (``requested_by``, ``requested_at``) and **for whom**
+      (``doctor_id``, taken from the schedule row, never from a body);
+    * **what** — ``request_type`` plus the period: ``start_date`` …
+      ``end_date`` inclusive, and optionally a ``start_time``/``end_time``
+      window inside each of those days.  Both times are NULL for a whole day.
+    * **why** — ``reason`` is mandatory, 3–200 characters, like a block's.
+    * **the decision** — ``status`` plus ``decided_by``, ``decided_at`` and
+      ``decision_reason``.  A rejection must state a reason; an approval may.
+    * **the consequence** — ``impact_snapshot`` stores the count and the ids of
+      the appointments the reviewer was shown (no patient identity, BR §41),
+      and ``applied_block_id`` names the block approval created.
+
+    Never deleted
+    -------------
+    ``withdrawn``, ``rejected`` and ``approved`` are terminal records, not
+    deletes (``.clinerules`` §3).  A withdrawn or rejected request is part of
+    the answer to "did this doctor ask, and what was said" — the same reason a
+    cancelled block is kept.
+
+    Conflict guarantees
+    -------------------
+    * ``ck_request_dates_ordered`` — an inverted range would block nothing while
+      claiming to, so the database refuses it as well as the service;
+    * ``ck_request_window_pair`` — half a window has no safe interpretation
+      (the same refusal ``scheduling/blocks._window`` makes), so it is a check,
+      not a convention;
+    * ``uq_request_pending_duplicate`` — one *pending* row per
+      (schedule, type, exact dates, exact window).  PostgreSQL treats NULLs as
+      distinct in a unique index, so the two time columns are indexed through
+      ``coalesce``; without that a whole-day duplicate would never conflict.
+      A partial index, because decided rows must be allowed to repeat history.
+    """
+
+    __tablename__ = "schedule_change_requests"
+    __service__ = "scheduling"
+
+    id                = Column(String, primary_key=True, default=_new_id)
+    organization_id   = Column(String, ForeignKey("organizations.id"), nullable=False)
+    branch_id         = Column(String, ForeignKey("branches.id"), nullable=False)
+    schedule_id       = Column(String, ForeignKey("schedules.id"), nullable=False)
+    doctor_id         = Column(String, ForeignKey("doctors.id"), nullable=False)
+    #: planned_leave | sick_leave | adjusted_hours | schedule_change
+    request_type      = Column(String(30), nullable=False)
+    start_date        = Column(Date, nullable=False)
+    end_date          = Column(Date, nullable=False)
+    start_time        = Column(String(5))          # HH:MM; NULL => whole day
+    end_time          = Column(String(5))          # HH:MM; NULL => whole day
+    reason            = Column(String(200), nullable=False)
+    #: pending | approved | rejected | withdrawn
+    status            = Column(String(20), nullable=False, default="pending")
+    requested_by      = Column(String, nullable=False)
+    requested_at      = Column(DateTime(timezone=True), default=_utcnow)
+    decided_by        = Column(String)
+    decided_at        = Column(DateTime(timezone=True))
+    decision_reason   = Column(String(200))
+    #: The block approval created — the request's only effect (no ON DELETE:
+    #: a block is never deleted either, so a cascading rule would be dead code
+    #: that silently hides a future delete).
+    applied_block_id  = Column(String, ForeignKey("schedule_blocks.id"))
+    impact_snapshot   = Column(JSON, default=dict)
+    created_at        = Column(DateTime(timezone=True), default=_utcnow)
+    updated_at        = Column(DateTime(timezone=True), default=_utcnow,
+                               onupdate=_utcnow)
+
+    schedule          = relationship("Schedule")
+    doctor            = relationship("Doctor")
+    branch            = relationship("Branch")
+    applied_block     = relationship("ScheduleBlock")
+
+    __table_args__ = (
+        CheckConstraint("end_date >= start_date", name="ck_request_dates_ordered"),
+        CheckConstraint("(start_time IS NULL) = (end_time IS NULL)",
+                        name="ck_request_window_pair"),
+        Index("idx_request_org", "organization_id"),
+        Index("idx_request_branch_status", "branch_id", "status"),
+        Index("idx_request_schedule_status", "schedule_id", "status"),
+        Index("idx_request_doctor_start", "doctor_id", "start_date"),
+        Index("uq_request_pending_duplicate", "schedule_id", "request_type",
+              "start_date", "end_date",
+              text("coalesce(start_time, '')"), text("coalesce(end_time, '')"),
+              unique=True,
+              postgresql_where=text("status = 'pending'"),
+              # The scratch-SQLite suites build this metadata too, and without
+              # the partial clause an SQLite unique index would span *every*
+              # status — which would forbid the second honest request that
+              # repeats an earlier rejected one.  Both dialects are partial.
+              sqlite_where=text("status = 'pending'")),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Appointment — service: appointment
 # ---------------------------------------------------------------------------
 

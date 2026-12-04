@@ -107,6 +107,14 @@ PERMISSIONS: dict[str, list[str]] = {
         # AMSDP-SYMPTOM-01: a doctor reads what the receptionist recorded.
         "symptom.read",
         "schedule.read", "appointment.read", "queue.view", "queue.consult",
+        # DR-WORK-04: a doctor may *ask* for leave or for a change to their
+        # availability.  This capability files a **pending request** and nothing
+        # else — it creates no block, edits no schedule and cancels no
+        # appointment, and it is confined to the doctor's own schedule by the
+        # same scope checks the reads already apply.  Reviewing is a different
+        # capability (``schedule.approve``), which this role does not hold;
+        # administrators hold it through the ``schedule.*`` namespace.
+        "schedule.request",
         # AMSDP-APPT-OWNER-DECISIONS-01 (Q1/Q3, Scenario A): a doctor working
         # without a receptionist registers and checks in their own walk-in
         # patients.  Their own, because every route applying these capabilities

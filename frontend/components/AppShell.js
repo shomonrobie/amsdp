@@ -27,6 +27,10 @@ const NAV = [
   // the schedule; creating and cancelling need `schedule.manage`, which the screen
   // states and the API enforces.
   { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'blockedPeriods' },
+  // DR-WORK-04 — leave and schedule-change requests. A doctor files their own;
+  // an administrator decides. The menu entry follows the same two capabilities
+  // the routes enforce, and the screen states which one the viewer is missing.
+  { href: '/schedule-requests', perms: ['schedule.*', 'schedule.read'], key: 'scheduleRequests' },
   { href: '/appointments', perms: ['appointment.read', 'appointment.create'], key: 'appointments' },
   { href: '/queue', perms: ['queue.view'], key: 'queue' },
   // MP-24 / W3.1 — queue history had a page but no way in. Same capability as the
