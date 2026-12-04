@@ -6968,6 +6968,8 @@ record), Docs Index **Revision 133** (registration), this section. No file was m
 owner-controlled document was modified; no migration-manifest entry is required.
 
 **Publication.** One commit under `.clinerules` §14 — eight code and test files, the new module, both
-documents and this section — pushed to `origin/hackathon-mvp`, with the SHA recorded in the follow-up
-documentation commit for the reason Revision 122 gives: a document cannot cite the commit that contains it.
+documents and this section — **`28fa90d`**, 12 files, **+2,337 / −98**, pushed `1af92b6..28fa90d` to
+`origin/hackathon-mvp`, remote verified at `28fa90d15956a3419e4e6f8aa4ff536b000d4177`. This SHA line is
+added by the follow-up documentation commit, for the reason Revision 122 gives: a document cannot cite the
+commit that contains it.
 
