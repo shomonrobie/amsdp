@@ -6378,3 +6378,103 @@ test, so `hackathon-mvp` is documentation-only ahead of the deployment gate. Thi
 recorded here for the reason §80 gives: a commit cannot cite itself, and `git log` is the record.
 
 
+## 82. O-DRW03-2 deployed to the Ubuntu host and verified live: two images rebuilt, the database untouched, 176/176 API and 67/67 browser assertions
+
+**Task.** `AMSDP-O-DRW03-2-DEPLOY-AND-LIVE-VERIFY-2026-12-04`, Phase 2 of the Product Owner's O-DRW03-2
+instruction: execute the deployment the readiness assessment (§81) scoped, then verify it live. The five decisions
+it stood on were approved as written — **D-O32-1** the window · **D-O32-2** two images (`appointment` +
+`frontend`), not nine · **D-O32-3** a fresh backup · **D-O32-4** API **and** real-browser depth · **D-O32-5** the
+verification's own `request.denied` rows are expected and stay.
+
+**Deployed.** `99d13ab → 061d07fe2b6b48b3bb8136b923cb3fbc5e92725f` on `192.168.68.108`, by bundle → `scp` →
+`git fetch` → **assert `FETCH_HEAD` = `061d07f`** → `git merge --ff-only`, never a `git pull`. The host now reports
+`061d07f`, 0 tracked modifications, and the same three untracked owner artefacts as before (never committed, never
+touched). The five owner artefacts re-hash **identical** to the readiness §4 values and `.env` is byte-identical at
+**312 B** (mtime `2026-12-03 00:32:40 +0600`) — the deployment read no secret and printed none.
+
+**Nothing was migrated.** `alembic_version` = **`c9a2f4b8d1e7`** before and after, and the merged range
+`99d13ab..061d07f` names **no** `alembic/` or `migrations/` path. No seed, no `--reset`, no `DROP`, no `.env`
+edit, no `db` rebuild, restart or recreate, no compose edit, no volume operation, no audit row deleted. Row
+counts, all-tenant, read through `psql` on the host: organizations **421**, branches **268**, staff_users
+**1,748**, doctor_branches **15**, appointments **2,384**, queue_entries **51** — **unchanged** — and audit_events
+**20,828 → 20,890**.
+
+**Two images, armed for paired rollback before the build.** `amsdp-appointment:pre-odrw032` =
+`sha256:5b5d472570eb…` and `amsdp-frontend:pre-odrw032` = `sha256:4338b9355c4b…` are exactly the ids the readiness
+§8 recorded as running, so the tags captured the pre-deploy images; after
+`_tools/amsdp_rebuild.sh appointment frontend`, `appointment:latest` = `sha256:68bd683d4f31…` and
+`frontend:latest` = `sha256:7d99d16d3d30…`, and for both `latest = running`. **R-1** stands: they roll back
+together, because the rebuilt page calls a response only the rebuilt `appointment` serves. The other seven
+backends and `db` were not rebuilt (D-O32-2).
+
+**Deployed-code proof, read inside the containers.** m1 `branch_in_organization` in `appointment` **2** · m2
+`require_organization_branch` **1** · m3 `scope_kind` in `appt_filters` **1** · m4 in `dashboard` **3** · m5 in
+`worklist` **4** · m6 `dashboard-scope` in the built frontend **3** · m7 `defaultBranchScope` **2** · m8 the
+**negative** marker in `identity` **0** (proof the seven un-rebuilt backends really were left alone) · m9/m10 the
+published `"scope"` field **1** / **2**. The two equality **controls** read **3/3** and **1/1**, unchanged, so an
+all-zero reading cannot be a wrong-path artefact — the D-W3-F2 rule applied to this package's own markers.
+
+**Live API verification: 176 checks, 176 passed, 0 failed.** `SUMMARY total=176 passed=176 failed=0` (153 `PASS` +
+23 `INFO`, exit 0), run over HTTP as real `identity` principals, with **every** expected figure read from the
+deployed database at run time — nothing hard-coded, so demo drift cannot make the suite pass vacuously. It
+asserts `org_admin` opening **organisation-wide** (`scope='organization'`, `scoped_branch_id` empty, tiles = the
+organization's 13, `doctor_scope` null), each of the **six** branch rows named in turn (`scope='branch'`, echo,
+branch total = SQL), the branch defaults **summing** to the organization default (B9), byte-identical
+non-disclosing **404s** for foreign and unknown branches with blank answered as omitted and a malformed id a 404
+not a 500, the per-role matrix (single-branch doctor, **server-narrowed** receptionist, multi-branch doctor,
+branch-scoped assistant), the 401 boundaries, and the DR-SCOPE-02 / DR-SCOPE-01 / DR-WORK-01 / DR-WORK-03
+regressions. Two product behaviours were asserted **as they are**, not as first assumed: a foreign `branch_id` on
+`/queue` yields **200 with zero entries** (scope filters `organization_id` first — the property is *no disclosure*,
+not a status code), and `/dashboard/period` + `/dashboard/audit` **enforce** scope without publishing a label
+(asserted as intentional key-absence). Eight harness defects were found and corrected before a run counted.
+
+**Live browser verification: 67 checks, 67 passed, 0 failed, 9 screenshots.** Real Chromium (Playwright) against
+`http://192.168.68.108:3100`, signing in through the real login form, `UI_VERIFY_EXIT=0`. U1 the organisation-wide
+page (scope line "Organisation-wide (all branches) · 6 Branches", *All branches* + all six names, tiles
+`11 / 0 / 0 / 0 / 0 / 0 · total 13`, upcoming `134/134/134`) · U2 choosing a branch moves the **tiles, the windows
+and an already-open list**, then a second branch moves them all again · U3 a **foreign branch planted in
+`sessionStorage` changes nothing** · U4 the receptionist gets a **non-disclosing error instead of figures** with no
+tile and no scope line, and recovers when the stale value is cleared · U5 the doctor's view is unchanged (no *All
+branches* choice, no picker at all) · U6 branch admin and assistant confined · U7 the `/worklist/branches`
+overview's totals **agree with the dashboard**. Screenshot **01 and 04 carry the same sha256** — the pixel form of
+U3. Three harness corrections were needed, and one earlier `ui.sh` run aborted before counting: it proves nothing
+and is not reported as a pass.
+
+**The audit delta, itemised (D-O32-5).** **+62 rows, every one `request.denied`**, `non_denial_rows_today = 0`,
+branch switches today **0**. One API pass issues exactly **14** refusals (the harness reconciles this itself:
+Z9/Z10/Z10b = 14, `Z10c` itemising all 14), four passes give **56** = `20,884 − 20,828` — the mid-run checkpoint —
+and the browser passes add **6** (U4's planted value on `/dashboard/today` × 3 and `/worklist/upcoming` × 3) for
+**62** = `20,890 − 20,828`. Today's 68 denial rows are those 62 plus the **6 pre-existing** readiness probes at
+09:53, so `68 − 6 = 62`. Every row is the authorised, non-disclosing refusal; none was deleted or suppressed.
+
+**Health and rollback.** 10/10 containers healthy, **restart counts 0**, `db` `StartedAt
+2026-12-03T09:01:15.840086713Z` (unchanged, never recreated), eight backends `/health` 200,
+`appointment /health/ready` 200, frontend `/` 200 and `/dashboard` 200, log scan of both rebuilt services free of
+traceback/exception/migration/seed lines, **456 G free (49 %)** on `/`. The only non-200 probe is `/login` **404** —
+the login form is served at `/`, so the probe name was wrong, not the app; disclosed rather than dropped. Rollback
+stays armed as the record's §3 command pair (**R-1**).
+
+**Status.** **IMPLEMENTED, TESTED, DEPLOYED and VERIFIED** — DEPLOYED because the running containers serve
+`061d07f` (markers flipped, image ids, `StartedAt` 2026-12-04T13:01:25Z), VERIFIED because **two independent
+artefacts** agree (176/176 over HTTP and 67/67 in a real browser, plus SQL read-backs and container inspection).
+**Nothing ACCEPTED** — acceptance is the Product Owner's act.
+
+**Not verified, and stated as such.** The queue panels prove **equality-with-zero only** (0 queue entries today
+organization-wide — readiness **R-3**, disclosed before the run); the seeded assistant account is not reachable for
+a direct login, so it is exercised through the staff row the tenant holds (recorded `SKIP`/`INFO`, never a pass);
+the package's own **TESTED** suites (17 new SQLite / 146 existing SQLite / 116 PostgreSQL / 840 frontend) were
+**not re-run in this window** by decision — they are reported, not re-executed. Carried unchanged: **D-W3-5
+remainder**, **R-1**, **R-2**, **R-3**, **Q-3**, **Q-5**, **O-DRW03-1**, **P10**, **DV-6**, **D-8**,
+**O-MP33-6**, DR-SCOPE-02 §9.1, **O-R-1…O-R-3**, **PO-10**, **B-2**.
+
+**Documents.** `deployment/AMSDP_O_DRW03_2_Deployment_and_Live_Verification_Record_V1.0.md` (**new**); this
+section; a Docs Index `deployment/` row and **Revision 124**. No file was moved, renamed or deleted and no migration
+ran, so no migration-manifest entry is required. The harness sources and raw logs live under the gitignored `var/`
+(`.gitignore` line 50) and on the host's `/tmp/odrw032/`; they are preserved, not committed, and the record is the
+durable artefact.
+
+**Publication.** Per `.clinerules` §14 the record, this section and Revision 124 ship as one documentation commit
+on `hackathon-mvp`, carrying no code, no migration and no test. This paragraph's own commit SHA is not recorded
+here for the reason §80 gives: a commit cannot cite itself, and `git log` is the record.
+
+
