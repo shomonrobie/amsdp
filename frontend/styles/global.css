@@ -209,6 +209,11 @@ tr:hover { background:#f8faff; }
 .stack { display:flex; flex-direction:column; gap:0.5rem; }
 .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:0.9rem; }
 .checkbox-row { display:flex; align-items:center; gap:0.5rem; font-weight:normal; margin:0.2rem 0; }
+/* AMSDP-SCHEDULE-MULTIDAY-01 — the weekday group. A <fieldset>/<legend> names
+   the group for a screen reader, so its legend is styled to read exactly like
+   every other form label instead of the browser's default legend. */
+.day-group { border:0; padding:0; margin:0 0 0.75rem; min-width:0; }
+.day-group legend { display:block; padding:0; margin-bottom:0.25rem; font-weight:600; font-size:0.85rem; }
 .avatar { width:38px; height:38px; border-radius:50%; object-fit:cover; background:#e4f0f7;
   color:#1a5c7a; display:inline-flex; align-items:center; justify-content:center;
   font-weight:700; font-size:0.85rem; flex:0 0 auto; }

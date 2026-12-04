@@ -420,10 +420,13 @@ export default function Schedules() {
               </div>
             ) : (
               /* AMSDP-SCHEDULE-MULTIDAY-01 — tick every weekday the window
-                 applies to. `save` publishes the one window per ticked day. */
+                 applies to. `save` publishes the one window per ticked day.
+                 A <fieldset>/<legend> names the group for a screen reader
+                 without an unassociated <label>, the same shape the doctor
+                 screen uses for its speciality ticks. */
               <>
-                <div className="form-group" role="group" aria-label={t('daysMulti')}>
-                  <label>{t('daysMulti')}</label>
+                <fieldset className="day-group">
+                  <legend>{t('daysMulti')}</legend>
                   <div className="grid-2">
                     {WEEKDAYS.map((d) => (
                       <label className="checkbox-row" key={d.value}>
@@ -444,7 +447,7 @@ export default function Schedules() {
                       {windowText(form.start_time, form.end_time)} · {dayListText(chosenDays, locale)}
                     </p>
                   )}
-                </div>
+                </fieldset>
                 <div className="grid-2">{chamberField}</div>
               </>
             )}
