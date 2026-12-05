@@ -7333,13 +7333,12 @@ publication authorised; **no** database write, no reset or reseed, **no deployme
 
 | Command | Result |
 |---|---|
-| `pytest tests/test_test_safety_guard.py tests/test_protected_database_refusal.py -q` | **80 passed** |
-| `pytest tests/test_purge_org_safety.py -q` (`MODE=destructive`, `amsdp_test`) | **5 passed** |
-| `pytest tests/test_collection_purity.py tests/test_purge_org_contract.py -q` | **12 passed** |
-| `pytest tests/test_demo_dataset_scratch.py -q` | **21 passed** |
-| `pytest --collect-only -q` | **2,227 collected**, exit 0 |
-| `pytest tests/test_test_safety_guard.py -q` with `AMSDP_DATABASE_URL=…/amsdp` | **exit 4**, reserved-database refusal, `no tests ran` |
-| `npm test` (frontend) | **910 tests, 908 pass, 0 fail** |
+| `pytest tests/test_test_safety_guard.py tests/test_protected_database_refusal.py -q` | **80 passed** (2.86 s) |
+| `pytest tests/test_purge_org_safety.py tests/test_collection_purity.py tests/test_purge_org_contract.py -q` (`AMSDP_TEST_MODE=destructive`, `amsdp_test`) | **17 passed** (6.74 s): 5 purge-safety + 12 collection/contract |
+| `pytest tests/test_demo_dataset_scratch.py -q` | **21 passed** (2.16 s) |
+| `pytest --collect-only -q` | **2,227 tests collected**, exit 0 |
+| `pytest tests/test_test_safety_guard.py -q` with the ambient DSN aimed at `amsdp` | **exit 4**, reserved-database refusal, `no tests ran in 0.08s` |
+| `npm test` (frontend) | **910 tests, 908 pass, 0 fail, 2 skipped** |
 | `npm run build` (frontend) | **EXIT=0**, `/scheduling` compiled |
 | `amsdp-test-run-*.lock` files left behind | **0** |
 
@@ -7361,4 +7360,16 @@ migration-manifest entry.
 
 **Status.** D-PICK-2, D-PICK-3 and D-PICK-4 **IMPLEMENTED + TESTED**; D-PICK-1 **INVESTIGATED** (proposal only);
 **nothing DEPLOYED**, **nothing ACCEPTED**.
+
+**Publication.** One commit, **`4cf7e11080c35e6fd321ba3105273f2e9d2d1c56`**, 18 files, **+2066 / −74**, pushed
+`b33e78a..4cf7e11` to `origin/hackathon-mvp` and confirmed with `git ls-remote origin hackathon-mvp` (an
+independent read of the remote). The tree was clean afterwards. The commit holds two enumerable layers, because
+`docs/governance/AMSDP_Docs_Index_V1.0.md` carries Revision 138 (the previous session's diagnosis report) and
+Revision 139 (this package) in one file and cannot be split without partial-file staging: *(a)* the completed,
+unmodified diagnosis documentation; *(b)* this work package. **Deviation recorded:** a documentation layer rode
+with a code commit. The test figures in the table above were re-run *after* the commit and are the ones stated;
+the report's first-draft diffstat (**12 files / 602 insertions**) was an estimate and has been corrected in
+`§7`/`§11` of the implementation report to the measured **13 files / 919 insertions** (code) plus **5 files /
+1147 insertions** (docs). This SHA line is added by the follow-up documentation commit, since a commit cannot
+cite itself.
 

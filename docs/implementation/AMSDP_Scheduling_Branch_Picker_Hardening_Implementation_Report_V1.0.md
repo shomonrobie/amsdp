@@ -245,27 +245,29 @@ Environment: Windows workstation, `E:\amsdp`, Python from the workspace virtuale
 
 | # | Command | Result |
 |---|---|---|
-| 1 | `cd backend; python -m pytest tests/test_test_safety_guard.py tests/test_protected_database_refusal.py -q` | **80 passed** (3.57 s) |
-| 2 | `python -m pytest tests/test_purge_org_safety.py -q` with `AMSDP_TEST_MODE=destructive`, target/confirm `amsdp_test` | **5 passed** (0.92 s) |
-| 3 | `python -m pytest tests/test_collection_purity.py tests/test_purge_org_contract.py -q` | **12 passed** (7.60 s) |
-| 4 | `python -m pytest tests/test_demo_dataset_scratch.py -q` (SQLite scratch; proves `seed_demo` still seeds) | **21 passed** (2.06 s) |
-| 5 | `python -m pytest --collect-only -q` (whole backend suite) | **2227 tests collected**, exit 0, no database touched |
-| 6 | `AMSDP_DATABASE_URL=…@127.0.0.1:5433/amsdp python -m pytest tests/test_test_safety_guard.py -q` (**the refusal itself**) | **exit 4**, `ERROR: this session would write to a database no test may use… refusing a test session against 'amsdp': it is a reserved database (RESERVED_DATABASES) … D-PICK-2`, `no tests ran in 0.07s` |
-| 7 | `Get-ChildItem $env:TEMP -Filter 'amsdp-test-run-*.lock'` after runs 1–5 | **0** lock files left behind |
-| 8 | `cd frontend; npm test` | **910 tests, 908 pass, 0 fail** (2 not run: skipped by the harness) |
-| 9 | `cd frontend; npm run build` | **EXIT=0**; `/scheduling` compiled (4.14 kB page) — the JSX changes parse and prerender |
+| 1 | `cd backend; python -m pytest tests/test_test_safety_guard.py tests/test_protected_database_refusal.py -q` | **80 passed** (2.86 s) |
+| 2 | `python -m pytest tests/test_purge_org_safety.py tests/test_collection_purity.py tests/test_purge_org_contract.py -q` with `AMSDP_TEST_MODE=destructive`, target/confirm `amsdp_test` | **17 passed** (6.74 s) — the 5 purge-safety tests plus the 12 collection/contract tests |
+| 3 | `python -m pytest tests/test_demo_dataset_scratch.py -q` (SQLite scratch; proves `seed_demo` still seeds) | **21 passed** (2.16 s) |
+| 4 | `python -m pytest --collect-only -q` (whole backend suite) | **2227 tests collected**, exit 0, no database touched |
+| 5 | `AMSDP_DATABASE_URL=…/amsdp python -m pytest tests/test_test_safety_guard.py -q` (**the refusal itself**) | **exit 4**, `ERROR: this session would write to a database no test may use… refusing a test session against 'amsdp': it is a reserved database (RESERVED_DATABASES) … D-PICK-2`, `no tests ran in 0.08s` |
+| 6 | `Get-ChildItem $env:TEMP -Filter 'amsdp-test-run-*.lock'` after runs 1–4 | **0** lock files left behind |
+| 7 | `cd frontend; npm test` | **910 tests, 908 pass, 0 fail, 2 skipped** |
+| 8 | `cd frontend; npm run build` | **EXIT=0**; `/scheduling` compiled and listed in the build output — the JSX changes parse and prerender |
 
-Row 6 is the decision's own acceptance test seen from the outside: the guard fires **before collection
-finishes**, so nothing runs. Rows 1–4, 8 and 9 are the TESTED evidence for the three decisions; rows 5 and
-7 are the "nothing else broke" evidence.
+Row 5 is the decision's own acceptance test seen from the outside: the guard fires before the first test, so
+nothing runs. Rows 1–3, 7 and 8 are the TESTED evidence for the three decisions; rows 4 and 6 are the "nothing
+else broke" evidence. **All eight rows were re-run after the publication commit `4cf7e11`** and returned the
+same counts; the durations are from that re-run and vary by a second or two between runs.
 
 ---
 
 ## 7. Files changed
 
-For the code work: **11 modified + 2 new** files, `git diff --stat` measuring
-`12 files changed, 602 insertions(+), 74 deletions(-)` — the twelfth is the Docs Index edit the previous
-session left uncommitted, preserved untouched here.
+For the code work: **11 modified + 2 new** files. Measured after the commit with
+`git diff --stat HEAD~1 HEAD -- .env.example .github/workflows/ci.yml backend frontend`:
+**13 files changed, 919 insertions(+), 74 deletions(−)**. The documentation layer of the same commit is measured
+separately — `git diff --stat HEAD~1 HEAD -- docs` — as **5 files changed, 1147 insertions(+)**: the two new
+documents, the previous session's diagnosis report, Docs Index Revisions 138–139 and register §93.
 
 | File | Change |
 |---|---|
@@ -336,6 +338,29 @@ No migration, no `.env`, no credential, no generated artefact (§14.2).
 Carried unchanged from the diagnosis: **F-6** hydration warnings, **O-D1-3** publish panel, live Retry,
 **O-P2-3**, **O-P2-5**, **R-4**, **O-D1-2b**, **O-D1-7**, and the F-1…F-7 test-database harness items that
 the decision's D-PICK-2 has now partly answered.
+
+---
+
+## 11. Publication (`.clinerules` §14)
+
+One commit, **`4cf7e11080c35e6fd321ba3105273f2e9d2d1c56`** (`4cf7e11`), 18 files, **+2066 / −74**, on
+`hackathon-mvp`; pushed `b33e78a..4cf7e11` and verified with `git ls-remote origin hackathon-mvp`, which
+returned the same SHA from the remote — an independent read, not the local tracking ref. The working tree was
+clean immediately after (`git status --porcelain` empty).
+
+**The layer boundary, stated because it is a deviation.** `docs/governance/AMSDP_Docs_Index_V1.0.md` carries
+both Revision 138 (the diagnosis report, uncommitted from the previous session) and Revision 139 (this work
+package) in one file; splitting them would need partial-file staging, which §14.2 forbids in spirit. The commit
+therefore contains two enumerable layers: *(a)* the previous session's completed diagnosis documentation —
+`docs/audit/AMSDP_Scheduling_Doctor_and_Chamber_Picker_Diagnosis_V1.0.md` and its Docs Index row, unmodified
+here — and *(b)* this work package. Nothing else is in it, no prohibited file is in it, and no file was
+deleted, renamed or rewritten.
+
+**The correction this section records.** Section 6's figures were re-run and re-measured *after* the commit and
+are unchanged in count; section 7's `git diff --stat` figure was wrong in the first draft (**12 files / 602
+insertions**, which was an estimate rather than a measurement) and now states the measured **13 files / 919
+insertions** for the code layer plus **5 files / 1147 insertions** for the documentation layer. The counts in
+sections 1–5 and 10 were not affected.
 
 ---
 

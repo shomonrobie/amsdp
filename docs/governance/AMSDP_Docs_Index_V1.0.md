@@ -7367,8 +7367,10 @@ files: `backend/common/test_safety.py` (+191), `backend/conftest.py` (+46), `bac
 (+150), `backend/tests/amsdp_test_support.py`, `backend/tests/test_purge_org_safety.py`, `backend/seed/seed_demo.py`,
 `.github/workflows/ci.yml`, `.env.example`, `frontend/pages/scheduling.js` (+104), `frontend/lib/auth.js` (+39),
 `frontend/lib/i18n.js` (+13); new `backend/tests/test_protected_database_refusal.py` (208 lines) and
-`frontend/tests/scheduling-empty-branch.test.mjs` (152 lines). `git diff --stat`: **12 files changed, 602
-insertions(+), 74 deletions(−)** (the twelfth is this index's Revision 138 row).
+`frontend/tests/scheduling-empty-branch.test.mjs` (152 lines). `git diff --stat`, measured after the commit:
+**13 files changed, 919 insertions(+), 74 deletions(−)** for the code layer, plus **5 files / 1147 insertions**
+for the documentation layer of the same commit — the new documents above, the previous session's diagnosis report
+and Docs Index Revisions 138–139.
 
 **What it settles.** The defect class the diagnosis named is closed in code: a pytest session can no longer be
 pointed at `amsdp`, `amsdp_demo`, `postgres`, `template0` or `template1` — refused before the first test, exit
@@ -7382,4 +7384,19 @@ remembered per user for the page without touching the session-wide branch contex
 2026-12-05 frontend image. It runs no database act and no database-backed test module — those are reported as
 **unexecuted**. CI's renamed database is **unverified** until the next push completes a run. The stray branch is
 unchanged (still `active`) and its retirement is a **proposal awaiting approval**. **Nothing is ACCEPTED.**
+
+**Post-publication correction to this revision (follow-up commit).** Revision 139 was written and committed as
+`4cf7e11`; this note records what changed afterwards, so the record is not silently rewritten:
+
+* The first draft's `git diff --stat` figure — **12 files / 602 insertions** — was an **estimate, not a
+  measurement**. The measured values are **13 files / 919 insertions(+), 74 deletions(−)** for the code layer
+  and **5 files / 1147 insertions** for the documentation layer of the same commit. The paragraph above now
+  states the measured figures.
+* The implementation report's byte count above (**30,240**) was its size when registered. After its §6 table was
+  aligned with the re-run measurements and §11 *Publication* was added, it is **32,277 B / 367 lines**; the
+  retirement assessment is unchanged at **20,063 B / 327 lines**.
+* All eight verification rows were **re-run after the commit** and returned the same counts: backend **80**
+  (`test_safety_guard` + `protected_database_refusal`), **17** (5 purge-safety + 12 collection/contract), **21**
+  (demo-dataset scratch), **2,227 collected**, the `amsdp`-aimed run **exit 4 / no tests ran in 0.08 s**, frontend
+  **910 / 908 pass / 0 fail / 2 skipped**, `next build` **EXIT=0**, **0** run-lock files left behind.
 
