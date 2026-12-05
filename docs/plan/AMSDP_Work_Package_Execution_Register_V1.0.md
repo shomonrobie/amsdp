@@ -7046,6 +7046,8 @@ Docs Index **Revision 134**; this section. No file was moved, renamed or deleted
 was modified; no migration-manifest entry is required.
 
 **Publication.** One commit under `.clinerules` §14 — the six changed files, the new assessment and the three
-document corrections, pushed to `origin/hackathon-mvp`. `git log` and this section are the record for the SHA,
-for the reason Revision 122 gives.
+document corrections — **`1deebd3`**, 11 files, **+921 / −78**, pushed `dc22ffd..1deebd3` to
+`origin/hackathon-mvp`, remote verified at `1deebd37cbc8eb0ef780f2a19d30ed92294473e8` with `git ls-remote`
+(an independent read, not the local tracking ref). This SHA line is added by the follow-up documentation
+commit, for the reason Revision 122 gives: a document cannot cite the commit that contains it.
 
