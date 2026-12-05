@@ -7212,4 +7212,12 @@ default locale too, page functional) is opened as an observation for triage. **O
 **O-P2-5** stand unchanged; nothing was rolled back, restarted, migrated or reseeded, and `:pre-p2`
 stays armed.
 
+**Publication.** One commit under `.clinerules` §14 — the two new documents, the corrected credentials
+sheet, the §15 addition, this revision and `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §91 —
+**`7f91448`**, 6 files, **+880 / −8**, pushed `0af99d3..7f91448` to `origin/hackathon-mvp`, remote
+verified at `7f914482520d97ce6bca4299957d396af5790c53` with `git ls-remote`. It is documentation only
+and is **not** deployed: the Ubuntu host stays on `47e7a55`, the revision built into the two images,
+because advancing it is a separate act the authorisation did not cover.
+
+
 

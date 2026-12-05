@@ -7191,11 +7191,12 @@ probes appended nothing, which is why the delta is two and not five.
 rewritten**), Docs Index **Revision 136**, this section. No file moved, renamed or deleted; no
 migration-manifest entry required.
 
-**Publication.** One commit under `.clinerules` §14 carries the five documentation changes (two new,
-one corrected, one amended, plus the index revision and this section). Its SHA cannot be cited here —
-a document cannot name the commit that contains it — so the SHA line is added by the follow-up
-documentation commit, as Revisions 122, 131 and §90 did. **No code change is included: the F-5 patch
-is not in the tree.**
+**Publication.** One commit under `.clinerules` §14 carries the six documentation files — **`7f91448`**,
+6 files, **+880 / −8**, pushed `0af99d3..7f91448` to `origin/hackathon-mvp`, remote verified at
+`7f914482520d97ce6bca4299957d396af5790c53` with `git ls-remote` (an independent read, not the local
+tracking ref). **No code change is included: the F-5 patch is not in the tree.** As Revisions 122 and
+131 explain, a commit cannot cite its own SHA, so this line is added by the follow-up documentation
+commit.
 
 **The host stays at the deployed revision.** `/home/shomonrobie/amsdp` remains on **`47e7a55`**, the
 revision built into the two images, and is **not** advanced to these documentation commits.
