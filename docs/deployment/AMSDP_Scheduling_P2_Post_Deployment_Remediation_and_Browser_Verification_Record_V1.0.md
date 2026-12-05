@@ -392,4 +392,180 @@ credential.
   `docs/deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md`
 * Corrected document: `docs/demo/AMSDP_Demo_Credentials_V1.0.md`
 * Work-package register: `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§91)
-* Document index: `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 136)
+* Document index: `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 136, addendum)
+
+---
+
+## 14. Addendum (added 2026-12-05, same work package) — the per-row verdicts, actually verified
+
+Section 3 of the Product Owner's instruction asks for the **preview rendering, the per-row verdicts and
+the refusal presentation** to be verified. The first segment could not do it: the click produced no
+verdict, because F-5 sends the request to the wrong service. That was reported as a gap rather than
+claimed as a pass. This addendum closes the gap **without changing the deployment**.
+
+### 14.1 Why this is not a workaround dressed up as a verification
+
+F-5 is a defect in the **client's routing**, not in the API. `POST
+/api/v1/branches/{id}/sessions/preview` is served correctly by `scheduling` — the earlier segment
+proved the route exists (405 on `GET`, not 404) and this segment read it in the served schema
+(`http://192.168.68.108:8114/openapi.json`, HTTP 200, `sessions/preview` present). So the missing half
+was never the server; it was one rewrite rule in a running container image.
+
+The harness therefore lets the deployed frontend make its **own** request with its **own** body, and
+carries that request to the service that serves it, then hands the real response back to the page:
+
+```
+browser (deployed frontend, unmodified)  ──POST /api/v1/branches/demo-br-001/sessions/preview──▶
+        intercepted in the test client, replayed byte-for-byte to
+        http://192.168.68.108:8114/…/sessions/preview   (Bearer token from the page's own sessionStorage)
+        ◀── 200, the real verdict documents ── fulfilled back into the page
+```
+
+**What is genuine:** the request body, the doctor matrix, the server that judged it, the verdicts, the
+HTTP codes, and the DOM that the deployed frontend rendered from them. **What is simulated:** one hop —
+the proxy rule that F-5 breaks. **What was not touched:** the host, the images, the containers, the
+configuration, the database. No rebuild, no restart, no `next.config.js` edit: the deployment under
+test is exactly the deployment that is running, still failing on an unmodified browser.
+
+The token was read from the page's `sessionStorage` inside the harness and placed in an `Authorization`
+header; it was never printed, logged, written to a file or quoted in this record (§3).
+
+### 14.2 What the deployed service answered
+
+One `POST` (one doctor, three proposed sessions, one batch), `200`:
+
+| # | Doctor | Weekday | Window | Verdict | Publish status |
+|---|---|---|---|---|---|
+| 1 | Dr. Nasrin Akter | Monday | 19:00–23:00 | `ok` | `201` — publishable |
+| 2 | Dr. Nasrin Akter | Monday | 20:00–21:00 | `doctor_overlap` | `409` — refused |
+| 3 | Dr. Nasrin Akter | Monday | 19:00–23:00 | `doctor_overlap` | `409` — refused |
+
+`publishable: 1`, `refused: 2`.
+
+### 14.3 What the deployed interface rendered from it
+
+Verbatim, from the results table's Status column (`locale='en'`):
+
+```
+row1  Dr. Nasrin Akter | Monday | 19:00–23:00 | Can be published
+row2  Dr. Nasrin Akter | Monday | 20:00–21:00 | The doctor is already booked then — another
+                                               session in this preview already holds 19:00–23:00 on Monday
+row3  Dr. Nasrin Akter | Monday | 19:00–23:00 | The doctor is already booked then — another
+                                               session in this preview already holds 19:00–23:00 on Monday
+```
+
+So the **refusal presentation is real**: the server's own reason is carried into the row, prefixed with
+the bilingual verdict label, and the refused rows are never shown as publishable. The Publish button
+read `Publish sessions — 1`, i.e. exactly the one row the server said it would accept.
+
+### 14.4 Every assertion in the run
+
+`26 pass / 1 fail` (`verdict.mjs`, `verdict2.log`). The single failure is the hydration-warning count,
+which is F-6 and is quantified in §14.6 — it is not a functional failure, and it is reported as a
+failure rather than excused. The assertions that carry the instruction:
+
+| Assertion | Result |
+|---|---|
+| login through the real form redirects to `/dashboard`, token stored, role `branch_admin` | PASS |
+| `/schedules` 200, title rendered, rows rendered | PASS |
+| `/scheduling` 200, branch selector shows the **token's** branch `demo-br-001` | PASS |
+| three configuration rows can be built; the plan lists three sessions | PASS |
+| every row reads *Not previewed yet* before the preview | PASS |
+| **Publish is disabled before the preview** | PASS |
+| the preview-required hint is shown | PASS |
+| no Retry button exists before any run | PASS |
+| the results table has one row per planned session | PASS |
+| the free row is publishable | PASS |
+| **the refused rows are not presented as publishable** | PASS |
+| **each refusal carries a refusal label from the verdict vocabulary** | PASS |
+| the Publish button offers exactly the publishable rows | PASS |
+| Publish is enabled once the preview matches the plan | PASS |
+| **Publish was never clicked** | PASS |
+| editing the matrix disables Publish again (stale-preview guard) | PASS |
+| the preview-required hint returns after an edit | PASS |
+| returning to the previewed matrix re-enables Publish | PASS |
+| **no write request was issued at all** | PASS |
+| **no `POST` to `/sessions` itself — only the read-only `/preview`** | PASS |
+| every preview was served by `scheduling` with `200` | PASS |
+| the browser raised no uncaught page error | **FAIL — F-6, see §14.6** |
+
+One assertion in the first run of this harness failed on a mistake of mine, not of the product: it
+treated **every** `/sessions` call as needing to be the preview, and the page legitimately issues
+`GET /api/v1/branches/demo-br-001/sessions` to list what already exists. A `GET` is a read; the
+assertion was narrowed to `POST`, which is the write boundary that matters.
+
+### 14.5 Observation O-D1-7 — an in-batch repeat is a `doctor_overlap`, not a `duplicate`
+
+Row 3 repeats row 1 exactly and was judged `doctor_overlap`. This is **correct by construction**, not a
+defect: at judging time neither row is in the database, so the collision each row has is with the other
+proposal in the same batch, and the reason text says so — *"another session in this preview already
+holds 19:00–23:00 on Monday"*. `duplicate` means *already exists in the database*. Recorded so nobody
+later reads the vocabulary as inconsistent.
+
+### 14.6 F-6, quantified — and how much of it was my own instrument
+
+F-6 was raised last segment as "5 React hydration warnings". Because the English-label assertions force
+`sessionStorage.locale='en'` **before hydration**, a page the server rendered in Bangla cannot match on
+the client, and that inflates the count. Both numbers are measured:
+
+| Run | Locale | Page errors | Breakdown |
+|---|---|---|---|
+| No override — what a real operator gets | Bangla (default) | **5** | `#418`×3, `#423`×2 |
+| English labels forced before hydration | `en` | **15** | `#425`×4, `#418`×7, `#423`×4 |
+
+`#425` ("text content does not match server-rendered HTML") appears **only** in the forced run and is
+the expected consequence of overriding a server-rendered Bangla page client-side. **F-6 is the 5-warning
+Bangla case.** The page is fully functional in both runs — every assertion above passed in the forced
+run, and the no-override run rendered `/scheduling` in Bangla and raised nothing before the page loaded.
+F-6 stays an observation for triage; it is **not** a functional blocker, and the inflated 15 must not be
+quoted as if it were the product's behaviour.
+
+### 14.7 Data and audit: unchanged, and the audit trail tells the two kinds of event apart
+
+| Reading | Before | After |
+|---|---|---|
+| `audit_events` | 20921 | **20921** |
+| `schedules` | 17 | 17 |
+| `schedule_sessions` | 7 | 7 |
+| `appointments` | 2384 | 2384 |
+| `patients` | 2994 | 2994 |
+| `alembic_version` | `d1a4c7e92b38` | `d1a4c7e92b38` |
+
+Four **allowed** preview `POST`s and two page loads appended **no** audit rows, which is the second,
+independent proof that the preview writes nothing — the first being that no business table moved. The
+earlier segment's two `request.denied` rows came from **refused** requests: a denial is a security event
+and is recorded; a permitted read is not an event and is not. That is the distinction the instruction
+asks for, and it is now demonstrated in both directions on the same endpoint.
+
+### 14.8 What this does and does not make verified
+
+| Property | Status | Why |
+|---|---|---|
+| Per-row verdict computation on the deployed service | **VERIFIED** (read-only) | real `200`, three verdicts, two codes |
+| Refusal presentation in the deployed UI | **VERIFIED** (read-only) | the server's reason, in the row, with the label |
+| Publish gating (disabled → enabled only for a matching preview) | **VERIFIED** (read-only) | four assertions |
+| No resubmission of successful rows | **VERIFIED at function level only** | 21/21 assertions on the shipped `facility.js`; a live publish-then-retry needs a write and stays **unexecuted** |
+| The publish results panel (per-row outcomes after a real run) | **NOT verified** | requires publishing (O-D1-3) |
+| Retry of refused rows | **NOT verified live** | refusals are only produced *by* a publish |
+| The **unmodified** client path | **STILL BROKEN (F-5)** | this addendum carries the request; the deployment does not |
+
+Nothing here is ACCEPTED, and none of it is a reason to keep F-5 unfixed: an operator with a real
+browser still gets an empty verdict column. **O-D1-5** — the one-rule `next.config.js` patch plus an
+authorised frontend rebuild — is still what closes it.
+
+### 14.9 Evidence
+
+| Artefact | What it shows |
+|---|---|
+| `03-scheduling-verdicts.png` | the three verdicts as rendered, Publish showing `— 1` |
+| `05-scheduling-default-locale.png` | `/scheduling` in Bangla, no override |
+| `verdicts.json` | the raw preview responses, the replayed URL and statuses, every console error |
+| `verdict2.log` | the 26-pass/1-fail assertion log |
+| `f6.log` | the 5-warning default-locale measurement |
+| `verdict.mjs`, `f6.mjs` | the harnesses, workstation-local and not committed |
+
+Workstation-local under `E:\Temp\p2_browser\` and `E:\Temp\p2browser\`. They contain no credential and
+no token: the password arrives through the environment and the token never leaves a variable. The
+addendum is recorded in Docs Index **Revision 136** (addendum paragraph) and in the work-package
+register §91 (second documentation commit), not in a new revision of its own: it closes a gap inside
+this work package, it is not a new one.

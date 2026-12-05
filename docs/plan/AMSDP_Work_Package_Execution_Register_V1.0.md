@@ -7201,4 +7201,20 @@ commit.
 **The host stays at the deployed revision.** `/home/shomonrobie/amsdp` remains on **`47e7a55`**, the
 revision built into the two images, and is **not** advanced to these documentation commits.
 
+**Addendum (2026-12-05, same work package, second documentation commit) — the verdicts verified.**
+Carried under `.clinerules` §14 as a second commit: the record's **§14** (nine subsections), this
+paragraph and the Docs Index Revision 136 addendum. Read-only; **no deployment action, no rebuild, no
+restart, no database write**; the host stays on `47e7a55`. **26 pass / 1 fail** (`verdict.mjs`,
+`verdict2.log`): the per-row verdicts `ok` / `doctor_overlap` / `doctor_overlap` were computed by the
+deployed `scheduling` service and rendered by the deployed UI with the server's own refusal reason and
+`Publish sessions — 1`, while **no write request was issued**. The single failure is **F-6**, now
+quantified rather than guessed: **5** hydration warnings in the default Bangla locale versus **15** under
+the English-label override, so the four `#425` are the harness's own artefact. `audit_events`
+**20921 → 20921**, business tables unchanged, `alembic_version` `d1a4c7e92b38` — the four *allowed*
+preview POSTs appended nothing, while the first segment's *refused* requests appended two
+`request.denied` rows; the audit trail distinguishes a security event from a read. **Still
+unexecuted:** the publish results panel (needs a write, O-D1-3), live Retry of refused rows, and the
+unmodified client path (**F-5**, awaiting **O-D1-5**). Nothing is ACCEPTED; the publication line above
+is unchanged and remains accurate for the first commit.
+
 

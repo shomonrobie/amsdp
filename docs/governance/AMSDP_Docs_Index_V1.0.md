@@ -7219,5 +7219,22 @@ verified at `7f914482520d97ce6bca4299957d396af5790c53` with `git ls-remote`. It 
 and is **not** deployed: the Ubuntu host stays on `47e7a55`, the revision built into the two images,
 because advancing it is a separate act the authorisation did not cover.
 
+**Addendum — the verdicts, verified (same work package).** The record's §14 addendum closes the one hole
+this revision had to leave open: the per-row verdicts and the refusal presentation were unverified
+because F-5 sent the request to the wrong service. Read-only and without touching the deployment, the
+deployed frontend's **own** preview request was carried to `scheduling` (8114), which answered `200` with
+three verdicts — `ok`/`201` publishable, `doctor_overlap`/`409` twice — and the deployed UI rendered them:
+*Can be published* for the free row, and the server's own reason inside each refused row (*The doctor is
+already booked then — another session in this preview already holds 19:00–23:00 on Monday*), with
+Publish reading `— 1`. **26 pass / 1 fail**; the failure is the hydration-warning count, and F-6 is now
+quantified honestly: **5** warnings in the real default (Bangla) locale against **15** when the
+English-label run forces `locale='en'` before hydration — the four extra `#425` are the instrument, not
+the product. `audit_events` **20921 → 20921** and no business table moved across four *allowed* preview
+POSTs, against the two `request.denied` rows the *refused* requests produced in the first segment: the
+audit trail separates the two kinds of event, and "the preview writes nothing" is now proved twice.
+**Still not verified:** the publish results panel (needs a write, O-D1-3), live Retry, and — because
+nothing was deployed — the unmodified client, which stays broken until **O-D1-5** is authorised.
+Nothing is ACCEPTED.
+
 
 
