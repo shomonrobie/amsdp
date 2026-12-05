@@ -748,3 +748,22 @@ work package that the preview is a read.
 No credential and no token appears in any of them; the password is read into a process environment
 variable and never printed, and the token never leaves a browser variable.
 
+
+### 15.12 Where this is recorded
+
+Docs Index **Revision 137** and the work-package register **§92**. The documentation commit is
+**`a0c3bac`** (3 files, +318/−0, pushed `8384ef6..a0c3bac`, remote verified at
+`a0c3bacb3291cd484cc1ac47d34c89ff67c630b7`); the code it describes is **`8384ef6`**, which is also the
+revision the running frontend image was built from. No file was moved, renamed or deleted, so no
+migration-manifest entry is required.
+
+**Governance and skill compliance (`.clinerules` §6).** Domains: frontend UI/proxy (`saas-frontend-ux.md`
+as adapted), backend/service routing unchanged, deployment (§13 of `.clinerules`, the runbook's
+Amendment A-1), documentation (§11/§12). **No installed skill applies — the registry is empty and none is
+claimed.** Non-negotiables honoured: no secret, token or credential printed, logged or committed (the
+password travels in a process environment variable; the token never leaves the browser variable); the
+deployment was changed only where authorised and only for the frontend; no database act; the audit trail
+was read, never written; every claim above is tied to a command, a log or a count. Deviation recorded:
+**two earlier harness runs failed on my own assertions**, corrected and disclosed in §15.11 rather than
+quietly re-run. Nothing is ACCEPTED.
+

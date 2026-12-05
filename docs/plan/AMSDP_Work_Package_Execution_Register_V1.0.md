@@ -7299,9 +7299,11 @@ exercised). Nothing is ACCEPTED.
 **Documents.** The remediation record's **§15** (eleven subsections), Docs Index **Revision 137**, this
 section. No file moved or renamed; no migration-manifest entry.
 
-**Publication.** One documentation commit — the record §15, this section and Revision 137 — pushed to
-`origin/hackathon-mvp`; its SHA and the `git ls-remote` confirmation are carried by the follow-up
-documentation commit, because a commit cannot cite itself. The **host advanced to `8384ef6`** in this
+**Publication.** One documentation commit — the record §15, this section and Revision 137 —
+**`a0c3bac`**, 3 files, **+318 / −0**, pushed `8384ef6..a0c3bac` to `origin/hackathon-mvp` and verified at
+`a0c3bacb3291cd484cc1ac47d34c89ff67c630b7` with `git ls-remote` (an independent read of the remote, not the
+local tracking ref). This SHA line is itself added by the follow-up documentation commit, because a commit
+cannot cite itself. The **host advanced to `8384ef6`** in this
 work package, which is the code change, not the documentation: the documentation commits are not
 deployed, and the frontend image in service was built from `8384ef6` alone.
 

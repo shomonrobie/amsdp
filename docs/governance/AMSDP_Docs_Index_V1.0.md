@@ -7295,8 +7295,9 @@ verdicts and refusal presentation are **VERIFIED**; the guard is **TESTED** and 
 revision is **DEPLOYED** and the ten services are healthy. The publish results panel, live Retry,
 **F-6**, **O-P2-3**, **O-P2-5** and **R-4** are **unchanged and open**. **Nothing is ACCEPTED.**
 
-**Publication.** One documentation commit — the record's §15, register §92 and this revision — pushed
-to `origin/hackathon-mvp`; its SHA and the `git ls-remote` confirmation are carried by the follow-up
+**Publication.** One documentation commit — the record's §15, register §92 and this revision —
+**`a0c3bac`**, 3 files, **+318 / −0**, pushed `8384ef6..a0c3bac` to `origin/hackathon-mvp` and verified at
+`a0c3bacb3291cd484cc1ac47d34c89ff67c630b7` with `git ls-remote`. This SHA line is added by the follow-up
 documentation commit, because a commit cannot cite itself. The code change itself is `8384ef6`, already
 published and already the revision built into the running frontend image; the documentation commits are
 **not** deployed.
