@@ -7359,8 +7359,8 @@ required** (`.clinerules` §11):
 
 | File | Bytes | Read when | Flags |
 |---|---:|---|---|
-| `implementation/AMSDP_Scheduling_Branch_Picker_Hardening_Implementation_Report_V1.0.md` | 30,240 | **Before changing `backend/common/test_safety.py`, `backend/conftest.py`, `tests/amsdp_test_support.py`, `seed/seed_demo.py`, `.github/workflows/ci.yml`, `frontend/pages/scheduling.js` or `frontend/lib/auth.js`.** It records D-PICK-2 (reserved databases refused for every test session and for every delete; the identity proof moved onto the deleting session; CI's database renamed `amsdp` → `amsdp_ci_test`), D-PICK-3 (three list states; the approved bilingual empty state; an API failure is an error with a Retry, never "empty branch") and D-PICK-4 (a per-user, page-scoped operating branch that never re-issues a token) | **11 modified + 2 new files** · backend **80 + 5 + 12 + 21** tests passed, 2,227 collected · a run aimed at `amsdp` **exits 4** · frontend **910 tests / 908 pass / 0 fail**, `next build` **EXIT=0** · **not deployed**, nothing **ACCEPTED** |
-| `audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` | 20,063 | **Before retiring, renaming, deactivating or deleting any branch — and before believing the stray "Uttara Branch" is a duplicate of the seeded one.** It measures every reference: **16** tables with a `branch_id`, all **0** for `907face5-2ae0-4e26-9830-81773292ecfb` except `audit_events` (**6** rows, **7** mentioning the id), all **16** foreign keys `NO ACTION`, the creating actor **absent** from `staff_users`, the code `BR_UPH-003` versus the real `BR-UPH-003`, and the `PATCH /api/v1/branches/{id}` audit defect that records post-change `before` values | **investigation only** · read-only SQL · options A–D with **B recommended** · **nothing changed, nothing ACCEPTED** |
+| `implementation/AMSDP_Scheduling_Branch_Picker_Hardening_Implementation_Report_V1.0.md` | 32,277 | **Before changing `backend/common/test_safety.py`, `backend/conftest.py`, `tests/amsdp_test_support.py`, `seed/seed_demo.py`, `.github/workflows/ci.yml`, `frontend/pages/scheduling.js` or `frontend/lib/auth.js`.** It records D-PICK-2 (reserved databases refused for every test session and for every delete; the identity proof moved onto the deleting session; CI's database renamed `amsdp` → `amsdp_ci_test`), D-PICK-3 (three list states; the approved bilingual empty state; an API failure is an error with a Retry, never "empty branch") and D-PICK-4 (a per-user, page-scoped operating branch that never re-issues a token) | **11 modified + 2 new files** · backend **80 + 17 + 21** tests passed (17 = 5 purge-safety + 12 collection/contract), 2,227 collected · a run aimed at `amsdp` **exits 4** · frontend **910 tests / 908 pass / 0 fail / 2 skipped**, `next build` **EXIT=0** · **not deployed**, nothing **ACCEPTED** |
+| `audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` | 21,115 | **Before retiring, renaming, deactivating or deleting any branch — and before believing the stray "Uttara Branch" is a duplicate of the seeded one.** It measures every reference: **16** tables with a `branch_id`, all **0** for `907face5-2ae0-4e26-9830-81773292ecfb` except `audit_events` (**6** rows, **7** mentioning the id), all **16** foreign keys `NO ACTION`, the creating actor **absent** from `staff_users`, the code `BR_UPH-003` versus the real `BR-UPH-003`, and the `PATCH /api/v1/branches/{id}` audit defect that records post-change `before` values | **investigation only** · read-only SQL · options A–D with **B recommended** · **nothing changed, nothing ACCEPTED** |
 
 **Files updated by this revision.** `implementation/` and `audit/` above, plus eleven modified and two new code
 files: `backend/common/test_safety.py` (+191), `backend/conftest.py` (+46), `backend/tests/test_test_safety_guard.py`
@@ -7392,11 +7392,16 @@ unchanged (still `active`) and its retirement is a **proposal awaiting approval*
   measurement**. The measured values are **13 files / 919 insertions(+), 74 deletions(−)** for the code layer
   and **5 files / 1147 insertions** for the documentation layer of the same commit. The paragraph above now
   states the measured figures.
-* The implementation report's byte count above (**30,240**) was its size when registered. After its §6 table was
-  aligned with the re-run measurements and §11 *Publication* was added, it is **32,277 B / 367 lines**; the
-  retirement assessment is unchanged at **20,063 B / 327 lines**.
+* The implementation report's byte count in the table above was **30,240** when this revision was first
+  committed, and the assessment's was **20,063**. After the report's §6 table was aligned with the re-run
+  measurements, §11 *Publication* was added, and the assessment gained a read-only re-measurement section, the
+  current sizes are **32,277 B / 367 lines** and **21,115 B / 343 lines**; the table now states those.
 * All eight verification rows were **re-run after the commit** and returned the same counts: backend **80**
   (`test_safety_guard` + `protected_database_refusal`), **17** (5 purge-safety + 12 collection/contract), **21**
   (demo-dataset scratch), **2,227 collected**, the `amsdp`-aimed run **exit 4 / no tests ran in 0.08 s**, frontend
   **910 / 908 pass / 0 fail / 2 skipped**, `next build` **EXIT=0**, **0** run-lock files left behind.
+* **D-PICK-1's figures were re-measured** against the Ubuntu host in this session with a different catalogue
+  query (`pg_class` + `pg_attribute` instead of `information_schema.columns`) and are unchanged: branch
+  `BR_UPH-003` `active`, **16** tables carrying `branch_id` with only `audit_events` non-zero (**6**), **7** audit
+  rows mentioning the id, **16** foreign keys all `NO ACTION`, creating actor absent from `staff_users`.
 
