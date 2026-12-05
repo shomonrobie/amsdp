@@ -7101,7 +7101,15 @@ nothing is **ACCEPTED** — deployment is not acceptance.
 Docs Index **Revision 135**; this section. No file was moved, renamed or deleted; no owner-controlled document
 was modified; no migration-manifest entry is required.
 
-**Publication.** One commit under `.clinerules` §14 carries the new record, the index revision and this section.
-As Revision 122 and 131 explain, a document cannot cite the commit that contains it — the SHA line is added by
-a follow-up documentation commit, and `git log` is the record either way.
+**Publication.** One commit under `.clinerules` §14 carries the new record, the index revision and this section —
+**`0af99d3`**, 3 files, **+648 / −0**, pushed `47e7a55..0af99d3` to `origin/hackathon-mvp`, remote verified at
+`0af99d3e0dd26113d37f3a2c8bae982f086c8127` with `git ls-remote` (an independent read, not the local tracking
+ref). As Revision 122 and 131 explain, a document cannot cite the commit that contains it, so this SHA line is
+added by the follow-up documentation commit.
+
+**The host stays at the deployed revision.** `/home/shomonrobie/amsdp` remains on **`47e7a55`** — the revision
+that was actually built into the two images — and was **not** advanced to `0af99d3`, which is documentation
+only. Keeping the host equal to the deployed code is the point: it makes "what is running" answerable by
+`git rev-parse HEAD` rather than by memory. Advancing it is a separate, trivially safe documentation sync that
+this authorisation did not ask for and `.clinerules` §14.3 does not grant.
 

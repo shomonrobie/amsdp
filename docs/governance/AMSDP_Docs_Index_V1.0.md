@@ -7139,3 +7139,9 @@ cites — and all six roles share one password; owner decision **O-D1-2**, no cr
 No file was moved, renamed or deleted; no owner-controlled document was modified; no migration-manifest entry
 is required. **O-P2-3** (no PostgreSQL-level concurrency test for the scheduling paths) stands unchanged.
 
+**Publication.** One commit under `.clinerules` §14 — the new record, this revision and
+`plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §90 — **`0af99d3`**, 3 files, **+648 / −0**, pushed
+`47e7a55..0af99d3`, remote verified at `0af99d3e0dd26113d37f3a2c8bae982f086c8127` with `git ls-remote`. The
+follow-up commit that adds this line is documentation only and is **not** deployed: the Ubuntu host stays on
+`47e7a55`, the revision built into the two images.
+
