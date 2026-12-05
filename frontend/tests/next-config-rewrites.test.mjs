@@ -29,6 +29,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+// The matcher is shared with `preview-route-proxy.test.mjs` (F-5) so the two
+// files cannot disagree about what "this rule matches this path" means.
+import { matches, proxyFor } from './rewrite-table.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -36,28 +39,6 @@ const FE = path.resolve(HERE, '..');
 const REPO = path.resolve(FE, '..');
 
 const config = require('../next.config.js');
-
-/** Does one Next.js rewrite `source` match `target`? */
-function matches(source, target) {
-  const src = source.split('/');
-  const tgt = target.split('/');
-  for (let i = 0; i < src.length; i += 1) {
-    const part = src[i];
-    if (part.startsWith(':')) {
-      // `:path*` — zero or more remaining segments.
-      if (part.endsWith('*')) return true;
-      if (i >= tgt.length) return false;
-      continue;                        // a single segment parameter
-    }
-    if (i >= tgt.length || part !== tgt[i]) return false;
-  }
-  return src.length === tgt.length;
-}
-
-/** The rewrites that would receive `target`. */
-function proxyFor(rewrites, target) {
-  return rewrites.filter((rule) => matches(rule.source, target));
-}
 
 /** Every file whose source may contain a browser-issued API path.
  *

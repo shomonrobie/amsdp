@@ -11,6 +11,17 @@ const nextConfig = {
       // /api/v1/branches rule below, which would otherwise send this to the
       // organization service (where it does not exist).
       { source: '/api/v1/branches/:branchId/sessions', destination: 'http://scheduling:8004/api/v1/branches/:branchId/sessions' },
+      // Scheduling — the read-only preview of a session matrix, which
+      // `pages/scheduling.js` POSTs before it publishes anything (F-5). The rule
+      // above matches `/branches/:branchId/sessions` **exactly**, so
+      // `/branches/:branchId/sessions/preview` matched nothing specific and fell
+      // through to the generic `/api/v1/branches/:path*` rule below — reaching the
+      // organization service, which does not serve it. The deployed browser got
+      // `404 {"detail":"not found"}` with `server: uvicorn` and the verdict column
+      // stayed empty. It must stay above the generic branches rule; a rewrite that
+      // matches is applied in array order, not by specificity. Pinned by
+      // `tests/preview-route-proxy.test.mjs`.
+      { source: '/api/v1/branches/:branchId/sessions/preview', destination: 'http://scheduling:8004/api/v1/branches/:branchId/sessions/preview' },
       // Organization — facility records addressed by their own id. The list and
       // create routes live under /branches and are covered below; editing or
       // retiring a floor/department/room/speciality uses these paths, which

@@ -34,7 +34,13 @@ export default function Login(){
       </form>
       <p id="lerr" style={{display:'none',color:'#d32f2f'}}></p>
       <div style={{marginTop:'1.5rem',textAlign:'center'}}><a href="#" onClick={tg} style={{color:'#1a5c7a'}}>{t('homeT')}</a></div>
-      <div style={{marginTop:'0.75rem',fontSize:'0.75rem',color:'#888',textAlign:'center'}}>Demo: <b>admin</b> · password in <code>.env</code> (<code>AMSDP_DEMO_PASSWORD_ADMIN</code>)</div>
+      {/* The key named here is the one this deployment actually uses. The seed
+          reads AMSDP_DEMO_PASSWORD_<USERNAME> first and falls back to the single
+          shared AMSDP_DEMO_PASSWORD (backend/seed/seed_demo.py, _demo_password);
+          the host .env defines only the shared key, so a hint naming
+          AMSDP_DEMO_PASSWORD_ADMIN as *the* location pointed at a variable that
+          does not exist there. No value is ever printed (§3). */}
+      <div style={{marginTop:'0.75rem',fontSize:'0.75rem',color:'#888',textAlign:'center'}}>Demo: <b>admin</b> · password in the host <code>.env</code> (<code>AMSDP_DEMO_PASSWORD</code>)</div>
     </div>
   );
 }
