@@ -7051,3 +7051,57 @@ document corrections — **`1deebd3`**, 11 files, **+921 / −78**, pushed `dc22
 (an independent read, not the local tracking ref). This SHA line is added by the follow-up documentation
 commit, for the reason Revision 122 gives: a document cannot cite the commit that contains it.
 
+
+## 90. Scheduling P2 deployed to the Ubuntu demo stack: two services rebuilt, `amsdp` untouched, read-only API verification green, browser verification not performed (D-P2-1…D-P2-4 executed, D-P2-5 deferred)
+
+**Authorisation.** The Product Owner approved D-P2-1 (window), D-P2-2 (bundle transport and fast-forward),
+D-P2-3 (`amsdp` backup) and D-P2-4 (verification stays read-only), and **deferred D-P2-5** — D-6 was **not**
+extended to `PATCH /api/v1/schedules/{id}`, so **O-P2-5 stands**. The twelve authorised steps and both limits
+were followed in order.
+
+**What ran.** Bundle `656db8e..47e7a55` (145,160 B) → `scp` → `git fetch` → `git merge --ff-only`; host HEAD now
+`47e7a55f678246bdb30e5348a153e2346c6de5a0`. Backup first: `amsdp_pre_p2_20261205T063534Z.dump`,
+**1,895,566 B**, `pg_restore --list` **294** entries, SHA-256 `a20e116c3176…f009bc` identical container-side and
+host-side, stored outside the repository. Rollback tags `amsdp-scheduling:pre-p2` / `amsdp-frontend:pre-p2`
+armed **before** the build. Then `_tools/amsdp_rebuild.sh scheduling frontend`: both images built, **only those
+two containers** recreated, every service ready, `--verify` ok on all ten. No migration ran; `amsdp` is still at
+`d1a4c7e92b38`. No schedule, session, appointment, patient or queue row was created or changed.
+
+**Evidence.** `sessions/preview` in the served schema: **0 → 1**. Preview: `200`, one verdict per proposed
+session — `ok`/201/publishable and `doctor_overlap`/409/refused, `publishable: 1, refused: 1`. Negative D-6:
+`422` `effective_from must not be earlier than the facility operating day (2026-12-05)`, reached even with a
+bogus body `organization_id`, which proves the token's tenant decided it. `GET /schedules`, `GET /scheduling`,
+`GET /` all `200`; the served chunk carries `previewSessions`, `verdictDuplicate`, `verdictPastDate`,
+`verdictChamberOverlap`. Nine of ten counted tables identical to the pre-deployment baseline, which itself
+reproduced the assessment's §6 figures exactly.
+
+**Two audit rows, and the conflict they create.** `audit_events` 20917 → 20919: `platform.cross_org.access`
+(the `admin` token belongs to `demo-br-hq`, the preview targeted `demo-br-001`, and Q-1 requires that access to
+be recorded) and `request.denied` (the deliberate 422, `DENIAL_STATUSES = {403,404,422}`). Step 11 said the
+counts "must remain unchanged" while step 10 required both checks; the checks were run and the increments are
+reported with their causes. The preview itself writes **nothing**: the same call by `br_admin` on its own branch
+left every count unchanged.
+
+**Findings.** **F-1** — the approved range contains **P1** as well as P2, so it touches `backend/common/auth.py`
+and `permissions.py` (+49 / −0, purely additive); `_tools/amsdp_rebuild.sh` says a `backend/common/` change
+requires rebuilding all eight backend images, while step 8 forbids exactly that. The additions are consumed only
+by `backend/scheduling/**` (rebuilt), so live behaviour is unchanged, but the eight images are now older than
+the repository and are **not** claimed verified — **O-D1-1** (rebuild or accept). **F-2** —
+`demo/AMSDP_Demo_Credentials_V1.0.md` is stale for **all six** accounts; the working credential is the gitignored
+`.env` key **`AMSDP_DEMO_PASSWORD`**, not the `_ADMIN` name the sheet cites, and one password opens all six
+roles — **O-D1-2**, owner-controlled document, no credential quoted. **F-4** — assessment §12.3 item 3 asks for
+a *publish*, which D-P2-4 forbids — **O-D1-3**. Nothing was rolled back: the deployment is healthy and the two
+failures were credential discovery and the absence of a browser, neither a defect in the deployed code.
+
+**What is not claimed.** No browser was driven, so §12.3 (R-5) stays **open**; the backup is verified readable,
+not restored (R-4); the scheduling paths still have no PostgreSQL concurrency test (**O-P2-3** stands); and
+nothing is **ACCEPTED** — deployment is not acceptance.
+
+**Documents.** `deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md` (**new**);
+Docs Index **Revision 135**; this section. No file was moved, renamed or deleted; no owner-controlled document
+was modified; no migration-manifest entry is required.
+
+**Publication.** One commit under `.clinerules` §14 carries the new record, the index revision and this section.
+As Revision 122 and 131 explain, a document cannot cite the commit that contains it — the SHA line is added by
+a follow-up documentation commit, and `git log` is the record either way.
+

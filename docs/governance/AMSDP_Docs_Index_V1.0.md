@@ -7094,3 +7094,48 @@ nothing browser-verified, nothing **ACCEPTED**.
 Revision 122 and 131 explain, a commit cannot cite its own SHA — `git log` and
 `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §89 are the record.
 
+### Revision 135 — 2026-12-05 (the P2 deployment actually executed on the Ubuntu stack: two services rebuilt, the database untouched, the read-only API checks passed, the browser checks not performed, and three findings the assessment could not have known)
+
+**One document added:** `deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md`.
+It executes `deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md` under the Product Owner's
+D-P2-1…D-P2-4 approvals (D-P2-5 **deferred**, so O-P2-5 stands), and records what happened rather than what
+was planned.
+
+**What is now DEPLOYED.** Host repository fast-forwarded `656db8e` → `47e7a55` by git bundle (145,160 B,
+`requires 656db8e`, `contains 47e7a55`), never a reset or a force-push; `scheduling` and `frontend` rebuilt and
+recreated, and only those two — the other eight containers kept their IDs and uptimes. Images: scheduling
+`997dd602b2e4…` → `4d8519f11545…`, frontend `a428456133e…` → `3875a1abde87…`, with `:pre-p2` rollback tags
+armed **before** the build and still present. All ten containers healthy afterwards.
+
+**What is now VERIFIED, and only at API level.** `sessions/preview` went from **0** to **1** occurrence in the
+served OpenAPI schema — the proof the new code runs, not merely builds. The preview returned `200` with one
+verdict **per proposed session** (`ok`/201/publishable and `doctor_overlap`/409/refused, `publishable: 1,
+refused: 1`), and the negative D-6 check returned the exact `422`
+`effective_from must not be earlier than the facility operating day (2026-12-05)` even with a **bogus
+`organization_id`** in the body — so the floor judges against the token's tenant. `/schedules` and `/scheduling`
+both render `200`, and the **served** JS chunk contains the P2 i18n keys.
+
+**What is deliberately not claimed.** **No browser was driven**, so assessment §12.3 stays open (R-5) — and
+§12.3 item 3 asks for a *publish*, which D-P2-4 forbids: a genuine conflict, recorded as O-D1-3. The backup was
+verified readable (294 archive entries, SHA-256 `a20e116c…` identical container-side and host-side) but **not
+restored**. Nothing is **ACCEPTED**.
+
+**The database did not move — with two audit rows, both identified.** All nine business tables are identical
+(`421|268|605|1748|2994|2384|17|7|1`), revision still `d1a4c7e92b38`. `audit_events` went 20917 → 20919: one
+`platform.cross_org.access` record because the `admin` token's own branch is `demo-br-hq` while the preview
+targeted `demo-br-001` (Q-1 platform access **must** be recorded), and one `request.denied` for the deliberate
+422 (`DENIAL_STATUSES = {403,404,422}`). Step 11 said "must remain unchanged"; step 10 required both checks.
+That was **proved** rather than argued: the same preview called by `br_admin` on its own branch returned the
+same verdicts and left every count unchanged.
+
+**Three findings the assessment could not have known.** **F-1:** the approved range also carries **P1**, so it
+touches `backend/common/` (+49 / −0, purely additive) and the eight unrebuilt images are now older than the
+repository — reported, not repaired, because repairing would breach step 8; owner decision **O-D1-1**.
+**F-2:** `demo/AMSDP_Demo_Credentials_V1.0.md` is stale for **all six** accounts (every documented password
+fails `bcrypt.checkpw`), the working key is `.env` **`AMSDP_DEMO_PASSWORD`** — not the `_ADMIN` name the sheet
+cites — and all six roles share one password; owner decision **O-D1-2**, no credential quoted anywhere.
+**F-4:** assessment §12.3 item 3 conflicts with the read-only limit.
+
+No file was moved, renamed or deleted; no owner-controlled document was modified; no migration-manifest entry
+is required. **O-P2-3** (no PostgreSQL-level concurrency test for the scheduling paths) stands unchanged.
+
