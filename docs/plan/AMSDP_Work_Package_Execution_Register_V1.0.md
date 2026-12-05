@@ -7382,3 +7382,104 @@ with only `audit_events` non-zero (6 rows), **7** audit rows mentioning the id, 
 `NO ACTION`, and the creating actor `98d54aea-…` absent from `staff_users` (0 rows) — so every number in the
 assessment is now measured in the session that published it.
 
+
+---
+
+## §94 — 2026-12-05 — O-DPICK1-1 fixed: `branch.updated` now records the branch state before the change
+
+**Authority.** This work package is the one §93 recommended and the Product Owner's D-PICK-1 decision reserved:
+*"Fix the `branch.updated` audit defect first (O-DPICK1-1): two lines and a test, so the retirement's own audit
+row tells the truth."* Code, tests, documentation and publication authorised under `.clinerules` §14;
+**no** database write, no migration, **no deployment**, no branch modification, nothing ACCEPTED.
+
+**The finding, confirmed by reading the served code rather than the earlier report.** `update_branch`
+(`backend/organization/main.py`) ran its `setattr` loop first and built the audit event afterwards, so `before`
+and `after` were both read from the already-mutated object. Every `branch.updated` event this service had ever
+written therefore carried the post-change values in **both** halves — not only a status change, and including
+updates that really did change something. The row itself was always persisted correctly; the *record* was not.
+Captured before the fix, from the new regression module run against the unmodified handler:
+
+```
+E   assert {'name': 'Post-change Branch', ...} == {'name': 'Pre-change Branch', ...}
+E     Differing items:
+E     {'name': 'Post-change Branch'} != {'name': 'Pre-change Branch'}
+```
+
+**Implementation.** One handler, one helper, one field list:
+
+* `_BRANCH_AUDITED_FIELDS = ("name", "address", "phone", "status")` — the endpoint's mutable set, used by both the
+  update loop and the snapshot so they cannot drift;
+* `_branch_snapshot(branch)` — reads those four fields from the ORM row;
+* `before = _branch_snapshot(branch)` **before** the loop, `session.flush()` after it, then
+  `record_audit(..., before=before, after=_branch_snapshot(branch))` — the order `scheduling` already uses for
+  `schedule.updated`.
+
+The payload gains `address` and `phone`; `name` and `status` are retained, so no reader breaks. No event was
+added, renamed or removed; permission (`branch.manage`), `require_org_access`, the non-disclosing 404, accepted
+status values, the response body and the transaction boundary are unchanged.
+
+**Paths examined, and what was deliberately not changed.** `grep 'branch\.updated'` matches one emitter, before
+and after. `create_branch` (`branch.created`) is correct by construction. `update_branch_policy`
+(`doctor_name_announcement_config.branch_updated`) is a different contract and already snapshots `before` first.
+**`update_org` has the same defect** — `organization.updated` builds `before` after its own loop — and is **not**
+changed: a different audit contract, outside this package. Raised as **O-DPICK1-1b**.
+
+**Regression tests — `backend/organization/tests/test_branch_update_audit.py`, 10 tests, new module.** The oracle
+is independent of the implementation: the four mutable fields are read from PostgreSQL in a fresh session
+**before** and **after** the request and compared with the event payloads field for field, which is what proves
+*when* the snapshot was taken. Rows 1–4 are the ones that were **red** against the defect.
+
+| # | Test | What it pins down |
+|---|---|---|
+| 1 | `test_before_snapshot_is_taken_before_the_mutation` | `before` == the row read before the PATCH, `after` == the row read after it, and the two differ |
+| 2 | `test_every_changed_field_appears_in_both_snapshots` | name + address + phone + status changed at once; each value accurate on its side |
+| 3 | `test_unchanged_fields_are_identical_in_both_snapshots` | a rename leaves address, phone, status identical in both halves |
+| 4 | `test_no_op_update_is_still_audited_and_reads_as_no_change` | a no-op is still audited once, reading `before == after` |
+| 5 | `test_the_event_names_the_entity_tenant_and_actor` | service, target type, org, branch, actor and role |
+| 6 | `test_invalid_body_writes_no_branch_updated_event` | 422 writes no successful-update event |
+| 7 | `test_missing_branch_is_a_404_and_writes_no_event` | 404, no event |
+| 8 | `test_foreign_tenant_branch_is_a_404_and_is_left_untouched` | cross-tenant 404, row untouched |
+| 9 | `test_caller_without_branch_manage_gets_403_and_no_event` | 403, row untouched, no event |
+| 10 | `test_a_failed_audit_write_leaves_no_partial_update` | a failing `record_audit` leaves the branch unchanged |
+
+**Tests and checks actually run (this tree).** Target: `amsdp_test` on the Ubuntu host, identity proved
+in-connection (`current_database()` → `amsdp_test`, revision `d1a4c7e92b38`, already a head — no
+`alembic upgrade` was run).
+
+| Command | Result |
+|---|---|
+| `pytest organization/tests/test_branch_update_audit.py -q` **before** the fix | **4 failed, 6 passed** (exit 1, 25.61 s) |
+| `pytest organization/tests/test_branch_update_audit.py -q` **after** the fix | **10 passed** (exit 0, 23.57 s) |
+| `pytest organization/tests audit/tests tests/test_denial_audit.py tests/test_denial_audit_contract.py tests/test_doctor_scope_isolation.py tests/test_dashboard_org_scope.py tests/test_schedule_audit_coverage.py scheduling/tests/test_schedule_audit.py -q --tb=line` | **306 passed** (exit 0, 328.77 s) |
+| `pytest --collect-only -q` | **2,237 tests collected** (exit 0, 2.19 s) — was 2,227, i.e. +10 = this module |
+
+**Unexecuted, stated.** The remaining backend modules were not run as one full-suite selection (CI runs the whole
+suite); the frontend suite and build were not run (no frontend file touched); CI was not triggered from this
+workstation; no browser or live-API verification was performed, because the Ubuntu host runs a different
+revision and deploying it is outside this package.
+
+**Database acts.** None beyond `amsdp_test`. No write to `amsdp` or `amsdp_demo`, no DDL, no migration, no seed,
+no reset, no destructive cleanup, no database repair. **The stray Uttara branch
+`907face5-2ae0-4e26-9830-81773292ecfb` is still `active`** and was not modified.
+
+**Deployment.** None. The Ubuntu host remains at `8384ef6`; no image rebuilt, no service restarted.
+
+**Documents.** New:
+`docs/implementation/AMSDP_Branch_Update_Audit_Snapshot_Implementation_Report_V1.0.md` (20,346 B / 298 lines).
+Updated: this section, `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 140), and
+`docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` (O-DPICK1-1 marked fixed, O-DPICK1-1b
+added, the retirement itself still open). No file moved, renamed or deleted — no migration-manifest entry.
+
+**Status. O-DPICK1-1 IMPLEMENTED + TESTED**; **VERIFIED** only in the sense that the assertions read PostgreSQL
+directly (a second, independent artefact) — **not** verified against a deployed service, a browser or CI.
+**Nothing DEPLOYED. Nothing ACCEPTED.** The D-PICK-1 retirement remains a proposal awaiting approval; this fix
+makes the retirement's audit row truthful, it does not authorise the call.
+
+**Publication.** Code and test layer: one commit,
+**`eb6a6de1dedc924e81a000f8aa1fa585e4fcbdf0`** (`eb6a6de`), **2 files, +353 / −3**
+(`backend/organization/main.py` +32/−3; `backend/organization/tests/test_branch_update_audit.py` new, 321 lines),
+staged by explicit path and reviewed with `git diff --cached --stat` before the commit. The documentation layer
+of this section is committed separately; its SHA is recorded by a small follow-up commit, since a commit cannot
+cite itself.
+
+

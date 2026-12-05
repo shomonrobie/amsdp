@@ -7405,3 +7405,39 @@ unchanged (still `active`) and its retirement is a **proposal awaiting approval*
   `BR_UPH-003` `active`, **16** tables carrying `branch_id` with only `audit_events` non-zero (**6**), **7** audit
   rows mentioning the id, **16** foreign keys all `NO ACTION`, creating actor absent from `staff_users`.
 
+
+### Revision 140 — 2026-12-05 (O-DPICK1-1 fixed: `branch.updated` records the state before the change)
+
+**Authority.** The work package §93 recommended and the Product Owner's D-PICK-1 decision reserved — *"Fix the
+`branch.updated` audit defect first (O-DPICK1-1)"*. Code, tests, documentation and publication authorised
+(`.clinerules` §14); **no** database write, no migration, **no deployment**, no branch modification.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(`.clinerules` §11). The filename was checked against `docs/implementation/` before writing; no collision:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `implementation/AMSDP_Branch_Update_Audit_Snapshot_Implementation_Report_V1.0.md` | 20,346 | **Before changing `update_branch` in `backend/organization/main.py`, or before writing or changing any `branch.updated` audit assertion — and before performing the D-PICK-1 retirement**, whose audit row this package exists to make truthful. It records the defect (the `before` dictionary was built after the `setattr` loop, so both halves of every event carried the post-change values), the fix (one field list `_BRANCH_AUDITED_FIELDS`, one `_branch_snapshot` helper called before *and* after the change, `session.flush()` before the after-snapshot), the payload widening from `{name, status}` to `{name, address, phone, status}` with both old keys retained, the paths examined, and the 10-test regression module | **2 files, +353 / −3** · focused module **4 failed / 6 passed before, 10 passed after** · regression set **306 passed** · **2,237 collected** (+10) · target `amsdp_test` proved in-connection · **no live database write, not deployed, nothing ACCEPTED** |
+
+**Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§94) and
+`audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` (O-DPICK1-1 marked fixed; new open item
+O-DPICK1-1b for `update_org`; the retirement itself still open), plus this revision. The assessment is now
+**24,200 B / 385 lines** — Revision 139's table above records the 21,115 B it had at that commit; the growth is
+Amendment A-1 (§12), appended rather than substituted. The code layer —
+`backend/organization/main.py` and the new `backend/organization/tests/test_branch_update_audit.py` — was
+committed separately as `eb6a6de`, **2 files / +353 insertions / −3 deletions**, measured with
+`git diff --cached --stat`.
+
+**What it settles.** A `branch.updated` event can now be read as a before/after pair. The `before` half is taken
+from the persisted row **before** anything is applied to it, the `after` half from the state the database has
+accepted, and both come from one helper over the same field list the update loop uses. A phone-only or
+address-only edit can no longer be recorded as "nothing changed", which is the form the defect took for the
+fields the old payload omitted.
+
+**What it does not do.** It changes nothing about authorization, tenant scoping, validation, accepted status
+values or the response body; it does not retire, rename or deactivate any branch (the stray Uttara branch
+`907face5-…` is still `active`); it does not touch `amsdp` or `amsdp_demo`; it deploys nothing — the Ubuntu host
+remains at `8384ef6`; and it does not fix `update_org`, which carries the same defect under a different audit
+contract (**O-DPICK1-1b**). The full backend suite was not run as one selection and CI was not triggered from
+this workstation, so neither is claimed. **Nothing is ACCEPTED.**
+

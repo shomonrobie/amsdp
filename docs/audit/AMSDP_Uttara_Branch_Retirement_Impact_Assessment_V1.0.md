@@ -209,6 +209,7 @@ would produce an audit event that does not show the previous `status`. That is a
 project whose non-negotiables include a truthful, append-only trail. It is **not fixed here** — it is a
 separate work package (a two-line fix plus its test), and it should be fixed **before** the retirement is
 performed, otherwise the one audit row the retirement produces will be partly untrue.
+**Update 2026-12-05: fixed and tested** in `eb6a6de` — see §12.
 
 ---
 
@@ -255,7 +256,7 @@ Blocked by the append-only audit trail (§5.1). Would require deleting or rewrit
 ## 7. Recommendation
 
 1. **Fix the `branch.updated` audit defect first** (O-DPICK1-1): two lines and a test, so the retirement's
-   own audit row tells the truth.
+   own audit row tells the truth. — **Done 2026-12-05 (`eb6a6de`), see §12.**
 2. **Retire the branch (Option B)** with one approved `PATCH … {"status": "inactive"}`, by a permitted
    administrator, with a read-back of the branch row before and after and the resulting `branch.updated`
    audit row quoted in the execution record.
@@ -339,5 +340,46 @@ than by repeating the same query.
 
 ---
 
+---
+
+## 12. Amendment A-1 (2026-12-05) — O-DPICK1-1 is fixed; the retirement is still not performed
+
+This section is **appended**, not substituted: everything above stands as written on 2026-12-05 for the
+investigation commit `4cf7e11`. One of its findings has since been corrected in code, so it is recorded here
+rather than silently edited above.
+
+**What changed.** O-DPICK1-1 — the `branch.updated` event built `before` *after* mutating the row, so both halves
+of the record carried the post-change values — is **fixed and tested**, in commit
+**`eb6a6de1dedc924e81a000f8aa1fa585e4fcbdf0`** (2 files, +353/−3):
+
+* `backend/organization/main.py` — `before = _branch_snapshot(branch)` is taken from the persisted row before the
+  `setattr` loop, `session.flush()`, then `after=_branch_snapshot(branch)`; both read the same
+  `_BRANCH_AUDITED_FIELDS = ("name", "address", "phone", "status")` the update loop uses.
+* `backend/organization/tests/test_branch_update_audit.py` — new, 10 tests, 4 of which failed against the
+  unmodified handler and pass now. The oracle reads the four fields from PostgreSQL before and after the
+  request, so it proves *when* the snapshot was taken rather than merely that two dictionaries differ.
+* Evidence and full detail: `docs/implementation/AMSDP_Branch_Update_Audit_Snapshot_Implementation_Report_V1.0.md`;
+  the work-package record is register §94.
+
+**What that means for this assessment.** The §7 ordering still holds — *fix first, then retire* — and the fix is
+now the done half. A retirement performed today would produce a `branch.updated` row whose `before` reads
+`{"status": "active", …}` and whose `after` reads `{"status": "inactive", …}`, which is the evidence §7 step 2
+asks the execution record to quote. The retirement itself is **still a proposal**: no `PATCH` was issued, no
+branch was modified, and `907face5-2ae0-4e26-9830-81773292ecfb` is still `active`.
+
+**One correction to the open items in §9**, recorded rather than overwritten:
+
+| ID | Status now |
+|---|---|
+| **O-DPICK1-1** | **FIXED** — `eb6a6de`, 10 tests, 306-test regression set green (§12 above) |
+| **O-DPICK1-1b** | **NEW** — `update_org` (`PATCH /api/v1/orgs/{id}`, `organization.updated`) has the *same* defect: `before` is built after its own `setattr` loop, so an organisation update's audit row also claims the change had already happened. Not fixed: a different audit contract, outside the O-DPICK1-1 package |
+| O-DPICK1-2, O-DPICK1-3, O-DPICK1-4 | unchanged — still open, as recorded in §9 |
+
+**Still true, unchanged by the fix:** the retirement needs the Product Owner's explicit approval of the exact
+`PATCH`; nothing is deployed (the Ubuntu host remains at `8384ef6`); no database write was performed by this work
+package beyond the dedicated test database; and nothing in this assessment is **ACCEPTED**.
+
 *End of assessment. The retirement is not approved, not scheduled and not performed; it awaits an explicit
-Product Owner approval of the exact `PATCH` in §6 Option B.*
+Product Owner approval of the exact `PATCH` in §6 Option B — with the audit row it will produce now truthful
+(§12).*
+
