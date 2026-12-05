@@ -7478,8 +7478,10 @@ makes the retirement's audit row truthful, it does not authorise the call.
 **Publication.** Code and test layer: one commit,
 **`eb6a6de1dedc924e81a000f8aa1fa585e4fcbdf0`** (`eb6a6de`), **2 files, +353 / −3**
 (`backend/organization/main.py` +32/−3; `backend/organization/tests/test_branch_update_audit.py` new, 321 lines),
-staged by explicit path and reviewed with `git diff --cached --stat` before the commit. The documentation layer
-of this section is committed separately; its SHA is recorded by a small follow-up commit, since a commit cannot
-cite itself.
+staged by explicit path and reviewed with `git diff --cached --stat` before the commit. Documentation layer, one
+commit: **`a1289662774d5f33ca0ab3bf7c720587e68a688a`** (`a128966`, **4 files, +479 / −2**) — this section, the new
+implementation report, Docs Index Revision 140 and the assessment's Amendment A-1. Both commits are pushed to
+`origin/hackathon-mvp` and the remote verified with `git ls-remote`; this one-line addition is made by a further
+documentation commit, which by the same rule carries no citation of its own SHA (§93 precedent).
 
 

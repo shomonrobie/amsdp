@@ -7441,3 +7441,8 @@ remains at `8384ef6`; and it does not fix `update_org`, which carries the same d
 contract (**O-DPICK1-1b**). The full backend suite was not run as one selection and CI was not triggered from
 this workstation, so neither is claimed. **Nothing is ACCEPTED.**
 
+**Publication.** Code and test layer **`eb6a6de1dedc924e81a000f8aa1fa585e4fcbdf0`** (2 files, **+353 / −3**);
+documentation layer **`a1289662774d5f33ca0ab3bf7c720587e68a688a`** (4 files, **+479 / −2**). Both pushed to
+`origin/hackathon-mvp` and the remote verified with `git ls-remote origin hackathon-mvp`. The tree was clean
+afterwards and no run-lock file was left behind.
+
