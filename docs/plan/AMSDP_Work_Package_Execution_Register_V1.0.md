@@ -7373,3 +7373,12 @@ the report's first-draft diffstat (**12 files / 602 insertions**) was an estimat
 1147 insertions** (docs). This SHA line is added by the follow-up documentation commit, since a commit cannot
 cite itself.
 
+**Follow-up documentation commit.** The correction above, the re-verified test counts and the `§11` *Publication*
+section are in **`7f3a5c25615e032d0fe51af6e3d0dd14972917ba`** (`7f3a5c2`, 3 files, +78/−25), pushed
+`4cf7e11..7f3a5c2` and confirmed by `git ls-remote`. This one-line addition is made by a further documentation
+commit, which by the same rule carries no citation of its own SHA. D-PICK-1's figures were also re-checked
+read-only against the Ubuntu host in this session — branch `BR_UPH-003` `active`, 16 tables carrying `branch_id`
+with only `audit_events` non-zero (6 rows), **7** audit rows mentioning the id, **16** foreign keys all
+`NO ACTION`, and the creating actor `98d54aea-…` absent from `staff_users` (0 rows) — so every number in the
+assessment is now measured in the session that published it.
+

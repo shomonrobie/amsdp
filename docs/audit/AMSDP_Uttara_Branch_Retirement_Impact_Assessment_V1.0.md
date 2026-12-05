@@ -307,6 +307,22 @@ connection used the container's own role, and nothing here quotes a credential.
 | The branches list does not filter on `status` | **VERIFIED by reading the handler** (`:301-313`) |
 | The branch was created by a test fixture | **NOT PROVEN** — consistent with the evidence, explicitly not claimed as fact (§4.1) |
 
+**Re-measured after publication (follow-up commit).** Every figure above was measured again, read-only, from the
+same host in the session that published this assessment — after the code in `4cf7e11` was committed — and the
+numbers are unchanged:
+
+| Re-check | Result |
+|---|---|
+| Branch row | `Uttara Branch` · code `BR_UPH-003` · `status = active` |
+| Public tables carrying `branch_id` | **16**; non-zero for this branch: **`audit_events` = 6** only, every other table `0` |
+| Audit rows mentioning the id | **7** — `branch.created` (1), `platform.cross_org.access` (2), `session.branch.switched` (4) |
+| Foreign keys to `branches` | **16**, all `confdeltype = 'a'` (`NO ACTION`) |
+| Creating actor `98d54aea-42e3-4332-81a2-506de012531f` in `staff_users` | **0 rows** |
+
+The table enumeration was rebuilt from `pg_class` + `pg_attribute` on this pass (the first pass enumerated
+`information_schema.columns`), so the 16-table list is confirmed by a second, independent catalogue read rather
+than by repeating the same query.
+
 ---
 
 ## 11. Governance compliance (`.clinerules` §6)
