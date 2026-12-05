@@ -179,6 +179,28 @@ def _branch_to_dict(b):
         created_at=str(b.created_at) if b.created_at else "").dict()
 
 
+#: The branch fields ``PATCH /api/v1/branches/{branch_id}`` may change — which is
+#: therefore the whole set its audit snapshot has to carry.  Identity columns are
+#: left out on purpose: ``id``, ``organization_id`` and ``created_at`` never move
+#: here, and the event's own columns already name the entity, its tenant and its
+#: time.
+_BRANCH_AUDITED_FIELDS = ("name", "address", "phone", "status")
+
+
+def _branch_snapshot(branch) -> dict:
+    """The audited branch state, read from *branch* — never from the request body.
+
+    O-DPICK1-1: call this **before** the update is applied as well as after it.
+    Until the ``before`` half was taken first, ``update_branch`` built both halves
+    from the already-mutated row, so every ``branch.updated`` event claimed the
+    change had already happened and the trail could not say what the branch was
+    (``docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md`` §9,
+    O-DPICK1-1).  Values are recorded exactly as the column holds them, so a
+    before/after pair can be compared with the row itself.
+    """
+    return {field: getattr(branch, field) for field in _BRANCH_AUDITED_FIELDS}
+
+
 # ---------------------------------------------------------------------------
 # Organization endpoints
 # ---------------------------------------------------------------------------
@@ -340,15 +362,22 @@ def update_branch(
         if not branch:
             raise HTTPException(404)
         require_org_access(branch.organization_id)(auth)
-        for field in ("name", "address", "phone", "status"):
+        # O-DPICK1-1: the ``before`` half is taken from the persisted row *before*
+        # anything is applied to it.  Building it afterwards made both halves of the
+        # event identical, so the trail could not say what the branch was.
+        before = _branch_snapshot(branch)
+        for field in _BRANCH_AUDITED_FIELDS:
             val = getattr(data, field, None)
             if val is not None:
                 setattr(branch, field, val)
+        # The ``after`` half is read from the state the database has accepted rather
+        # than from the pending Python attributes — the same order ``scheduling``
+        # uses for ``schedule.updated``.
+        session.flush()
         record_audit(session, service="organization", org_id=branch.organization_id,
             action="branch.updated", target_type="branch", target_id=branch.id,
             actor_id=auth.user_id, actor_role=auth.role, branch_id=branch.id,
-            before={"name": branch.name, "status": branch.status},
-            after={"name": branch.name, "status": branch.status})
+            before=before, after=_branch_snapshot(branch))
         session.commit()
         return _branch_to_dict(branch)
     except Exception:
