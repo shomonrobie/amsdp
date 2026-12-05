@@ -27,6 +27,7 @@ reads the events the workflow actually produced.
 """
 
 import pytest
+from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from amsdp_test_support import (PASSWORD, ensure_branch, ensure_doctor,
@@ -43,7 +44,15 @@ ORG_ADMIN = "legacy_e2e_org_admin"
 ADMIN = "legacy_e2e_admin"
 OTHER_ADMIN = "legacy_e2e_other_admin"
 
-BOOKING_DATE = "2026-04-15"
+# The Wednesday the whole workflow books on.  Derived from the clock rather than
+# written as a literal: D-6 (owner decision O-P2-1, approved 2026-12-04) makes the
+# facility operating day the floor for a request-supplied ``effective_from``, and the
+# schedule this workflow publishes starts on this very date — so it has to be in the
+# future.  The literal it replaces (``2026-04-15``) became the past and would now be
+# refused with 422.  A month of margin keeps it ahead of the facility's own clock
+# (Asia/Dhaka) whatever the workstation's time zone is.
+_ANCHOR = date.today() + timedelta(days=30)
+BOOKING_DATE = (_ANCHOR + timedelta(days=(2 - _ANCHOR.weekday()) % 7)).isoformat()
 
 #: Values carried between ordered steps, as the browser carries a session.
 STATE: dict = {}
@@ -203,7 +212,7 @@ class TestMvpWorkflow:
         # docs/audit/AMSDP_Appointment_and_Calendar_Reliability_Gap_Analysis_V1.0.md.
         r = svc.scheduling.post("/api/v1/schedules", headers=_auth("admin"), json={
             "doctor_id": STATE["doctor_id"], "organization_id": ORG,
-            "branch_id": BR, "effective_from": "2026-01-01",
+            "branch_id": BR, "effective_from": BOOKING_DATE,
             "slot_templates": [{"day_of_week": 2, "start_time": "09:00",
                                 "end_time": "12:00",
                                 "slot_duration_minutes": 15,

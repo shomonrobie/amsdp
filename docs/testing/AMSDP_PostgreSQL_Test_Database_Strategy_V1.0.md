@@ -170,6 +170,53 @@ read disagrees with the chain head the run stops and reports rather than migrate
 > **A-TD-5** in `implementation/AMSDP_Scheduling_P2_Preview_Results_and_Retry_Implementation_Report_V1.0.md`:
 > approval to apply `d1a4c7e92b38` to **`amsdp_test` only**.
 
+> **Run record — 2026-12-05 (A-TD-5 as approved by the Product Owner: the migration of `amsdp_test`).**
+> **Note on the identifier first.** This document used the label *A-TD-5* earlier for a different
+> proposal — "the second witness", i.e. CI as the independent artefact. The Product Owner's
+> 2026-12-04 decision re-used the same label for the **migration approval**. The owner's use governs in
+> everything written from 2026-12-05; the earlier proposal is referred to as **A-TD-5(CI)** from here and
+> **no act was performed under it**. The collision is recorded rather than renumbered silently, because
+> the register and the P2 report already cite the owner's meaning.
+>
+> **Pre-conditions, all checked before the migration and all satisfied:**
+>
+> | Condition | Reading |
+> |---|---|
+> | `current_database()` is exactly `amsdp_test` | `connected database = amsdp_test`, asserted *inside* the connection by `-Verify` |
+> | current revision is exactly `c9a2f4b8d1e7` | `alembic revision = c9a2f4b8d1e7` |
+> | the chain is exactly `c9a2f4b8d1e7` → `d1a4c7e92b38` | `down_revision` in the migration file; `alembic heads` = a single head `d1a4c7e92b38`; the file's git blob is `50a4b3d0…` in **both** repositories (the on-disk SHA-256 difference is CRLF only) |
+> | a recoverable backup exists and is verified | `pg_dump -Fc` in the container → 262,040 bytes; `pg_restore --list` reads back **281** entries; SHA-256 `5e8aba36…` identical container-side and host-side; stored at `/home/shomonrobie/amsdp_backups/` (outside the repo) |
+> | stop if any check fails | none failed |
+>
+> **The act:** `_tools/amsdp_test_db_env.ps1 -Migrate -Verify` printed
+> `Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38, add_schedule_change_requests`, then
+> `connected database = amsdp_test; alembic revision = d1a4c7e92b38`.
+>
+> **Nothing was rewritten.** The nine business tables counted identically before and after —
+> `70|72|109|219|190|103|11|0|1486` (organizations, branches, doctors, staff_users, patients,
+> appointments, schedules, schedule_sessions, audit_events). `schedule_change_requests` now exists with
+> its five indexes (including the partial unique `uq_request_pending_duplicate … WHERE status =
+> 'pending'`), its two check constraints and its five foreign keys, read back with `\d`. **No reset and no
+> reseed**: A-TD-4's retention rule was honoured, not overridden.
+>
+> **`amsdp` was not touched.** It was read only, and it was already at `d1a4c7e92b38` — which means the
+> deployment assessed in `docs/deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md`
+> contains **no migration step at all**.
+>
+> **What the migration unblocked:** `tests/test_facility_doctor.py` **40 passed** (was 40 errors) and
+> `scheduling/tests/test_scheduling.py` **54 passed** (was 54 errors); `scheduling/tests/test_schedule_blocks.py`
+> **35 passed**, `tests/test_e2e.py` **21 passed**, `scheduling/tests/test_schedule_audit.py` +
+> `tests/test_announcement_delivery_set_null.py` **18 passed**, and the PostgreSQL duplicate-index and
+> concurrency modules (`appointment/tests/test_capacity_integrity.py`,
+> `appointment/tests/test_appointment_reliability.py`, `tests/test_overbooking_api.py`) **71 passed**.
+> Two corrections were needed and are reported, not hidden: one test encoded the pre-**D-1** role answer, and
+> four modules anchored on `effective_from="2026-01-01"`, which **D-6** now refuses.
+>
+> **Residual, stated rather than implied.** The backup is verified *readable and complete*, not
+> *restored* — a restore test needs a scratch database, which needs its own approval (`.clinerules` §13.5).
+> The scheduling paths still have **no** PostgreSQL concurrency test (`O-P2-3` stands), even though the
+> appointment-side concurrency modules above pass.
+
 **A-TD-4 — retention.** Already settled by the 2026-12-02 record (§11.3 there): `amsdp_test` is a
 **persistent shared test target, not a per-run disposable database**, and residue from an interrupted run is
 disclosed rather than cleaned up silently. No truncate, reset or drop is requested here. If the target drifts,

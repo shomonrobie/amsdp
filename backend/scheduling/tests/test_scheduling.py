@@ -20,15 +20,17 @@ arithmetic is verified rather than assumed.
 **AMSDP-APPT-RELIABILITY (F-13/F-14/F-15).**  Availability is now weekday-aware:
 a template publishes only on its own ``day_of_week``, an inactive or out-of-range
 schedule publishes nothing, and a stored template that cannot be parsed is
-skipped instead of raising.  The fixtures therefore name a **Monday**
-(``2026-04-20``) for the Monday template, and the reliability scenarios live in
-:class:`TestSlotGridGuards` / :class:`TestScheduleWriteGuards`.
+skipped instead of raising.  The fixtures therefore query a **Monday**
+(``MONDAY``, derived from the clock — see "The date horizon" below, because D-6
+forbids the literal past date this module used to use) for the Monday template,
+and the reliability scenarios live in :class:`TestSlotGridGuards` /
+:class:`TestScheduleWriteGuards`.
 """
 
 import uuid
 
 import pytest
-from datetime import date
+from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from amsdp_test_support import (db_session, ensure_branch, ensure_doctor,
@@ -50,6 +52,35 @@ DOC_USER = "legacy_sch_doc_user"
 
 MORNING = [{"day_of_week": 0, "start_time": "09:00", "end_time": "10:00",
             "slot_duration_minutes": 15, "max_patients": 2}]
+
+
+# ---------------------------------------------------------------------------
+# The date horizon
+# ---------------------------------------------------------------------------
+# D-6 (owner decision O-P2-1, approved 2026-12-04) makes the **facility operating
+# day** the floor for a request-supplied ``effective_from``.  This module used to
+# anchor every scenario on two literals — ``2026-01-01`` as the ``effective_from``
+# and ``2026-04-20`` (a Monday) as the day queried — which worked only because the
+# first was comfortably before the second and neither had to be in the future.
+# With the floor in place the ``effective_from`` literal becomes a refusal, and the
+# pair cannot be repaired one literal at a time: the queried day has to stay inside
+# the schedule's effective window *and* the window has to start no earlier than
+# today.
+#
+# So the horizon is computed once, from the clock, and every other date is derived
+# from it.  The month of margin is what makes that safe: the floor is the
+# *facility's* day (Asia/Dhaka here) while ``date.today()`` is the workstation's, and
+# no pair of time zones differs by 30 days, so ``MONDAY_DATE`` and everything after
+# it is in the future for the service as well as for the test.
+_ANCHOR = date.today() + timedelta(days=30)
+#: The first Monday on or after the anchor — ``MORNING`` template's weekday.
+MONDAY_DATE = _ANCHOR + timedelta(days=(7 - _ANCHOR.weekday()) % 7)
+#: The "live" day every availability scenario queries, as the API spells it.
+MONDAY = MONDAY_DATE.isoformat()
+TUESDAY = (MONDAY_DATE + timedelta(days=1)).isoformat()
+WEDNESDAY = (MONDAY_DATE + timedelta(days=2)).isoformat()
+#: An end date well after the window — for the edits that set ``effective_to``.
+END_DATE = (MONDAY_DATE + timedelta(days=60)).isoformat()
 
 
 @pytest.fixture(scope="module")
@@ -83,7 +114,7 @@ def _world(client):
 
 def _create(client, user=ADMIN, doctor_id=DOC, templates=None, **extra):
     body = {"doctor_id": doctor_id, "organization_id": ORG, "branch_id": BR,
-            "effective_from": "2026-01-01",
+            "effective_from": MONDAY,
             "slot_templates": MORNING if templates is None else templates}
     body.update(extra)
     return client.post("/api/v1/schedules", headers=headers(user), json=body)
@@ -99,7 +130,7 @@ class TestScheduleCreate:
         assert body["appointment_model"] == "time_slot"
         assert body["status"] == "active"
         assert body["slot_templates"][0]["start_time"] == "09:00"
-        assert body["effective_from"] == "2026-01-01"
+        assert body["effective_from"] == MONDAY
         with db_session() as s:
             row = s.query(Schedule).filter(Schedule.id == body["id"]).first()
             assert row is not None and row.doctor_id == DOC
@@ -194,13 +225,13 @@ class TestScheduleReadUpdate:
         r = client.patch(f"/api/v1/schedules/{sid}", headers=headers(ADMIN),
                          json={"slot_templates": evening,
                                "appointment_model": "hybrid",
-                               "effective_to": "2026-12-31",
+                               "effective_to": END_DATE,
                                "status": "inactive"})
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["appointment_model"] == "hybrid"
         assert body["status"] == "inactive"
-        assert body["effective_to"] == "2026-12-31"
+        assert body["effective_to"] == END_DATE
         assert body["slot_templates"][0]["start_time"] == "17:00"
         with db_session() as s:
             row = s.query(Schedule).filter(Schedule.id == sid).first()
@@ -217,7 +248,7 @@ class TestScheduleReadUpdate:
                 Schedule.id == sid).first().appointment_model == "time_slot"
 
 
-def _book(client, start_time, booking_date="2026-04-20", status="BOOKED"):
+def _book(client, start_time, booking_date=MONDAY, status="BOOKED"):
     """Insert a real appointment row, the way the appointment service stores it."""
     with db_session() as s:
         s.add(Appointment(organization_id=ORG, branch_id=BR, patient_id=PAT,
@@ -232,7 +263,7 @@ class TestAvailableSlots:
         """09:00–10:00 with 15-minute slots is four slots, starting at 09:00."""
         sid = _create(client).json()["id"]
         r = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                       params={"date_str": "2026-04-20"},
+                       params={"date_str": MONDAY},
                        headers=headers(ADMIN))
         assert r.status_code == 200, r.text
         body = r.json()
@@ -242,7 +273,7 @@ class TestAvailableSlots:
             "09:00", "09:15", "09:30", "09:45"]
         assert slots[0]["end_time"] == "09:15"
         assert body["appointment_model"] == "time_slot"
-        assert body["date"] == "2026-04-20"
+        assert body["date"] == MONDAY
         # No reservation is configured on this organization, so all capacity
         # is bookable and nothing is held back for walk-ins.
         assert slots[0]["max_patients"] == 2
@@ -254,7 +285,7 @@ class TestAvailableSlots:
         sid = _create(client).json()["id"]
         _book(client, "09:00")
         slots = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                           params={"date_str": "2026-04-20"},
+                           params={"date_str": MONDAY},
                            headers=headers(ADMIN)).json()["slots"]
         first = next(s for s in slots if s["start_time"] == "09:00")
         assert first["booked"] == 1
@@ -267,7 +298,7 @@ class TestAvailableSlots:
         _book(client, "09:00", status="CANCELLED")
         _book(client, "09:00", status="NO_SHOW")
         slots = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                           params={"date_str": "2026-04-20"},
+                           params={"date_str": MONDAY},
                            headers=headers(ADMIN)).json()["slots"]
         first = next(s for s in slots if s["start_time"] == "09:00")
         assert first["booked"] == 0
@@ -275,9 +306,9 @@ class TestAvailableSlots:
 
     def test_bookings_for_another_date_are_not_counted(self, client):
         sid = _create(client).json()["id"]
-        _book(client, "09:00", booking_date="2026-04-21")
+        _book(client, "09:00", booking_date=TUESDAY)
         slots = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                           params={"date_str": "2026-04-20"},
+                           params={"date_str": MONDAY},
                            headers=headers(ADMIN)).json()["slots"]
         assert slots[0]["booked"] == 0
 
@@ -290,21 +321,21 @@ class TestAvailableSlots:
 
     def test_unknown_schedule_is_404(self, client):
         r = client.get("/api/v1/schedules/bad-schedule/available-slots",
-                       params={"date_str": "2026-01-01"},
+                       params={"date_str": MONDAY},
                        headers=headers(ADMIN))
         assert r.status_code == 404
 
     def test_foreign_schedule_slots_are_a_404(self, client):
         sid = _create(client).json()["id"]
         r = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                       params={"date_str": "2026-04-20"},
+                       params={"date_str": MONDAY},
                        headers=headers(OTHER_ADMIN))
         assert r.status_code == 404
 
     def test_slots_require_authentication(self, client):
         sid = _create(client).json()["id"]
         r = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                       params={"date_str": "2026-04-20"})
+                       params={"date_str": MONDAY})
         assert r.status_code == 401
 
 
@@ -321,7 +352,7 @@ def _store_schedule(client, templates, **extra) -> str:
             id=sid, doctor_id=extra.get("doctor_id", DOC),
             organization_id=ORG, branch_id=extra.get("branch_id", BR),
             appointment_model="time_slot",
-            effective_from=extra.get("effective_from", date(2026, 1, 1)),
+            effective_from=extra.get("effective_from", MONDAY_DATE),
             slot_templates=templates))
         s.commit()
     return sid
@@ -331,10 +362,10 @@ class TestSlotGridGuards:
     """F-03/F-15: the published grid must be the grid the write path enforces."""
 
     def test_a_weekday_without_a_template_publishes_nothing(self, client):
-        # MORNING is a Monday template; 2026-04-22 is a Wednesday.
+        # MORNING is a Monday template; WEDNESDAY is a Wednesday.
         sid = _create(client).json()["id"]
         r = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                       params={"date_str": "2026-04-22"},
+                       params={"date_str": WEDNESDAY},
                        headers=headers(ADMIN))
         assert r.status_code == 200, r.text
         assert r.json()["slots"] == []
@@ -346,7 +377,7 @@ class TestSlotGridGuards:
                                         "end_time": "10:00",
                                         "slot_duration_minutes": 30,
                                         "max_patients": 1}])
-        for day in ("2026-04-20", "2026-04-22"):
+        for day in (MONDAY, WEDNESDAY):
             body = client.get(f"/api/v1/schedules/{sid}/available-slots",
                               params={"date_str": day},
                               headers=headers(ADMIN)).json()
@@ -358,21 +389,36 @@ class TestSlotGridGuards:
                          json={"status": "inactive"})
         assert r.status_code == 200, r.text
         body = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                          params={"date_str": "2026-04-20"},
+                          params={"date_str": MONDAY},
                           headers=headers(ADMIN)).json()
         assert body["slots"] == []
 
     def test_a_day_before_the_effective_window_publishes_nothing(self, client):
-        sid = _create(client, effective_from="2026-05-01").json()["id"]
+        """A window that opens *after* the queried day publishes nothing.
+
+        D-6 puts a floor under ``effective_from``, so this case can no longer be
+        built by moving the window back into the past; the window moves forward
+        instead and the queried Monday becomes the day before it.
+        """
+        sid = _create(
+            client,
+            effective_from=(MONDAY_DATE + timedelta(days=11)).isoformat()
+        ).json()["id"]
         body = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                          params={"date_str": "2026-04-20"},
+                          params={"date_str": MONDAY},
                           headers=headers(ADMIN)).json()
         assert body["slots"] == []
 
     def test_a_day_after_the_effective_window_publishes_nothing(self, client):
-        sid = _create(client, effective_to="2026-04-19").json()["id"]
+        """The mirror case, and it needs both ends: the window must close before
+        the queried day without its start falling foul of D-6's floor."""
+        sid = _create(
+            client,
+            effective_from=(MONDAY_DATE - timedelta(days=2)).isoformat(),
+            effective_to=(MONDAY_DATE - timedelta(days=1)).isoformat()
+        ).json()["id"]
         body = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                          params={"date_str": "2026-04-20"},
+                          params={"date_str": MONDAY},
                           headers=headers(ADMIN)).json()
         assert body["slots"] == []
 
@@ -381,7 +427,7 @@ class TestSlotGridGuards:
         sid = _create(client).json()["id"]
         _book(client, "09:07")
         slots = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                           params={"date_str": "2026-04-20"},
+                           params={"date_str": MONDAY},
                            headers=headers(ADMIN)).json()["slots"]
         first = next(s for s in slots if s["start_time"] == "09:00")
         assert first["booked"] == 1
@@ -394,7 +440,7 @@ class TestSlotGridGuards:
                     "slot_duration_minutes": 15, "max_patients": 2}]
         sid = _store_schedule(client, corrupt)
         r = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                       params={"date_str": "2026-04-20"},
+                       params={"date_str": MONDAY},
                        headers=headers(ADMIN))
         assert r.status_code == 200, r.text
         assert r.json()["slots"] == []
@@ -405,7 +451,7 @@ class TestSlotGridGuards:
                    "day_of_week": 0}
         sid = _store_schedule(client, [corrupt, MORNING[0]])
         body = client.get(f"/api/v1/schedules/{sid}/available-slots",
-                          params={"date_str": "2026-04-20"},
+                          params={"date_str": MONDAY},
                           headers=headers(ADMIN)).json()
         assert [s["start_time"] for s in body["slots"]] == [
             "09:00", "09:15", "09:30", "09:45"]
@@ -458,8 +504,9 @@ class TestScheduleWriteGuards:
                 Schedule.doctor_id == DOC).first() is None
 
     def test_an_end_before_the_start_is_refused(self, client):
-        r = _create(client, effective_from="2026-06-01",
-                    effective_to="2026-05-01")
+        r = _create(client,
+                    effective_from=(MONDAY_DATE + timedelta(days=30)).isoformat(),
+                    effective_to=(MONDAY_DATE + timedelta(days=5)).isoformat())
         assert r.status_code == 422, r.text
 
     def test_an_inactive_doctor_cannot_be_scheduled(self, client):
@@ -513,7 +560,7 @@ class TestScheduleBranchAuthorization:
             headers=headers(ADMIN),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "sch-br-2",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         assert r.status_code == 404, r.text
 
@@ -530,7 +577,7 @@ class TestScheduleBranchAuthorization:
             headers=headers("sch_org_adm"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "sch-br-2",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         assert r.status_code == 201, r.text
         assert r.json()["branch_id"] == "sch-br-2"
@@ -541,7 +588,7 @@ class TestScheduleBranchAuthorization:
             headers=headers(ADMIN),
             json={"doctor_id": OTHER_DOC, "organization_id": ORG,
                   "branch_id": BR,
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         assert r.status_code == 404, r.text
 
@@ -552,7 +599,7 @@ class TestScheduleBranchAuthorization:
             headers=headers("sch_org_adm2"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "sch-br-2",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         # RECP scoped to BR must not list BR2 schedules.
         r = client.get("/api/v1/schedules",
@@ -578,13 +625,13 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": BR,
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         client.post("/api/v1/schedules",
             headers=headers("r2_org_adm"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-2",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         r = client.get("/api/v1/schedules",
             headers=headers(RECP))
@@ -599,7 +646,7 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm2"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-2",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         r = client.get("/api/v1/schedules",
             params={"branch_id": "r2-br-2"},
@@ -613,7 +660,7 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm3"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-3",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         r = client.get("/api/v1/schedules",
             params={"branch_id": "r2-br-3"},
@@ -627,7 +674,7 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm4"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-4",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         sid = r.json()["id"]
         r2 = client.get(f"/api/v1/schedules/{sid}",
@@ -641,7 +688,7 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm5"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-5",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         sid = r.json()["id"]
         with db_session() as s:
@@ -662,11 +709,11 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm6"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-6",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         sid = r.json()["id"]
         r2 = client.get(f"/api/v1/schedules/{sid}/available-slots",
-            params={"date_str": "2026-04-20"},
+            params={"date_str": MONDAY},
             headers=headers(RECP))
         assert r2.status_code == 404, r2.text
 
@@ -677,11 +724,11 @@ class TestScheduleRBACR2:
             headers=headers("r2_org_adm7"),
             json={"doctor_id": DOC, "organization_id": ORG,
                   "branch_id": "r2-br-7",
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         sid = r.json()["id"]
         r2 = client.get(f"/api/v1/schedules/{sid}/available-slots",
-            params={"date_str": "2026-04-20"},
+            params={"date_str": MONDAY},
             headers=headers("r2_org_adm7"))
         assert r2.status_code == 200, r2.text
 
@@ -691,7 +738,7 @@ class TestScheduleRBACR2:
             headers=headers("r2_other_admin"),
             json={"doctor_id": OTHER_DOC, "organization_id": OTHER_ORG,
                   "branch_id": OTHER_BR,
-                  "effective_from": "2026-01-01",
+                  "effective_from": MONDAY,
                   "slot_templates": MORNING})
         sid = r.json()["id"]
         r2 = client.get(f"/api/v1/schedules/{sid}",

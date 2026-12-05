@@ -34,11 +34,15 @@ ACTIVE_BOOKING_STATUSES = ("BOOKED", "AWAITING_CONFIRMATION", "CONFIRMED",
 # AMSDP-FACILITY-DOCTOR-01 — recurring clinic sessions with a chamber.  They
 # project into ``schedules.slot_templates``, so the calendar keeps its contract.
 try:
+    # ``_effective_from`` is D-6's single implementation (O-P2-1): the container
+    # route, session create and session update all judge a request-supplied date
+    # through it, so "the facility operating day" has exactly one definition here
+    # and cannot drift into a second, laxer one.
     from .sessions import (router as sessions_router, apply_doctor_scope,
-                           require_doctor_scope)
+                           require_doctor_scope, _effective_from)
 except ImportError:                                   # script-mode import
     from sessions import (router as sessions_router, apply_doctor_scope,  # type: ignore
-                          require_doctor_scope)
+                          require_doctor_scope, _effective_from)
 app.include_router(sessions_router)
 # MP-16 / BR §15 — blocked dates and periods, with their own audit events.
 try:
@@ -231,6 +235,27 @@ def create_schedule(
             Branch.organization_id == auth.organization_id).first()
         if not branch:
             raise HTTPException(404, "branch not found")
+        # D-6 (owner decision **O-P2-1**, approved 2026-12-04): the facility
+        # operating day is the floor for a date the *client supplies* here too.
+        # Before this, a container could be created with ``effective_from`` in the
+        # past — the session route refused it and the container route did not, so
+        # one fact had two answers and the laxer one was reachable.
+        #
+        # Two deliberate limits:
+        #
+        # * **Nothing is supplied, nothing is invented.**  ``effective_from``
+        #   absent or empty stays absent: the stored value is ``None``, exactly as
+        #   before, and no date is filled in on the operator's behalf.  This is
+        #   what keeps the receptionist's empty container (PO condition,
+        #   2026-12-04) byte-for-byte what it was — and on that path a supplied
+        #   date is already a 403 above, so the front desk never reaches this
+        #   branch at all.
+        # * **Only a request value is judged.**  The judgement uses the
+        #   authenticated organization, never the body's ``organization_id``, so a
+        #   spoofed tenant cannot pick a friendlier time zone for the floor.
+        if ef is not None:
+            ef = _effective_from(data.effective_from, "effective_from",
+                                 session, auth.organization_id)
         # PO condition on the empty-container extension (approved 2026-12-04): the
         # narrow capability may create a container **only for a doctor assigned to
         # the authenticated branch**.  The administrative path is unchanged — an

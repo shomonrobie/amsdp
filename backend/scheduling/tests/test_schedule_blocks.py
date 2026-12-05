@@ -13,7 +13,7 @@ the booking guard uses.
 """
 
 import pytest
-from datetime import date
+from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from amsdp_test_support import (db_session, ensure_branch, ensure_doctor,
@@ -36,9 +36,29 @@ OTHER_ADMIN = "mp16_other_admin"
 RECP = "mp16_recp"
 DOC_USER = "mp16_doc_user"
 
-#: 2026-04-20 is a Monday — the weekday the MORNING template publishes on.
-MONDAY = "2026-04-20"
-TUESDAY = "2026-04-21"
+# ---------------------------------------------------------------------------
+# The date horizon — see the same block in ``scheduling/tests/test_scheduling.py``
+# ---------------------------------------------------------------------------
+# D-6 (owner decision O-P2-1, approved 2026-12-04) makes the facility operating day
+# the floor for a request-supplied ``effective_from``, so this module can no longer
+# anchor its fixtures on the literal ``2026-01-01``: that is now a refusal, and the
+# Monday every scenario uses (``2026-04-20``) has to stay *after* the window opens.
+# One anchor, computed from the clock with a month of margin — no pair of time zones
+# differs by 30 days, so the window is in the future for the service, not only for
+# the workstation — and every other date derived from it.
+_ANCHOR = date.today() + timedelta(days=30)
+#: The first Monday on or after the anchor — the weekday MORNING publishes on.
+MONDAY_DATE = _ANCHOR + timedelta(days=(7 - _ANCHOR.weekday()) % 7)
+MONDAY = MONDAY_DATE.isoformat()
+TUESDAY = (MONDAY_DATE + timedelta(days=1)).isoformat()
+FRIDAY = (MONDAY_DATE + timedelta(days=4)).isoformat()
+#: The day *before* the window opens — the inverted-range refusal.
+DAY_BEFORE = (MONDAY_DATE - timedelta(days=1)).isoformat()
+#: A query window overlapping ``MONDAY``, and one that starts after it.
+WINDOW_FROM = (MONDAY_DATE + timedelta(days=5)).isoformat()
+WINDOW_TO = (MONDAY_DATE + timedelta(days=6)).isoformat()
+#: A block well clear of the window — the "does not overlap" case.
+LATER = (MONDAY_DATE + timedelta(days=42)).isoformat()
 
 MORNING = [{"day_of_week": 0, "start_time": "09:00", "end_time": "10:00",
             "slot_duration_minutes": 15, "max_patients": 2}]
@@ -78,7 +98,7 @@ def _schedule(client, user=ADMIN, doctor_id=DOC, templates=None,
               branch_id=BR) -> str:
     body = {"doctor_id": doctor_id, "organization_id": ORG,
             "branch_id": branch_id,
-            "effective_from": "2026-01-01",
+            "effective_from": MONDAY,
             "slot_templates": MORNING if templates is None else templates}
     r = client.post("/api/v1/schedules", headers=headers(user), json=body)
     assert r.status_code == 201, r.text
@@ -130,10 +150,10 @@ class TestBlockCreate:
 
     def test_multi_day_range(self, client):
         sid = _schedule(client)
-        r = _block(client, sid, end_date="2026-04-24")
+        r = _block(client, sid, end_date=FRIDAY)
         assert r.status_code == 201, r.text
         body = r.json()
-        assert (body["start_date"], body["end_date"]) == (MONDAY, "2026-04-24")
+        assert (body["start_date"], body["end_date"]) == (MONDAY, FRIDAY)
 
     def test_creation_is_audited_with_the_full_record(self, client):
         sid = _schedule(client)
@@ -177,7 +197,7 @@ class TestBlockCreate:
 
     def test_inverted_date_range_is_refused(self, client):
         sid = _schedule(client)
-        r = _block(client, sid, end_date="2026-04-19")
+        r = _block(client, sid, end_date=DAY_BEFORE)
         assert r.status_code == 422
         assert "earlier" in r.text
 
@@ -188,7 +208,8 @@ class TestBlockCreate:
 
     def test_range_is_bounded(self, client):
         sid = _schedule(client)
-        r = _block(client, sid, end_date="2027-04-21")   # 367 days
+        r = _block(client, sid,
+                   end_date=(MONDAY_DATE + timedelta(days=366)).isoformat())
         assert r.status_code == 422
         assert "366" in r.text
 
@@ -244,20 +265,21 @@ class TestBlockList:
 
     def test_date_range_filters_by_overlap(self, client):
         sid = _schedule(client)
-        _block(client, sid, start_date="2026-04-20", end_date="2026-04-30")
-        _block(client, sid, start_date="2026-06-01", end_date="2026-06-01")
+        _block(client, sid, start_date=MONDAY,
+               end_date=(MONDAY_DATE + timedelta(days=10)).isoformat())
+        _block(client, sid, start_date=LATER, end_date=LATER)
         rows = client.get(f"/api/v1/schedules/{sid}/blocks",
-                          params={"date_from": "2026-04-25",
-                                  "date_to": "2026-04-26"},
+                          params={"date_from": WINDOW_FROM,
+                                  "date_to": WINDOW_TO},
                           headers=headers(ADMIN)).json()
         assert len(rows) == 1, "a block spanning the window is still reported"
-        assert rows[0]["start_date"] == "2026-04-20"
+        assert rows[0]["start_date"] == MONDAY
 
     def test_inverted_query_range_is_refused(self, client):
         sid = _schedule(client)
         r = client.get(f"/api/v1/schedules/{sid}/blocks",
-                       params={"date_from": "2026-04-25",
-                               "date_to": "2026-04-24"},
+                       params={"date_from": WINDOW_FROM,
+                               "date_to": FRIDAY},
                        headers=headers(ADMIN))
         assert r.status_code == 422
 
@@ -404,8 +426,8 @@ class TestAvailabilityWithBlocks:
             schedule = s.query(Schedule).filter(Schedule.id == sid).first()
             s.add(ScheduleBlock(
                 organization_id=ORG, branch_id=BR, schedule_id=sid,
-                doctor_id=schedule.doctor_id, start_date=date(2026, 4, 20),
-                end_date=date(2026, 4, 20), start_time="9:00", end_time=None,
+                doctor_id=schedule.doctor_id, start_date=MONDAY_DATE,
+                end_date=MONDAY_DATE, start_time="9:00", end_time=None,
                 reason="hand-edited row", status="active"))
             s.commit()
         body = _slots(client, sid)

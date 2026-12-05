@@ -6973,3 +6973,79 @@ documents and this section — **`28fa90d`**, 12 files, **+2,337 / −98**, push
 added by the follow-up documentation commit, for the reason Revision 122 gives: a document cannot cite the
 commit that contains it.
 
+
+## 89. O-P2-1 implemented and A-TD-5 executed: D-6 reaches `POST /api/v1/schedules`, `amsdp_test` is brought to head with a verified backup, and five previously-unrunnable PostgreSQL modules go green (not deployed, `amsdp` untouched, two test defects corrected)
+
+**Task.** The Product Owner's consolidated P2 instruction of 2026-12-04: approve and apply **O-P2-1** (D-6 on
+the container route, with the empty-container case preserved), authorise and execute **A-TD-5** (migration of
+`amsdp_test` to `d1a4c7e92b38`, and nothing else), finish the authorised P2 verification, and prepare — without
+running — a deployment readiness assessment for the Ubuntu development/demo stack.
+
+**What shipped (code).** `scheduling/main.py` now imports `sessions._effective_from` and applies the D-6 floor
+to a request-supplied `effective_from` on `POST /api/v1/schedules`. One helper, one facility-day definition, one
+message — not a second rule that can drift from the session route's. The floor is evaluated **after**
+authorisation (`branch_accessible`, doctor scope, doctor and branch lookups, and the narrow-capability 403), so a
+cross-tenant caller still receives the non-disclosing 404 and a receptionist supplying any date still receives
+403 rather than a date verdict; it judges against the **token's** organization, never the body's
+`organization_id`; and an absent or empty date still stores `None`, so no date is invented for the empty
+container. `PATCH /api/v1/schedules/{id}` is deliberately **not** covered — the owner named three surfaces, and
+adding a fourth silently would be an override (**O-P2-5**).
+
+**What shipped (tests).** `TestScheduleRouteEffectiveFrom` — eight tests: past date refused with the refusal
+quoting the *facility's* day; today / +1 / +400 accepted; the receptionist's container carrying no invented date
+(both the absent and the explicitly-empty body); the 403-before-422 ordering; and F-13's malformed-date message
+preserved. Two further modules were corrected where they encoded a superseded rule (below).
+
+**A-TD-5, executed with every pre-condition checked first.** `current_database()` = `amsdp_test` asserted
+*inside* the connection; revision `c9a2f4b8d1e7`; `d1a4c7e92b38.down_revision` = `c9a2f4b8d1e7` with a single
+head and an identical git blob (`50a4b3d0…`) in both repositories — the on-disk SHA-256 difference is CRLF and
+nothing else; and a backup (`pg_dump -Fc`, 262,040 B, `pg_restore --list` = **281** entries, SHA-256
+`5e8aba36…` equal container-side and host-side, stored outside the repository). The run printed
+`Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38, add_schedule_change_requests`; the nine business tables counted
+identically before and after (`70|72|109|219|190|103|11|0|1486`); the new table's five indexes (including
+`uq_request_pending_duplicate … WHERE status = 'pending'`), two check constraints and five foreign keys were read
+back with `\d`. No reset, no reseed. **`amsdp` was read only** — and was already at `d1a4c7e92b38`, so the
+assessed deployment needs no migration at all.
+
+**Evidence, with the numbers.**
+
+| Check | Result |
+|---|---|
+| `tests/test_scheduling_front_desk.py` (SQLite) | **39 passed** (31 before; +8 for O-P2-1) |
+| `tests/test_facility_doctor.py` on `amsdp_test` | **40 passed** — was **40 errors** at `c9a2f4b8d1e7` |
+| `scheduling/tests/test_scheduling.py` on `amsdp_test` | **54 passed** — was **54 errors** |
+| `scheduling/tests/test_schedule_blocks.py` on `amsdp_test` | **35 passed** — never runnable before |
+| `scheduling/tests/test_schedule_audit.py` + `tests/test_announcement_delivery_set_null.py` | **18 passed** |
+| `test_capacity_integrity.py` + `test_appointment_reliability.py` + `tests/test_overbooking_api.py` | **71 passed** — the PostgreSQL duplicate-index and concurrency modules the owner asked for |
+| `tests/test_e2e.py` | **21 passed** |
+| SQLite regression set (7 modules) | **214 passed in 8.05s** |
+| Negative controls (throw-away plugin, deleted, never committed) | D-6 floor removed → **1 failed**; a date defaulted instead of absent → **9 failed**, including both "no invented date" cases |
+
+**Two test defects surfaced the moment the modules could run, and both were corrected in the tests, not the
+product.** (1) `test_facility_doctor.py` asserted that the receptionist's session POST is **403** — the
+pre-**D-1** answer, which the owner replaced with 201 when it granted `schedule.session.create`. It now asserts
+the D-1 split: publish allowed, while delete and `PATCH /schedules` remain 403. (2) Four modules
+(`scheduling/tests/test_scheduling.py`, `scheduling/tests/test_schedule_blocks.py`, `tests/test_e2e.py`) anchored
+their fixtures on `effective_from="2026-01-01"` and on the April-2026 days they queried; **D-6** now refuses
+that literal, so each derives its date horizon from the clock with a month of margin and keeps the queried day
+inside the schedule's window. Neither change alters product behaviour, and the superseded assertions are quoted
+in the report so the change is auditable.
+
+**What is not claimed.** The **scheduling** paths still have no PostgreSQL concurrency test: nothing drives two
+live connections at `assert_no_conflict`'s `SELECT … FOR UPDATE`, and nothing forces
+`uq_request_pending_duplicate` to fire — **O-P2-3 stands**, even though the appointment-side concurrency modules
+pass. The backup is verified *readable and complete*, not *restored* (a restore needs a scratch database and its
+own approval). Nothing was deployed, restarted, browser-verified or **ACCEPTED**.
+
+**Documents.** `deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md` (**new**);
+`implementation/AMSDP_Scheduling_P2_Preview_Results_and_Retry_Implementation_Report_V1.0.md` (**corrected in
+place** — §7.6, §8.2, §9 closed A-TD-5 and O-P2-1 and opened O-P2-5, §10 follow-up compliance);
+`testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md` (**corrected in place** — the 2026-12-05 A-TD-5 run
+record, including the note that the label *A-TD-5* was already used there for the CI second-witness proposal);
+Docs Index **Revision 134**; this section. No file was moved, renamed or deleted; no owner-controlled document
+was modified; no migration-manifest entry is required.
+
+**Publication.** One commit under `.clinerules` §14 — the six changed files, the new assessment and the three
+document corrections, pushed to `origin/hackathon-mvp`. `git log` and this section are the record for the SHA,
+for the reason Revision 122 gives.
+

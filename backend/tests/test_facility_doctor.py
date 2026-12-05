@@ -801,7 +801,22 @@ class TestScheduleSessions:
             headers=headers(OWNER))
         assert hidden.status_code == 404, hidden.text
 
-    def test_receptionist_reads_sessions_but_cannot_manage_them(self, svc):
+    def test_receptionist_publishes_sessions_but_cannot_manage_them(self, svc):
+        """D-1 split this answer in two; the split is what is asserted now.
+
+        Owner decision D-1 (approved 2026-12-04) gave the receptionist exactly one
+        capability — ``schedule.session.create`` — because a front desk that can
+        book a patient into a session had no way to publish that session's hours.
+        What it did **not** gain is ``schedule.manage``: it still cannot edit the
+        schedule itself or delete a session.
+
+        This test asserted the pre-D-1 403 on publish, and failed the first time the
+        module could run at all (A-TD-5, ``amsdp_test`` at ``c9a2f4b8d1e7`` was
+        missing ``schedule_change_requests``, so every test errored).  The
+        fine-grained proof of the narrow path — branch, doctor, chamber and tenant
+        scope, the empty-container bound, the audit event — lives in
+        ``tests/test_scheduling_front_desk.py``; this one keeps the role-level fact.
+        """
         doctor = _create_doctor(svc)
         schedule = _create_schedule(svc, doctor["id"])
         session = _create_session(svc, schedule["id"])
@@ -811,15 +826,21 @@ class TestScheduleSessions:
             f"/api/v1/branches/{BR}/sessions", headers=headers(DESK))
         assert readable.status_code == 200, readable.text
 
+        # D-1: the narrow capability publishes a session in its own branch ...
         desk = svc.scheduling.post(
             f"/api/v1/schedules/{schedule['id']}/sessions",
             headers=headers(DESK),
             json={"day_of_week": WEEKDAY, "start_time": "17:00",
                   "end_time": "18:00"})
-        assert desk.status_code == 403, desk.text
+        assert desk.status_code == 201, desk.text
+        # ... and the same caller still cannot delete one, nor manage the schedule.
         assert svc.scheduling.delete(
             f"/api/v1/sessions/{session.json()['id']}",
             headers=headers(DESK)).status_code == 403
+        assert svc.scheduling.patch(
+            f"/api/v1/schedules/{schedule['id']}",
+            headers=headers(DESK),
+            json={"status": "inactive"}).status_code == 403
 
 
 

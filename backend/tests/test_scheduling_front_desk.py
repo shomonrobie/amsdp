@@ -594,6 +594,97 @@ class TestEffectiveFromD6:
         assert rows(world, ScheduleSession, id="fd-hist-2")[0].effective_from == past
 
 
+class TestScheduleRouteEffectiveFrom:
+    """D-6 on the **container** route — owner decision O-P2-1 (approved 2026-12-04).
+
+    ``POST /api/v1/schedules`` is the third surface the owner named, and the one
+    that was missing: the session routes refused a past date while the container
+    route accepted it, so the laxer answer was reachable with the same token.  The
+    judgement goes through the same ``_effective_from`` helper, so the status, the
+    wording and the facility-day convention are the session route's — not a second
+    copy that can drift.
+
+    The owner also required the *absence* of a date to stay absent: an authorised
+    receptionist's empty container must still be creatable and must carry **no
+    invented** ``effective_from``.  Both halves are asserted here, because the
+    obvious wrong fix (defaulting the column to today) would satisfy the first and
+    silently break the second.
+    """
+
+    def _container(self, client, headers, doctor_id=DOCTOR_TWO, **extra):
+        body = {"doctor_id": doctor_id, "organization_id": ORG,
+                "branch_id": BRANCH_A}
+        body.update(extra)
+        return client.post("/api/v1/schedules", json=body, headers=headers)
+
+    def test_a_past_effective_from_is_refused(self, world, client):
+        before = len(rows(world, Schedule))
+        response = self._container(
+            client, world["headers"]["org_admin"],
+            effective_from=(today(world) - timedelta(days=1)).isoformat())
+        assert response.status_code == 422, response.text
+        detail = response.json()["detail"]
+        assert "effective_from" in detail
+        assert "earlier than the facility operating day" in detail
+        # The refusal quotes the *facility's* day, which is the evidence that the
+        # rule runs on ``operational_today`` and not on the server's UTC date.
+        assert today(world).isoformat() in detail
+        assert len(rows(world, Schedule)) == before, "a refusal writes nothing"
+
+    @pytest.mark.parametrize("offset", [0, 1, 400])
+    def test_the_facility_day_today_and_future_are_accepted(self, world, client,
+                                                            offset):
+        """The floor is *inclusive*, and it is a floor rather than a window."""
+        start = today(world) + timedelta(days=offset)
+        response = self._container(client, world["headers"]["org_admin"],
+                                   doctor_id=DOCTOR_ONE,
+                                   effective_from=start.isoformat())
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["effective_from"] == start.isoformat()
+        assert rows(world, Schedule, id=body["id"])[0].effective_from == start
+
+    @pytest.mark.parametrize("extra", [{}, {"effective_from": ""}])
+    def test_the_receptionist_container_carries_no_invented_date(self, world, client,
+                                                                 extra):
+        """O-P2-1's second half, on the surface where it matters most.
+
+        An absent (or explicitly empty) ``effective_from`` must stay absent, and
+        the empty container must remain creatable — the whole point of the
+        narrow extension.  The date is neither defaulted to today nor rejected for
+        being missing.
+        """
+        response = self._container(client, world["headers"]["receptionist"],
+                                   **extra)
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["effective_from"] == ""
+        stored = rows(world, Schedule, id=body["id"])[0]
+        assert stored.effective_from is None, "no date is invented for a container"
+        assert stored.effective_to is None
+        assert stored.slot_templates == []
+
+    def test_a_receptionist_supplying_a_date_is_still_refused_as_narrow(
+            self, world, client):
+        """Ordering matters: the capability bound answers 403 before any date test.
+
+        The front desk may not supply an effective date at all, so its refusal must
+        stay the narrow-capability 403 rather than becoming a 422 date verdict that
+        would tell the caller the date rules and imply a narrower body might pass.
+        """
+        response = self._container(
+            client, world["headers"]["receptionist"],
+            effective_from=(today(world) + timedelta(days=30)).isoformat())
+        assert response.status_code == 403, response.text
+
+    def test_a_malformed_date_is_still_the_parse_error(self, world, client):
+        """F-13 is preserved: the parse runs before the floor, with its own message."""
+        response = self._container(client, world["headers"]["org_admin"],
+                                   effective_from="2026-13-40")
+        assert response.status_code == 422, response.text
+        assert "must be a valid YYYY-MM-DD date" in response.json()["detail"]
+
+
 class TestPreview:
     """P2's read-only pre-flight — the verdict publish will give, and no writes."""
 

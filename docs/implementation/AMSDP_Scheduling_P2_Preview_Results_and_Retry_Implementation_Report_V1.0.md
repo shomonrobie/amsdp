@@ -337,6 +337,70 @@ and fail if an allowlist entry names a route that no longer exists. Pointing the
 — the transitive walk caught a write one call deeper, which is exactly what a hand-written exemption would
 have missed. The module now reports **17 passed** (15 before, +2 for the new guards).
 
+### 7.6 Results after O-P2-1 and A-TD-5 (2026-12-05)
+
+The two items §7.4 listed as unrun were closed by the Product Owner on 2026-12-04 and
+carried out on 2026-12-05. Both results are recorded here rather than in a new
+document, because they change the same facts this report states.
+
+**O-P2-1 — D-6 now covers `POST /api/v1/schedules`.** `create_schedule` no longer
+parses its own date; it imports `sessions._effective_from`, so the facility operating
+day has one implementation and the refusal is byte-identical to the session route's.
+Three properties were deliberate:
+
+* **the floor is judged after authorisation** — `branch_accessible`, the doctor
+  scope, the doctor and branch lookups and the narrow-capability 403 all run first,
+  so a cross-tenant caller still gets the non-disclosing 404 and a receptionist
+  supplying any date still gets 403, not a date verdict;
+* **it uses the token's organization**, never the body's `organization_id`, so a
+  spoofed tenant cannot choose a friendlier time zone;
+* **no date is invented** — an absent or empty `effective_from` still stores
+  `None`, which is what keeps the PO's empty-container condition exactly as it was.
+
+Eight tests were added to `TestScheduleRouteEffectiveFrom`: past date refused (with
+the refusal quoting the *facility's* day, which is the evidence it is
+`operational_today` and not the server's UTC date), today / +1 / +400 accepted, the
+receptionist's container carrying no invented date (absent and explicitly empty),
+the 403-before-422 ordering, and F-13's malformed-date message preserved. The module
+is **39 passed** (`31` before). Neutralising the new guard in a throw-away plugin
+fails exactly one test; making the date default instead of absent fails nine,
+including both "no invented date" cases.
+
+**A-TD-5 — `d1a4c7e92b38` applied to `amsdp_test`, and nowhere else.** Every
+pre-condition was checked before the migration, as the approval required:
+`current_database()` = `amsdp_test` (asserted inside the connection),
+`alembic_version` = `c9a2f4b8d1e7`, `d1a4c7e92b38.down_revision` = `c9a2f4b8d1e7`
+with a single head, and a dump whose `pg_restore --list` reads back **281** entries
+with SHA-256 `5e8aba36…` identical on the container side and the host side
+(262,040 bytes, stored outside the repository). The run printed
+`Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38, add_schedule_change_requests` and the
+post-probe printed `alembic revision = d1a4c7e92b38`. The nine business tables
+counted identically before and after (`70|72|109|219|190|103|11|0|1486`); the new
+table's five indexes, two check constraints and five foreign keys were read back
+with `\d`. No reset, no reseed. `amsdp` was read only and was **already at
+`d1a4c7e92b38`**, so it needs no migration at all.
+
+**What the newly-runnable modules proved — and the two defects they exposed:**
+
+| Module | Before | Now | What changed |
+|---|---|---|---|
+| `tests/test_facility_doctor.py` | 40 errors | **40 passed** | one **stale expectation** corrected: it asserted the receptionist's session POST is 403, which decision **D-1** deliberately changed to 201. The test now asserts the D-1 split — publish allowed, delete and `PATCH /schedules` still 403 |
+| `scheduling/tests/test_scheduling.py` | 54 errors | **54 passed** | the module's fixtures anchored on `effective_from="2026-01-01"`, which D-6 now refuses; the horizon is computed from the clock |
+| `scheduling/tests/test_schedule_blocks.py` | never runnable | **35 passed** | same cause, same correction |
+| `tests/test_e2e.py` | not run | **21 passed** | same cause (`BOOKING_DATE` literal moved into the future) |
+| `scheduling/tests/test_schedule_audit.py`, `tests/test_announcement_delivery_set_null.py` | not run | **18 passed** | no correction needed |
+| `appointment/tests/test_capacity_integrity.py`, `test_appointment_reliability.py`, `tests/test_overbooking_api.py` | not run | **71 passed** | the PostgreSQL duplicate-index and concurrency modules the owner asked for |
+
+The SQLite regression set re-ran green at **214 passed** after every edit.
+
+**The gap the owner asked to be reported honestly.** The three appointment modules
+above are real PostgreSQL concurrency evidence — thread pools over independent
+sessions, and an `IntegrityError` raised by the database rather than by a service
+pre-check. The **scheduling** side still has none: no test drives two live
+connections against `assert_no_conflict`'s `SELECT … FOR UPDATE`, and none forces
+`uq_request_pending_duplicate` to fire. `O-P2-3` therefore **stands**, and nothing in
+this report claims scheduling concurrency is verified.
+
 ---
 
 ## 8. Deviations and judgement calls
@@ -345,7 +409,9 @@ have missed. The module now reports **17 passed** (15 before, +2 for the new gua
    (§7.1), and the owner's authorisation forbids a migration, so the two modules are reported **unexecuted**
    and a separate approval is requested (A-TD-5). This is the same class of error P1 corrected: a recorded
    fact that time has falsified. The strategy document records the correction.
-2. **`_effective_from` was not applied to `POST /api/v1/schedules`** — see §5.1 and O-P2-1.
+2. **`_effective_from` was not applied to `POST /api/v1/schedules`** in this phase — see §5.1 and
+   O-P2-1. **Resolved 2026-12-05:** the owner approved O-P2-1 and the floor now covers that
+   route; §7.6 records what changed and what was run.
 3. **The preview maps chamber refusals from the create path's own messages** (an exact-match table with a
    `chamber_invalid` fallback) rather than restructuring verified create code into a shared validator. A
    re-worded message degrades to a refusal with a generic code — never to a false `ok`. O-P2-4.
@@ -372,10 +438,11 @@ have missed. The module now reports **17 passed** (15 before, +2 for the new gua
 
 | ID | Item | Needs |
 |---|---|---|
-| **A-TD-5** | Authorisation to apply the forward-only migration `d1a4c7e92b38` **to `amsdp_test` only** (no `amsdp`, no `amsdp_demo`, no reset), so the two blocked A-TD-1 modules can run | Product Owner |
-| **O-P2-1** | Should D-6 also cover `POST /api/v1/schedules` (the administrative container's `effective_from`)? Not done; it would change an administrative endpoint beyond the approved decision (§5.1) | Product Owner |
+| **A-TD-5** | Authorisation to apply the forward-only migration `d1a4c7e92b38` **to `amsdp_test` only** (no `amsdp`, no `amsdp_demo`, no reset), so the two blocked A-TD-1 modules can run — **APPROVED and EXECUTED 2026-12-05; result in §7.6. Closed.** | Product Owner |
+| **O-P2-1** | Should D-6 also cover `POST /api/v1/schedules`? — **APPROVED and IMPLEMENTED 2026-12-05; result in §7.6. Closed.** | Product Owner |
+| **O-P2-5** | `PATCH /api/v1/schedules/{id}` still accepts a past `effective_from`. The owner's O-P2-1 decision named three surfaces and this is not one of them, so it is reported rather than extended silently. Note the identifier: O-P2-2 below is a different item | Product Owner |
 | **O-P2-2** | The preview's `schedule_id` uses the first active schedule for (doctor, branch). The schema has no unique constraint on that pair; if more than one ever exists the preview and the page could name different rows. The verdicts do not depend on which — only the effective-date defaults do | observation |
-| **O-P2-3** | Concurrency between preview and publish is untested on PostgreSQL (the row lock is a no-op on SQLite) — reported as unrun, never as passing | observation |
+| **O-P2-3** | Concurrency between preview and publish is untested on PostgreSQL (the row lock is a no-op on SQLite) — reported as unrun, never as passing. **Still open after 2026-12-05**: the appointment-side concurrency modules now pass (71, §7.6) but nothing exercises the scheduling paths under two live connections | observation |
 | **O-P2-4** | The chamber verdict mapping is textual (§8.3). A shared validator would remove the coupling; it belongs with a change to verified create code | observation |
 | **O-P1-6** (carried) | Two tests anchor on the first textual occurrence of a name in `permissions.py`; still fragile, still passing | observation |
 
@@ -410,3 +477,23 @@ where a second artefact confirms it (the run output quoted). **Not ACCEPTED**: n
 No document was moved or renamed, so no migration-manifest entry is required. The Docs Index was updated
 in the same task, and the work package recorded in
 `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`.
+
+**Follow-up phase — 2026-12-05 (O-P2-1, A-TD-5).** Additive work under the same governance, recorded in
+§7.6 rather than in a second report:
+
+* Documents read: `docs/governance/AMSDP_Docs_Index_V1.0.md`, the Product Owner's consolidated P2
+  instruction (decisions O-P2-1 and A-TD-5), `docs/testing/AMSDP_PostgreSQL_Test_Database_Strategy_V1.0.md`,
+  `docs/deployment/AMSDP_O_DRW03_2_Deployment_Readiness_Assessment_V1.0.md` §3 (transport),
+  `docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` §2.2/§3, `_tools/amsdp_test_db_env.ps1`,
+  `backend/tests/amsdp_test_support.py`, and the code under change (`scheduling/main.py`,
+  `scheduling/sessions.py`, `common/timeutil.py`) with the four test modules corrected.
+* Skills: still none installed (`.clinerules` §5); none claimed.
+* Non-negotiables: no credential printed (the instrument reads the host `.env` over SSH into a process
+  variable; the probe prints only a database name and a revision); nothing was written to `amsdp`; the only
+  schema change was applied to `amsdp_test` under the owner's approval and to nothing else; the audit trail
+  was not touched; nothing marked ACCEPTED.
+* Deviation recorded rather than hidden: the two test modules corrected on 2026-12-05 belong to earlier
+  milestones, and one of them encoded a rule **D-1 had already replaced**. Correcting a test to match an
+  approved owner decision is recorded as such — it is not a test adjusted to make code pass, and the
+  previous assertion is quoted in §7.6 so the change can be audited.
+* `/schedules`'s `PATCH` remains outside D-6 by decision, not by oversight: **O-P2-5**.
