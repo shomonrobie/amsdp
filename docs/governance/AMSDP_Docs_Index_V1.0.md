@@ -7243,3 +7243,61 @@ Documentation only; the Ubuntu host stays on `47e7a55`, the revision built into 
 
 
 
+
+### Revision 137 — 2026-12-05 (O-D1-1 / O-D1-5 / O-D1-6 executed: the preview rewrite applied exactly as the plan specified, the guard written and mutation-proved, the frontend rebuilt alone, and the unmodified client verified end to end)
+
+**No document added, none moved.** The remediation record gains **§15** (eleven subsections) and the
+work-package register gains **§92**; this revision is the index's record of both.
+
+**What changed in the code, and only that.** One rewrite in `frontend/next.config.js` —
+`/api/v1/branches/:branchId/sessions/preview` → `scheduling:8004`, **identical to the patch written and
+withheld in `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md` §7** — placed
+as the **4th of 26** rules, ahead of the generic `/api/v1/branches/:path*` → `organization:8001` rule at
+position 9. Position is the whole fix: Next.js applies the first match in array order. With it, the
+new guard file `frontend/tests/preview-route-proxy.test.mjs` (9 tests) and the shared matcher
+`frontend/tests/rewrite-table.mjs`. Nothing else in the proxy table moved; no backend file, no schema,
+no migration.
+
+**O-D1-6, delivered as a test rather than a claim.** The nine tests assert: the applied rule is
+scheduling's; the generic rule still matches but never wins; the preview rule precedes it (ordering
+guard); the rule is narrow (it captures nothing else); **removing it restores the exact historical
+mis-route** (mutation guard); the neighbouring session routes are unchanged; and the page's own URL
+template is the one the table proxies. The mutation was **run**: rule deleted → **pass 5 / fail 4**;
+restored → 9/9, file SHA-256 unchanged. Suite **900 / 898 pass / 0 fail / 2 pre-existing skips**;
+`next build` **exit 0**, 15/15 pages.
+
+**`index.js:37` — corrected, because it was confirmed misleading.** The host `.env` defines exactly one
+`AMSDP_DEMO_PASSWORD*` key, the **shared** `AMSDP_DEMO_PASSWORD`; the hint named
+`AMSDP_DEMO_PASSWORD_ADMIN`, which does not exist there, while `seed_demo.py` falls back to the shared
+key and the corrected credentials sheet already cites it. The hint now names the shared key. No value is
+printed.
+
+**Deployed, frontend only.** Host advanced by **git bundle** (the host has no GitHub key) from `47e7a55`
+to **`8384ef6`**, a genuine fast-forward, tracked tree clean, untracked host documents preserved; then
+`build frontend` **exit 0** and `up -d --no-deps frontend` → image **`e9dee56adedd`**, **10/10 services
+healthy**. **No backend service was built, recreated or restarted; no database act of any kind.**
+Rollback armed twice: git tag **`frontend-pre-p2-preview-rewrite`** → `47e7a55`, image tag
+**`amsdp-frontend:pre-p2-preview-rewrite`** = `3875a1abde87`; `:pre-p2` untouched.
+
+
+**The verification §91 could not reach.** A harness that installs **no** `page.route`, proxy or
+redirect drove the deployed UI as an operator would: **25 pass / 0 fail**. The browser's own preview
+POST reached the frontend origin and returned **`200`** (`server: uvicorn`) with
+`{ok: 1, doctor_overlap: 2}`; the UI showed *Can be published* for the publishable row, the server's own
+refusal sentence for the two refused ones, and `Publish sessions — 1`; **Retry is absent**, correctly,
+because no run exists and nothing was published. Counterfactual measured on the same host: the
+organization service answers **`404 {"detail":"Not Found"}`** for the path and does not list it in its
+OpenAPI, while `scheduling` does. `audit_events` **20921 → 20921** and no business table moved across
+three browser sessions; the newest audit row in the whole append-only trail is still **2026-11-18**.
+
+**Status, stated at the top rather than implied.** The unmodified client path is now **VERIFIED**; the
+verdicts and refusal presentation are **VERIFIED**; the guard is **TESTED** and mutation-proved; the
+revision is **DEPLOYED** and the ten services are healthy. The publish results panel, live Retry,
+**F-6**, **O-P2-3**, **O-P2-5** and **R-4** are **unchanged and open**. **Nothing is ACCEPTED.**
+
+**Publication.** One documentation commit — the record's §15, register §92 and this revision — pushed
+to `origin/hackathon-mvp`; its SHA and the `git ls-remote` confirmation are carried by the follow-up
+documentation commit, because a commit cannot cite itself. The code change itself is `8384ef6`, already
+published and already the revision built into the running frontend image; the documentation commits are
+**not** deployed.
+

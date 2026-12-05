@@ -7224,3 +7224,84 @@ stays on `47e7a55`. The one deletion is a bullet of the record's §13 that the f
 from its list — repaired, not removed.
 
 
+
+## §92 — 2026-12-05 — F-5 fixed and deployed: the session preview reaches `scheduling` again, and the unmodified client is verified end to end (frontend-only rebuild)
+
+**Package.** The correction the Product Owner approved after §91 — **O-D1-1 = Option A** (frontend-only
+rebuild), **O-D1-5** (the preview rewrite), **O-D1-6** (rewrite-coverage tests). Authorised explicitly:
+frontend tests and build, commit and push, the frontend rollback tag, rebuilding and restarting **only**
+the frontend, and read-only live verification. **Not authorised and not done:** any backend rebuild or
+restart, any database act, publishing or retrying (**D-P2-4**), and any ACCEPTED marking.
+
+**The defect, restated in one line.** `next.config.js` mapped `/api/v1/branches/:branchId/sessions`
+**exactly**, so `/sessions/preview` matched only the generic `/api/v1/branches/:path*` rule, was
+forwarded to `organization`, and the browser received `404 {"detail":"not found"}` where a verdict should
+have been.
+
+**The change (commit `8384ef6`, 5 files, +242/−23).** One rewrite —
+`/api/v1/branches/:branchId/sessions/preview` → `scheduling:8004` — inserted as the **4th of 26** rules,
+ahead of the generic branches rule at position 9, because Next.js applies the first match in **array
+order**, not by specificity. Nine focused tests in the new `frontend/tests/preview-route-proxy.test.mjs`;
+the matcher extracted into `frontend/tests/rewrite-table.mjs` so the new file and
+`next-config-rewrites.test.mjs` cannot disagree (first-match semantics now explicit, no behaviour
+change); and the `pages/index.js:37` hint corrected — **confirmed** misleading, not guessed: the host
+`.env` defines only `AMSDP_DEMO_PASSWORD`, while the hint named `AMSDP_DEMO_PASSWORD_ADMIN`, a key that
+does not exist there, and `seed_demo.py` falls back to the shared key anyway.
+
+**Tests (workstation).** Whole frontend suite **900 tests / 898 pass / 0 fail / 2 pre-existing skips**,
+including 9/9 new; production **`next build` exit 0**, 15/15 static pages. **Mutation proof, run not
+argued:** deleting the rule gives **pass 5 / fail 4** — the exact four assertions that would have caught
+F-5 — and restoring it returns 9/9 with the file's SHA-256 unchanged. The guard is not vacuous.
+
+**Publication and rollback.** `8384ef6`, pushed `a6a863c..8384ef6`, remote verified with `git ls-remote`
+at `8384ef696b2097ee51acc79817c13b0c2a7ed2e5`. Git rollback tag
+**`frontend-pre-p2-preview-rewrite`** → `47e7a55` (the revision built into the previously deployed
+image), pushed. Image rollback tag **`amsdp-frontend:pre-p2-preview-rewrite`** = `3875a1abde87` armed
+**before** the build; `:pre-p2` (`a4284561e33e`) untouched.
+
+**Transport and deployment.** The host has no GitHub key, so the established **git bundle** route:
+`47e7a55..hackathon-mvp`, 58,130 B, `git bundle verify` *okay* *requires* `47e7a55`, `git merge
+--ff-only` — a genuine fast-forward (`47e7a55` is an ancestor of `8384ef6`), tracked tree clean
+afterwards, the three pre-existing untracked host documents preserved. Then `docker compose build
+frontend` **exit 0** and `docker compose up -d --no-deps frontend`; new image **`e9dee56adedd`**. Host
+HEAD `47e7a55` → **`8384ef6`**. **10/10 services healthy**; no backend container was built, recreated or
+restarted.
+
+
+**Live verification through the real client (the thing §91 could not do).** New harness
+`live.mjs`, which installs **no `page.route`, no proxy, no redirect** — the browser issues what the
+deployed frontend tells it to. **25 pass / 0 fail, exit 0.** The browser's own
+`POST /api/v1/branches/demo-br-001/sessions/preview` went to `192.168.68.108:3100` and came back
+**`200`**, `server: uvicorn`, `{ok: 1, doctor_overlap: 2}`; the UI rendered *Can be published* for row 1
+and the server's own refusal sentence for rows 2–3; `Publish sessions — 1`, disabled before the preview
+and enabled for exactly the previewed plan; **no Retry control**, correctly, because no run exists.
+`/schedules` and `/scheduling` both `200`, with rows and the plain form working. The counterfactual was
+measured on the same host: `organization:8111` answers **`404 {"detail":"Not Found"}`** and its own
+OpenAPI contains **0** occurrences of `sessions/preview`, while `scheduling:8114` serves it and its
+OpenAPI contains it — the defect and the repair identified without inference.
+
+**Read-only, third proof.** 16 requests in the session: 14 `GET`, one login `POST`, one preview `POST` —
+no business write. `audit_events` **20921 → 20921**, `schedules` 17, `schedule_sessions` 7,
+`appointments` 2384, `patients` 2994, `login_attempts` 0, `alembic_version` `d1a4c7e92b38`. The newest
+row in the entire append-only trail is still dated **2026-11-18**: the build, the restart, three browser
+sessions, three logins and three previews appended nothing.
+
+**Disclosed harness defects.** The first two live runs reported one and two failures; **all of them were
+my assertions**, not the product — one counted `POST /api/v1/staff/login` as a business write, and one
+assumed a `GET .../sessions` read could not occur. Both were corrected in the harness and the corrected
+run is the 25/0 above; the logs of the flawed runs are kept beside it.
+
+**Still open.** The publish results panel (needs a write — **O-D1-3**, D-P2-4), live Retry of refused
+rows, **F-6** (this run recorded the forced-English figure `#425`×4 / `#418`×7 / `#423`×4; triage
+separate), **O-P2-3** (concurrency), **O-P2-5** (D-6 on `PATCH`), **R-4** (backup restore never
+exercised). Nothing is ACCEPTED.
+
+**Documents.** The remediation record's **§15** (eleven subsections), Docs Index **Revision 137**, this
+section. No file moved or renamed; no migration-manifest entry.
+
+**Publication.** One documentation commit — the record §15, this section and Revision 137 — pushed to
+`origin/hackathon-mvp`; its SHA and the `git ls-remote` confirmation are carried by the follow-up
+documentation commit, because a commit cannot cite itself. The **host advanced to `8384ef6`** in this
+work package, which is the code change, not the documentation: the documentation commits are not
+deployed, and the frontend image in service was built from `8384ef6` alone.
+

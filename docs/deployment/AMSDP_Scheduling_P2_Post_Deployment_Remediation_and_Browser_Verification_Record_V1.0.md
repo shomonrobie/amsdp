@@ -569,3 +569,182 @@ no token: the password arrives through the environment and the token never leave
 addendum is recorded in Docs Index **Revision 136** (addendum paragraph) and in the work-package
 register §91 (second documentation commit), not in a new revision of its own: it closes a gap inside
 this work package, it is not a new one.
+
+---
+
+## §15 F-5 corrected, deployed, and verified through the real client path (2026-12-05)
+
+### 15.1 Authorisation and scope
+
+The Product Owner confirmed **O-D1-1 = Option A** (frontend-only rebuild; no eight-image alignment),
+**O-D1-5** (apply the preview rewrite) and **O-D1-6** (rewrite-coverage regression tests, including
+protection against generic-rewrite shadowing) as approvals effective on issue, with authority to run
+the frontend tests and build, commit and push, create the frontend rollback tag, rebuild and restart
+**only** the frontend service, and verify live read-only.
+
+Explicitly **not** done: no backend service was rebuilt, recreated or restarted; no migration, reset,
+seed or drop; no schedule or session record created; **Publish and Retry were never clicked** (D-P2-4
+stands); nothing is marked ACCEPTED.
+
+### 15.2 The change
+
+| File | Change |
+|---|---|
+| `frontend/next.config.js` | **one rule added** — `/api/v1/branches/:branchId/sessions/preview` → `http://scheduling:8004/api/v1/branches/:branchId/sessions/preview`, placed immediately after the exact `/sessions` rule. It is the **4th of 26** rules; the generic `/api/v1/branches/:path*` → `organization:8001` rule is the **9th**. Next.js applies the *first match in array order*, so position — not specificity — is the fix. |
+| `frontend/tests/preview-route-proxy.test.mjs` | **new**, 9 focused tests (O-D1-6). |
+| `frontend/tests/rewrite-table.mjs` | **new**, the matcher extracted from `next-config-rewrites.test.mjs` (`matches`, `proxyFor`, `firstMatch`, `serviceFor`) so the two test files cannot disagree about matching. No behaviour change: same algorithm, first-match semantics now explicit. |
+| `frontend/tests/next-config-rewrites.test.mjs` | local `matches`/`proxyFor` deleted in favour of the shared module (25 lines removed, 3 added). Every pre-existing assertion unchanged and still passing. |
+| `frontend/pages/index.js` | the login hint **corrected** — see §15.3. |
+
+No other rewrite was touched: the session, schedule, schedule-request, appointment, doctor, patient,
+organization, dashboard, worklist, report, queue, tracking, voice-pack and audit rules are byte-identical.
+
+
+### 15.3 The `index.js:37` hint — confirmed misleading, therefore corrected
+
+The instruction allowed the correction **only if the hint were confirmed misleading**. It is, by a
+read rather than an opinion: on the Ubuntu host, `grep -oE '^AMSDP_DEMO_PASSWORD[A-Z_]*' .env` returns
+**exactly one key, `AMSDP_DEMO_PASSWORD`**. The hint named `AMSDP_DEMO_PASSWORD_ADMIN` as *the* place
+the admin password lives — a variable that does not exist in that file. `backend/seed/seed_demo.py`
+(`_demo_password`) reads `AMSDP_DEMO_PASSWORD_<USERNAME>` first and **falls back** to the shared
+`AMSDP_DEMO_PASSWORD`, so the shared key is the operative one, and it is also the key the corrected
+credentials sheet cites (O-D1-2). The hint now reads *"password in the host `.env`
+(`AMSDP_DEMO_PASSWORD`)"*. No value is printed; §3 holds.
+
+### 15.4 Tests (frontend, workstation)
+
+| Check | Result |
+|---|---|
+| `npm test` — whole frontend suite | **900 tests, 898 pass, 0 fail, 2 skipped** (the two skips are pre-existing), exit 0 |
+| the 9 new tests | **9 / 9 pass** |
+| the pre-existing rewrite pins after the extraction | all pass (INT-4, F-2, the derived prefix scan, the page-shadow scan) |
+| `npm run build` | **exit 0**, `✓ Compiled successfully`, 15/15 static pages generated |
+| **mutation proof** | the preview rule deleted from `next.config.js`: **pass 5 / fail 4** — the applied rule reverts to `organization:8001`, the ordering guard reports the missing rule, and the uniqueness guard reports 0 claims. Restored tree: **9 / 9** again, file SHA-256 identical before and after (`50DF6BF5…CB24`). |
+
+The four tests that fail without the rule are the four that would have caught F-5: *the preview POST
+resolves to scheduling*, *it cannot fall through to organization*, *the ordering guard*, and *exactly
+one rule claims the preview*. The guard is therefore not vacuous — a claim this addendum is entitled to
+make only because the mutation was actually run.
+
+### 15.5 Publication and rollback (workstation)
+
+| Item | Value |
+|---|---|
+| Commit | **`8384ef6`** — `fix(frontend): route the session preview to scheduling (F-5, O-D1-5)`, 5 files, **+242 / −23** |
+| Push | `a6a863c..8384ef6` to `origin/hackathon-mvp`; remote verified by `git ls-remote` → `8384ef696b2097ee51acc79817c13b0c2a7ed2e5` |
+| Git rollback tag | **`frontend-pre-p2-preview-rewrite`** (annotated, dereferences to **`47e7a55`**) — the revision built into the previously deployed frontend image; pushed and verified on the remote |
+| Image rollback tag | **`amsdp-frontend:pre-p2-preview-rewrite`** = `3875a1abde87`, applied to the running image **before** the build |
+| Older floor retained | `amsdp-frontend:pre-p2` = `a4284561e33e` — untouched |
+
+
+### 15.6 Deployment (Ubuntu host, frontend only)
+
+Transport is the established route for this host, which has **no GitHub key**
+(`git@github.com: Permission denied (publickey)`): a **git bundle** of `47e7a55..hackathon-mvp`
+(58,130 B, sha256 `e3d3a1c4…4404`, `git bundle verify` → *okay*, *requires* `47e7a55`), copied by
+`scp`, `git fetch` + `git merge --ff-only`. The merge was a genuine fast-forward: the host's
+`47e7a55` **is an ancestor** of `8384ef6` (`git merge-base --is-ancestor` → 0), so nothing unrelated
+travelled and no host work was displaced. The **three pre-existing untracked host documents were
+preserved** (`git status --porcelain` untracked count 5 entries before and after; tracked changes 0).
+
+| Step | Evidence |
+|---|---|
+| Host HEAD before → after | `47e7a55` → **`8384ef6`** (equal to `origin/hackathon-mvp`) |
+| Tracked tree after the merge | **0** changes |
+| Rollback tag armed before the build | `amsdp-frontend:pre-p2-preview-rewrite` = `3875a1abde87` (the image that *was* running) |
+| Build, frontend only | `docker compose build frontend` — **exit 0** |
+| Recreate, frontend only | `docker compose up -d --no-deps frontend` — `Container amsdp-frontend-1 Started` |
+| New image | **`e9dee56adedd`** (`amsdp-frontend:latest`) |
+| Services | **10 / 10 `healthy`**, frontend included (`health=healthy`, started `08:52:48Z`) |
+| Backend services | **not built, not recreated, not restarted** — same container IDs throughout |
+
+### 15.7 Live verification through the real, unmodified client
+
+`E:\Temp\p2browser\live.mjs` — Playwright against `http://192.168.68.108:3100`. **It installs no
+`page.route`, no proxy, no redirect**: the browser issues whatever request the deployed frontend
+produces, and the harness only observes the URL, status, headers, body and DOM. Login is the real form
+(`br_admin`); the preview body and token are the page's own.
+
+**Final run: 25 pass / 0 fail, exit 0.** The required eight:
+
+| # | Requirement | Evidence |
+|---|---|---|
+| 1 | `/schedules` still works | `200`; schedule rows rendered; screenshot |
+| 2 | `/scheduling` loads | `200`; builder bound to `demo-br-001` |
+| 3 | **the browser's actual preview POST reaches scheduling** | one `POST /api/v1/branches/demo-br-001/sessions/preview` → **`192.168.68.108:3100`** (the frontend origin, unaltered) → **`200`**, `server: uvicorn`, body `{verdicts: [...]}` — where it used to be `404 {"detail":"not found"}` |
+| 4 | real verdicts render for publishable and refused rows | API `{ok: 1, doctor_overlap: 2}`; row 1 *Can be published*; rows 2–3 *"The doctor is already booked then — another session in this preview already holds 19:00–23:00 on Monday"* |
+| 5 | Publish and the retry workflow display correctly | Publish reads **`Publish sessions — 1`**, disabled before the preview and enabled for exactly the previewed plan; **Retry is absent**, which is correct: it is offered only for a run that has refused rows, and no run exists because nothing was published |
+| 6 | no successful row is resubmitted by retry | no Retry control exists at all in this state; the property itself is proved at function level (21/21 assertions, §14.8) and a live publish-then-retry stays **unexecuted** (needs a write, O-D1-3) |
+| 7 | no persistent business-data write | 16 requests in the session: **14 `GET`s, one `POST /api/v1/staff/login`, one `POST …/sessions/preview`** — the only session write attempted is the read-only preview |
+| 8 | all ten services healthy | `10 / 10 healthy` after the deployment, and again after the verification runs |
+
+Also re-verified live, because the same build carries it: the login page's hint now names
+`AMSDP_DEMO_PASSWORD` and **no longer** names the non-existent `…_ADMIN` override.
+
+The stale-preview guard still behaves: editing the matrix disables Publish; returning to the previewed
+matrix re-enables it. No page ever became a proxy: the page-route scan and the browser run agree.
+
+
+### 15.8 The counterfactual, measured on the same host — this is what the fix changed
+
+| Destination | `POST …/sessions/preview` | Route in that service's own OpenAPI |
+|---|---|---|
+| `organization:8001` (host port 8111) — where the browser's request used to go | **`404 {"detail":"Not Found"}`** | **0** occurrences of `sessions/preview` |
+| `scheduling:8004` (host port 8114) — where it goes now | served; the browser receives **`200`** with verdicts | **1** occurrence |
+
+The two readings together identify the defect and its repair without inference: the path exists in
+exactly one service, the old rule sent it to the other, and the browser's own request now returns a
+verdict document instead of a 404.
+
+### 15.9 Data and audit: unchanged, third time
+
+| Reading | Before the deployment | After the live runs |
+|---|---|---|
+| `audit_events` | 20921 | **20921** |
+| `schedules` | 17 | **17** |
+| `schedule_sessions` | 7 | **7** |
+| `appointments` | 2384 | **2384** |
+| `patients` | 2994 | **2994** |
+| `queue_entries` | — | 51 (unchanged in this work package) |
+| `login_attempts` | — | **0** |
+| `alembic_version` | `d1a4c7e92b38` | **`d1a4c7e92b38`** |
+
+The **newest row in the whole append-only trail is dated 2026-11-18** — nothing was appended by the
+build, the restart, three browser sessions, three logins or three preview calls. That is a stronger
+statement than a delta of zero between two counts, and it is the third independent proof in this
+work package that the preview is a read.
+
+### 15.10 What is now verified — and what still is not
+
+| Property | Status | Basis |
+|---|---|---|
+| The deployed, **unmodified** client reaches the scheduling service | **VERIFIED** | live run §15.7 (3), §15.8 |
+| Real verdicts and the server's own refusal reasons render in the deployed UI | **VERIFIED** | live run §15.7 (4) |
+| Publish gating and the publishable count | **VERIFIED** | `Publish sessions — 1`; four gating assertions |
+| The correction cannot silently regress | **VERIFIED** | 9 tests + mutation proof §15.4 |
+| No persistent business write in the preview path | **VERIFIED** | request log, table counts, audit trail |
+| The publish results panel | **NOT verified** | requires publishing (O-D1-3, D-P2-4) |
+| Retry of refused rows, live | **NOT verified** | needs a publish to produce a refusal (§15.7 (6)) |
+| F-6 hydration warnings | **OPEN, unrelated** | this run recorded `#425`×4, `#418`×7, `#423`×4 — the **forced-English** figure of §14.6, inflated by the harness; triage is a separate item |
+| Publish concurrency | **OPEN** | O-P2-3 |
+| D-6 on `PATCH` | **DEFERRED** | O-P2-5 |
+| Backup restore | **UNVERIFIED** | R-4 |
+
+**Nothing in this section is ACCEPTED.** The status ladder stops at VERIFIED.
+
+### 15.11 Evidence
+
+| Artefact | What it shows |
+|---|---|
+| `E:\Temp\p2browser\live.mjs` | the harness — and, by inspection, the absence of any `page.route` |
+| `E:\Temp\p2browser\live3.log` | the 25-pass/0-fail assertion log of the final run |
+| `E:\Temp\p2browser\live.log`, `live2.log` | the two earlier runs, kept: their two failures are **my check definitions**, not the product (a login `POST` and a `GET .../sessions` read were counted as writes), corrected in the harness and disclosed here |
+| `E:\Temp\p2_browser\live.json` | the hop (`192.168.68.108:3100` 200 uvicorn), the verdicts, every request, the page errors |
+| `E:\Temp\p2_browser\live-01-schedules.png`, `live-02-scheduling-verdicts.png` | the two screens, taken during the verification |
+| `E:\Temp\fe-test.log`, `E:\Temp\fe-build.log`, `E:\Temp\mut.log`, `E:\Temp\post.log` | the suite, the build, the mutation and the restored run |
+| `/tmp/build.log` (host) | `build exit=0` and the container recreation |
+| `E:\Temp\p2deploy\{pre,deploy,build,check,post,audit}.sh` | the host-side steps, each re-runnable |
+
+No credential and no token appears in any of them; the password is read into a process environment
+variable and never printed, and the token never leaves a browser variable.
+
