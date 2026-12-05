@@ -7217,4 +7217,10 @@ unexecuted:** the publish results panel (needs a write, O-D1-3), live Retry of r
 unmodified client path (**F-5**, awaiting **O-D1-5**). Nothing is ACCEPTED; the publication line above
 is unchanged and remains accurate for the first commit.
 
+**Publication (second commit).** **`4bb1c09`**, 3 files, **+210 / −1**, pushed `9176dbf..4bb1c09` to
+`origin/hackathon-mvp` and verified at `4bb1c098b9facf35b597b2c731555f7ad505336c` with `git ls-remote`
+(an independent read of the remote, not the local tracking ref). Documentation only; the Ubuntu host
+stays on `47e7a55`. The one deletion is a bullet of the record's §13 that the first insertion had split
+from its list — repaired, not removed.
+
 

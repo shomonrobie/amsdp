@@ -7236,5 +7236,10 @@ audit trail separates the two kinds of event, and "the preview writes nothing" i
 nothing was deployed — the unmodified client, which stays broken until **O-D1-5** is authorised.
 Nothing is ACCEPTED.
 
+**Publication of the addendum.** **`4bb1c09`**, 3 files, **+210 / −1** — this revision's addendum, the
+record's §14 and register §91's second-commit paragraph — pushed `9176dbf..4bb1c09` to
+`origin/hackathon-mvp` and verified at `4bb1c098b9facf35b597b2c731555f7ad505336c` with `git ls-remote`.
+Documentation only; the Ubuntu host stays on `47e7a55`, the revision built into the two images.
+
 
 
