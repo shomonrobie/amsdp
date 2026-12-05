@@ -7113,3 +7113,91 @@ only. Keeping the host equal to the deployed code is the point: it makes "what i
 `git rev-parse HEAD` rather than by memory. Advancing it is a separate, trivially safe documentation sync that
 this authorisation did not ask for and `.clinerules` §14.3 does not grant.
 
+## §91 — 2026-12-05 — P2 post-deployment remediation: O-D1-1 answered without a rebuild, the credentials sheet corrected and re-verified, and the browser verification that R-5 left open — performed, and failing
+
+**Package.** Post-deployment remediation of the P2 deployment (§90), under the Product Owner's
+instruction of 2026-12-05. Bounded: read-only checks and documentation correction were authorised;
+rebuilds, restarts, database writes and anything else protected required approval first.
+
+**What did not happen, on purpose.** No service was built, rebuilt, stopped or recreated — all ten
+containers keep their §90 uptimes and image IDs. No migration, reset, seed or restore. No schedule,
+session, appointment, patient or queue row created, changed or deleted. Publish and Retry were never
+clicked. `:pre-p2` stays armed. D-6 on `PATCH /schedules/{id}` untouched (**O-P2-5** deferred).
+**Nothing is ACCEPTED.**
+
+**O-D1-1 — answered, and the answer is "not a problem".** The range's entire `common/` change is
+**+49 / −0**: a new `require_any_permission` dependency factory and one capability string,
+`schedule.session.create`, appended to the receptionist list. An exhaustive scan at `47e7a55` finds
+**no reference to either symbol outside `backend/scheduling/` and the test suites**; no HTTP route
+serves a capability catalogue (`PERMISSIONS` is used by `identity` only to validate a role name, and
+by `identity/permissions.py` only as in-process re-export); and `common/auth.get_current_user`
+re-reads grants from `staff_capability_grants` on **every** request, so each service authorises from
+its own copy plus the database and cannot inherit a stale decision from `identity`. The eight older
+images therefore cannot observe the difference. What remains is a **traceability** gap — host
+`git rev-parse HEAD` says `47e7a55` while eight images were built from `656db8e` — recorded, with the
+image→revision mapping stated explicitly, not repaired by rebuilding. Options A/B/C are put to the
+owner in `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md` §8.
+
+**O-D1-2 — corrected in place and re-verified.** The owner-controlled
+`demo/AMSDP_Demo_Credentials_V1.0.md` now cites the single shared key `.env`
+**`AMSDP_DEMO_PASSWORD`** in place of `AMSDP_DEMO_PASSWORD_ADMIN`, and the five stale literal
+passwords it printed are **removed, not reprinted**. Read-only verification inside the `identity`
+container (`bcrypt.checkpw`, password passed through the process environment, never printed):
+`matched=6 of 6` for `admin`, `org_admin`, `br_admin`, `receptionist`, `doctor`, `assistant`;
+`documented_literals_still_validating=0 of 5`; `audit_events` **20919 → 20919**. Account scope,
+display names, organization and branch columns were preserved untouched; their staleness
+(`org1`/`br1` vs `demo-org-001`/`demo-br-hq`/`demo-br-001`, `API Base 8110`, the receptionist row
+predating **D-1**, and `frontend/pages/index.js:37`) is reported as **O-D1-2b**/**O-D1-5**, not
+edited. The shared password was not changed.
+
+**O-D1-3 / R-5 — browser verification performed: 19 green, then a real defect (F-5).** Headless
+Chrome via Playwright, driven from the Windows workstation against `http://192.168.68.108:3100`:
+login as `br_admin` through the real form, `/schedules`, `/scheduling`, three configuration rows
+built from live data, one Preview. Nineteen assertions passed — both pages `200`; the branch
+selector shows `demo-br-001` and is not hidden; the builder adds rows; the three demo doctors are
+selectable; the plan lists three sessions; every row reads *Not previewed yet*; **Publish is
+disabled**; the preview-required hint shows; **no Retry button exists**. Then the verdict column
+stayed empty. `POST /api/v1/branches/demo-br-001/sessions/preview` returns **404** through the
+frontend: `next.config.js` maps only the exact `/api/v1/branches/:branchId/sessions` to
+`scheduling:8004`, so `sessions/preview` falls through to the generic `/api/v1/branches/:path*` →
+`organization:8001`. Confirmed three ways — `organization:8001` → **404 `{"detail":"Not Found"}`**,
+`scheduling:8004` → **405 Method Not Allowed** (route exists), and `/app/next.config.js` **inside the
+running container** carries no preview rule. So the image matches the repository: a code gap, not a
+stale build, and **not** an API fault — the API's 200-with-verdicts from §90 stands. The P2 UI is
+**DEPLOYED and unusable, and fail-closed**: it cannot write, and it cannot publish. A one-rule patch
+is written in the plan (§7) and **deliberately not applied**, because it changes a deployed artefact
+and needs a frontend rebuild the owner has not authorised (**O-D1-5**); a rewrite-coverage guard test
+that would have caught this is proposed as **O-D1-6**. A second run with no locale override confirms
+the page renders and the builder works in the default Bangla locale, and records **F-6** (React
+hydration warnings `#418`/`#423`, page functional) as an observation for triage.
+
+**The no-resubmit property — proved without a publish.** 21 assertions against the **shipped**
+`frontend/lib/facility.js` imported unmodified into Node: `pass=21 fail=0`, including *a created row
+is never demoted*, *retry excludes the created row*, *`pending` is not retryable*, and *an unknown
+verdict code is refused*. The live publish-then-retry — the only scenario that would truly exercise a
+resubmission — needs a write and remains **unexecuted**, recorded as unexecuted (**O-D1-3**).
+
+**Data and audit.** `schedules` 17, `schedule_sessions` 7, `appointments` 2384, `patients` 2994,
+`alembic_version` `d1a4c7e92b38` — all unchanged, and the browser issued **no** write request. The
+`audit_events` delta 20919 → **20921** is **both rows identified**: two authenticated
+`request.denied` records, `status=404`, actor `branch_admin`, on the preview POST — **F-5 being
+observed**, one per browser run. **Security events, not business-data changes**; the unauthenticated
+probes appended nothing, which is why the delta is two and not five.
+
+**Documents.** `deployment/AMSDP_Scheduling_P2_Post_Deployment_Remediation_and_Browser_Verification_Record_V1.0.md`
+(**new**), `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md` (**new**),
+`demo/AMSDP_Demo_Credentials_V1.0.md` (**corrected in place, within the authorised act**),
+`deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md` (**§15 added, nothing
+rewritten**), Docs Index **Revision 136**, this section. No file moved, renamed or deleted; no
+migration-manifest entry required.
+
+**Publication.** One commit under `.clinerules` §14 carries the five documentation changes (two new,
+one corrected, one amended, plus the index revision and this section). Its SHA cannot be cited here —
+a document cannot name the commit that contains it — so the SHA line is added by the follow-up
+documentation commit, as Revisions 122, 131 and §90 did. **No code change is included: the F-5 patch
+is not in the tree.**
+
+**The host stays at the deployed revision.** `/home/shomonrobie/amsdp` remains on **`47e7a55`**, the
+revision built into the two images, and is **not** advanced to these documentation commits.
+
+

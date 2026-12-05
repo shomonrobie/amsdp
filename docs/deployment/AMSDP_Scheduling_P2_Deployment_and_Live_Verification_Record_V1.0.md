@@ -542,6 +542,30 @@ authentication attempt; the owner's `.env` key was used instead.
   (§90)
 * Document index: `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 135)
 
+---
+
+## 15. Post-deployment update — 2026-12-05 (added, not rewritten)
+
+This record is **not** amended above: it says what happened during the deployment, and that remains
+true. Two things have since changed, and they are recorded here as a dated addition.
+
+1. **Browser verification has now been performed** (the §9.2 / F-4 / R-5 gap). It found a real
+   defect: the deployed frontend proxies `POST /api/v1/branches/{id}/sessions/preview` to the
+   **organization** service, which returns `404`, so the Preview button cannot produce verdicts and
+   Publish stays disabled. The API itself is unaffected — the 200-with-verdicts result above stands.
+   Written up as **F-5** in
+   `docs/deployment/AMSDP_Scheduling_P2_Post_Deployment_Remediation_and_Browser_Verification_Record_V1.0.md` §5.
+2. **O-D1-1 was investigated and answered**: the eight older backend images have **no** compatibility
+   or consistency problem (they never reference the new symbols, and grants are re-read from the
+   database by each serving service), and the demo credentials sheet was corrected and re-verified
+   (6/6 accounts under `.env` `AMSDP_DEMO_PASSWORD`).
+   `docs/deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md`.
+
+**Nothing in this record is withdrawn, and nothing was rebuilt, restarted or migrated to produce the
+update.** The deployment stands as recorded; **F-5** and the F-1/F-2/F-3 findings above remain open
+until the Product Owner decides on the rebuild options.
+
+
 
 
 

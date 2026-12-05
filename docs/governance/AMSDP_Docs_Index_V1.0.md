@@ -7145,3 +7145,71 @@ is required. **O-P2-3** (no PostgreSQL-level concurrency test for the scheduling
 follow-up commit that adds this line is documentation only and is **not** deployed: the Ubuntu host stays on
 `47e7a55`, the revision built into the two images.
 
+### Revision 136 — 2026-12-05 (post-deployment remediation: O-D1-1 answered without a rebuild, the demo credentials sheet corrected and re-verified, and the browser verification that R-5 had left open actually performed — which found the preview proxy sending the request to the wrong service)
+
+**Two documents added**, both under `deployment/`:
+
+* `deployment/AMSDP_Scheduling_P2_Post_Deployment_Remediation_and_Browser_Verification_Record_V1.0.md`
+  — O-D1-2 (credentials), O-D1-3/R-5 (browser verification), the audit/data reconciliation and what was
+  deliberately preserved.
+* `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md`
+  — O-D1-1 answered, and the rebuild options put to the owner. **Nothing in it has been executed.**
+
+**One owner-controlled document corrected in place, within the act the owner named.**
+`demo/AMSDP_Demo_Credentials_V1.0.md` no longer prints five stale literal passwords and no longer
+cites `AMSDP_DEMO_PASSWORD_ADMIN`; it cites the single shared key `.env` **`AMSDP_DEMO_PASSWORD`**,
+with a dated correction block. Verified read-only: `bcrypt.checkpw` returns `True` for **6 of 6**
+accounts under that key and **0 of 5** for the literals the sheet used to print; `audit_events` was
+20919 before and 20919 after. No password value appears in any document, and account scope, display
+names, organization and branch columns were left exactly as they were — their staleness
+(`org1`/`br1`, `API Base 8110`, the receptionist row predating **D-1**) is **reported**, not edited,
+as O-D1-2b.
+
+**One document amended by addition.** `deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md`
+gains §15, dated, pointing at the two new documents. Nothing above it was rewritten: it still says
+what happened during the deployment, and that is still true.
+
+**O-D1-1 answered: the eight older backend images are not a problem.** The range's only `common/`
+change is **+49 / −0** — a new `require_any_permission` factory and one capability string,
+`schedule.session.create`, added to the receptionist list. **No file outside `backend/scheduling/`
+and the test suites names either symbol**; no HTTP endpoint serves a capability catalogue; and
+`get_current_user` re-reads grants from `staff_capability_grants` on every request, so each service
+authorises from its **own** copy plus the database. The eight services therefore cannot observe the
+difference. What remains is **traceability**, not correctness: `git rev-parse HEAD` reads `47e7a55`
+while eight images were built from `656db8e`. **No service was rebuilt.**
+
+**Browser verification performed, and it failed — F-5.** Headless Chrome through Playwright against
+`http://192.168.68.108:3100`: login as `br_admin` through the real form, `/schedules`, `/scheduling`,
+three configuration rows, one Preview. **19 assertions passed** (both pages render 200; the branch
+selector shows the token branch and is not hidden; the builder adds rows; the three demo doctors are
+selectable; every row reads *Not previewed yet*; **Publish is disabled**; the preview-required hint
+shows; no Retry button exists). Then the verdict column stayed empty. Cause:
+`POST /api/v1/branches/demo-br-001/sessions/preview` returns **404 `{"detail":"Not Found"}`** through
+the frontend, because `next.config.js` maps only the exact `/api/v1/branches/:branchId/sessions` to
+`scheduling`, so `/sessions/preview` falls through to the generic `/api/v1/branches/:path*` →
+`organization`. Three independent probes confirm it: `organization:8001` → **404**, `scheduling:8004`
+→ **405 Method Not Allowed** (the route exists), and `/app/next.config.js` **inside the running
+container** has no `preview` rule. The **API is unaffected** (200 with per-session verdicts, as
+Revision 135 records). The P2 UI is therefore **DEPLOYED and unusable but fail-closed**: it cannot
+write, and it cannot publish. One rewrite rule fixes it (O-D1-5); **not applied, because it changes a
+deployed artefact and needs a frontend rebuild the owner has not yet authorised.**
+
+**The no-resubmit property, proved without a publish.** 21 assertions against the shipped
+`frontend/lib/facility.js` imported unmodified into Node (`pass=21 fail=0`): a `created` row is never
+demoted, `retryIndices` never returns a created row, `pending` is not retryable, and an unknown
+verdict code is refused. A live publish-then-retry remains **unexecuted** (it needs a write — O-D1-3),
+and is recorded as unexecuted.
+
+**Data and audit reconciled.** `schedules` 17, `schedule_sessions` 7, `appointments` 2384, `patients`
+2994, `alembic_version` `d1a4c7e92b38` — all unchanged; the browser issued **no** write request.
+`audit_events` 20919 → **20921**, and both rows are identified: two authenticated `request.denied`
+records, `status=404`, actor `branch_admin`, on the preview POST — i.e. **F-5 being observed**, one per
+browser run. They are **security events, not business-data changes**, and the unauthenticated probes
+added none, which is why the delta is two and not five.
+
+**Nothing is ACCEPTED. F-6** (React hydration warnings `#418`/`#423` on `/scheduling`, present in the
+default locale too, page functional) is opened as an observation for triage. **O-P2-3**, **R-4** and
+**O-P2-5** stand unchanged; nothing was rolled back, restarted, migrated or reseeded, and `:pre-p2`
+stays armed.
+
+

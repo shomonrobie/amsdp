@@ -1,0 +1,395 @@
+# AMSDP Scheduling P2 — Post-Deployment Remediation and Browser Verification Record — V1.0
+
+> **Date:** 2026-12-05
+> **Author:** Cline (Windows development workstation, `E:\amsdp`)
+> **Follows:** `docs/deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md`
+> (the deployment itself) and `docs/deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md`.
+> **Status vocabulary, used strictly (§7 of `.clinerules`):**
+> **IMPLEMENTED** = code exists · **TESTED** = named tests pass · **VERIFIED** = an independent
+> artefact confirms it · **DEPLOYED** = it is running on the Ubuntu stack · **ACCEPTED** = the
+> Product Owner has signed it. **Nothing in this record is ACCEPTED.**
+
+---
+
+## 1. What this record is
+
+The P2 deployment was judged successful and is **not** to be rolled back for outstanding browser
+verification or documentation corrections. This record covers the four bounded pieces of work
+that remediation required, and it reports one **new defect** that only a browser could have found:
+
+| Piece | Outcome |
+|---|---|
+| **O-D1-1** — are the eight older backend images a real problem? | Analysed from the code and the running stack: **no compatibility or consistency problem.** Plan and options written, **nothing rebuilt** — `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md`. |
+| **O-D1-2** — stale demo credentials sheet | **Corrected in place**, with read-only verification: `AMSDP_DEMO_PASSWORD` validates **6/6** accounts; the five printed literals validate **0/5**. |
+| **O-D1-3 / R-5** — browser verification | **Performed**, read-only: 19 assertions green, then **one genuine failure** — the Preview request 404s from the browser. **F-5** below. |
+| **4 / 5** — preserve the deployment, report the data | Preserved: no rebuild, no restart, no migration, no business-data change. Two new audit rows, **both identified** and both **security** events (§7). |
+
+**The headline an owner needs first:** P2's **API** is deployed and verified;
+P2's **UI cannot publish**, because the `/scheduling` page's Preview call is proxied to the wrong
+service. It fails **closed** — it cannot write — but it also cannot work. One rewrite rule and a
+frontend-only rebuild fix it (§6, plan §7–§8).
+
+---
+
+## 2. Authorisation, and the boundaries that were kept
+
+Executed under the Product Owner's instruction of 2026-12-05 (post-deployment remediation and
+read-only verification), including its explicit limits:
+
+* Read-only checks and documentation correction were authorised; **autonomous**.
+* **No service was rebuilt, restarted, stopped or recreated.** All ten containers keep their PIDs
+  and uptimes from the P2 deployment.
+* **No database write of any kind** was issued: no `INSERT`/`UPDATE`/`DELETE`, no migration, no
+  reset, no seed, no restore. Every statement executed against `amsdp` was a `SELECT`.
+* **Publish and Retry were never clicked**; no session was created.
+* D-6 coverage on `PATCH /schedules/{id}` was not touched (**O-P2-5** stays deferred).
+* Rollback tags were **not** retired. `:pre-p2` remains armed.
+* The owner-controlled credentials sheet was modified **only** in the way the owner named — the
+  password configuration reference — and in place, with the correction dated and attributed (§4).
+* The `next.config.js` defect was **diagnosed and documented, not patched**: applying it changes a
+  deployed artefact, so it waits for O-D1-5 approval.
+
+---
+
+## 3. Method and instruments
+
+| Instrument | What it did | Approval basis |
+|---|---|---|
+| **Headless Chrome via Playwright** (`playwright` npm package, `channel: 'chrome'`, driven from the Windows workstation) | Real browser against `http://192.168.68.108:3100` — login through the real form, `/schedules`, `/scheduling`, the row builder, one Preview, the stale-preview guard. | authorised (§3 of the instruction) |
+| **Pure-helper harness** (`node`, importing the shipped `frontend/lib/facility.js`) | 21 assertions on the no-resubmit rules, **without** touching the server | authorised |
+| **Read-only SSH probes** | `bcrypt.checkpw` for the six accounts; `SELECT`s; `fetch` from inside the frontend container to prove which service owns a path; `git`/`grep` on the repository | §13 of `.clinerules` |
+| **The password** | Read from the host `.env` into the browser process environment for `page.fill` only. Never printed, never in a command line, never written to a file or the transcript. | §3 non-negotiable |
+
+**One methodological caveat, stated rather than hidden.** The labels the assertions look for are
+English, and the application's default locale is **Bangla** (`sessionStorage.locale || 'bn'`). The
+main run therefore sets `sessionStorage.locale = 'en'` in the page's own session storage — a
+client-side preference, nothing on the server. A second run was made **without** that override to
+confirm the page renders and behaves identically in the deployment's default locale (§5.3).
+
+**Evidence artefacts** (local to the workstation, hashes in §12): four screenshots, a request log
+and the captured preview responses. They are deliberately **not committed** — they are PNG
+binaries and a JSON log, and the durable evidence is the assertions and outputs quoted here.
+
+---
+
+## 4. O-D1-2 — the demo credentials sheet, corrected and verified
+
+**What was wrong.** `docs/demo/AMSDP_Demo_Credentials_V1.0.md` named the super-admin password as
+`.env` **`AMSDP_DEMO_PASSWORD_ADMIN`** (a *per-user override* that is not set in the host `.env`)
+and printed five literal passwords for the other accounts. In reality **one** key —
+`.env` **`AMSDP_DEMO_PASSWORD`** — opens **all six** accounts, and every printed literal is stale.
+
+**What was verified, read-only** (`bcrypt.checkpw` inside the running `identity` container against
+`staff_users.password_hash`, the password arriving through the process environment and never
+printed):
+
+| Account | Role | Status | Organization | Branch | `AMSDP_DEMO_PASSWORD` |
+|---|---|---|---|---|---|
+| `admin` | super_admin | active | demo-org-001 | demo-br-hq | **OK** |
+| `org_admin` | org_admin | active | demo-org-001 | demo-br-hq | **OK** |
+| `br_admin` | branch_admin | active | demo-org-001 | demo-br-001 | **OK** |
+| `receptionist` | receptionist | active | demo-org-001 | demo-br-001 | **OK** |
+| `doctor` | doctor | active | demo-org-001 | demo-br-001 | **OK** |
+| `assistant` | assistant | active | demo-org-001 | demo-br-001 | **OK** |
+
+Result line: `matched=6 of 6` · `documented_literals_still_validating=0 of 5` ·
+`audit_events` 20919 before, **20919** after. The five dead literals are **not repeated in this
+record** either — they were stale rather than secret, and the point is proved by the `0 of 5` line.
+
+**What was changed in the sheet** (in place, history preserved):
+
+1. the five printed literals were **removed** rather than replaced with anything printable, and the
+   `_ADMIN` claim replaced by the shared key — in the table *and* in Quick-Start step 2;
+2. a dated, attributed correction block recording the 6/6 and 0/5 results, the read-only method and
+   the zero-audit-delta;
+3. **nothing else.** Scope, display-name, organization and branch columns are untouched; the
+   shared password was **not** changed (that needs separate authorisation), and no password value
+   is written anywhere.
+
+**Stale items reported, deliberately not edited** (outside the act the owner authorised; each needs
+its own decision):
+
+* **Organization/branch columns** — the live demo values are `demo-org-001`, `demo-br-hq` (for
+  `admin`, `org_admin`) and `demo-br-001` (for the other four). The sheet's `org1` / `br1` are the
+  old seed values.
+* **The receptionist row of the RBAC summary** — it reads "Patient CRUD, appointment CRUD, queue
+  view/reorder" and predates owner decision **D-1**, which added the narrow
+  `schedule.session.create` capability. Editing it would re-state account scope, which the owner
+  asked to be preserved.
+* **The header's `API Base: http://localhost:8110`** — the demo stack serves identity on `8111`;
+  `8110` is the older single-service convention.
+* **`frontend/pages/index.js:37`** — the login page's own hint still says
+  `AMSDP_DEMO_PASSWORD_ADMIN`. It is **code**, so it is reported (**O-D1-5**, bundled with the
+  frontend rebuild) rather than changed without a deployment.
+* `.env.example` was checked and is **correct** as it stands: it documents
+  `AMSDP_DEMO_PASSWORD_<USERNAME>` as an optional per-user override *and*
+  `AMSDP_DEMO_PASSWORD` as the shared key the seeder falls back to. No edit needed.
+
+---
+
+## 5. Browser verification
+
+### 5.1 The run
+
+Login through `/` as `br_admin` → `/dashboard` → `/schedules` → `/scheduling` → three configuration
+rows → one **Preview** → the stale-preview guard. Nineteen assertions green, then the twentieth
+failed and stopped the run: **the verdict column never filled**.
+
+| # | Assertion | Result |
+|---|---|---|
+| 1 | login redirects to `/dashboard` | PASS |
+| 2 | a token is stored after login | PASS |
+| 3 | the session belongs to `branch_admin` | PASS |
+| 4 | the login error banner was never shown | PASS |
+| 5 | `/schedules` returns `200` | PASS |
+| 6 | `/schedules` renders its title | PASS |
+| 7 | `/schedules` renders schedule rows | PASS |
+| 8 | `/scheduling` returns `200` | PASS |
+| 9 | the branch selector shows the token branch (`demo-br-001`) | PASS |
+| 10 | the branch is visible, not silently hidden | PASS |
+| 11 | the row builder offers **Add row** | PASS |
+| 12 | three configuration rows were added | PASS |
+| 13 | the three demo doctors are selectable | PASS |
+| 14 | the plan lists three sessions to create | PASS |
+| 15 | every row reads *Not previewed yet* before the preview | PASS |
+| 16 | **Publish is disabled before the preview** | PASS |
+| 17 | the Publish count shows the whole plan before the preview | PASS |
+| 18 | the preview-required hint is shown | PASS |
+| 19 | **no Retry button exists before any run** | PASS |
+| 20 | the verdict column fills after Preview | **FAIL — timed out** |
+| — | preview responses received | **`404 {"detail":"Not Found"}`** |
+
+The three planned rows were constructed from live data so that the verdicts would be deterministic:
+`demo-dr-007` Monday 19:00–23:00 (already published → a duplicate), `demo-dr-001` Tuesday
+10:00–11:00 (free → publishable), `demo-dr-009` Monday 18:00–19:30 (overlaps an existing
+19:00–23:00 → a doctor overlap). That matrix never got as far as being judged.
+
+### 5.2 Why it failed — F-5
+
+Through the frontend, `POST /api/v1/branches/demo-br-001/sessions/preview` returns **404**; called
+directly on `scheduling:8004` the same route returns **200** with per-session verdicts (proved
+during the P2 deployment). The full diagnosis, evidence and the one-rule patch are in
+`deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md` §7. The three
+confirming probes:
+
+| Probe | Result |
+|---|---|
+| the preview path through the frontend proxy (from Windows) | `404` |
+| the same path on `organization:8001` — the generic rewrite's target | `404 {"detail":"Not Found"}` |
+| the same path on `scheduling:8004` | `405 {"detail":"Method Not Allowed"}` — the route exists |
+| `/app/next.config.js` **inside the running container** | exact `/branches/:branchId/sessions` rule and generic `/branches/:path*` rule; **no `preview` rule** |
+
+So this is a **frontend rewrite gap**, present in the image *and* in the repository — not a stale
+build, and not an API fault. Consequence: `previewed` stays false → **Publish stays disabled** → the
+P2 UI is fail-closed and unusable. `POST /api/v1/branches/{id}/sessions` (publish) *is* mapped
+correctly, so the API is sound; only the preview that gates it is unreachable.
+
+### 5.3 The default (Bangla) locale run — no client-side override
+
+Same stack, no locale override: `/scheduling` returns **200**, the page title renders in Bangla
+(`সময়সূচি প্রস্তুতকারক`), **Add row** works (one configuration row appears) and the navigation
+renders. `pageerror` recorded **5** entries, all minified React hydration warnings
+(`#418` ×3, `#423` ×2) — recorded as **F-6**, an observation for triage: the page rendered and every
+interaction worked, so this is **not** reported as functional damage and no fix is proposed here.
+(The English run showed the same class plus `#425`; it *also* forced a locale the server had not
+rendered, a known second source of the same warning.)
+
+**R-5 status.** Browser verification is now **performed** — that part of R-5 is closed. Assessment
+§12.3 item 3 asks for a *publish* through the UI and D-P2-4 forbids creating sessions: that conflict
+(**O-D1-3**) is **unchanged and unresolved**. With F-5 blocking publish, §12.3 cannot be satisfied by
+this deployment even if a write were authorised.
+
+---
+
+## 6. The no-resubmit property — proved without publishing
+
+The owner asked specifically whether "the interface does not resubmit successful rows". Publishing
+once would prove it directly but would create a session, which is forbidden — so the property was
+proved two other ways, and the limit is stated.
+
+**(a) 21 assertions against the shipped code** (`frontend/lib/facility.js`, imported unmodified into
+Node; `SUMMARY pass=21 fail=0`). The rules that make a double submit impossible are pure functions,
+so they can be exercised without a server:
+
+| Property proved | Assertion |
+|---|---|
+| a fresh run starts every row `pending` | `newRun marks every row pending` |
+| **no retry is offered before any run** | `no retry is offered before any run` |
+| a created row is recorded as `created` | `a created row is recorded as created` |
+| **a created row is never demoted** | `a created row is never demoted` |
+| a created row keeps its recorded message | `a created row keeps its empty message` |
+| **retry excludes the created row** | `retry excludes the created row` |
+| `created` is never retryable | `RETRYABLE_STATUSES never contains created` |
+| `pending` is never retryable | `pending is not retryable` |
+| a refused/skipped row *is* retryable | `skipped is retryable` |
+| the summary counts each status once | `runSummary counts created=1 refused=1` |
+| only the server's `publishable` flag permits a publish | `mayPublish trusts the server flag` |
+| a `publishable: false` verdict is refused | `mayPublish refuses publishable=false` |
+| **an unknown verdict code is refused** (fail-closed) | `mayPublish refuses an unseen code` |
+| a verdict with no flag is refused | `mayPublish refuses a missing flag` |
+| a missing verdict is refused | `mayPublish refuses null` |
+| the plan fingerprint changes with the matrix | `the fingerprint changes when the matrix changes` |
+| the fingerprint is stable for a fixed matrix | `the fingerprint is stable for the same matrix` |
+| a preview is issued per doctor, not per session | `previewGroups: one group for one doctor` / `…per doctor` |
+| the preview body carries the doctor once | `previewPayload carries the doctor once` |
+| no per-row `row_index` leaks into the request | `previewPayload sends no per-row doctor_id` |
+
+**(b) The stale-preview guard — mechanism confirmed in code, not observed live this run.** With a
+valid preview on screen, ticking one more weekday on a row changes the plan fingerprint, which
+disables Publish again and restores the *"Preview the current configuration before publishing"*
+hint; unticking it restores the previewed matrix and re-enables Publish (§8.4 guard 1). That
+behaviour is asserted at `scheduling.js:203`/`:332`, and the fingerprint's sensitivity is proved by
+the two assertions above — but **it was not observed in the browser this run**, because F-5 stopped
+the preview from ever succeeding. It is therefore reported as **implemented and unit-tested, not
+browser-verified**. In the deployed UI, F-5's effect is that Publish is *always* disabled, which is
+the strictest possible form of the same guard.
+
+
+**(c) What is still not proved.** A **live publish followed by a Retry** — the exact scenario where a
+`created` row could be resubmitted if the rule were broken — remains unexecuted, because it requires
+a write (**O-D1-3** / D-P2-4). It is reported as unexecuted, never as passing.
+
+---
+
+## 7. Audit and data reporting
+
+### 7.1 Business data — unchanged
+
+| Table | Count | Note |
+|---|---|---|
+| `schedules` | 17 | identical to the pre-P2 value |
+| `schedule_sessions` | 7 | identical |
+| `appointments` | 2384 | no write request was issued (asserted from the browser request log) |
+| `patients` | 2994 | as above |
+| `alembic_version` | `d1a4c7e92b38` | no migration |
+| `audit_events` | 20919 → **20921** | two rows, both identified below |
+
+### 7.2 The two audit rows, and why they are security events, not data changes
+
+| Timestamp (UTC) | Service | Action | Actor | Target | Reason |
+|---|---|---|---|---|---|
+| 2026-12-05 07:22:53 | `organization` | `request.denied` | branch_admin | `POST /api/v1/branches/demo-br-001/se…` | `denied status=404` |
+| 2026-12-05 07:24:40 | `organization` | `request.denied` | branch_admin | `POST /api/v1/branches/demo-br-001/se…` | `denied status=404` |
+
+Both are the **F-5 defect being observed**: each is the authenticated Preview POST of one browser
+run, arriving at `organization` by the wrong rewrite and recorded by its denial marker
+(`DENIAL_STATUSES = {403,404,422}`). They are **security/access events**, not business-data
+changes: no patient, appointment, schedule or session row was created, modified or deleted.
+
+The count reconciles exactly: **+2** = the two authenticated preview attempts. The unauthenticated
+probes (the Windows-side `GET` through the proxy and the container-to-container `GET`s) added
+**nothing**, which is why the total is two and not five.
+
+### 7.3 Consequence to be owned
+
+A **defect that is invisible to the API is loud in the audit trail**. While F-5 stands, every
+operator who clicks Preview writes one `request.denied` row against the *organization* service. The
+trail is append-only and correct — but the rows are noise created by a routing bug, and they will
+keep accumulating until the frontend is rebuilt.
+
+---
+
+## 8. The existing deployment was preserved
+
+| Requirement | Evidence |
+|---|---|
+| Do not roll back the two deployed images | No `docker` build/recreate/restart was issued. `scheduling` `4d8519f11545…` and `frontend` `3875a1abde87…` are the images the P2 deployment created. |
+| Preserve rollback tags until the owner retires them | `:pre-p2` was **not** removed; no tag was created or deleted. |
+| Do not migrate, reset or reseed either database | `alembic_version` still `d1a4c7e92b38`; every statement was a `SELECT`. |
+| Do not modify schedules, appointments or sessions | Counts unchanged (§7.1); no write request in the browser log. |
+| Do not change D-6 coverage on `PATCH` | **O-P2-5** remains deferred, untouched. |
+| Keep O-P2-3 and R-4 open | Neither was attempted; both remain open. |
+| No Publish / Retry click | Never clicked; the run asserts **no** non-preview write request. |
+
+---
+
+## 9. Status after this segment
+
+| Statement | Status | Basis |
+|---|---|---|
+| P2 API (`sessions/preview`, per-session verdicts, D-6 422) | **DEPLOYED + VERIFIED** | direct API calls in the P2 record |
+| P2 frontend **rendering** (`/schedules`, `/scheduling`, builder, branch selector, guards) | **DEPLOYED + VERIFIED (browser)** | 19 passing browser assertions |
+| P2 frontend **Preview → Publish path** | **DEPLOYED, BROKEN (F-5)** | 404 through the proxy; patch written, **not applied** |
+| No-resubmit rules in `facility.js` | **TESTED** (21/21) | Node harness over the shipped module |
+| Live publish-then-retry | **NOT EXECUTED** | requires a write (O-D1-3) |
+| Eight older backend images aligned to HEAD | **NOT DONE — and shown unnecessary** | plan §4 |
+| Anything at all | **NOT ACCEPTED** | Product Owner only |
+
+---
+
+## 10. Open items
+
+| ID | Item | Owner |
+|---|---|---|
+| **O-D1-1** | Choose the rebuild option (plan §8): A = frontend only (recommended), B = all nine, C = none. | Product Owner |
+| **O-D1-3** | Assessment §12.3 item 3 wants a published session; D-P2-4 forbids writes. Unresolved, and now blocked by F-5 regardless. | Product Owner |
+| **O-D1-5** | Approve the `next.config.js` preview rewrite (and optionally the `index.js:37` hint fix) for a frontend rebuild. | Product Owner |
+| **O-D1-6** | Approve a rewrite-coverage guard test so F-5 cannot recur silently. | Product Owner |
+| **F-6** | React hydration warnings (`#418`/`#423`) on `/scheduling`, in the default locale too. Page works; triage later. | engineering |
+| **O-D1-2b** | The credentials sheet's `org1`/`br1`, `API Base 8110` and receptionist-scope rows are stale but preserved — decide whether to correct them. | Product Owner |
+| **O-P2-3** | No PostgreSQL-level scheduling concurrency test. | — |
+| **O-P2-5** | D-6 is not applied to `PATCH /schedules/{id}`; deferred. | — |
+| **R-4** | Backup verified readable, never restored. | — |
+
+---
+
+## 11. Evidence inventory
+
+Workstation-local, **not committed** (binaries and a raw log; the durable record is this document).
+SHA-256 prefixes:
+
+| Artefact | Size | SHA-256 (first 16) | What it shows |
+|---|---|---|---|
+| `01-dashboard.png` | 36,715 B | `37F3C7A8F8703423` | `br_admin` logged in; dashboard rendered |
+| `02-schedules.png` | 52,857 B | `A4F140F6DE5BBABE` | `/schedules` populated |
+| `06-scheduling-default-locale.png` | 82,966 B | `5AF38B8130B3823E` | `/scheduling` in the default locale, one configuration row |
+| `diag.png` | 162,487 B | `4FBE7AA65CED5F4A` | the preview failure with the server's own wording |
+| `t_nosubmit.mjs` (harness) | — | `3FB158E5E56242AE` | the 21-assertion no-resubmit run |
+| `verify.mjs` (harness) | — | `466FE8C7B0339B69` | the 19-pass/1-fail browser run |
+| `facility.mjs` (copy of the shipped module) | — | `C501688037F71C2B` | byte-copy used by the harness |
+
+**No screenshot was taken while the password field was populated**, and no artefact contains a
+credential.
+
+---
+
+## 12. Governance and skill compliance (`.clinerules` §6)
+
+* **Domains (§4 routing).** *Frontend UI / testing* → `saas-frontend-ux.md` (as adapted) and the
+  shared components; *deployment* → §13 host rules and the P2 deployment record; *audit/reporting* →
+  `saas-observability.md` (adapted: denials recorded, never swallowed); *documentation* → §11/§12.
+* **Documents read this session:** `docs/demo/AMSDP_Demo_Credentials_V1.0.md`,
+  `docs/deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md`,
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (revision history), plus the source under test:
+  `backend/common/{auth,permissions,models}.py`, `frontend/next.config.js`,
+  `frontend/pages/{index,scheduling}.js`, `frontend/lib/{facility,auth,i18n}.js`.
+* **Skills:** none installed (§5). No skill was claimed or pretended; governance documents, source
+  reading and live probes were used instead.
+* **Non-negotiables (§3) honoured:** no secret printed, logged or committed; access always evaluated
+  server-side (the browser's token was the only authority, and every refusal came from the server);
+  denials recorded and reported; no audit row deleted, rewritten or suppressed; no schema change;
+  nothing claimed beyond what ran.
+* **Evidence standard (§7):** every PASS above came from a run in this segment; every failure is
+  reported with its cause; the unexecuted publish-then-retry is named as unexecuted.
+* **Authority (§9, §13, §14):** read-only and documentation only; no rebuild, restart, migration or
+  database write; **no deployment action** without the approval this document asks for.
+* **Documentation placement (§11/§12):** written to `docs/deployment/`, the subject's own folder;
+  the Docs Index is updated (Revision 136) in the same work package; no document moved, renamed or
+  deleted; the owner-controlled credentials sheet was edited only within the authorised act, in
+  place, with the correction dated and attributed, and no earlier version discarded.
+
+---
+
+## 13. Where this is recorded
+
+* This record:
+  `docs/deployment/AMSDP_Scheduling_P2_Post_Deployment_Remediation_and_Browser_Verification_Record_V1.0.md`
+* The rebuild analysis and options:
+  `docs/deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md`
+* The deployment it follows:
+  `docs/deployment/AMSDP_Scheduling_P2_Deployment_and_Live_Verification_Record_V1.0.md`
+* The assessment whose §12.3 stays open:
+  `docs/deployment/AMSDP_Scheduling_P2_Deployment_Readiness_Assessment_V1.0.md`
+* Corrected document: `docs/demo/AMSDP_Demo_Credentials_V1.0.md`
+* Work-package register: `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§91)
+* Document index: `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 136)

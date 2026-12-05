@@ -11,12 +11,12 @@
 
 | # | Role | Username | Password | Display Name | Organization | Branch |
 |---|------|----------|----------|--------------|--------------|--------|
-| 1 | **super_admin** | admin | *rotated — see `AMSDP_DEMO_PASSWORD_ADMIN` in `.env`* | Super Admin | org1 | br1 |
-| 2 | **org_admin** | org_admin | org123 | Org Admin | org1 | br1 |
-| 3 | **branch_admin** | br_admin | br123 | Branch Admin | org1 | br1 |
-| 4 | **receptionist** | receptionist | rec123 | Receptionist | org1 | br1 |
-| 5 | **doctor** | doctor | doc123 | Doctor User | org1 | br1 |
-| 6 | **assistant** | assistant | ast123 | Assistant | org1 | br1 |
+| 1 | **super_admin** | admin | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Super Admin | org1 | br1 |
+| 2 | **org_admin** | org_admin | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Org Admin | org1 | br1 |
+| 3 | **branch_admin** | br_admin | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Branch Admin | org1 | br1 |
+| 4 | **receptionist** | receptionist | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Receptionist | org1 | br1 |
+| 5 | **doctor** | doctor | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Doctor User | org1 | br1 |
+| 6 | **assistant** | assistant | `.env` `AMSDP_DEMO_PASSWORD` (shared) | Assistant | org1 | br1 |
 
 > **Rotated 2026-11-11, re-verified 2026-11-12 (finding B-12).** The `super_admin` password is
 > deliberately no longer printed here: its earlier value had been published in tracked source files,
@@ -25,13 +25,36 @@
 > dev/demo seed accounts below — no other file in the tree repeats their passwords; the runtime
 > source is always `.env` (key names in `.env.example`).
 
+> **Corrected in place 2026-12-05 (O-D1-2, Product Owner instruction).** All six demo accounts are
+> opened by **one** key, `.env` **`AMSDP_DEMO_PASSWORD`**. The `_ADMIN` name in the paragraph above is
+> historical: no such key exists in `.env` today, which is why the first authentication attempt of the
+> P2 deployment failed (finding F-2 of the P2 deployment record). Verified read-only against the
+> running demo database with `bcrypt.checkpw` inside the identity container — the password value was
+> read from `.env` via the process environment, never printed, logged or written:
+>
+> * `AMSDP_DEMO_PASSWORD` validates **6 of 6** accounts (`admin`, `org_admin`, `br_admin`,
+>   `receptionist`, `doctor`, `assistant`), all `status=active`;
+> * the five literal passwords this sheet used to print validate **0 of 5** — they were stale, not
+>   secret, and have been removed; they are deliberately **not repeated here**, in this or any other
+>   document;
+> * the check issued only `SELECT`s: `audit_events` was `20919` before and `20919` after.
+>
+> Scope, display-name, organization and branch columns are **unchanged** by this correction. Two of
+> those are stale for a different reason and are reported there rather than edited here — the live
+> demo organization is `demo-org-001` (not `org1`) and the branch is `demo-br-hq` for `admin` and
+> `org_admin` but `demo-br-001` for the other four (not a single `br1`). The receptionist row of the
+> RBAC summary below also predates owner decision **D-1**, which added the narrow
+> `schedule.session.create` capability. See
+> `docs/deployment/AMSDP_Scheduling_P2_Post_Deployment_Remediation_and_Browser_Verification_Record_V1.0.md` §4.
+
 ---
 
 ## Quick-Start
 
 1. Open http://localhost:3100/ in a browser.
-2. Enter **Username** `admin` and the super-admin password from `.env`
-   (`AMSDP_DEMO_PASSWORD_ADMIN` — never committed; see `.env.example`).
+2. Enter **Username** `admin` and the demo password from `.env`
+   (`AMSDP_DEMO_PASSWORD` — never committed; see `.env.example`). The same key opens all six
+   accounts in the table above (corrected 2026-12-05, O-D1-2).
 3. Click **Login** — you will be redirected to the Dashboard.
 4. Use the navigation bar to explore Patients, Doctors, Schedules, Appointments, and Queue.
 
