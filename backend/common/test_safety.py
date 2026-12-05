@@ -64,6 +64,29 @@ isolated scratch database is safe to write and its own tests rely on that.
 The same split — delete operations versus the rest — governs the protected-database
 class (:data:`PROTECTED_REFUSED`): ``amsdp_demo`` can never be purged or reset, and
 can still be seeded or migrated, which is what the approved demo build does.
+
+**D-PICK-2 (Product Owner, 2026-12-04) — the development database is not a test
+target either.**  Until this decision ``amsdp`` was *guarded*: a purge or a reset
+was allowed there once the three keys agreed, which is how test-created rows (a
+stray ``Uttara Branch`` among them) reached the development database of record.
+The decision closes that door in two places, because the keys only ever guarded
+the *deleting* operations and a test that merely **inserts** fixtures was never
+guarded at all:
+
+* :func:`refuse_reserved_database` — every reserved name
+  (:data:`RESERVED_DATABASES`: ``amsdp``, ``amsdp_demo``, ``postgres``,
+  ``template0``, ``template1``) is refused for a purge or a reset even with all
+  three keys correct, and the server's own databases are refused for *every*
+  operation.  Seeding and migrating ``amsdp``/``amsdp_demo`` stay possible
+  (:data:`PROTECTED_REFUSED` scoping, unchanged) because that is the approved
+  demo/development build path in ``_tools/``.
+* ``backend/conftest.py`` calls the same function for the database a *session*
+  would use, before the first test — so a suite pointed at ``amsdp`` exits 4
+  instead of inserting fixtures into it.
+
+:func:`verify_connection_identity` adds the second half the decision asks for:
+the destructive path proves, **from inside the connection**, that the database it
+reached is the one the keys named, rather than trusting the environment string.
 """
 
 import os
@@ -73,15 +96,33 @@ from sqlalchemy.exc import ArgumentError
 
 from common import database
 
+#: The server's own databases.  No operation of ours belongs here, so they are
+#: refused for every one of them (:func:`refuse_reserved_database`).  They are
+#: listed because ``psql -d template1`` is a plausible slip and because an
+#: operator pasting a DSN from ``pgAdmin`` can land on ``postgres`` without
+#: noticing.
+SERVER_DATABASES = frozenset({"postgres", "template0", "template1"})
+
 #: Refused for every *deleting* operation even with every key set
 #: (:data:`PROTECTED_REFUSED`) — the demo must never be a test target.  Seeding it
 #: or migrating it forward stays possible, because that is how the approved demo
 #: build works (``_tools/init_demo_env.sh``); see :data:`PROTECTED_REFUSED`.
 PROTECTED_DATABASES = frozenset({"amsdp_demo"})
 
-#: Permitted only when all three keys are present and agree (the decision's own
-#: case: ``amsdp`` reused for development *and* integration testing).
+#: The development/demo database of record (``.clinerules`` §13.5).  Since
+#: D-PICK-2 it is refused for a purge or a reset exactly like the demo database —
+#: the three keys no longer release it.  It stays classified separately from
+#: :data:`PROTECTED_DATABASES` because the approved development build *seeds* it
+#: (``_tools/amsdp_autostart.sh``), which the demo-set classification also allows
+#: but which reads better stated on its own.
 GUARDED_DATABASES = frozenset({"amsdp"})
+
+#: Every name a **test process** may never write to: the development database of
+#: record, the demo dataset and the server's own databases.  The pytest session
+#: hook (``backend/conftest.py``) refuses a session aimed at any of them before
+#: the first test runs, which is what closes the hole the three keys left open —
+#: fixture *inserts* (``ensure_org`` and friends) were never keyed at all.
+RESERVED_DATABASES = PROTECTED_DATABASES | GUARDED_DATABASES | SERVER_DATABASES
 
 #: The mode each operation class requires.  Indexing this dict is deliberate:
 #: a ``KeyError`` here is a programming bug in a caller, never a pass.
@@ -135,14 +176,65 @@ def guard_level(database_name):
     """``"protected"``, ``"guarded"`` or ``"ordinary"`` for a database name.
 
     The two name sets are published rather than only enforced so that reports,
-    runbooks and tooling can name a database's class from one place.
+    runbooks and tooling can name a database's class from one place.  A name is
+    *protected* when nothing of ours may write to it at all (the demo dataset and
+    the server's own databases) and *guarded* when only the deleting operations
+    are refused (``amsdp``, which the approved development build seeds).  Both
+    are in :data:`RESERVED_DATABASES`; a test process may use neither.
     """
     name = (database_name or "").strip()
-    if name in PROTECTED_DATABASES:
+    if name in PROTECTED_DATABASES or name in SERVER_DATABASES:
         return "protected"
     if name in GUARDED_DATABASES:
         return "guarded"
     return "ordinary"
+
+
+def refuse_reserved_database(database_name, *, operation="purge"):
+    """Raise :class:`TargetRefused` when *database_name* may not serve *operation*.
+
+    D-PICK-2.  Two rules, both fail-closed:
+
+    * :data:`SERVER_DATABASES` are refused for **every** operation — seeding a
+      template is never a legitimate act.
+    * :data:`RESERVED_DATABASES` (which includes those two) are refused for the
+      operations in :data:`PROTECTED_REFUSED` — ``purge`` and ``reset`` — even
+      with all three keys correct, because the keys name *where* and never *what
+      kind of database it is*.
+    * ``operation="session"`` is the pytest session hook's use: it refuses every
+      reserved name, because a session inserts fixtures (``ensure_org`` and
+      friends) that no key guards.
+
+    Seeding or migrating ``amsdp``/``amsdp_demo`` is still permitted: that is the
+    approved development/demo build path in ``_tools/``.
+    """
+    name = (database_name or "").strip()
+    level = guard_level(name)
+
+    if level == "protected" and name in SERVER_DATABASES:
+        raise TargetRefused(
+            f"{name!r} is one of PostgreSQL's own databases (SERVER_DATABASES): "
+            f"{operation} is refused there for every operation. Use a dedicated "
+            "test database such as amsdp_test.")
+
+    if operation == "session":
+        if level in ("protected", "guarded"):
+            raise TargetRefused(
+                f"refusing a test session against {name!r}: it is a reserved "
+                "database (RESERVED_DATABASES) — the development/demo database of "
+                "record and the demo dataset are never a test target (.clinerules "
+                "§13.5, Product Owner decision D-PICK-2). Point the suite at a "
+                "dedicated test database: _tools/amsdp_test_db_env.ps1 sets "
+                "AMSDP_DATABASE_URL and the three keys for amsdp_test.")
+        return
+
+    if operation in PROTECTED_REFUSED and level in ("protected", "guarded"):
+        raise TargetRefused(
+            f"{name!r} is a reserved database (RESERVED_DATABASES): {operation} is "
+            "refused there even with every key set. The three keys confirm where a "
+            "test may act, never that this is a database a test may delete "
+            "business rows in. Use a dedicated test database such as amsdp_test "
+            "(Product Owner decision D-PICK-2).")
 
 
 def describe(dsn):
@@ -190,13 +282,12 @@ def describe(dsn):
             "target": f"postgresql://{username}@{host}:{url.port or 5432}/{name}"}
 
 
-def resolve(env=None):
-    """Describe the DSN this process would use — the read-path entry point.
+def dsn_in(env=None):
+    """The raw DSN this process would connect with — password included.
 
-    ``AMSDP_DATABASE_URL`` first (what CI and ``_tools/amsdp_test_db_env.ps1``
-    set), then the module-level default ``common.database`` composed from the
-    environment.  Raises :class:`TargetRefused` when neither exists — and when the
-    variable is *set but empty*, which is a typo, not an instruction to fall back.
+    Only :func:`verify_connection_identity` needs the credential-carrying form:
+    it is what opens the connection whose identity is then proved.  Nothing else
+    in this module returns it, and nothing may print it (``.clinerules`` §3).
     """
     env = os.environ if env is None else env
     if "AMSDP_DATABASE_URL" in env:
@@ -206,13 +297,24 @@ def resolve(env=None):
                 "AMSDP_DATABASE_URL is set but empty: an empty DSN is a typo, not "
                 "an instruction to fall back to the development default. Set it "
                 "(see .env.example) and name it in AMSDP_TEST_TARGET.")
-    else:
-        dsn = getattr(database, "DATABASE_URL", None)
-        if not dsn:
-            raise TargetRefused(
-                "no database target: set AMSDP_DATABASE_URL (see .env.example) and "
-                "name it in AMSDP_TEST_TARGET.")
-    return describe(dsn)
+        return dsn
+    dsn = getattr(database, "DATABASE_URL", None)
+    if not dsn:
+        raise TargetRefused(
+            "no database target: set AMSDP_DATABASE_URL (see .env.example) and "
+            "name it in AMSDP_TEST_TARGET.")
+    return str(dsn)
+
+
+def resolve(env=None):
+    """Describe the DSN this process would use — the read-path entry point.
+
+    ``AMSDP_DATABASE_URL`` first (what CI and ``_tools/amsdp_test_db_env.ps1``
+    set), then the module-level default ``common.database`` composed from the
+    environment.  Raises :class:`TargetRefused` when neither exists — and when the
+    variable is *set but empty*, which is a typo, not an instruction to fall back.
+    """
+    return describe(dsn_in(env))
 
 
 def require(operation, *, target=None, env=None):
@@ -223,8 +325,9 @@ def require(operation, *, target=None, env=None):
     injectable mapping so the guard can be tested without mutating the process.
 
     The checks run cheapest-and-most-fundamental first: production, the mode, the
-    target's describability, the protected name (for the deleting operations only —
-    :data:`PROTECTED_REFUSED`), then the two confirmations the operator typed.
+    target's describability, the reserved name (per operation —
+    :func:`refuse_reserved_database`, D-PICK-2), then the two confirmations the
+    operator typed.
     """
     need = REQUIRED_MODE[operation]                  # KeyError is a bug, not a pass
     env = os.environ if env is None else env
@@ -250,11 +353,10 @@ def require(operation, *, target=None, env=None):
             "read path only for this operation. Point it at a PostgreSQL test "
             "database.")
 
-    if operation in PROTECTED_REFUSED and guard_level(resolved["database"]) == "protected":
-        raise TargetRefused(
-            f"{resolved['database']} is a protected database "
-            "(PROTECTED_DATABASES): a purge or a reset is refused there even with "
-            "every key set. Use a dedicated test database.")
+    # D-PICK-2: the reserved names are decided per operation, in one place.  A
+    # purge or a reset is refused on `amsdp` and `amsdp_demo` whatever the keys
+    # say; the server's own databases are refused for every operation.
+    refuse_reserved_database(resolved["database"], operation=operation)
 
     pinned = env.get(ENV_TARGET)
     if not pinned:
@@ -281,6 +383,47 @@ def require(operation, *, target=None, env=None):
             "name the database you are actually pointing at.")
 
     return resolved
+
+
+def verify_session_identity(session, resolved):
+    """Prove, on *session*, that the connection reached the named database.
+
+    D-PICK-2 asks for it in one sentence — "destructive tests verify the actual
+    database identity before execution" — and this is the strongest place to
+    honour it: the ``select current_database()`` runs on **the same connection
+    that is about to delete**, as the first statement it issues.  A probe on a
+    separate connection would leave one gap open: a pool could hand the deletes a
+    different connection from the one that answered.
+
+    Deliberately called from the operation (``amsdp_test_support.purge_org``,
+    ``seed.seed_demo.reset``) rather than from the pytest session hook, so that a
+    module whose whole purpose is to prove a *refusal* stays runnable with no
+    database at all.  The session hook still refuses the reserved names, which
+    needs no connection.
+
+    *resolved* is :func:`require`'s return value.  Raises :class:`TargetRefused`
+    on a mismatch, and on any failure to ask — an unverifiable target is not a
+    safe target.  The driver's own message is never quoted: it can contain the
+    DSN, and the DSN carries the password (``.clinerules`` §3).
+    """
+    from sqlalchemy import text
+
+    try:
+        actual = session.execute(text("select current_database()")).scalar_one()
+    except Exception as error:                      # noqa: BLE001 - any failure
+        raise TargetRefused(
+            f"could not confirm the target {resolved['target']} from inside the "
+            f"connection ({error.__class__.__name__}): an unverified target is not "
+            "a safe target for a destructive operation. Nothing was deleted."
+        ) from None
+
+    if actual != resolved["database"]:
+        raise TargetRefused(
+            f"the connection reached {actual!r} but the confirmed target is "
+            f"{resolved['database']!r} on {resolved['target']}. Nothing was "
+            "deleted: the DSN, AMSDP_TEST_TARGET and AMSDP_TEST_CONFIRM must name "
+            "the database the server actually serves.")
+    return actual
 
 
 def is_protected_organization(org_id):

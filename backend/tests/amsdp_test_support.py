@@ -323,17 +323,22 @@ def purge_org(org_id: str) -> None:
     Reference rows (organization, branches, doctors, staff users) are kept: the
     audit trail references them.  Nothing outside *org_id* is touched.
 
-    Two checks run before a single row is deleted (F-3, approval A-3): the
-    database target must be confirmed (``AMSDP_TEST_MODE``/``_TARGET``/
-    ``_CONFIRM`` — see ``common/test_safety.py``), and *org_id* must not be a
-    protected tenant.  Both raise ``TargetRefused``: a refusal is an error, never
-    a skip.  Until this check existed, this helper deleted rows in whatever
-    database the shared engine happened to be bound to and would have deleted the
-    demo organisation's rows if a test had named it.
+    Three checks run before a single row is deleted (F-3 and D-PICK-2, approval
+    A-3): the database target must be confirmed (``AMSDP_TEST_MODE``/``_TARGET``/
+    ``_CONFIRM`` — see ``common/test_safety.py``), *org_id* must not be a protected
+    tenant, and the connection itself must say it is the database the keys named.
+    All three raise ``TargetRefused``: a refusal is an error, never a skip.  Until
+    the first two existed, this helper deleted rows in whatever database the shared
+    engine happened to be bound to and would have deleted the demo organisation's
+    rows if a test had named it; until the third existed, a redirected or renamed
+    target could have answered to a name the keys agreed about.
     """
-    test_safety.require("purge")
+    resolved = test_safety.require("purge")
     test_safety.refuse_protected_organization(org_id, operation="purge")
     with db_session() as s:
+        # D-PICK-2: the identity proof runs on *this* session — the one that is
+        # about to delete — as its first statement, so no delete can precede it.
+        test_safety.verify_session_identity(s, resolved)
         patient_ids = [row[0] for row in s.query(Patient.id).filter(
             Patient.organization_id == org_id).all()]
         appointment_ids = [row[0] for row in s.query(Appointment.id).filter(

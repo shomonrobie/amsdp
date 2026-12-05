@@ -126,6 +126,45 @@ export function setActiveBranch(branchId) {
   else sessionStorage.removeItem('amsdp_branch');
 }
 
+/* D-PICK-4 — the *operating branch* a user last chose for the scheduling page.
+ *
+ * Deliberately a different key from `amsdp_branch`, and deliberately per user:
+ *
+ * - `amsdp_branch` is the session's branch context.  `AppShell.switchToBranch`
+ *   changes it by asking the server to re-issue the token, which rescopes every
+ *   screen.  Scheduling must be able to point at another operating branch
+ *   without changing any other screen's scope, so it keeps its own key and
+ *   never re-issues a token.
+ * - The key carries the staff user id because one browser tab can be shared at a
+ *   reception desk: without it, the next person to sign in during the same
+ *   session would inherit their colleague's chosen branch.
+ * - Storage access is wrapped in try/catch, like the queue display's device
+ *   preference: private-mode or storage-denied browsing degrades to "no
+ *   remembered branch" instead of throwing during render.
+ */
+const SCHEDULING_BRANCH_PREFIX = 'amsdp_scheduling_branch:';
+
+function schedulingBranchKey(userId) {
+  return SCHEDULING_BRANCH_PREFIX + String(userId || 'anonymous');
+}
+
+export function getSchedulingBranch(userId) {
+  if (typeof window === 'undefined') return '';
+  try {
+    return sessionStorage.getItem(schedulingBranchKey(userId)) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+export function setSchedulingBranch(userId, branchId) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (branchId) sessionStorage.setItem(schedulingBranchKey(userId), branchId);
+    else sessionStorage.removeItem(schedulingBranchKey(userId));
+  } catch (e) { /* storage unavailable: the page still works, it just forgets */ }
+}
+
 export function signOut() {
   sessionStorage.clear();
   if (typeof window !== 'undefined') window.location.href = '/';

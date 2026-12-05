@@ -138,19 +138,82 @@ def test_case_5b_a_missing_confirm_key_is_refused():
         guard.require("purge", env=env)
 
 
-def test_case_6_a_guarded_database_is_allowed_when_all_three_keys_agree():
-    resolved = guard.require("purge", env=_allowed(dsn=GUARDED_DSN,
-                                                   target=GUARDED_TARGET,
-                                                   confirm="amsdp"))
-    assert resolved["target"] == GUARDED_TARGET
+def test_case_6_a_guarded_database_is_refused_for_a_purge_even_with_every_key():
+    """D-PICK-2 (Product Owner, 2026-12-04) changed this case's answer.
+
+    Until the decision, ``amsdp`` was *guarded*: all three keys agreeing released
+    a purge on it, which is how test-created rows reached the development
+    database of record.  The keys confirm *where* a test may act, never that the
+    database is one a test may delete business rows in, so the purge is now
+    refused.  ``guard_level`` still calls it ``guarded`` rather than
+    ``protected`` because the approved development build seeds it.
+    """
+    env = _allowed(dsn=GUARDED_DSN, target=GUARDED_TARGET, confirm="amsdp")
+    with pytest.raises(guard.TargetRefused, match="reserved database"):
+        guard.require("purge", env=env)
     assert guard.guard_level("amsdp") == "guarded"
+    assert "amsdp" in guard.RESERVED_DATABASES
+
+
+def test_case_6b_the_guarded_database_may_still_be_seeded_and_migrated():
+    """The approved development build seeds ``amsdp`` (_tools/amsdp_autostart.sh)."""
+    for mode, operation in (("seed", "seed"), ("migrate", "migrate")):
+        env = _allowed(dsn=GUARDED_DSN, target=GUARDED_TARGET, confirm="amsdp",
+                       mode=mode)
+        assert guard.require(operation, env=env)["database"] == "amsdp"
+
+
+@pytest.mark.parametrize("database", ["amsdp_demo", "postgres", "template0",
+                                      "template1"])
+def test_case_6c_every_reserved_name_is_refused_for_a_purge(database):
+    """The demo dataset and the server's own databases, whatever the keys say."""
+    env = _allowed(dsn=f"postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/{database}",
+                   target=f"postgresql://amsdp@127.0.0.1:5433/{database}",
+                   confirm=database)
+    with pytest.raises(guard.TargetRefused, match="reserved database|own databases"):
+        guard.require("purge", env=env)
+
+
+@pytest.mark.parametrize("database", ["postgres", "template0", "template1"])
+def test_case_6d_the_servers_own_databases_are_refused_for_every_operation(database):
+    """A seed or a migration onto a template is never a legitimate act."""
+    for mode, operation in (("seed", "seed"), ("migrate", "migrate")):
+        env = _allowed(dsn=f"postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/{database}",
+                       target=f"postgresql://amsdp@127.0.0.1:5433/{database}",
+                       confirm=database, mode=mode)
+        with pytest.raises(guard.TargetRefused, match="own databases"):
+            guard.require(operation, env=env)
+
+
+def test_case_6e_an_ordinary_test_database_is_still_permitted():
+    """The refusal is a name list, not a blanket one: amsdp_test still works."""
+    assert guard.require("purge", env=_allowed())["database"] == "amsdp_test"
+    assert guard.guard_level("amsdp_test") == "ordinary"
+    assert guard.guard_level("amsdp_ci_test") == "ordinary"
+
+
+def test_case_6f_the_reserved_class_is_published_and_closed():
+    """A new reserved name cannot be added without the session hook seeing it."""
+    assert guard.RESERVED_DATABASES == (guard.PROTECTED_DATABASES
+                                        | guard.GUARDED_DATABASES
+                                        | guard.SERVER_DATABASES)
+    assert guard.RESERVED_DATABASES == {"amsdp", "amsdp_demo", "postgres",
+                                        "template0", "template1"}
+
+
+def test_case_6g_the_session_refusal_covers_every_reserved_name():
+    """``operation="session"`` refuses the dev/demo databases as well."""
+    for database in sorted(guard.RESERVED_DATABASES):
+        with pytest.raises(guard.TargetRefused):
+            guard.refuse_reserved_database(database, operation="session")
+    assert guard.refuse_reserved_database("amsdp_test", operation="session") is None
 
 
 def test_case_7_a_protected_database_is_refused_even_with_every_key():
     env = _allowed(dsn="postgresql+psycopg2://amsdp:secret@127.0.0.1:5433/amsdp_demo",
                    target="postgresql://amsdp@127.0.0.1:5433/amsdp_demo",
                    confirm="amsdp_demo")
-    with pytest.raises(guard.TargetRefused, match="protected database"):
+    with pytest.raises(guard.TargetRefused, match="reserved database"):
         guard.require("purge", env=env)
     assert guard.guard_level("amsdp_demo") == "protected"
 
@@ -173,7 +236,7 @@ def test_case_7b_the_demo_database_may_be_seeded_with_every_key():
 
 def test_case_7c_the_demo_database_is_still_refused_for_a_reset():
     env = _allowed(dsn=DEMO_DSN, target=DEMO_TARGET, confirm="amsdp_demo")
-    with pytest.raises(guard.TargetRefused, match="protected database"):
+    with pytest.raises(guard.TargetRefused, match="reserved database"):
         guard.require("reset", env=env)
 
 
@@ -242,6 +305,49 @@ def test_a_protected_organisation_id_is_recognised(org_id):
 def test_an_ordinary_organisation_id_is_not_protected():
     assert guard.is_protected_organization("t-purge-abc123") is False
     assert guard.refuse_protected_organization("t-purge-abc123") is None
+
+
+# ---------------------------------------------------------------------------
+# The connection's own answer — D-PICK-2's identity proof
+# ---------------------------------------------------------------------------
+
+class _FakeSession:
+    """A session that answers one question and records what was asked."""
+
+    def __init__(self, actual=None, error=None):
+        self.actual = actual
+        self.error = error
+        self.statements = []
+
+    def execute(self, statement, *args, **kwargs):
+        self.statements.append(str(statement))
+        if self.error is not None:
+            raise self.error
+        return types.SimpleNamespace(scalar_one=lambda: self.actual)
+
+
+def test_the_identity_proof_asks_the_connection_for_current_database():
+    """The answer comes from the server, not from the environment string."""
+    session = _FakeSession(actual="amsdp_test")
+    assert guard.verify_session_identity(session,
+                                         guard.describe(TEST_DSN)) == "amsdp_test"
+    assert session.statements == ["select current_database()"]
+
+
+def test_the_identity_proof_refuses_a_connection_that_reached_another_database():
+    """The redirect case: the keys say one name, the server says another."""
+    session = _FakeSession(actual="amsdp")
+    with pytest.raises(guard.TargetRefused, match="reached 'amsdp'"):
+        guard.verify_session_identity(session, guard.describe(TEST_DSN))
+
+
+def test_the_identity_proof_refuses_when_the_question_cannot_be_asked():
+    """An unverifiable target is not a safe target — and no password leaks."""
+    session = _FakeSession(error=OSError("could not connect to postgresql://"
+                                         "amsdp:secret@192.168.68.108:5433/amsdp_test"))
+    with pytest.raises(guard.TargetRefused, match="not a safe target") as refused:
+        guard.verify_session_identity(session, guard.describe(TEST_DSN))
+    assert "secret" not in str(refused.value)
 
 
 # ---------------------------------------------------------------------------
@@ -420,6 +526,36 @@ def test_a_destructive_selection_in_the_wrong_mode_is_refused(hooks, monkeypatch
     _configure(monkeypatch, hook_target, mode="safe")
 
     with pytest.raises(pytest.UsageError, match="got 'safe'"):
+        hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
+
+
+def test_a_session_aimed_at_the_development_database_is_refused(hooks, monkeypatch):
+    """D-PICK-2: fixture INSERTs were never keyed, so the whole session is refused.
+
+    No mode, no keys, no ``purge_org`` — a plain read-and-write module is enough,
+    because ``ensure_org`` and friends insert as soon as a test runs.  This is the
+    case that would have caught the stray test-created branch in ``amsdp``.
+    """
+    for name in (guard.ENV_MODE, guard.ENV_TARGET, guard.ENV_CONFIRM, "AMSDP_ENV"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AMSDP_DATABASE_URL",
+                       "postgresql+psycopg2://amsdp:secret@192.168.68.108:5433/amsdp")
+
+    with pytest.raises(pytest.UsageError, match="no test may use"):
+        hooks.pytest_collection_finish(_session([_Item(_module("reader"))]))
+
+
+def test_a_reserved_database_is_refused_before_the_mode_is_even_consulted(
+        hooks, monkeypatch):
+    """The refusal cannot be bought back with a correct AMSDP_TEST_MODE."""
+    monkeypatch.setenv("AMSDP_DATABASE_URL",
+                       "postgresql+psycopg2://amsdp:secret@192.168.68.108:5433/amsdp_demo")
+    monkeypatch.setenv(guard.ENV_MODE, "destructive")
+    monkeypatch.setenv(guard.ENV_TARGET, "postgresql://amsdp@192.168.68.108:5433/amsdp_demo")
+    monkeypatch.setenv(guard.ENV_CONFIRM, "amsdp_demo")
+    monkeypatch.delenv("AMSDP_ENV", raising=False)
+
+    with pytest.raises(pytest.UsageError, match="amsdp_demo"):
         hooks.pytest_collection_finish(_session([_Item(_purge_module())]))
 
 

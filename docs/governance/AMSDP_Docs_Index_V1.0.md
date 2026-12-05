@@ -7302,3 +7302,84 @@ documentation commit, because a commit cannot cite itself. The code change itsel
 published and already the revision built into the running frontend image; the documentation commits are
 **not** deployed.
 
+
+---
+
+### Revision 138 — 2026-12-05 (scheduling picker diagnosis: cause identified, nothing changed)
+
+**Authority.** The Product Owner's Phase-1 instruction of 2026-12-05: investigate, read-only, why
+`/scheduling` on the Ubuntu host shows an empty doctor selector and a chamber selector reading
+`চেম্বার নির্ধারিত নয়`; produce a root-cause report; apply no speculative fix; mark nothing ACCEPTED.
+**No database was written to**, no code was modified, nothing was built, restarted or deployed, and
+nothing was staged, committed or pushed. `HEAD` remains **`b33e78a`** on both `origin/hackathon-mvp` and
+this tree; the host remains at **`8384ef6`**.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is
+required** (`.clinerules` §11):
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `audit/AMSDP_Scheduling_Doctor_and_Chamber_Picker_Diagnosis_V1.0.md` | 23,786 | **Before touching `/scheduling`, the doctor directory, the facility tree or the demo branch data — and before believing a future report that a dropdown is "broken".** It proves every request the page makes returns **200**, that 14 doctors / 8 at `demo-br-001` / 8 chambers / 8 schedules exist, and that the two pickers are empty because the **selected branch** is empty: a **stray test-created branch** (`907face5-2ae0-4e26-9830-81773292ecfb`, "Uttara Branch", 2026-11-15, **0** rooms / **0** doctor assignments / **0** staff), reached by two audited `session.branch.switched` events on 2026-12-04, or — on a fresh login — **`demo-br-hq`**, which the demo deliberately gives no chambers | **R** (read-only investigation) · findings **VERIFIED** by API **and** SQL · nothing ACCEPTED |
+
+**Files updated by this revision.**
+
+| File | Change | Bytes |
+|---|---|---|
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision | 729,562 → **+3,505** (≈733 KB) |
+
+**What it settles.** The F-5 class of defect (a generic rewrite shadowing a specific route) is **not**
+present here: `/api/v1/doctors` reaches `doctor:8003` and `/api/v1/branches/:path*` reaches
+`organization:8001`, both verified through the browser origin. Permissions are **not** the cause: six
+roles, each reading its own branch, get `200`; the one `404` observed was a cross-branch facility read by
+a receptionist, i.e. branch isolation working and answering non-disclosingly. The running frontend build
+is the current source (`e9dee56adedd`, `.next/BUILD_ID` `5LW0mY7bT2kvWgtVfnPcm`, 2026-12-05 14:49 +06).
+The **measured** Git divergence in the brief (**133 commits ahead, five dirty files**) **does not exist**
+on either machine: this workstation is `0 / 0` with a clean tree, and the host is **two
+documentation-only commits** behind.
+
+**What it does not do.** It records no fix. The three candidate responses — choose **Main Branch** in the
+page's own picker (no change of any kind, verified to yield 8 chambers and 8 doctors); retire the stray
+branch and keep the backend suite off `amsdp` (an approved database act plus test-isolation work); and an
+explanatory empty-state in the page (**frontend-only rebuild**, a product decision) — are **recommendations
+awaiting the Product Owner**. Four items are raised as **D-PICK-1…D-PICK-4**; **F-6**, **O-D1-3**, live
+Retry, **O-P2-3**, **O-P2-5**, **R-4**, **O-D1-2b** and **O-D1-7** are carried unchanged. **Nothing is
+ACCEPTED.** This revision is **not** committed or pushed.
+
+---
+
+### Revision 139 — 2026-12-05 (D-PICK-2/3/4 implemented and tested; D-PICK-1 investigated, nothing changed)
+
+**Authority.** The Product Owner's approval of 2026-12-04, *"PRODUCT OWNER APPROVAL — SCHEDULING BRANCH PICKER
+AND DEMO-DATA HYGIENE"* (decisions **D-PICK-1…D-PICK-4**), executed in the order it set: test-database safety,
+then the bilingual empty state, then explicit branch selection, then the stray-branch assessment. Authorisation
+for code, tests, documentation and publication; **no** database write, no reset or reseed, **no deployment**.
+
+**Two new documents registered**, none moved, renamed or deleted — so **no migration-manifest entry is
+required** (`.clinerules` §11):
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `implementation/AMSDP_Scheduling_Branch_Picker_Hardening_Implementation_Report_V1.0.md` | 30,240 | **Before changing `backend/common/test_safety.py`, `backend/conftest.py`, `tests/amsdp_test_support.py`, `seed/seed_demo.py`, `.github/workflows/ci.yml`, `frontend/pages/scheduling.js` or `frontend/lib/auth.js`.** It records D-PICK-2 (reserved databases refused for every test session and for every delete; the identity proof moved onto the deleting session; CI's database renamed `amsdp` → `amsdp_ci_test`), D-PICK-3 (three list states; the approved bilingual empty state; an API failure is an error with a Retry, never "empty branch") and D-PICK-4 (a per-user, page-scoped operating branch that never re-issues a token) | **11 modified + 2 new files** · backend **80 + 5 + 12 + 21** tests passed, 2,227 collected · a run aimed at `amsdp` **exits 4** · frontend **910 tests / 908 pass / 0 fail**, `next build` **EXIT=0** · **not deployed**, nothing **ACCEPTED** |
+| `audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` | 20,063 | **Before retiring, renaming, deactivating or deleting any branch — and before believing the stray "Uttara Branch" is a duplicate of the seeded one.** It measures every reference: **16** tables with a `branch_id`, all **0** for `907face5-2ae0-4e26-9830-81773292ecfb` except `audit_events` (**6** rows, **7** mentioning the id), all **16** foreign keys `NO ACTION`, the creating actor **absent** from `staff_users`, the code `BR_UPH-003` versus the real `BR-UPH-003`, and the `PATCH /api/v1/branches/{id}` audit defect that records post-change `before` values | **investigation only** · read-only SQL · options A–D with **B recommended** · **nothing changed, nothing ACCEPTED** |
+
+**Files updated by this revision.** `implementation/` and `audit/` above, plus eleven modified and two new code
+files: `backend/common/test_safety.py` (+191), `backend/conftest.py` (+46), `backend/tests/test_test_safety_guard.py`
+(+150), `backend/tests/amsdp_test_support.py`, `backend/tests/test_purge_org_safety.py`, `backend/seed/seed_demo.py`,
+`.github/workflows/ci.yml`, `.env.example`, `frontend/pages/scheduling.js` (+104), `frontend/lib/auth.js` (+39),
+`frontend/lib/i18n.js` (+13); new `backend/tests/test_protected_database_refusal.py` (208 lines) and
+`frontend/tests/scheduling-empty-branch.test.mjs` (152 lines). `git diff --stat`: **12 files changed, 602
+insertions(+), 74 deletions(−)** (the twelfth is this index's Revision 138 row).
+
+**What it settles.** The defect class the diagnosis named is closed in code: a pytest session can no longer be
+pointed at `amsdp`, `amsdp_demo`, `postgres`, `template0` or `template1` — refused before the first test, exit
+**4**, so the fixture *inserts* that created the stray branch cannot happen again; a purge or reset of those names
+is refused even with all three keys correct; and `purge_org` / `seed_demo --reset` ask the connection itself
+(`select current_database()`) before the first `DELETE`. On the page, an empty branch and a failed read are now
+distinguishable states with different sentences in both languages, and the branch the operator chooses is
+remembered per user for the page without touching the session-wide branch context that `AppShell` switches.
+
+**What it does not do.** It deploys nothing: the Ubuntu host is untouched at `8384ef6` and still runs the
+2026-12-05 frontend image. It runs no database act and no database-backed test module — those are reported as
+**unexecuted**. CI's renamed database is **unverified** until the next push completes a run. The stray branch is
+unchanged (still `active`) and its retirement is a **proposal awaiting approval**. **Nothing is ACCEPTED.**
+

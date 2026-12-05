@@ -2219,14 +2219,24 @@ def reset(session):
     # §5.5).  On refusal nothing has been deleted yet, because this line runs
     # before the first DELETE.
     try:
-        target = test_safety.require("reset")
+        resolved = test_safety.require("reset")
     except test_safety.TargetRefused as error:
         sys.exit(
             "ERROR: --reset refused by the test-safety guard.\n"
             f"       {error}\n"
             "       Nothing was deleted. See .env.example for the three keys."
         )
-    print(f"  Reset target confirmed: {target['target']}")
+    print(f"  Reset target confirmed: {resolved['target']}")
+    # D-PICK-2: the keys compare strings; this asks the connection itself, on the
+    # session that is about to DELETE, before the first DELETE is issued.
+    try:
+        test_safety.verify_session_identity(session, resolved)
+    except test_safety.TargetRefused as error:
+        sys.exit(
+            "ERROR: --reset refused: the connection is not the confirmed target.\n"
+            f"       {error}\n"
+            "       Nothing was deleted."
+        )
     for table in RESET_ORDER:
         deleted = session.execute(text(f"DELETE FROM {table}")).rowcount
         print(f"  Cleared {table}: {deleted} row(s)")

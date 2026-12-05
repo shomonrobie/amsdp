@@ -46,7 +46,8 @@ export async function getServerSideProps() { return { props: {} }; }
 import React from 'react';
 import AppShell from '../components/AppShell';
 import { RequireLogin } from '../components/ui/Alert';
-import { getUser, apiFetch, can, getActiveBranch } from '../lib/auth';
+import { getUser, apiFetch, can, getActiveBranch, getSchedulingBranch,
+  setSchedulingBranch } from '../lib/auth';
 import { t, getLocale } from '../lib/i18n';
 import {
   WEEKDAYS, dayName, dayListText, roomOptions, toggleDay, windowText,
@@ -110,8 +111,18 @@ export default function Scheduling() {
   const [results, setResults] = React.useState(null);
   const [preview, setPreview] = React.useState(null);
   const [err, setErr] = React.useState('');
+  // D-PICK-3: "this branch has no doctors or chambers" and "the lists could not
+  // be loaded" must never look the same.  The pickers used to be emptied by a
+  // failed request (a bare `catch` that set the list to []), which is precisely
+  // how an API error came to read as an empty branch.  Each list therefore
+  // carries its own terminal state — loaded, or failed with the server's own
+  // sentence — and the empty state is rendered only when both reads succeeded.
+  const [doctorsState, setDoctorsState] = React.useState({ loaded: false, error: '' });
+  const [roomsState, setRoomsState] = React.useState({ loaded: false, error: '' });
   const [notice, setNotice] = React.useState('');
   const [saving, setSaving] = React.useState(false);
+  // Bumped by Retry: it re-runs both reads without remounting the page.
+  const [reloadNonce, setReloadNonce] = React.useState(0);
 
   React.useEffect(() => {
     if (!orgId) return;
@@ -119,27 +130,52 @@ export default function Scheduling() {
       .then((d) => {
         const list = Array.isArray(d) ? d : (d.items || []);
         setBranches(list);
+        // D-PICK-4 — the order is deliberate and none of it changes the
+        // signed-in person's branch:
+        //   1. the operating branch *they* last chose on this page (per user),
+        //   2. the session's branch context (`AppShell`'s, from the token),
+        //   3. the first branch the server listed.
+        // Nothing here re-issues a token or writes `amsdp_branch`, so choosing
+        // an operating branch for scheduling leaves every other screen scoped
+        // exactly as it was; the server still authorises every request.
         const saved = getActiveBranch();
-        const first = list.find((b) => b.id === saved) || list[0];
+        const remembered = getSchedulingBranch(user.id);
+        const first = list.find((b) => b.id === remembered)
+          || list.find((b) => b.id === saved)
+          || list[0];
         if (first) setBranchId(first.id);
       })
       .catch((e) => setErr(String(e.message || e)));
+    setDoctorsState({ loaded: false, error: '' });
     apiFetch('/api/v1/doctors')
-      .then((d) => setDoctors(Array.isArray(d) ? d : (d.items || [])))
-      .catch(() => setDoctors([]));
+      .then((d) => {
+        setDoctors(Array.isArray(d) ? d : (d.items || []));
+        setDoctorsState({ loaded: true, error: '' });
+      })
+      .catch((e) => {
+        setDoctors([]);
+        setDoctorsState({ loaded: true, error: String((e && (e.body || e.message)) || e) });
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId]);
+  }, [orgId, reloadNonce]);
 
   React.useEffect(() => {
     if (!branchId) return;
     // The chamber list is what the picker offers.  Conflict warnings are the
-    // server's job here (409 per session); a receptionist holds no
-    // `schedule.read`, so a refused list must leave the page working rather than
-    // break it — the rooms read and the session read are independent.
+    // server's job here (409 per session).  A refused list must leave the page
+    // working — but it must not be shown as an empty branch: the failure is kept
+    // separately and rendered as an error with a Retry (D-PICK-3).
+    setRoomsState({ loaded: false, error: '' });
     apiFetch('/api/v1/branches/' + branchId + '/facility')
-      .then((tree) => setRooms((tree && tree.rooms) || []))
-      .catch(() => setRooms([]));
-  }, [branchId]);
+      .then((tree) => {
+        setRooms((tree && tree.rooms) || []);
+        setRoomsState({ loaded: true, error: '' });
+      })
+      .catch((e) => {
+        setRooms([]);
+        setRoomsState({ loaded: true, error: String((e && (e.body || e.message)) || e) });
+      });
+  }, [branchId, reloadNonce]);
 
   if (!user.id) return null;
 
@@ -149,6 +185,17 @@ export default function Scheduling() {
   const assignedDoctors = activeOnly(doctors).filter((d) => (d.branches || []).some(
     (a) => a.branch_id === branchId && (a.status || 'active') === 'active'));
   const chamberChoices = roomOptions(rooms);
+  // D-PICK-3.  The three states the two pickers can be in are kept apart on
+  // purpose: *settling* (a read is still out), *failed* (a read returned an
+  // error) and *empty* (both reads succeeded and this branch has nothing to
+  // offer).  Only the last one may render the empty-state message; a failure is
+  // an error with a Retry, and a read still in flight renders neither, so the
+  // page never claims "no doctors" while it simply does not know yet.
+  const branchName = (branches.find((b) => b.id === branchId) || {}).name || '';
+  const listsFailed = Boolean(doctorsState.error || roomsState.error);
+  const listsSettled = Boolean(branchId) && doctorsState.loaded && roomsState.loaded;
+  const branchIsEmpty = listsSettled && !listsFailed
+    && (assignedDoctors.length === 0 || chamberChoices.length === 0);
   const doctorName = (id) => {
     const found = doctors.find((x) => x.id === id);
     return found ? found.name : String(id || '').slice(0, 8);
@@ -424,10 +471,23 @@ export default function Scheduling() {
                 branch they are publishing into.  It is the token's branch; the
                 server refuses any other with a non-disclosing 404. */}
             <select aria-label={t('branch')} value={branchId}
-              onChange={(e) => { setBranchId(e.target.value); setRows([]); setResults(null); }}
+              onChange={(e) => {
+                const next = e.target.value;
+                setBranchId(next);
+                // D-PICK-4: an explicit act, remembered for this user on this
+                // page only.  `setActiveBranch` is deliberately NOT called —
+                // that is the session-wide branch context, and changing it
+                // would rescope every other screen.
+                setSchedulingBranch(user.id, next);
+                setRows([]);
+                setResults(null);
+              }}
               disabled={branches.length <= 1} style={{ width: 'auto' }}>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
+            {branches.length > 1 && (
+              <span className="muted">{t('schedulingBranchHint')}</span>
+            )}
           </div>
 
           {!mayAuthor && <p className="muted">{t('manageOnly')}</p>}
@@ -436,6 +496,24 @@ export default function Scheduling() {
 
           {mayAuthor && (
             <>
+              {/* D-PICK-3 — a failed read is an error, never "this branch is
+                  empty".  A `catch` that emptied the list made an API failure
+                  indistinguishable from an empty branch, which is exactly what
+                  made this page look broken-but-fine. */}
+              {listsFailed && (
+                <div className="error" role="alert" data-testid="branch-lists-failed">
+                  {t('schedulingListsFailed')}
+                  {' '}
+                  <button className="btn-outline" style={{ width: 'auto' }}
+                    onClick={() => setReloadNonce((n) => n + 1)}>{t('retry')}</button>
+                </div>
+              )}
+              {branchIsEmpty && (
+                <div className="empty" role="status" data-testid="branch-empty-state">
+                  <strong>{t('branch')}: {branchName || branchId}</strong>
+                  <div>{t('schedulingEmptyBranch')}</div>
+                </div>
+              )}
               <h2 className="section-title">{t('configRows')}</h2>
               {rows.length === 0 && <div className="empty">{t('rowsRequired')}</div>}
               {rows.map((row, index) => {
@@ -465,7 +543,7 @@ export default function Scheduling() {
                         ))}
                       </select>
                       {assignedDoctors.length === 0 && (
-                        <span className="muted">{t('assignBranches')}</span>
+                        <span className="muted">{t('noActiveDoctors')}</span>
                       )}
                     </div>
 

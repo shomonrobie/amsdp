@@ -87,6 +87,13 @@ export const DICT = {
     verifyTitle: 'বিএমডিসি যাচাই রেকর্ড', bmdcNote: 'যাচাইয়ের নোট',
     verified: 'যাচাইকৃত', unverified: 'যাচাই হয়নি',
     pendingVerification: 'যাচাই চলছে', rejected: 'প্রত্যাখ্যাত',
+    // D-PICK-3 — the scheduling workspace's two different "nothing to show"
+    // states.  They must never be interchangeable: one is a successful read
+    // that found an empty branch, the other is a failed read.
+    schedulingEmptyBranch: 'এই শাখায় কোনো সক্রিয় ডাক্তার বা চেম্বার পাওয়া যায়নি। অনুগ্রহ করে অন্য শাখা নির্বাচন করুন অথবা শাখার ডাক্তার ও চেম্বার বরাদ্দ পরীক্ষা করুন।',
+    schedulingListsFailed: 'ডাক্তার ও চেম্বারের তালিকা লোড করা যায়নি — এটি খালি শাখা নয়, সার্ভার ত্রুটি। আবার চেষ্টা করুন অথবা অন্য শাখা বেছে নিন।',
+    noActiveDoctors: 'এই শাখায় কোনো সক্রিয় ডাক্তার নেই',
+    schedulingBranchHint: 'এই শাখা শুধু এই পৃষ্ঠার জন্য; অন্য পর্দার শাখা অপরিবর্তিত থাকবে।',
     primaryBranch: 'প্রধান শাখা', assignBranches: 'শাখা ও চেম্বার', fee: 'ফি',
     consultationFee: 'পরামর্শ ফি', photo: 'ছবি', uploadPhoto: 'ছবি আপলোড',
     removePhoto: 'ছবি সরান', photoHint: 'JPEG, PNG বা WebP — সর্বোচ্চ ২ এমবি।',
@@ -888,6 +895,12 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     verifyTitle: 'Record BMDC verification', bmdcNote: 'Verification note',
     verified: 'Verified', unverified: 'Unverified',
     pendingVerification: 'Pending verification', rejected: 'Rejected',
+    // D-PICK-3 — see the Bangla block above: an empty branch and a failed read
+    // are different states and carry different sentences.
+    schedulingEmptyBranch: 'No active doctors or chambers are available in this branch. Select another branch or check its doctor and chamber assignments.',
+    schedulingListsFailed: 'The doctor and chamber lists could not be loaded — this is a server error, not an empty branch. Try again or choose another branch.',
+    noActiveDoctors: 'No active doctors in this branch',
+    schedulingBranchHint: 'This branch applies to this page only; other screens keep their own branch.',
     primaryBranch: 'Primary branch', assignBranches: 'Branches and chambers', fee: 'Fee',
     consultationFee: 'Consultation fee', photo: 'Photo', uploadPhoto: 'Upload photo',
     removePhoto: 'Remove photo', photoHint: 'JPEG, PNG or WebP — 2 MB maximum.',

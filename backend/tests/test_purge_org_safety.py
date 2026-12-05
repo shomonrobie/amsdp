@@ -19,22 +19,32 @@ import pytest
 from common import test_safety as guard
 from tests.amsdp_test_support import purge_org
 
+#: A dedicated test database.  Nothing connects to it: every case below is
+#: refused before the first query, which is the ordering under test.
+TEST_DSN = ("postgresql+psycopg2://amsdp:not-a-real-password"
+            "@192.168.68.108:5433/amsdp_test")
+
 
 @pytest.fixture
 def keys(monkeypatch):
-    """The three keys, correct for whatever target this process would use.
+    """The three keys, correct for a dedicated test database.
 
-    Derived from :func:`common.test_safety.resolve` rather than hard-coded, so the
-    test states the contract ("the keys must agree with the resolved DSN") instead
-    of an environment: it runs unchanged on CI's service container and on a
-    developer's target.
+    Deliberately **not** derived from the ambient DSN any more: since D-PICK-2
+    (Product Owner, 2026-12-04) the development database of record ``amsdp`` is
+    refused for a purge whatever the keys say, so a fixture that resolved to it
+    would make every case here refuse for the wrong reason and the tenant rule
+    would stop being tested.  *derived*, not hard-coded, is kept for the three
+    keys themselves: the contract under test is "the keys must agree with the
+    resolved DSN".
     """
+    monkeypatch.setenv("AMSDP_DATABASE_URL", TEST_DSN)
     resolved = guard.resolve()
     monkeypatch.setenv(guard.ENV_MODE, "destructive")
     monkeypatch.setenv(guard.ENV_TARGET, resolved["target"])
     monkeypatch.setenv(guard.ENV_CONFIRM, resolved["database"])
     monkeypatch.delenv("AMSDP_ENV", raising=False)
     return resolved
+
 
 
 def test_a_protected_organisation_is_refused_even_with_every_key(keys):

@@ -7307,3 +7307,58 @@ cannot cite itself. The **host advanced to `8384ef6`** in this
 work package, which is the code change, not the documentation: the documentation commits are not
 deployed, and the frontend image in service was built from `8384ef6` alone.
 
+---
+
+## §93 — 2026-12-05 — D-PICK-2/3/4 implemented and tested; D-PICK-1 investigated and proposed (host untouched)
+
+**Authority.** The Product Owner's approval of 2026-12-04, *"PRODUCT OWNER APPROVAL — SCHEDULING BRANCH PICKER
+AND DEMO-DATA HYGIENE"* (D-PICK-1…D-PICK-4), executed in the order it set. Code, tests, documentation and
+publication authorised; **no** database write, no reset or reseed, **no deployment**, no branch modification.
+
+**Work package content.** Three code decisions in one import-closed layer plus one investigation:
+
+* **D-PICK-2** — `backend/common/test_safety.py` (reserved-database model, `refuse_reserved_database`,
+  `verify_session_identity`, `dsn_in`), `backend/conftest.py` (session-level refusal), `backend/tests/amsdp_test_support.py`
+  (third check in `purge_org`), `backend/seed/seed_demo.py` (`reset()` identity proof), `.github/workflows/ci.yml`
+  (CI database renamed `amsdp` → `amsdp_ci_test`), `.env.example`; new `backend/tests/test_protected_database_refusal.py`.
+* **D-PICK-3** — `frontend/pages/scheduling.js` (three list states, empty state naming the branch, error + Retry),
+  `frontend/lib/i18n.js` (four bilingual keys, the Product Owner's sentences verbatim); new
+  `frontend/tests/scheduling-empty-branch.test.mjs`.
+* **D-PICK-4** — `frontend/lib/auth.js` (`getSchedulingBranch` / `setSchedulingBranch`, per user, page-scoped),
+  `frontend/pages/scheduling.js` (priority order + explicit `onChange` + page-scoped caption).
+* **D-PICK-1** — `docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md`: 16 tables, 7 audit rows, 16
+  foreign keys measured; options A–D with **B (retire, `status = 'inactive'`) recommended**; **nothing executed**.
+
+**Tests and checks actually run (this tree).**
+
+| Command | Result |
+|---|---|
+| `pytest tests/test_test_safety_guard.py tests/test_protected_database_refusal.py -q` | **80 passed** |
+| `pytest tests/test_purge_org_safety.py -q` (`MODE=destructive`, `amsdp_test`) | **5 passed** |
+| `pytest tests/test_collection_purity.py tests/test_purge_org_contract.py -q` | **12 passed** |
+| `pytest tests/test_demo_dataset_scratch.py -q` | **21 passed** |
+| `pytest --collect-only -q` | **2,227 collected**, exit 0 |
+| `pytest tests/test_test_safety_guard.py -q` with `AMSDP_DATABASE_URL=…/amsdp` | **exit 4**, reserved-database refusal, `no tests ran` |
+| `npm test` (frontend) | **910 tests, 908 pass, 0 fail** |
+| `npm run build` (frontend) | **EXIT=0**, `/scheduling` compiled |
+| `amsdp-test-run-*.lock` files left behind | **0** |
+
+**Database acts.** None. The only SQL issued was read-only `SELECT` for the D-PICK-1 assessment, through
+`docker compose exec -T db psql` with the script on stdin; `amsdp`, `amsdp_demo` and `amsdp_test` were not
+modified. No migration, no seed, no reset, no drop.
+
+**Deployment.** None. The Ubuntu host remains at `8384ef6` with the frontend image built from it; the code in this
+package is **not deployed**, so `/scheduling` on the host still behaves as the diagnosis recorded.
+
+**Verification gaps, stated.** The database-backed backend modules were **not run** in this package (they need
+`_tools/amsdp_test_db_env.ps1`); CI's renamed database is **unverified** until the next run completes; the empty
+state is proven by source-level tests plus a build, not by a browser on the host.
+
+**Documents.** New: `docs/implementation/AMSDP_Scheduling_Branch_Picker_Hardening_Implementation_Report_V1.0.md`
+(30,240 B) and `docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` (20,063 B). Updated: this
+section, `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 139). No file moved or renamed; no
+migration-manifest entry.
+
+**Status.** D-PICK-2, D-PICK-3 and D-PICK-4 **IMPLEMENTED + TESTED**; D-PICK-1 **INVESTIGATED** (proposal only);
+**nothing DEPLOYED**, **nothing ACCEPTED**.
+

@@ -34,6 +34,19 @@ a green run (``.clinerules`` §7).
 A collection-only run (``--collect-only``) executes no test, so it needs neither
 the mode nor the lock; that is what lets ``tests/test_collection_purity.py`` keep
 proving that collection touches no database.
+
+**Reserved databases and in-connection identity — D-PICK-2, 2026-12-04.**  The
+three keys guarded the *deleting* operations only, so a suite pointed at ``amsdp``
+could still insert fixtures there — which is how a stray test-created branch came
+to exist in the development database of record.  The hook therefore refuses, for
+every selection, the database names in ``common.test_safety.RESERVED_DATABASES``
+(``amsdp``, ``amsdp_demo``, ``postgres``, ``template0``, ``template1``).  The
+in-connection identity proof D-PICK-2 also asks for lives in
+``common.test_safety.verify_session_identity`` and runs at the operation itself
+(``amsdp_test_support.purge_org``, ``seed_demo.reset``): on the connection that
+issues the deletes, so a guard module stays runnable here with no database.
+The session refusal is a ``pytest.UsageError`` (exit 4, nothing executed), and
+``--collect-only`` still works without a database.
 """
 
 import json
@@ -168,10 +181,14 @@ def _mode():
     return str(os.environ.get(guard.ENV_MODE) or "off").strip().lower()
 
 
-def _target_or_none():
-    """The password-free target this session would use, or ``None``."""
+def _resolved_or_none():
+    """The described target this session would use, or ``None``.
+
+    The dict — not just the target string — because the reserved-database refusal
+    (D-PICK-2) needs the database name as well as the password-free target.
+    """
     try:
-        return guard.resolve()["target"]
+        return guard.resolve()
     except guard.TargetRefused:                 # unidentifiable target
         return None
 
@@ -260,10 +277,18 @@ def _release_lock():
 
 
 def pytest_collection_finish(session):
-    """F-5: refuse a mismatched session, then take the run lock.
+    """F-5 + D-PICK-2: refuse a mismatched or reserved-target session, take the lock.
 
     Runs after collection — the first moment the session knows what it actually
     contains — and before the first test executes.
+
+    Order matters.  The reserved-database refusal comes first and applies to
+    *every* selection, destructive or not: a session pointed at ``amsdp`` inserts
+    fixtures through ``ensure_org`` and friends, and no key guards an insert
+    (D-PICK-2).  Then the mode check, then the run lock.  The in-connection
+    identity proof is not run here — it belongs to the delete operation itself
+    (``common.test_safety.verify_session_identity``), which is the connection that
+    actually deletes and which keeps this hook free of a database connection.
     """
     if getattr(session.config.option, "collectonly", False):
         return                                   # no test will run
@@ -278,8 +303,17 @@ def pytest_collection_finish(session):
             "can only be in one mode: run them as separate processes "
             "(`pytest -m destructive` and `pytest -m seed`).")
 
-    target = _target_or_none()
+    resolved = _resolved_or_none()
+    target = None if resolved is None else resolved["target"]
     mode = _mode()
+
+    if resolved is not None:
+        try:
+            guard.refuse_reserved_database(resolved["database"], operation="session")
+        except guard.TargetRefused as refused:
+            raise pytest.UsageError(
+                "this session would write to a database no test may use, so it is "
+                f"refused before the first test.\n  {refused}") from None
 
     if required:
         need = required.pop()
@@ -295,7 +329,7 @@ def pytest_collection_finish(session):
                 ".env.example.\n"
                 "  Refused rather than skipped: a skipped destructive test would "
                 "read as a green run.")
-        if target is None:
+        if resolved is None:
             raise pytest.UsageError(
                 "this selection is destructive but its database target cannot be "
                 "described, so no run lock can be taken. Set AMSDP_DATABASE_URL.")

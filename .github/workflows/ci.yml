@@ -39,11 +39,18 @@ jobs:
         env:
           POSTGRES_USER: amsdp
           POSTGRES_PASSWORD: ci-not-a-secret
-          POSTGRES_DB: amsdp
+          # The database is named for what it is (D-PICK-2): a test database.
+          # backend/common/test_safety.py and backend/conftest.py refuse the
+          # reserved names — amsdp, amsdp_demo, postgres, template0, template1 —
+          # for any test session, whatever keys are set, so the job must not
+          # call its throwaway container's database `amsdp`. The name matches
+          # the dedicated-test-database contract in _tools/amsdp_test_db_env.ps1
+          # (amsdp*_test).
+          POSTGRES_DB: amsdp_ci_test
         ports:
           - 5433:5432
         options: >-
-          --health-cmd "pg_isready -U amsdp -d amsdp"
+          --health-cmd "pg_isready -U amsdp -d amsdp_ci_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -51,7 +58,7 @@ jobs:
     env:
       # The suite talks to the service container on the same port the dev stack
       # publishes (5433); common.database reads AMSDP_DATABASE_URL.
-      AMSDP_DATABASE_URL: postgresql+psycopg2://amsdp:ci-not-a-secret@127.0.0.1:5433/amsdp
+      AMSDP_DATABASE_URL: postgresql+psycopg2://amsdp:ci-not-a-secret@127.0.0.1:5433/amsdp_ci_test
       POSTGRES_PASSWORD: ci-not-a-secret
       # Development mode keeps the documented local JWT fallback: no secret is
       # invented here and none is required for the suite.
@@ -65,10 +72,12 @@ jobs:
       # enforced for the whole session by backend/conftest.py — without them the
       # backend job exits 4 before the first test rather than skipping anything.
       # The service container is ephemeral and is the only database this job can
-      # reach.
+      # reach.  Since D-PICK-2 it is also *named* as a test database, and the
+      # destructive session proves the name from inside the connection
+      # (common.test_safety.verify_connection_identity) before the first test.
       AMSDP_TEST_MODE: destructive
-      AMSDP_TEST_TARGET: postgresql://amsdp@127.0.0.1:5433/amsdp
-      AMSDP_TEST_CONFIRM: amsdp
+      AMSDP_TEST_TARGET: postgresql://amsdp@127.0.0.1:5433/amsdp_ci_test
+      AMSDP_TEST_CONFIRM: amsdp_ci_test
       # The runner's clock is UTC today; pinning it states the fact the suite must
       # not depend on. With TZ pinned, a test that reads the process clock instead
       # of the facility clock fails on every run, not only on the runs that begin
