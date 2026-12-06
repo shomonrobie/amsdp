@@ -7717,6 +7717,8 @@ It settles nothing about the answer. It reactivates nothing, migrates nothing, s
 untouched**; **nothing is ACCEPTED**, and the brief's own §9 says so.
 
 **Publication.** One commit on `hackathon-mvp` carrying the new brief and this revision, staged by explicit path
-and never `git add -A`: **2 files, `+206 / −0`**. Its own SHA cannot be cited inside itself, so it is cited by a
-follow-up commit (§93 precedent), exactly as Revision 145's was (**`63c1fc5`**, cited in turn by `2ffbd50`).
+and never `git add -A`: **`a982008ffe634eed3ec65848c0619fd91493f752`** (**`a982008`**, **2 files, +206 / −0**),
+pushed and verified against `origin/hackathon-mvp` (`2ffbd50..a982008`). Its own SHA cannot be cited inside that
+commit, so this paragraph arrives by the follow-up commit that carries it (§93 precedent), exactly as Revision
+145's did (**`63c1fc5`**, cited in turn by `2ffbd50`).
 
