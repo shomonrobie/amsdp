@@ -25,7 +25,8 @@ It is **not**:
   not mean.
 
 **One thing found while assembling this package, stated first because it is the largest fact in it.**
-The published tree's CI is **red right now**, and has been for several pushes (§6). The failure set is
+The published tree's CI is **red right now**, and has been for several pushes — run **190** failed on `a457723`
+itself, a commit containing nothing but documentation (§6). The failure set is
 **73 backend tests plus the frontend test step**, it is **measured pre-existing** on baseline `76f3e95` rather than
 caused by the recent work (§6.3), and **not one of the failing modules named in the CI annotations is a `purge_org`
 module** (§6.4). So this package's verdict on O-MP33-6 is unchanged — but a package handed to the owner for
@@ -215,7 +216,7 @@ Read from `GET /repos/shomonrobie/amsdp/actions/runs?branch=hackathon-mvp` on **
 
 | Run | Commit | Conclusion | Started (UTC) | Run id |
 |---:|---|---|---|---|
-| **190** | `a457723` (current HEAD) | **in_progress** when read | 14:29:14 | 47661115646 |
+| **190** | `a457723` (HEAD at publication) | **failure** (completed at ~14:47Z) | 14:29:14 | 47661115646 |
 | 189 | `a982008` | **cancelled** | 14:28:54 | 47661084133 |
 | 188 | `2ffbd50` | **cancelled** | 14:24:41 | 47660673225 |
 | 187 | `63c1fc5` | **cancelled** | 14:24:15 | 47660631226 |
@@ -227,6 +228,13 @@ Read from `GET /repos/shomonrobie/amsdp/actions/runs?branch=hackathon-mvp` on **
 So: every push in this window **did** trigger CI. The three latest substantive runs **failed**; four runs were
 cancelled because a later push on the same ref superseded them (the cancelled-run rule the register already
 documents, §60.2) — a cancelled run is not a result and is not evidence either way.
+
+**Run 190 was watched to its conclusion, and it failed.** It was read first as `in_progress` at 14:29Z and re-read at
+~14:47Z as **`completed / failure`** on `a457723` — a commit whose only content is documentation. That is the
+cleanest possible demonstration that the red suite is a property of the tree rather than of any one change: adding
+two markdown files did not, and could not, fix it. The push that published this very package opened run **191**
+(`2512bae`, `in_progress` when last read); by the pattern above it is expected to fail for the same reason, and **no
+outcome is claimed for it here.**
 
 ### 6.2 What failed, at step level
 
@@ -332,7 +340,7 @@ O-MP33-7's test to correct. **Nothing in this package fixes it, dismisses it, or
 | Id | Gap | Weight |
 |---|---|---|
 | **G-1** | **The three PostgreSQL tests have not been executed on today's HEAD.** Their last executions are CI run 82 (`a569ce2`, 2026-12-02) and the `amsdp_test` windows of 2026-12-04/05. Today's evidence is the ten source-level guards (green) and collection of the three (3 collected) — no passage on `a457723`. | Moderate. The code those tests cover has not changed since they passed; the *tree around it* has. |
-| **G-2** | **Run 190's conclusion was not observed** — it was `in_progress` at 14:29Z when the API was read, and the anonymous rate limit then returned `403` on further queries. Only docs commits followed `e4c4796`, so a green outcome is not expected, but **no outcome is claimed**. | Small for this verdict; it is not evidence either way. |
+| **G-2** | **Run 191's conclusion was not observed** — it was opened by this package's own push (`2512bae`) and was `in_progress` when last read; the anonymous rate limit had already returned `403` once on this session's queries. Run **190** *was* watched to completion and **failed on `a457723`**, so the red state is confirmed on the HEAD itself; 191 is expected to fail for the same reason, and **no outcome is claimed for it**. | Small — the red state no longer rests on it. |
 | **G-3** | **The job logs are not readable without repository auth** (`API 403`). §6.4's "no purge module failed" rests on GitHub's annotation summary plus today's local green run, not on the authoritative per-test list. | Moderate. Stated in place rather than assumed away. |
 | **G-4** | **The negative-control harness was never committed** (it lived in `%TEMP%`). §3.3 is therefore a report-only claim: the mutations and their results are recorded, but a reader cannot re-run them from the repository. The byte-identical restore is evidenced by SHA-256 equality, not by a retained file. | Small — §3.3 is corroborative, not load-bearing. |
 | **G-5** | **The tree cannot be made green without touching another package's test.** `test_the_chain_has_exactly_one_head` is a stale pin belonging to O-MP33-7 (§6.5). Correcting it inside this package would rewrite an accepted package's evidence, so it is not done here. | Moderate — it is a barrier to "green tree", not to O-MP33-6. |
@@ -425,7 +433,7 @@ bundle another's unfinished work to tidy a tree).
 | Docs Index | **Revision 147** registers this file and the correction in §6.6 |
 | Register | a new section records the package, the correction and the proposed `O-CI-1` |
 | Append-only | No earlier document was edited: register §98 and §99 keep their "No CI ran" wording and are corrected by appending (§6.6) |
-| This file | 31,535 B / 432 lines at the time of writing |
+| This file | 32,399 B / 440 lines at the time of writing |
 
 *End of package. Nothing here is ACCEPTED; O-MP33-6 remains IMPLEMENTED · TESTED · VERIFIED · NOT ACCEPTED until the
 Product Owner signs it.*
