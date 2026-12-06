@@ -7460,7 +7460,7 @@ the first edit.
 
 | File | Bytes | Read when | Flags |
 |---|---:|---|---|
-| `implementation/AMSDP_Organization_Update_Audit_Snapshot_Implementation_Report_V1.0.md` | 27,505 | **Before changing `update_org` in `backend/organization/main.py`, or before writing or changing any `organization.updated` audit assertion.** It records the defect as found in the served code (the `before` dictionary built *after* the `setattr` loop, and a payload naming 2 of the endpoint's 5 mutable fields), the correction (one `_ORG_AUDITED_FIELDS` list, one `_org_snapshot` helper called before *and* after the change, `session.flush()` before the after-snapshot), the payload widening from `{name, status}` to `{name, address, timezone, locale, status}` with both old keys retained, every emitter in the service, and the 10-test regression module | **2 files + 1 new module** · `main.py` **+35 / −3** · test module **325 lines** · focused module **4 failed / 6 passed before, 10 passed after** · regression set **299 passed** · authorisation set **135 passed** · **2,247 collected** (+10) · target `amsdp_test` proved in-connection · **no live database write, not deployed, nothing ACCEPTED** |
+| `implementation/AMSDP_Organization_Update_Audit_Snapshot_Implementation_Report_V1.0.md` | 27,961 | **Before changing `update_org` in `backend/organization/main.py`, or before writing or changing any `organization.updated` audit assertion.** It records the defect as found in the served code (the `before` dictionary built *after* the `setattr` loop, and a payload naming 2 of the endpoint's 5 mutable fields), the correction (one `_ORG_AUDITED_FIELDS` list, one `_org_snapshot` helper called before *and* after the change, `session.flush()` before the after-snapshot), the payload widening from `{name, status}` to `{name, address, timezone, locale, status}` with both old keys retained, every emitter in the service, and the 10-test regression module | **2 files + 1 new module** · `main.py` **+35 / −3** · test module **325 lines** · focused module **4 failed / 6 passed before, 10 passed after** · regression set **299 passed** · authorisation set **135 passed** · **2,247 collected** (+10) · target `amsdp_test` proved in-connection · **no live database write, not deployed, nothing ACCEPTED** |
 
 **Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§95, written beside
 §94 so O-DPICK1-1 and O-DPICK1-1b stay separate records) and
@@ -7488,8 +7488,9 @@ launched and **not** completed (150 of 2,231 tests, no failures, then stopped �
 no full-suite result is claimed either. **Nothing is ACCEPTED.**
 
 **Publication.** Code and test layer **`86713717f73e85023776677c4a6cb7d9583addc7`** (`8671371`, **2 files,
-+360 / −3**); documentation layer one commit carrying this revision, register §95, the new report and the
-assessment's Amendment A-2. Both pushed to `origin/hackathon-mvp` and the remote verified with
-`git ls-remote origin hackathon-mvp`; the documentation commit's own SHA is recorded by a further one-line
-addition, which by the same rule carries no citation of its own SHA (§93 precedent).
++360 / −3**); documentation layer **`963d08cb59bdf34d3444f4292c571700aa52c18a`** (`963d08c`, **4 files,
++581 / −0**) carrying this revision, register §95, the new report and the assessment's Amendment A-2. Both pushed
+to `origin/hackathon-mvp` and the remote verified with `git ls-remote origin hackathon-mvp`; the commit recording
+these SHAs is a further one-line addition, which by the same rule carries no citation of its own SHA (§93
+precedent).
 

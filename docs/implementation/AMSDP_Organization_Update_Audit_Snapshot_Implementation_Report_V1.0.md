@@ -351,6 +351,12 @@ commit carrying this report, register §95, Docs Index Revision 141 and the asse
 O-DPICK1-1 (§93 precedent), a commit cannot cite its own SHA, so the documentation commit's SHA and the remote
 verification are recorded by a further, one-line documentation commit and in the register.
 
+**Recorded after publication.** The documentation layer is
+**`963d08cb59bdf34d3444f4292c571700aa52c18a`** (`963d08c`, **4 files, +581 / −0** — the new report, register §95,
+Docs Index Revision 141, assessment Amendment A-2). Both commits were pushed to `origin/hackathon-mvp` and the
+remote verified with `git ls-remote origin hackathon-mvp`: local HEAD and the remote head were the same SHA, and
+`git status --porcelain` was empty afterwards.
+
 **Explicit statements, as required.**
 
 * **No live organization or branch record was modified.** No `PATCH` was issued against the Ubuntu host; the
