@@ -14,8 +14,12 @@ from common.models import Schedule, Branch, Doctor, DoctorBranch, ScheduleBlock
 from common.auth import (AuthContext, require_any_permission, require_permission,
                          get_current_user, branch_accessible)
 from common.audit import record_audit
+from common.branch_scope import is_operating_status
 from common.health import install_health
 from common.denial_audit import install_denial_audit
+# D-PICK-1: a write whose session branch has been retired is refused (403), and
+# installed *before* the denial-audit wrapper so that refusal is recorded.
+from common.operating_branch import install_operating_branch_guard
 # AMSDP-APPT-RELIABILITY — one slot arithmetic for both services (F-03/F-15/F-16).
 from common.slots import MIN_SLOT_DURATION, slot_starts, to_minutes
 # MP-16 — one definition of "this booking falls inside a blocked period".
@@ -23,6 +27,7 @@ from common.schedule_blocks import first_covering, window_label
 
 app = FastAPI(title="AMSDP Scheduling Service")
 install_health(app, "scheduling")
+install_operating_branch_guard(app, "scheduling")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "scheduling")
 
@@ -235,6 +240,14 @@ def create_schedule(
             Branch.organization_id == auth.organization_id).first()
         if not branch:
             raise HTTPException(404, "branch not found")
+        # D-PICK-1 (Product Owner approval, 2026-12-06): a retired branch is not an
+        # operating target for *new* work.  Head Office identity and the D-PICK-4
+        # distinction are untouched — this is the branch the schedule would be filed
+        # into, and a schedule is the container a clinic session lives in.  The
+        # refusal is 422 (the request named a branch that cannot accept new work)
+        # and the service-wide denial-audit middleware records it.
+        if not is_operating_status(branch.status):
+            raise HTTPException(422, "branch is not active")
         # D-6 (owner decision **O-P2-1**, approved 2026-12-04): the facility
         # operating day is the floor for a date the *client supplies* here too.
         # Before this, a container could be created with ``effective_from`` in the

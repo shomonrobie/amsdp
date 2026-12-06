@@ -59,6 +59,24 @@ export function branchOptions(permitted) {
 }
 
 /**
+ * D-PICK-1 — is this branch row an *operating* branch?
+ *
+ * A branch is retired by setting `status` to `inactive`; it is never deleted, so
+ * the shell can still read the row and say what happened to it.  A blank status is
+ * read as operating, exactly as the backend's `branch_scope.is_operating_status`
+ * reads it (rows that predate the status column were never explicitly retired).
+ *
+ * This is a **display** decision only.  What actually excludes a retired branch is
+ * the permitted set the server publishes (`permitted_branches` filters on status),
+ * and what actually refuses new work in one is the service-side guard.  Nothing
+ * here is consulted by the server, and no client-side answer can widen either.
+ */
+export function branchIsOperating(row) {
+  const status = String((row && row.status) || '').trim().toLowerCase();
+  return status === '' || status === 'active';
+}
+
+/**
  * The branch the screens should query, from three facts the session already has.
  *
  * Order matters.  A value already saved is honoured only while it is still

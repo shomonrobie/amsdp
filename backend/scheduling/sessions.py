@@ -36,6 +36,7 @@ from common.auth import (
     AuthContext, get_current_user, require_any_permission, require_branch_access,
     require_permission,
 )
+from common.branch_scope import branch_is_operating
 from common.database import SessionFactory
 from common.models import (
     Doctor, DoctorBranch, FacilityDepartment, FacilityFloor, FacilityRoom,
@@ -752,6 +753,13 @@ def create_session(
     try:
         schedule = scoped_schedule(session, auth, schedule_id)
         require_branch_access(schedule.branch_id, service=SERVICE)(auth)
+        # D-PICK-1 (Product Owner approval, 2026-12-06): a retired branch must not
+        # gain a new clinic session — that is new operating work.  The guard
+        # middleware already refuses a *session* whose own branch was retired; this
+        # answers the other shape, where an organization-wide caller's session sits
+        # in an active branch while the schedule's branch has since been retired.
+        if not branch_is_operating(session, schedule.branch_id):
+            raise HTTPException(422, "branch is not active")
         _require_branch_assignment(session, schedule.doctor_id, schedule.branch_id)
         day = _day(data.day_of_week)
         start, end = _window(_hhmm(data.start_time, "start_time"),

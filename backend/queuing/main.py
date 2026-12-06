@@ -28,6 +28,9 @@ from common.queue_view import status_counts
 from common.log_redaction import install_token_redaction
 from common.health import install_health
 from common.denial_audit import install_denial_audit
+# D-PICK-1: a write whose session branch has been retired is refused (403), and
+# installed *before* the denial-audit wrapper so that refusal is recorded.
+from common.operating_branch import install_operating_branch_guard
 
 # 2026-11-30 — Include Doctor's Name in Queue Announcements (supersedes
 # OD-3 / ANN-007). The resolver lives in its own module so the queuing service
@@ -41,6 +44,7 @@ except ImportError:
 
 app = FastAPI(title="AMSDP Queue Management Service")
 install_health(app, "queuing")
+install_operating_branch_guard(app, "queuing")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "queuing")
 

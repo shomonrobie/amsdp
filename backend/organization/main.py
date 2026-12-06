@@ -3,7 +3,7 @@
 PostgreSQL-backed with auth/authorization via common infrastructure.
 """
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Query
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timezone
@@ -355,13 +355,35 @@ def create_branch(
 @app.get("/api/v1/orgs/{org_id}/branches")
 def list_branches(
     org_id: str,
+    status: Optional[str] = Query(None),
     auth: AuthContext = Depends(get_current_user),
 ):
+    """The organization's branch catalogue, optionally narrowed to one status.
+
+    D-PICK-1 (Product Owner approval, 2026-12-06).  A branch is retired, never
+    deleted, so the catalogue still has to answer two different questions:
+
+    * *"which branches exist in my organization?"* — the branch-management screen,
+      which must keep showing a retired branch so an administrator can inspect it
+      and reactivate it.  That is the default (no ``status``), unchanged.
+    * *"which branches may I choose for new work?"* — every operating picker.  It
+      asks for ``?status=active`` and the **server** answers, so the excluding rule
+      cannot be lost by a client that forgets it (``.clinerules`` §3: the interface
+      is never the safety boundary).
+
+    An unknown value is a 422 rather than a silently ignored filter: a typo must not
+    read as "no filtering" and hand back a retired branch to a picker.
+    """
+    wanted = str(status or "").strip().lower()
+    if wanted and wanted not in ("active", "inactive"):
+        raise HTTPException(422, "status must be active or inactive")
     require_org_access(org_id)(auth)
     session = SessionFactory()
     try:
-        branches = session.query(Branch).filter(
-            Branch.organization_id == org_id).all()
+        query = session.query(Branch).filter(Branch.organization_id == org_id)
+        if wanted:
+            query = query.filter(Branch.status == wanted)
+        branches = query.all()
         return [_branch_to_dict(b) for b in branches]
     finally:
         session.close()

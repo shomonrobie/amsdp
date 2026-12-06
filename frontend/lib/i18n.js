@@ -94,6 +94,9 @@ export const DICT = {
     schedulingListsFailed: 'ডাক্তার ও চেম্বারের তালিকা লোড করা যায়নি — এটি খালি শাখা নয়, সার্ভার ত্রুটি। আবার চেষ্টা করুন অথবা অন্য শাখা বেছে নিন।',
     noActiveDoctors: 'এই শাখায় কোনো সক্রিয় ডাক্তার নেই',
     schedulingBranchHint: 'এই শাখা শুধু এই পৃষ্ঠার জন্য; অন্য পর্দার শাখা অপরিবর্তিত থাকবে।',
+    // D-PICK-1 — a branch can be retired while a session still holds it.  The
+    // session is never switched silently: the person is told, and must choose.
+    branchRetired: 'আপনার সেশনের শাখাটি আর সক্রিয় নেই। চালিয়ে যেতে শাখা তালিকা থেকে একটি সক্রিয় শাখা নিজে বেছে নিন।',
     primaryBranch: 'প্রধান শাখা', assignBranches: 'শাখা ও চেম্বার', fee: 'ফি',
     consultationFee: 'পরামর্শ ফি', photo: 'ছবি', uploadPhoto: 'ছবি আপলোড',
     removePhoto: 'ছবি সরান', photoHint: 'JPEG, PNG বা WebP — সর্বোচ্চ ২ এমবি।',
@@ -901,6 +904,9 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     schedulingListsFailed: 'The doctor and chamber lists could not be loaded — this is a server error, not an empty branch. Try again or choose another branch.',
     noActiveDoctors: 'No active doctors in this branch',
     schedulingBranchHint: 'This branch applies to this page only; other screens keep their own branch.',
+    // D-PICK-1 — a branch can be retired while a session still holds it.  The
+    // session is never switched silently: the person is told, and must choose.
+    branchRetired: 'The branch this session was using is no longer active. Choose an active operating branch from the branch menu to continue.',
     primaryBranch: 'Primary branch', assignBranches: 'Branches and chambers', fee: 'Fee',
     consultationFee: 'Consultation fee', photo: 'Photo', uploadPhoto: 'Upload photo',
     removePhoto: 'Remove photo', photoHint: 'JPEG, PNG or WebP — 2 MB maximum.',

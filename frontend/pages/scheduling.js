@@ -126,7 +126,7 @@ export default function Scheduling() {
 
   React.useEffect(() => {
     if (!orgId) return;
-    apiFetch('/api/v1/orgs/' + orgId + '/branches')
+    apiFetch('/api/v1/orgs/' + orgId + '/branches?status=active')
       .then((d) => {
         const list = Array.isArray(d) ? d : (d.items || []);
         setBranches(list);

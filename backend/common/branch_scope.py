@@ -59,6 +59,7 @@ Deferred on purpose (recorded, not silently dropped)
 from typing import Iterable, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import or_
 
 from .models import Branch, DoctorBranch
 
@@ -69,6 +70,71 @@ STAFF_BRANCH = "staff"
 
 #: Roles whose session may hold more than one branch.  ``doctor`` only — Q-3.
 MULTI_BRANCH_ROLES = ("doctor",)
+
+#: The status a branch must hold to be an **operating** branch (D-PICK-1).
+#:
+#: A branch is retired, never deleted (``.clinerules`` §3 — the audit trail and
+#: every historical row keep pointing at it), so ``status`` is the only thing that
+#: says whether it may still be chosen for, or used by, *new* work.  This constant
+#: and :func:`is_operating_status` are the one place that decision is written; the
+#: permitted set, the branch catalogue's filter and the write guard
+#: (``common.operating_branch``) all read it rather than re-spelling "active".
+OPERATING_STATUS = "active"
+
+
+def is_operating_status(status) -> bool:
+    """True when *status* means "this branch may host new work".
+
+    A NULL status is read as operating: such rows predate the status column and
+    were never explicitly retired, so hiding them would be a silent outage.  The
+    same reading ``queuing.display._active`` applies to branches and rosters.
+    """
+    return (status or OPERATING_STATUS) == OPERATING_STATUS
+
+
+def operating_only(column):
+    """``column`` narrowed to operating rows — the SQL twin of the rule above."""
+    return or_(column == OPERATING_STATUS, column.is_(None))
+
+
+def branch_is_operating(session, branch_id: Optional[str]) -> bool:
+    """Whether *branch_id* names an operating branch.
+
+    ``True`` for a blank id (nothing was named, so nothing is retired) and for an
+    id that names **no** branch: this answers "has this branch been *retired*",
+    and every route that uses a branch claim resolves the branch itself and
+    answers an unknown identifier with the non-disclosing 404 — so returning
+    ``True`` here authorises nothing.
+    """
+    target = str(branch_id or "").strip()
+    if not target:
+        return True
+    row = session.query(Branch.status).filter(Branch.id == target).first()
+    if row is None:
+        return True
+    return is_operating_status(row[0])
+
+
+def require_operating_branch(session, branch_id: Optional[str],
+                             organization_id: Optional[str],
+                             detail: str = "branch is not active") -> None:
+    """Refuse a new operational action aimed at a retired branch (D-PICK-1).
+
+    The **tenant** answer keeps its own rule: a branch of another organization is
+    :func:`require_organization_branch`'s non-disclosing 404, because "there is no
+    such branch here" must not be distinguishable from "it exists elsewhere".
+    This helper answers only the *status* question, and answers it with 422 —
+    the request named a branch that cannot accept new work, which is a
+    validation failure of this request, not a permission the caller lacks.  The
+    service-wide denial-audit middleware records it (``.clinerules`` §3).
+    """
+    target = str(branch_id or "").strip()
+    if not target:
+        return
+    if not branch_in_organization(session, target, organization_id):
+        raise HTTPException(404, "not found")
+    if not branch_is_operating(session, target):
+        raise HTTPException(422, detail)
 
 
 def _clean_ids(values: Optional[Iterable[str]]) -> list[str]:
@@ -151,10 +217,23 @@ def permitted_branches(session, *, organization_id: str, role: str,
     yet.  Callers must answer that honestly (no picker, and the scope helpers'
     existing 403 "branch scope required" on the reads) rather than defaulting to
     the organization.
+
+    **A retired branch is not in the set (D-PICK-1, 2026-12-06).**  *Selection* is
+    the question this function answers — "which branches may this person choose to
+    work in" — and a branch an administrator has retired
+    (``branches.status != 'active'``) is not an answer to it, for any role,
+    organization-wide or not.  Two consequences, both wanted: the picker stops
+    offering it, and ``POST /api/v1/staff/session/branch`` refuses it with the
+    non-disclosing 404 because the switch validates against this set.  Reads of
+    historical rows are **not** narrowed by this: they are scoped by the token and
+    the scope helpers, which is why a retired branch's past stays readable.  An
+    empty answer for a principal whose only branch was retired is the honest
+    "choose an active operating branch" state the interface renders.
     """
     if organization_wide:
         rows = (session.query(Branch)
-                .filter(Branch.organization_id == organization_id)
+                .filter(Branch.organization_id == organization_id,
+                        operating_only(Branch.status))
                 .order_by(Branch.name.asc(), Branch.id.asc())
                 .all())
         return [_branch_dict(branch, source=ORGANIZATION) for branch in rows]
@@ -168,7 +247,8 @@ def permitted_branches(session, *, organization_id: str, role: str,
         return []
     rows = (session.query(Branch)
             .filter(Branch.organization_id == organization_id,
-                    Branch.id.in_(sorted(wanted)))
+                    Branch.id.in_(sorted(wanted)),
+                    operating_only(Branch.status))
             .order_by(Branch.name.asc(), Branch.id.asc())
             .all())
     out = []

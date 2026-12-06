@@ -19,6 +19,7 @@ from common.permissions import check as permission_check
 
 from common.auth import (AuthContext, branch_accessible, get_current_user,
                          require_permission)
+from common.branch_scope import branch_is_operating
 from common.config import (get_appointment_config, get_attendance_config,
                            get_cancellation_config, get_overbooking_config,
                            reserved_for_capacity)
@@ -30,6 +31,9 @@ from common.timeutil import operational_now, operational_today
 from common.log_redaction import install_token_redaction
 from common.health import install_health
 from common.denial_audit import install_denial_audit
+# D-PICK-1: a write whose session branch has been retired is refused (403), and
+# installed *before* the denial-audit wrapper so that refusal is recorded.
+from common.operating_branch import install_operating_branch_guard
 # AMSDP-APPT-RELIABILITY — the slot arithmetic scheduling publishes (F-02/F-03).
 from common.slots import (HHMM_PATTERN, slot_for, templates_for_day)
 
@@ -116,6 +120,7 @@ except ImportError:
 
 app = FastAPI(title="AMSDP Appointment Service")
 install_health(app, "appointment")
+install_operating_branch_guard(app, "appointment")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "appointment")
 app.include_router(dashboard_router)
@@ -1126,6 +1131,18 @@ def create_appointment(
             appointment_date=apt_date, start_time=data.start_time,
             allow_cross_branch=auth.has_capability("appointment.book_cross_branch"))
 
+        # D-PICK-1 (Product Owner approval, 2026-12-06): a retired branch must not
+        # receive a new booking.  The guard middleware already refuses a *session*
+        # whose own branch was retired; this answers the shape where an
+        # organization-wide caller's session sits in an active branch while the
+        # location the booking resolves to has since been retired.  The seat is
+        # claimed further down, so nothing has been written when this refuses.
+        booking_branch = (clinic.branch_id if clinic is not None
+                          else (schedule.branch_id if schedule is not None
+                                else (auth.branch_id or "")))
+        if not branch_is_operating(session, booking_branch):
+            raise HTTPException(422, "branch is not active")
+
         # F-02/F-03/F-04 + Q1: capacity is charged to the slot window (or to the
         # unscheduled pool), against the same templates the availability read
         # publishes.  BR §22: with an authorised allowance the guard's ceiling is
@@ -1133,9 +1150,7 @@ def create_appointment(
         overbook = _overbook_plan(
             session, auth, requested=overbook_requested,
             doctor_id=data.doctor_id,
-            branch_id=(clinic.branch_id if clinic is not None
-                       else (schedule.branch_id if schedule is not None
-                             else (auth.branch_id or ""))),
+            branch_id=booking_branch,
             appointment_date=apt_date)
         slot = _guard_slot(session, auth=auth, doctor_id=data.doctor_id,
                            appointment_date=apt_date, start_time=data.start_time,

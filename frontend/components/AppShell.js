@@ -5,7 +5,7 @@ import { getUser, signOut, getActiveBranch, setActiveBranch, apiFetch, can } fro
 import { tIn, getLocale, setLocale } from '../lib/i18n';
 import {
   BRANCH_SWITCH_PATH, PERMITTED_BRANCHES_PATH,
-  activeBranchId, branchState, defaultBranchId, switchPayload,
+  activeBranchId, branchIsOperating, branchState, defaultBranchId, switchPayload,
 } from '../lib/branch/context';
 
 const NAV = [
@@ -85,6 +85,7 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   const [drawer, setDrawer] = useState(false);
   const [branches, setBranches] = useState([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
+  const [retiredBranch, setRetiredBranch] = useState(false);
   const [activeBranch, setAB] = useState('');
   const [branchErr, setBranchErr] = useState('');
   const [switching, setSwitching] = useState(false);
@@ -136,6 +137,28 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
         // issued token carries.  Neither is an authorization decision — every
         // read is scoped by the token server-side.
         const current = activeBranchId(list, getActiveBranch(), (getUser() || {}).branch_id);
+        // D-PICK-1 (Product Owner approval, 2026-12-06) — a branch can be retired
+        // while a session still holds it.  When the branch this session carries is
+        // **not** in the permitted set, ask the server whether that is because it
+        // was retired (a `status` the row still reports) or for some other reason
+        // (unknown, or another tenant's — then this says nothing).  Only a retired
+        // row produces the explicit-selection notice; the session's branch is never
+        // switched for the user, and no token is re-issued here.
+        const sessionBranch = String(getActiveBranch() || '');
+        const offered = list.map((row) => String((row && row.id) || ''));
+        if (sessionBranch && offered.indexOf(sessionBranch) === -1) {
+          apiFetch('/api/v1/branches/' + encodeURIComponent(sessionBranch))
+            .then((row) => {
+              if (branchIsOperating(row)) return;
+              setRetiredBranch(true);
+              // Display only: the header must not claim a branch the token does not
+              // hold while the notice asks for a real choice.  Clearing the saved
+              // value changes no scope — the token still decides every read.
+              setActiveBranch('');
+              setAB('');
+            })
+            .catch(() => { /* unknown or refused: not a retirement claim */ });
+        }
         if (current) {
           setActiveBranch(current);
           setAB(current);
@@ -217,7 +240,11 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
             {state === 'single' && activeBranchName && (
               <span className="org-ctx" data-testid="branch-single">{activeBranchName}</span>
             )}
-            {state === 'none' && branchesLoaded && user.id && (
+            {retiredBranch && branchesLoaded && (
+              <span className="org-ctx" data-testid="branch-retired">
+                {tIn(locale, 'branchRetired')}</span>
+            )}
+            {!retiredBranch && state === 'none' && branchesLoaded && user.id && (
               <span className="org-ctx" data-testid="branch-none">{tIn(locale, 'branchNone')}</span>
             )}
             {branchErr && <span className="org-ctx" data-testid="branch-error">{branchErr}</span>}
