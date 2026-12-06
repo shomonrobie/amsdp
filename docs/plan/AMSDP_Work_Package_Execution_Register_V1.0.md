@@ -7851,11 +7851,16 @@ no `.env`, credential or SSH change; no force-push or history rewrite; no dismis
 public-website work standing in the tree — **eleven paths: five modified files, six untracked** — was **preserved, not
 read for evidence, not modified and not staged** (§9, §14.2).
 
-**Record and publication.** This §101, the package's **§11 Addendum A-1** and Docs Index **Revision 148** are staged by
-explicit path — never `git add -A` — and published together on `hackathon-mvp`. `docs/` `.md` count stays **270** and
-`docs/testing/` stays **10**: no document was created, moved, renamed or deleted, so **no migration-manifest entry is
-due**. The resulting commit SHA, its file and diff counts, and the host's unchanged revision arrive by the follow-up
-commit that carries them, because a commit cannot cite its own SHA (§93 precedent, as §100 did).
+**Record and publication.** This §101, the package's **§11 Addendum A-1** and Docs Index **Revision 148** were staged by
+explicit path — never `git add -A` — and published together on `hackathon-mvp` as
+**`ce408de24e8ec6ab12bd605f73c9ad7b2db245fb`** (**`ce408de`**, **3 files, +333 / −1**), pushed and verified against
+`origin/hackathon-mvp` (`1c33c4f..ce408de`; `git rev-parse HEAD` and `git ls-remote` agreed). `docs/` `.md` count stays
+**270** and `docs/testing/` stays **10**: no document was created, moved, renamed or deleted, so **no migration-manifest
+entry is due**. Re-read on the host after publication, nothing had changed there: `hackathon-mvp` at **`e4c4796`** with
+its three host-only working paths still uncommitted, `amsdp_test` still `d1a4c7e92b38`, `amsdp`'s audit trail still
+**21,099** rows, and the backend health endpoint answering `200` — because this task deployed nothing. The sentence
+naming that SHA arrives by the follow-up commit that carries it, because a commit cannot cite its own (§93 precedent,
+as §100 did).
 
 
 

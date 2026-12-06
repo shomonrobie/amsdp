@@ -7832,6 +7832,8 @@ migration, seed, schema, `.env`, credential or deployment change; nothing deploy
 public-website working paths (five modified, six untracked) were preserved and left unstaged.
 
 **Publication.** One commit on `hackathon-mvp` carrying the package addendum, register §101 and this revision, staged by
-explicit path and never `git add -A`; its SHA and diff counts arrive by the follow-up commit that carries them (§93
-precedent, exactly as Revisions 145–147 and §100 did).
+explicit path and never `git add -A`: **`ce408de24e8ec6ab12bd605f73c9ad7b2db245fb`** (**`ce408de`**, **3 files,
++333 / −1**), pushed and verified against `origin/hackathon-mvp` (`1c33c4f..ce408de`). Its own SHA could not be cited
+inside that commit, so this paragraph arrives by the follow-up commit that carries it (§93 precedent), exactly as
+Revisions 145–147 and §100 did.
 
