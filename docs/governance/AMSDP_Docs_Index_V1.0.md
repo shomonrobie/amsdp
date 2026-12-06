@@ -7519,3 +7519,56 @@ precedent).
 
 **Publication.** One documentation commit on `hackathon-mvp` carrying these four files — **`5a28f1358d13a0ba952b253ba1f63ba242af6ecb`** (`5a28f13`, **4 files, +274 / −2**) — pushed `fd87b7a..5a28f13` to `origin/hackathon-mvp`, with `git rev-parse HEAD` equal to `git ls-remote origin hackathon-mvp` and a clean tree afterwards. By the §93 precedent a commit cannot cite its own SHA, so this sentence was added by the follow-up commit that carries it; register §96 records the same SHA and the per-file statistics.
 
+
+
+### Revision 143 — 2026-12-06 (first deployment under the §15 standing authority: D-PICK-2/3/4, O-DPICK1-1 and O-DPICK1-1b deployed to Ubuntu and live-verified)
+
+**Authority.** The Product Owner's *"First Authorised Ubuntu Deployment"* task of 2026-12-06, executed under
+`.clinerules` **§15** (permission) and runbook **Amendment A-2 §14** (procedure). Deployment of already published
+and tested code was authorised without per-deployment approval; **no §15.3 boundary was crossed**, so no approval
+was requested for one. Published source of record `55dd0cd` (`55dd0cdaa1237d82d2c77e843a0bf4092438ca23`).
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(`.clinerules` §11). The filename was checked against `docs/deployment/` before writing; **no collision**:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `deployment/AMSDP_D_PICK_2_3_4_Deployment_and_Live_Verification_Record_V1.0.md` | 25,957 | **Before any further deployment to the Ubuntu host, before re-verifying D-PICK-2/3/4 or the two audit-snapshot fixes in place, and before deciding D-PICK-1** — it records the first deployment made under §15: the exact source and transport (git bundle, because the host has no GitHub key), the verified backup and its SHA-256, why only `organization` and `frontend` were rebuilt (and why the `common/` heuristic was not applied), the pre/post image IDs and restart counts, the twelve unchanged business counts with **zero** audit delta, the browser evidence for D-PICK-3 and D-PICK-4, the D-PICK-2 **85 passed** result, the byte-identical container/source hashes, the three probe assertions that were wrong and were corrected, and the open data observation that Head Office has no doctors or chambers | **357 lines** · deployed `55dd0cd` · backup `amsdp_amsdp_20261206-140703.sql.gz` 1,803,053 B · `alembic_version` `d1a4c7e92b38` unchanged · `audit_events` 21,040 → 21,040 · **nothing ACCEPTED** |
+
+**Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (**§97**) and this
+index, plus the new record above. The register is now **725,272 B / 7,687 lines** (measured after §97 was written).
+
+**What was actually executed, one line each.** Source verified (clean tree, `55dd0cd` local = remote); host
+inspected and preserved (`8384ef6`, three owner paths hashed before **and** after — all five digests identical);
+bundle created and verified **requiring `8384ef6`**, SHA-256 matched on both ends, then fast-forwarded
+(`26 files, +4565 / −82`); backup taken with `current_database()` proved to be `amsdp`, `gzip -t` **OK**,
+SHA-256 `f66f8ef8…cbe02`, kept outside the working tree; two services rebuilt and recreated (`organization`
+`a918af74069e` → `d61e3ee399dc`, `frontend` `e9dee56adedd` → `c72b2a679d57`) with pre-deployment tags kept; the
+eight other services and `db` untouched; every service healthy, restart counts 0, logs clean; checks run for
+D-PICK-2, D-PICK-3, D-PICK-4 and the repository's own read-only probe (**PASSED**).
+
+**What it settles.** The §15 authority is now demonstrated end to end on real infrastructure, and "does a routine
+deployment leave the data alone?" is a measurement rather than an assurance: twelve table counts and `audit_events`
+are identical before and after, `alembic_version` did not move, and no migration or seed ran. It also settles which
+images a diff touches: the `common/` rebuild heuristic is not automatically correct, and the reasoning that
+discharges it is written down rather than assumed.
+
+**What it does not do.** It deploys nothing further, migrates nothing, seeds nothing, resets and restores nothing,
+changes no `.env`, credential, SSH, firewall or network setting, writes no business record and performs no volume
+or destructive Docker operation. **D-PICK-1 was not performed**: branch
+`907face5-2ae0-4e26-9830-81773292ecfb` remains present, `active` and unchanged, and its emptiness is what produced
+the D-PICK-3 evidence — the retirement decision is still the owner's. O-DPICK1-1/1b's own test modules remain
+**unexecuted** here because they need the dedicated test database that does not exist; their published results
+stand, and the deployment proves the fixed code is what the container serves. **Nothing is ACCEPTED.**
+
+**Recorded deviations.** The brief cited the runbook under `docs/deployment/`; it lives in `docs/implementation/`
+and the tree was followed. Browser verification ran on the host (Chromium) rather than from Windows, where
+Playwright is not installed. The bundle route was used because the host cannot authenticate to GitHub. Three
+assertions in my own probe were wrong and were corrected against the documented design — a receptionist's access
+to the org branch catalogue, the legitimate seeding of `amsdp_branch` by `AppShell`, and the false premise that
+Head Office is populated. In each case the product was right and the probe was wrong.
+
+**Publication.** One commit on `hackathon-mvp` carrying the new record, register §97 and this revision, staged by
+explicit path and never `git add -A`, pushed to `origin/hackathon-mvp`; its SHA is recorded by the follow-up commit
+that carries it (§93 precedent).
+
