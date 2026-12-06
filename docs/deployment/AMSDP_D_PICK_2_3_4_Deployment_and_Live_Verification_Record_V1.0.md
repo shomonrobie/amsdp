@@ -354,4 +354,12 @@ part of that procedure and would have required separate approval.
 * `docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` — the still-open D-PICK-1 decision.
 * `docs/governance/AMSDP_Docs_Index_V1.0.md` Revision 143.
 
+## 21. Publication
+
+The record above, register **§97** and Docs Index **Revision 143** were committed as
+**`a9fb7d42baf65ec3f23cbccd116ea41ed369aebc`** (`a9fb7d4`, **3 files, +439 / −0**) and pushed
+`55dd0cd..a9fb7d4` to `origin/hackathon-mvp`; `git rev-parse HEAD` equals `git ls-remote origin hackathon-mvp`
+and `git status --porcelain` was empty afterwards. Staged by explicit path — never `git add -A`. This paragraph
+was added by the follow-up commit that carries it, because a commit cannot cite its own SHA (§93 precedent).
+
 *End of deployment and live verification record.*

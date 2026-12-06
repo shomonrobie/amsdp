@@ -7682,6 +7682,9 @@ commit, which by the same rule carries no citation of its own SHA.
 
 **Record and publication.** Full evidence in
 `docs/deployment/AMSDP_D_PICK_2_3_4_Deployment_and_Live_Verification_Record_V1.0.md` (new; filename checked for
-collision — none), this §97, and Docs Index **Revision 143**, staged by explicit path (never `git add -A`) and
-pushed to `origin/hackathon-mvp`; the SHA of that commit is recorded by a follow-up commit under the §93 precedent.
+collision — none), this §97, and Docs Index **Revision 143**, staged by explicit path (never `git add -A`):
+**`a9fb7d42baf65ec3f23cbccd116ea41ed369aebc`** (`a9fb7d4`, **3 files, +439 / −0**), pushed
+`55dd0cd..a9fb7d4` to `origin/hackathon-mvp` with `git rev-parse HEAD` equal to
+`git ls-remote origin hackathon-mvp` and a clean tree afterwards. This sentence was added by the follow-up commit
+that carries it (§93 precedent: a commit cannot cite its own SHA).
 

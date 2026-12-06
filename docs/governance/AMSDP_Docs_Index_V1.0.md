@@ -7533,10 +7533,11 @@ was requested for one. Published source of record `55dd0cd` (`55dd0cdaa1237d82d2
 
 | File | Bytes | Read when | Flags |
 |---|---:|---|---|
-| `deployment/AMSDP_D_PICK_2_3_4_Deployment_and_Live_Verification_Record_V1.0.md` | 25,957 | **Before any further deployment to the Ubuntu host, before re-verifying D-PICK-2/3/4 or the two audit-snapshot fixes in place, and before deciding D-PICK-1** — it records the first deployment made under §15: the exact source and transport (git bundle, because the host has no GitHub key), the verified backup and its SHA-256, why only `organization` and `frontend` were rebuilt (and why the `common/` heuristic was not applied), the pre/post image IDs and restart counts, the twelve unchanged business counts with **zero** audit delta, the browser evidence for D-PICK-3 and D-PICK-4, the D-PICK-2 **85 passed** result, the byte-identical container/source hashes, the three probe assertions that were wrong and were corrected, and the open data observation that Head Office has no doctors or chambers | **357 lines** · deployed `55dd0cd` · backup `amsdp_amsdp_20261206-140703.sql.gz` 1,803,053 B · `alembic_version` `d1a4c7e92b38` unchanged · `audit_events` 21,040 → 21,040 · **nothing ACCEPTED** |
+| `deployment/AMSDP_D_PICK_2_3_4_Deployment_and_Live_Verification_Record_V1.0.md` | 26,503 | **Before any further deployment to the Ubuntu host, before re-verifying D-PICK-2/3/4 or the two audit-snapshot fixes in place, and before deciding D-PICK-1** — it records the first deployment made under §15: the exact source and transport (git bundle, because the host has no GitHub key), the verified backup and its SHA-256, why only `organization` and `frontend` were rebuilt (and why the `common/` heuristic was not applied), the pre/post image IDs and restart counts, the twelve unchanged business counts with **zero** audit delta, the browser evidence for D-PICK-3 and D-PICK-4, the D-PICK-2 **85 passed** result, the byte-identical container/source hashes, the three probe assertions that were wrong and were corrected, and the open data observation that Head Office has no doctors or chambers | **365 lines** (§21 added by the follow-up commit; 357 at `a9fb7d4`) · deployed `55dd0cd` · backup `amsdp_amsdp_20261206-140703.sql.gz` 1,803,053 B · `alembic_version` `d1a4c7e92b38` unchanged · `audit_events` 21,040 → 21,040 · **nothing ACCEPTED** |
 
 **Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (**§97**) and this
-index, plus the new record above. The register is now **725,272 B / 7,687 lines** (measured after §97 was written).
+index, plus the new record above. The register is now **725,510 B / 7,690 lines** (725,272 B / 7,687 at
+`a9fb7d4`; the follow-up commit added the publication SHA to §97).
 
 **What was actually executed, one line each.** Source verified (clean tree, `55dd0cd` local = remote); host
 inspected and preserved (`8384ef6`, three owner paths hashed before **and** after — all five digests identical);
@@ -7569,6 +7570,8 @@ to the org branch catalogue, the legitimate seeding of `amsdp_branch` by `AppShe
 Head Office is populated. In each case the product was right and the probe was wrong.
 
 **Publication.** One commit on `hackathon-mvp` carrying the new record, register §97 and this revision, staged by
-explicit path and never `git add -A`, pushed to `origin/hackathon-mvp`; its SHA is recorded by the follow-up commit
+explicit path and never `git add -A`: **`a9fb7d42baf65ec3f23cbccd116ea41ed369aebc`** (`a9fb7d4`, **3 files,
++439 / −0**), pushed `55dd0cd..a9fb7d4` to `origin/hackathon-mvp` with `git rev-parse HEAD` equal to
+`git ls-remote origin hackathon-mvp` and a clean tree afterwards. This paragraph was added by the follow-up commit
 that carries it (§93 precedent).
 
