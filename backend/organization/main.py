@@ -179,6 +179,30 @@ def _branch_to_dict(b):
         created_at=str(b.created_at) if b.created_at else "").dict()
 
 
+#: The organization fields ``PATCH /api/v1/orgs/{org_id}`` may change — and therefore
+#: the whole set its audit snapshot has to carry.  ``code`` and ``facility_type`` are
+#: absent because the endpoint cannot change them, and ``config`` because the JSON
+#: blob is not part of what the event has to say; identity columns are left out on
+#: purpose: ``id`` and ``created_at`` never move here, and the event's own columns
+#: already name the entity, its tenant and its time.
+_ORG_AUDITED_FIELDS = ("name", "address", "timezone", "locale", "status")
+
+
+def _org_snapshot(org) -> dict:
+    """The audited organization state, read from *org* — never from the request body.
+
+    O-DPICK1-1b: call this **before** the update is applied as well as after it.
+    Until the ``before`` half was taken first, ``update_org`` built both halves from
+    the already-mutated row, so every ``organization.updated`` event claimed the
+    change had already happened — and it named only ``name`` and ``status``, so an
+    address, timezone or locale edit was recorded as if nothing at all had changed
+    (``docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md`` §12,
+    O-DPICK1-1b).  Values are recorded exactly as the column holds them, so a
+    before/after pair can be compared with the row itself.
+    """
+    return {field: getattr(org, field) for field in _ORG_AUDITED_FIELDS}
+
+
 #: The branch fields ``PATCH /api/v1/branches/{branch_id}`` may change — which is
 #: therefore the whole set its audit snapshot has to carry.  Identity columns are
 #: left out on purpose: ``id``, ``organization_id`` and ``created_at`` never move
@@ -270,15 +294,23 @@ def update_org(
         org = session.query(Organization).filter(Organization.id == org_id).first()
         if not org:
             raise HTTPException(404)
-        for field in ("name", "address", "timezone", "locale", "status"):
+        # O-DPICK1-1b: the ``before`` half is taken from the persisted row *before*
+        # anything is applied to it.  Building it afterwards made both halves of the
+        # event identical, so the trail could not say what the organization was.
+        before = _org_snapshot(org)
+        for field in _ORG_AUDITED_FIELDS:
             val = getattr(data, field, None)
             if val is not None:
                 setattr(org, field, val)
+        # The ``after`` half is read from the state the database has accepted rather
+        # than from the pending Python attributes — the same order ``scheduling``
+        # uses for ``schedule.updated`` and ``update_branch`` uses for
+        # ``branch.updated``.
+        session.flush()
         record_audit(session, service="organization", org_id=org.id,
             action="organization.updated", target_type="organization", target_id=org.id,
             actor_id=auth.user_id, actor_role=auth.role,
-            before={"name": org.name, "status": org.status},
-            after={"name": org.name, "status": org.status})
+            before=before, after=_org_snapshot(org))
         session.commit()
         return _org_to_dict(org)
     except Exception:
