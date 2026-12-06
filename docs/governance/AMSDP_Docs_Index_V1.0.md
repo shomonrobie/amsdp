@@ -7575,3 +7575,54 @@ explicit path and never `git add -A`: **`a9fb7d42baf65ec3f23cbccd116ea41ed369aeb
 `git ls-remote origin hackathon-mvp` and a clean tree afterwards. This paragraph was added by the follow-up commit
 that carries it (§93 precedent).
 
+### Revision 144 — 2026-12-06 (D-PICK-1 executed: the duplicate `Uttara Branch` retired on the Ubuntu demo stack, with inactive-branch behaviour made correct everywhere)
+
+**Authority.** The Product Owner's explicit authorisation of 2026-12-06 to retire **one** branch
+(`907face5-2ae0-4e26-9830-81773292ecfb`) through the supported application operation, with the code, tests,
+documentation, publication, deployment and verification required to make it correct and safe. Publication under
+`.clinerules` **§14**; deployment under the **§15** standing authority, runbook **Amendment A-2 §14** as procedure;
+**§13** unchanged for every database act. This is exactly the item §15.3 fences off, so it proceeded on its own
+authorisation and crossed no other §15.3 boundary. **No deletion was authorised and none occurred.**
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(§11). The filename was checked against `docs/deployment/` before writing; **no collision**:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `deployment/AMSDP_D_PICK_1_Branch_Retirement_Deployment_and_Verification_Record_V1.0.md` | 30,417 | **Before reactivating, deleting or re-examining branch `907face5-…`, before changing inactive-branch behaviour again, and before any deployment that touches `backend/common/branch_scope.py` or `operating_branch.py`** — it records the retirement of the duplicate Uttara branch: the authorisation and its exact limits, the target and legitimate branches by UUID, the re-measured dependency inventory, the implementation with a reason per file, the tests and the `76f3e95` baseline comparison that proves the 73 failures pre-existing, the publication and deployment evidence, the single business-data change with its truthful audit row, `14/14` live API and `14/14` browser checks, before/after counts with a **fully itemised six-row audit delta**, the untouched legitimate branch, the deviations, and what is and is not claimed | **517 lines** · deployed `1eeeed9` · backup `amsdp_amsdp_20261206-182810.sql.gz` 1,808,252 B · `alembic_version` `d1a4c7e92b38` unchanged · `audit_events` 21,093 → 21,099, every row attributed · **nothing ACCEPTED** |
+
+**Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (**§98**) and this index,
+plus the new record above.
+
+**What was actually executed, one line each.** Source verified (`1eeeed9`, clean tree, published); host inspected
+and preserved (`55dd0cd`, three owner-only untracked paths re-checked, all hashes unchanged); bundle fetched and
+**fast-forwarded**; backup taken with `current_database()` proved to be `amsdp`, `gzip -t` **OK**; six services
+rebuilt (`organization identity appointment queuing scheduling frontend`), `db` and three unaffected services left
+alone; **read-only pre-check on the new code** before the retirement (`?status=retired` already `422`); the branch
+inactivated by `PATCH` with `{"status": "inactive"}` → **200**, one `branch.updated` reading `active → inactive`;
+then `10/10` healthy with restart count `0`, `alembic_version` unchanged, twelve business counts unchanged, and the
+six-row audit delta enumerated row by row.
+
+**What it settles.** Whether `inactive` means anything at all is no longer a matter of intent: the filter, the
+permitted set, the selection refusal and the write guard are server-side, and the live stack was observed refusing
+a bad filter (`422`), refusing selection of the retired branch (`404`), and offering **one** `Uttara Branch` in
+both pickers while the branch carrying the data stayed `active` with its 2 / 14 / 244 references intact. It also
+settles the retirement question the §97 record left open — the branch that the D-PICK-3 empty-state evidence rested
+on has now been retired, and D-PICK-3's empty state was re-verified afterwards because of it.
+
+**What it does not do.** It reactivates nothing, deletes nothing, migrates nothing, seeds nothing, resets and
+restores nothing, changes no `.env`, credential, SSH, firewall or network setting, and writes no business record
+beyond the one authorised status change and its audit row. `O-DPICK1-4` (the picker shows the name only, not the
+code) stays **open** — its danger removed rather than its cause. `O-DPICK1-2`, P10, D-8, O-MP33-6, O-DRW03-1, Q-3
+and Q-5 are untouched. **Nothing is ACCEPTED.**
+
+**Recorded deviations.** The runbook is in `docs/implementation/`, not `docs/deployment/` as the task text said, and
+the tree was followed. `doctor`, `patient` and `audit` were not rebuilt although `backend/common/` changed — the new
+modules have no runtime importer there, and the residual (an inert older copy of `common/` in three images) is
+recorded rather than glossed. Two figures assumed earlier were wrong and were corrected against the database, and two
+of the new module's assertions were wrong on first run and were fixed in the test rather than by relaxing the
+append-only ledger. A CRLF-poisoned `.sh` was rewritten with LF endings and re-run; its malformed output is not
+quoted as evidence.
+
+**Publication.** One commit on `hackathon-mvp` carrying the new record, register §98 and this revision, staged by explicit path and never `git add -A`; the commit SHA is recorded by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
+
