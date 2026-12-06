@@ -1298,6 +1298,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_26_November_2026_V1.0.md` | 11,482 | Before touching operational reporting (MP-23), the voice-pack admin UI (MP-04) or browser-based voice-pack upload (MP-47): it records **MP-23 Option A**, **MP-04 Option B**, the PO-05 supersession **for MP-04 only**, the two definitions adopted for "queue activity" and "utilisation", what each decision does **not** authorise, plus **§5** status cross-reference and **§7 = PO-D1 Option C** (browser upload is its own package, MP-47) | — |
 | `AMSDP_Owner_Decisions_2_December_2026_V1.0.md` | 9,322 | **Before changing anything about what a doctor may see** — the authority for **P-DRS-1** (appointment-linked patient scope only; no `patient.create`), **P-DRS-2** (Management Reports kept, own figures only, export included) and **P-DRS-3** (doctor directory is administrator-configurable: `own_profile_only` default, `branch_directory_read_only` opt-in, enforced server-side, read-only, no sensitive fields). States what each decision settles and does **not** authorise, where the setting is stored (existing `organizations.config`, no migration), and the evidence levels reached | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 30,523 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **§14 records the Product Owner's approval in principle (2026-12-01), the ten conditions and their status**, and **§15** the CI run that verified the behavioural half; **§16** records the 2026-12-02 acceptance and the application to `amsdp`. The code is implemented, 17 contract and 6 behavioural tests pass, the migration is **VERIFIED · ACCEPTED · APPLIED** (`c9a2f4b8d1e7`, live), and **O-MP33-7 is closed** — MP-33 stays open only for the owner's acceptance | — |
+| `AMSDP_O_DRW03_1_Branch_Switch_Reason_Decision_Brief_V1.0.md` | 11,914 B / 167 lines | **Before answering O-DRW03-1** — whether a branch switch must state a reason. Options A (mandatory) / **B (optional, recommended)** / C (status quo) / D (categorical), each costed against the real switch endpoint, and the Business Rules finding that a scope switch changes no business record. Proposal only: nothing ACCEPTED. | Product Owner |
+
 | `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 20,424 B / 291 lines (amended 2026-12-04: §10 records the O-DRW03-2 approval) | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **§9 appended 2026-12-03: the Product Owner APPROVED the direction (six required outcomes); Q-1…Q-5 are reconciled there (§9.2) and the package is IMPLEMENTED and TESTED — not deployed, not VERIFIED live, nothing ACCEPTED.** §1–§8 are preserved exactly as issued, including the "RECORDED ONLY" status line, which is marked superseded in the document | — |
 
 
@@ -7677,4 +7679,44 @@ the host because Windows has no Playwright, and no CI ran.
 explicit path and never `git add -A`: **`63c1fc553b34ae49c929b3df8677e71e14496f77`** (`63c1fc5`, **3 files,
 +434 / −0**), pushed and verified against `origin/hackathon-mvp`. This paragraph was added by the follow-up
 commit that carries it (§93 precedent: a commit cannot cite its own SHA).
+
+
+### Revision 146 — 2026-12-06 (O-DRW03-1 opened as a written decision brief: must a branch switch state a reason?)
+
+**Authority.** The open item **O-DRW03-1**, carried through register §93 → §99 as *"a branch switch carries a
+reason"* and recorded in the DR-WORK-03 brief §9.2 (Q-2) as the Product Owner's to answer. This revision registers
+a **document only**: it answers nothing and authorises nothing. Under `.clinerules` §1 a question about business
+behaviour is decided by the owner, not assumed by an agent — writing the options down, with their real costs, is
+the correct act; implementing one is not.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(§11). The filename was checked against `docs/decisions/` before writing; **no collision**:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `decisions/AMSDP_O_DRW03_1_Branch_Switch_Reason_Decision_Brief_V1.0.md` | 11,908 | **Before answering O-DRW03-1, before adding any field to `BranchSwitchRequest`, and before making the branch picker a two-step dialog** — it states what the switch actually audits today (a constant `reason`, `before.branch_id`/`after.branch_id`, no row for a no-op, a `request.denied` row for a refusal), the Business Rules finding that a *scope* act changes no business record and therefore is neither required nor forbidden to carry a reason, the two audited unexplained switches to the dead branch on 2026-12-04 that make the question concrete, and four costed options — A mandatory, **B optional (recommended)**, C status quo, D categorical | **164 lines** · proposal only · **nothing ACCEPTED** · O-DRW03-1 still **open** |
+
+**Files updated by this revision.** This index, plus the new brief. The execution register is **not** amended:
+a decision brief is not a work package, and §99's O-DRW03-1 entry stays accurate as written.
+
+**What the brief records as fact, with paths.** The endpoint's request body is `branch_id: str` alone
+(`backend/identity/models.py:139-140`); the permitted set is re-validated server-side and anything outside it is the
+non-disclosing **404** recorded as a denial (`backend/identity/main.py:346-356`); a successful switch writes one
+`session.branch.switched` row with a **constant** `reason = "session branch switch"`
+(`backend/identity/main.py:373`); a switch to the branch already active writes **no** row
+(`backend/identity/main.py:366`); the frontend sends `{ branch_id }` and nothing else
+(`frontend/lib/branch/context.js:155-158`, `frontend/components/AppShell.js:114`); the endpoint's own docstring
+already names the gap (`backend/identity/main.py:333-334`); and **`audit_events.reason` already exists**, so no
+option needs a migration (`backend/common/audit.py:29-51`).
+
+**What it settles and what it does not.** It settles the *shape* of the question — optional versus mandatory versus
+status quo, and the non-obvious finding that the Business Rules require reasons for **business-record** acts
+(cancellation, overbooking, corrections, queue reordering, approvals) and say nothing about a session-scope switch.
+It settles nothing about the answer. It reactivates nothing, migrates nothing, seeds nothing, changes no code, no
+`.env`, no credential, no database content and no deployment. **Q-3, Q-5, O-DPICK1-2 and O-DPICK1-5 are
+untouched**; **nothing is ACCEPTED**, and the brief's own §9 says so.
+
+**Publication.** One commit on `hackathon-mvp` carrying the new brief and this revision, staged by explicit path
+and never `git add -A`: **2 files, `+206 / −0`**. Its own SHA cannot be cited inside itself, so it is cited by a
+follow-up commit (§93 precedent), exactly as Revision 145's was (**`63c1fc5`**, cited in turn by `2ffbd50`).
 
