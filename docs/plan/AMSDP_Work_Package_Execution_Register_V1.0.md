@@ -7731,5 +7731,5 @@ that carries it (§93 precedent: a commit cannot cite its own SHA).
 
 **What this entry does not do.** No dismissal or reinterpretation of D-PICK-1; no new branch, staff, doctor or appointment written; no migration, DDL, seed, reset, restore, replacement, `.env`, credential, SSH, firewall or network change; no volume or destructive Docker operation; no force-push or history rewrite. **Nothing is ACCEPTED.** **O-DPICK1-4 is CLOSED**; O-DPICK1-2, P10, D-8, O-MP33-6, O-DRW03-1, Q-3 and Q-5 are untouched.
 
-**Record and publication.** Full evidence in `docs/deployment/AMSDP_O_DPICK1_4_Deployment_and_Live_Verification_Record_V1.0.md` (new; filename checked for collision — none), this §99, and Docs Index **Revision 145**, staged by explicit path (never `git add -A`).
+**Record and publication.** Full evidence in `docs/deployment/AMSDP_O_DPICK1_4_Deployment_and_Live_Verification_Record_V1.0.md` (new; filename checked for collision — none), this §99, and Docs Index **Revision 145**, staged by explicit path (never `git add -A`) as **`63c1fc553b34ae49c929b3df8677e71e14496f77`** (`63c1fc5`, **3 files, +434 / −0**), pushed to `origin/hackathon-mvp`. This sentence was added by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
 

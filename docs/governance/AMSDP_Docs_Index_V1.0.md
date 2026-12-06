@@ -7674,6 +7674,7 @@ staff doctor-assignment editor was not opened live (tests cover it, not a browse
 the host because Windows has no Playwright, and no CI ran.
 
 **Publication.** One commit on `hackathon-mvp` carrying the new record, register §99 and this revision, staged by
-explicit path and never `git add -A`; the SHA is recorded by the follow-up commit that carries this paragraph
-(§93 precedent: a commit cannot cite its own SHA).
+explicit path and never `git add -A`: **`63c1fc553b34ae49c929b3df8677e71e14496f77`** (`63c1fc5`, **3 files,
++434 / −0**), pushed and verified against `origin/hackathon-mvp`. This paragraph was added by the follow-up
+commit that carries it (§93 precedent: a commit cannot cite its own SHA).
 
