@@ -7574,16 +7574,19 @@ in-connection by the harness (`current_database()` → `amsdp_test`, revision `d
 | `pytest organization/tests audit/tests/test_audit.py tests/test_denial_audit.py tests/test_denial_audit_contract.py tests/test_doctor_scope_isolation.py tests/test_schedule_audit_coverage.py scheduling/tests/test_schedule_audit.py -q --tb=short` | **299 passed** (exit 0, 360.98 s) |
 | `pytest tests/test_security.py tests/test_role_coverage.py tests/test_platform_admin.py tests/test_dashboard_org_scope.py tests/test_doctor_directory_scope.py -q --tb=short` | **135 passed** (exit 0, 45.39 s) |
 | `pytest --collect-only -q` | **2,247 collected** (exit 0) — was 2,237, i.e. +10 = this module |
+| `pytest organization/tests/test_org_update_audit.py organization/tests/test_organization.py organization/tests/test_branch_update_audit.py -q --tb=short` — **published tree**, after all three commits | **40 passed** (exit 0, 85.32 s) — the new module plus the two existing organization/branch modules, so the widened payload breaks nothing they assert |
 
 **Unexecuted, stated.** The `schema`- and `seed`-marked families (16 tests) were excluded from the broad run: the
 safety guard refuses them under `AMSDP_TEST_MODE=destructive` by design, and running them needs a different mode
 and, for the seed family, a decision outside this package. The **broad backend suite itself was launched and not
 completed**: `pytest -q -m "not schema and not seed"` over all 2,231 remaining tests started at 05:58:37 on
 2026-12-06, reached **150 tests with 0 failures and 0 errors**, and was stopped at 06:08:20 because at ≈0.25
-tests/s it needed roughly three hours. No full-suite result is claimed; the run lock it held records a dead PID
-and is reclaimable by the guard's abandonment path. The frontend suite and build were not run (no frontend file
-touched); CI was not triggered from this workstation; no browser or live-API verification was performed, because
-the Ubuntu host runs an older revision and deploying it is outside this package.
+tests/s it needed roughly three hours. No full-suite result is claimed; the run lock it held recorded a dead PID
+and the post-publication run below reclaimed it through the guard's abandonment path, releasing its own normally —
+`%TEMP%` held no `amsdp-test-run-*.lock` afterwards. Nothing was deleted by hand. The frontend suite and build
+were not run (no frontend file touched); CI was not triggered from this workstation; no browser or live-API
+verification was performed, because the Ubuntu host runs an older revision and deploying it is outside this
+package.
 
 
 **Database acts.** None beyond `amsdp_test`. No write to `amsdp` or `amsdp_demo`, no DDL, no migration, no seed,
@@ -7617,6 +7620,13 @@ SHA (§93 precedent).
 **`963d08cb59bdf34d3444f4292c571700aa52c18a`** (`963d08c`, **4 files, +581 / −0**). Both commits were pushed to
 `origin/hackathon-mvp`; `git ls-remote origin hackathon-mvp` returned the same SHA as local HEAD and
 `git status --porcelain` was empty afterwards.
+
+**Then verified on the published tree.** `8671371`, `963d08c` and the SHA record `ec74af7` were published, and the
+published tree was re-tested at 06:14: **40 passed** (exit 0, 85.32 s) over the new module plus
+`test_organization.py` and `test_branch_update_audit.py`. That run also reclaimed the abandoned lock of the
+stopped broad run through the guard's abandonment path and released its own normally — no
+`amsdp-test-run-*.lock` remained. This paragraph and the row above it were added by a further documentation
+commit, which by the same rule carries no citation of its own SHA.
 
 
 

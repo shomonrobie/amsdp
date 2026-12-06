@@ -213,6 +213,7 @@ database was already at head, exactly as O-DPICK1-1 left it.
 | `pytest tests/test_security.py tests/test_role_coverage.py tests/test_platform_admin.py tests/test_dashboard_org_scope.py tests/test_doctor_directory_scope.py -q --tb=short` | 0 | **135 passed**, 6 warnings, 45.39 s |
 | `pytest --collect-only -q` | 0 | **2,247 tests collected** — was 2,237 before this package, i.e. +10 = this module exactly |
 | `pytest -q -m "not schema and not seed" --collect-only` | 0 | **2,231 / 2,247 collected**, 16 deselected (schema- and seed-marked families — see below) |
+| `pytest organization/tests/test_org_update_audit.py organization/tests/test_organization.py organization/tests/test_branch_update_audit.py -q --tb=short` — **published tree**, after all three commits, at 06:14 | 0 | **40 passed**, 72 warnings, 85.32 s — the new module plus both existing organization/branch modules, so the widened payload breaks nothing they assert |
 
 **The broad backend suite was launched and not completed — so it is not claimed.** `pytest -q -m "not schema
 and not seed"` over the whole backend (2,231 tests) was started against `amsdp_test` at **05:58:37** on
@@ -222,7 +223,8 @@ this work package, so no full-suite result is reported. Two consequences are sta
 the per-test detail of those 150 tests lives in a scratch log (`E:\Temp\odpick1b_full.log`), not in a record; and
 the run lock the session held records a PID that is now dead, so the guard's abandonment path — reclaim a lock
 whose holder is gone, or one older than six hours (`backend/conftest.py`, `LOCK_TTL_SECONDS`) — is what the next
-destructive run will exercise. The lock file was left where the guard put it rather than deleted by hand.
+destructive run exercises. It did: the post-publication verification run below reclaimed that lock, released its
+own normally, and `%TEMP%` held **no** `amsdp-test-run-*.lock` afterwards. Nothing was deleted by hand.
 
 **The `schema`- and `seed`-marked families (16 tests) were deliberately not run.** Under
 `AMSDP_TEST_MODE=destructive` the safety guard **refuses** them rather than skipping them; running them needs a
