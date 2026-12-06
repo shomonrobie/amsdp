@@ -44,6 +44,7 @@ import { Input, Select } from '../components/ui/Input';
 import DoctorAvatar from '../components/shared/DoctorAvatar';
 import BranchSelect from '../components/shared/BranchSelect';
 import { getUser, apiFetch, can } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t, getLocale } from '../lib/i18n';
 import { validateMobile, formatMobile } from '../lib/phone';
 import { money } from '../lib/utils';
@@ -1051,7 +1052,7 @@ export default function Doctors() {
                               onChange={() => toggleBranch(b.id)}
                             />
                             <strong className={row ? 'text-foreground' : 'text-muted-foreground'}>
-                              {b.name}
+                              {branchLabel(b)}
                             </strong>
                           </label>
                           {row && (

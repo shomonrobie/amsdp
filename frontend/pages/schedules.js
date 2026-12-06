@@ -28,6 +28,7 @@ import AppShell from '../components/AppShell';
 import { RequireLogin } from '../components/ui/Alert';
 import Modal from '../components/ui/Modal';
 import { getUser, apiFetch, can, getActiveBranch } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t, getLocale } from '../lib/i18n';
 import {
   WEEKDAYS, dayName, roomOptions, chamberText, windowConflicts, windowText,
@@ -310,7 +311,9 @@ export default function Schedules() {
             <select aria-label={t('branch')} value={branchId}
               onChange={(e) => { setBranchId(e.target.value); setDoctorId(''); }}
               style={{ width: 'auto' }}>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
+              ))}
             </select>
             <select aria-label={t('doctor')} value={doctorId}
               onChange={(e) => setDoctorId(e.target.value)} style={{ width: 'auto' }}>

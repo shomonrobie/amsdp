@@ -28,6 +28,7 @@ import Button from '../components/ui/Button';
 import { Field, FormRow } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
 import { getUser, apiFetch, can } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t } from '../lib/i18n';
 import {
   EMPTY_DISPLAY, SCOPE_TYPES, LANGUAGES, SCOPE_LABEL_KEYS,
@@ -221,7 +222,10 @@ export default function QueueDisplays() {
                   <Field label={t('branch')}>
                     <Select value={branchId} data-testid="displays-branch"
                       onChange={(e) => setBranchId(e.target.value)}>
-                      {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id} title={branchLabel(b)}>
+                          {branchLabel(b)}</option>
+                      ))}
                     </Select>
                   </Field>
                   <Button data-testid="displays-new" onClick={openNew}>{t('dispNew')}</Button>

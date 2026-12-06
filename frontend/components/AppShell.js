@@ -5,7 +5,8 @@ import { getUser, signOut, getActiveBranch, setActiveBranch, apiFetch, can } fro
 import { tIn, getLocale, setLocale } from '../lib/i18n';
 import {
   BRANCH_SWITCH_PATH, PERMITTED_BRANCHES_PATH,
-  activeBranchId, branchIsOperating, branchState, defaultBranchId, switchPayload,
+  activeBranchId, branchIsOperating, branchLabel, branchState, defaultBranchId,
+  switchPayload,
 } from '../lib/branch/context';
 
 const NAV = [
@@ -185,7 +186,12 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
 
   const toggleLocale = () => { const n = locale === 'bn' ? 'en' : 'bn'; setLocale(n); setL(n); };
   const nav = NAV.filter((n) => visible(user, n));
-  const activeBranchName = (branches.find((b) => b.id === activeBranch) || {}).name || '';
+  const chosen = branches.find((b) => b.id === activeBranch) || {};
+  const activeBranchName = chosen.name || '';
+  // O-DPICK1-4 — the operator is shown the code beside the name, in the closed
+  // control, its tooltip and the single-branch label, because a branch name is not
+  // unique and the header is the one place that says which branch a session is in.
+  const activeBranchLabel = branchLabel(chosen);
   const state = branchState(branches);
 
   const sidebar = (
@@ -228,17 +234,18 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
                   value={activeBranch || ''}
                   onChange={switchBranch}
                   disabled={switching}
-                  title={activeBranchName}>
+                  title={activeBranchLabel}>
                   {branches.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
+                    <option key={b.id} value={b.id}>{branchLabel(b)}</option>
                   ))}
                 </select>
                 <a href="/branch-overview" className="btn-outline btn-sm" data-testid="branch-overview-link">
                   {tIn(locale, 'branchOverview')}</a>
               </>
             )}
-            {state === 'single' && activeBranchName && (
-              <span className="org-ctx" data-testid="branch-single">{activeBranchName}</span>
+            {state === 'single' && (activeBranchLabel || activeBranchName) && (
+              <span className="org-ctx" data-testid="branch-single">
+                {activeBranchLabel || activeBranchName}</span>
             )}
             {retiredBranch && branchesLoaded && (
               <span className="org-ctx" data-testid="branch-retired">

@@ -20,6 +20,7 @@ import {
 import { Field } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
 import { getUser, apiFetch, can } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t } from '../lib/i18n';
 import { STATUS_OPTIONS, historyQuery, summarise } from '../lib/queue/history';
 
@@ -98,7 +99,9 @@ export default function QueueHistory() {
                   <Select value={branchId} data-testid="history-branch"
                     onChange={(e) => setBranchId(e.target.value)}>
                     <option value="">{t('allBranches')}</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
+                    ))}
                   </Select>
                 </Field>
                 <Field label={t('doctor')} required>

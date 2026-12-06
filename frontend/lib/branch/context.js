@@ -12,6 +12,9 @@
  *    with the token;
  *  - `overviewRows` normalises the read-only all-branches payload so a table cannot
  *    render `undefined`, and keeps each branch's figures separate;
+ *  - `branchLabel` is the one label a branch picker shows — the name, then the code
+ *    the facility assigned, so two branches that share a name stay distinguishable
+ *    (O-DPICK1-4);
  *  - `switchPayload` is the request body of the branch-selection act, which the
  *    server re-validates against the permitted set before it re-issues a token.
  *
@@ -44,6 +47,51 @@ export function branchState(permitted) {
   return rows.length === 1 ? BRANCH_STATES.single : BRANCH_STATES.multi;
 }
 
+/**
+ * O-DPICK1-4 — the branch label a picker shows: its **name**, then its **code**.
+ *
+ * A branch *name* is chosen by the facility and is not unique: two branches of one
+ * organization may legitimately carry the same name (a renamed or re-created
+ * branch, two "Main Branch" rows, a legacy row beside its replacement).  A name on
+ * its own therefore cannot answer "which branch is this?" — the operator has to be
+ * told something only one branch can have, and the one thing the catalogue already
+ * holds is the **code** the facility itself assigned.
+ *
+ * Deliberate properties:
+ *
+ *  - **Name first.**  The code is added beside the name, never instead of it: the
+ *    name is what a human recognises and what the bilingual interface already
+ *    localises around ("Main Branch" / "প্রধান শাখা" is facility data, not a
+ *    translated key, but the surrounding labels still are).
+ *  - **Never invents an identifier.**  A row with no code renders its name alone; a
+ *    row with no name renders its code, then its id.  Nothing here appends a
+ *    truncated uuid, so a code-less catalogue looks exactly as it did before.
+ *  - **Identical values are not repeated.**  A row whose code repeats its name
+ *    renders once (`name === code`), which is what the seeded `Head Office` row and
+ *    some imported rows look like.
+ *  - **Display only.**  This is a label.  It is not consulted by any request, it
+ *    cannot widen a permitted set, and the server re-validates every chosen branch
+ *    (`.clinerules` §3 — the interface is never the safety boundary).
+ *
+ * The separator is `' · '` — a middle dot, not a word, so the string needs no
+ * translation in either language and screen readers pause rather than read a
+ * hyphenated code as one token.
+ */
+export const BRANCH_LABEL_SEPARATOR = ' · ';
+
+/** `"Name · CODE"` for a branch row — name when there is no code, `''` for none. */
+export function branchLabel(row) {
+  const source = row || {};
+  const name = String(source.name || '').trim();
+  const code = String(source.code || '').trim();
+  const id = String(source.id || '').trim();
+  if (!name && !code) return id;
+  if (!code) return name;
+  if (!name) return code;
+  if (code.toLowerCase() === name.toLowerCase()) return name;
+  return name + BRANCH_LABEL_SEPARATOR + code;
+}
+
 /** The permitted branches as picker options — unnamed branches render their id. */
 export function branchOptions(permitted) {
   const rows = Array.isArray(permitted) ? permitted : [];
@@ -51,11 +99,13 @@ export function branchOptions(permitted) {
     .map((row) => ({
       id: String((row && row.id) || ''),
       name: String((row && (row.name || row.id)) || ''),
+      code: String((row && row.code) || ''),
       isPrimary: !!(row && row.is_primary),
       isStaffBranch: !!(row && row.is_staff_branch),
       status: String((row && row.status) || ''),
     }))
-    .filter((option) => option.id);
+    .filter((option) => option.id)
+    .map((option) => ({ ...option, label: branchLabel(option) }));
 }
 
 /**

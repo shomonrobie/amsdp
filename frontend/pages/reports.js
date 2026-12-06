@@ -23,6 +23,7 @@ import Button from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
 import { getUser, apiFetch, can, getToken } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t } from '../lib/i18n';
 import {
   HEADLINE_KEYS, HEADLINE_ORDER, QUEUE_METRICS, isEmptyReport, isoDay,
@@ -204,7 +205,9 @@ export default function Reports() {
                   <Select value={branchId} data-testid="rep-branch"
                     onChange={(e) => setBranchId(e.target.value)}>
                     <option value="">{t('allBranches')}</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
+                    ))}
                   </Select>
                 </Field>
                 <Field label={t('doctor')}>

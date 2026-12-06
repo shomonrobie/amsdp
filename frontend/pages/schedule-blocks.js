@@ -28,6 +28,7 @@ import AppShell from '../components/AppShell';
 import { RequireLogin, LoadingState, ErrorAlert, SuccessAlert, EmptyState } from '../components/ui/Alert';
 import Modal from '../components/ui/Modal';
 import { apiFetch, can, getUser, getActiveBranch } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t, getLocale } from '../lib/i18n';
 import { dayName } from '../lib/facility';
 import {
@@ -191,7 +192,9 @@ export default function ScheduleBlocks() {
         <div className="toolbar">
           <select aria-label={t('branch')} value={branchId} data-testid="blk-branch"
             onChange={(e) => setBranchId(e.target.value)} style={{ width: 'auto' }}>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {branches.map((b) => (
+              <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
+            ))}
           </select>
           <select aria-label={t('doctor')} value={scheduleId} data-testid="blk-schedule"
             onChange={(e) => setScheduleId(e.target.value)} style={{ width: 'auto' }}>

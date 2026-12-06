@@ -55,6 +55,7 @@ import {
   previewGroups, previewPayload, plannedFingerprint, verdictsFor, mayPublish,
   newRun, markResult, retryIndices, runSummary,
 } from '../lib/facility';
+import { branchLabel } from '../lib/branch/context';
 
 /** Verdict code → the bilingual label the results table shows. */
 const VERDICT_KEYS = {
@@ -483,7 +484,10 @@ export default function Scheduling() {
                 setResults(null);
               }}
               disabled={branches.length <= 1} style={{ width: 'auto' }}>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id} title={branchLabel(b)}>
+                  {branchLabel(b)}</option>
+              ))}
             </select>
             {branches.length > 1 && (
               <span className="muted">{t('schedulingBranchHint')}</span>

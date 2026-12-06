@@ -31,6 +31,7 @@ import Modal from '../components/ui/Modal';
 import { Field, FormRow } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
 import { getUser, apiFetch, can } from '../lib/auth';
+import { branchLabel } from '../lib/branch/context';
 import { t } from '../lib/i18n';
 import {
   ROLE_KEYS, grantableRoles, mayGrantCapabilities, needsBranch, capabilityLabelKey,
@@ -51,7 +52,12 @@ function statusName(status) {
   return t(isActiveStatus(status) ? 'active' : 'inactive');
 }
 
-function branchLabel(branches, id) {
+/* The name of the branch a staff row is scoped to — a table cell, so the code is
+ * not repeated here; the *picker* options use `branchLabel` from
+ * `lib/branch/context`, which appends the code so two same-named branches stay
+ * distinguishable (O-DPICK1-4).  Renamed from `branchLabel` to keep the two
+ * meanings apart. */
+function branchNameFor(branches, id) {
   const found = (branches || []).find((b) => b.id === id);
   if (found) return found.name;
   return id ? String(id).slice(0, 8) : '';
@@ -386,7 +392,7 @@ export default function Staff() {
                       <td>{row.display_name}</td>
                       <td>{roleName(row.role)}</td>
                       <td>{row.branch_id
-                        ? branchLabel(branches, row.branch_id)
+                        ? branchNameFor(branches, row.branch_id)
                         : <span className="muted">{t('orgWide')}</span>}</td>
                       <td>{assigned.length
                         ? doctorNames(assigned)
@@ -493,7 +499,7 @@ function NewStaffDialog({ draft, branches, offerable, error, saving, onChange, o
               data-testid="new-branch">
               {!branchRequired && <option value="">{t('orgWide')}</option>}
               {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
+                <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
               ))}
             </Select>
           </Field>
@@ -625,7 +631,7 @@ function EditStaffDialog({
             onChange={(e) => onChange('branch_id', e.target.value)} data-testid="edit-branch">
             <option value="">{t('orgWide')}</option>
             {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id} title={branchLabel(b)}>{branchLabel(b)}</option>
             ))}
           </Select>
         </Field>
@@ -645,7 +651,7 @@ function EditStaffDialog({
                     <div className="text-sm">{t(capabilityLabelKey(cap))}</div>
                     <div className="muted text-xs">
                       {row
-                        ? (row.branch_id ? branchLabel(branches, row.branch_id) : t('orgWide'))
+                        ? (row.branch_id ? branchNameFor(branches, row.branch_id) : t('orgWide'))
                         : cap}
                     </div>
                   </div>

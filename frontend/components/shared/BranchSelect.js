@@ -3,9 +3,15 @@
  * Branch choice is a *filter*, never an authorisation decision: the API scopes
  * results to the caller's token, and an out-of-scope id returns 404.  This
  * control only decides what to ask for.
+ *
+ * Each option is labelled with `branchLabel` (O-DPICK1-4): the branch name, then
+ * the code the facility assigned.  Two branches may share a name; only the code
+ * tells them apart, and the operator must be able to tell them apart *before*
+ * choosing, not after the results come back wrong.
  */
 import React from 'react';
 import { cn } from '../../lib/utils';
+import { branchLabel } from '../../lib/branch/context';
 
 export default function BranchSelect({
   branches = [],
@@ -33,8 +39,8 @@ export default function BranchSelect({
     >
       {allowAll && <option value="">{allLabel || '—'}</option>}
       {branches.map((branch) => (
-        <option key={branch.id} value={branch.id}>
-          {branch.name}
+        <option key={branch.id} value={branch.id} title={branchLabel(branch)}>
+          {branchLabel(branch)}
         </option>
       ))}
     </select>
