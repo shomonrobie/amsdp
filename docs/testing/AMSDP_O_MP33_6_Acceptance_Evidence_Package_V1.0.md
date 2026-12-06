@@ -438,3 +438,182 @@ bundle another's unfinished work to tidy a tree).
 *End of package. Nothing here is ACCEPTED; O-MP33-6 remains IMPLEMENTED · TESTED · VERIFIED · NOT ACCEPTED until the
 Product Owner signs it.*
 
+---
+
+## 11. Addendum A-1 — 6 December 2026: the three PostgreSQL tests executed on today's HEAD (G-1 closed)
+
+**What this addendum is.** A controlled, authorised execution of the three PostgreSQL-backed O-MP33-6 tests against the
+dedicated test database **`amsdp_test`** on the Ubuntu host, on the exact published HEAD, with every mandatory safety
+condition proved *before* the first test ran. It is appended, not edited into §5.4, §7 or §8: those sections record
+what was true of the earlier task, and §5.4 says in terms that no destructive session was authorised for it. This
+addendum **is** that session, and it supersedes exactly three statements — §5.4's "not re-run", §7's **G-1**, and §8's
+recommended act 3, which is now performed and no longer pending.
+
+**It changes no grade.** O-MP33-6 stays **IMPLEMENTED · TESTED · VERIFIED · NOT ACCEPTED**. The published tree is still
+red (§6, G-2, G-3, G-7 untouched), no other gap closes, and acceptance remains the Product Owner's act alone.
+
+### 11.1 Preflight — read before anything ran
+
+| Item | Observed value |
+|---|---|
+| Repository, branch | `E:\amsdp`, `hackathon-mvp` |
+| HEAD tested | **`1c33c4f92770fabab72346d952d19c1668b34434`** (`1c33c4f`); `git ls-remote origin hackathon-mvp` agreed |
+| Working tree | the unrelated public-website paths enumerated in §9 — **eleven**: five modified files, six untracked paths — preserved, not read for evidence, not staged |
+| Ubuntu host repository | `/home/shomonrobie/amsdp`, `hackathon-mvp` at **`e4c4796`** — an ancestor of the tested HEAD; **not deployed by this task** |
+| Containers | ten services `Up … (healthy)`; `amsdp-db-1` is `postgres:16-alpine`, publishing `5433→5432` |
+| PostgreSQL instance | data directory `/var/lib/postgresql/data`, started **2026-12-03 09:01:21Z** — one server, unchanged throughout |
+| Database inventory | `amsdp` 25 MB · `amsdp_ci_repro` 9,089 kB · `amsdp_prepush_test` 8,809 kB · `amsdp_seq4_test` 8,897 kB · **`amsdp_test` 16 MB** · `postgres` · `template0` (`datallowconn = f`) · `template1`. **`amsdp_demo` does not exist**, confirming the earlier finding |
+| Extensions on the server | `plpgsql` only — **no `dblink`, no `postgres_fdw`**, so no database on this server can reach another's tables |
+| Migration revision, before | `amsdp_test` = **`d1a4c7e92b38`** · `amsdp` = **`d1a4c7e92b38`** — both already at the chain head |
+
+### 11.2 The three tests, and every database operation they can reach
+
+The module is `backend/tests/test_purge_org_assignments.py`; the helpers are `backend/tests/amsdp_test_support.py`.
+
+| Test id | What it asserts |
+|---|---|
+| `test_purge_org_assignments.py::test_purge_org_removes_the_doctor_assignment` | `purge_org` deletes the organisation's `staff_doctor_assignments` and `staff_capability_grants` rows |
+| `test_purge_org_assignments.py::test_the_purge_leaves_another_organizations_assignment_alone` | a second organisation's assignment survives the first organisation's purge |
+| `test_purge_org_assignments.py::test_the_purge_keeps_the_reference_rows_the_audit_trail_needs` | the `doctor` and `staff_user` rows stay, and the assignment that pointed at them is gone |
+
+**Read, not recalled, before execution.** The module has **no `monkeypatch`**, no `autouse` fixture of its own, no
+`pytestmark` other than the destructive class, and no import-time side effect. Its only fixtures are the shared
+`_seed` helper and `_teardown`. The complete set of database operations it can perform is:
+
+* `ensure_org` / `ensure_branch` / `ensure_doctor` / `ensure_user` — plain `INSERT`s under ids derived from
+  `uuid4().hex` (`purge-org-<hex>`, `purge-br-<hex>`, `purge-doc-<hex>`, `purge-rec-<hex>`);
+* `purge_org(...)` — the shared function under test, whose deletes are keyed on that generated organisation id only;
+* `_teardown` — deletes by the ids it created, in FK order (assignments, grants, queue entries, staff user, doctor,
+  branch, organisation).
+
+**No DDL, no migration, no seed script, no `TRUNCATE`, no `DROP`, no schema recreation, no organisation list, no
+`delete()` without a `where` clause, and no live purge of a real tenant** appears anywhere in the module or its
+helpers. `purge_org` itself carries three independent refusals that were also read in source: the reserved-database
+list (D-PICK-2), the protected-tenant list, and `verify_session_identity`, which re-reads `current_database()` on the
+deleting connection and raises unless it is `amsdp_test`. Each of the three tests calls `purge_org` at least once, so
+the run contains **three in-connection identity proofs**, not one.
+
+### 11.3 The mandatory safety gate — every condition, proved, with its evidence
+
+| # | Condition | Verdict | Evidence |
+|---|---|---|---|
+| 1 | The test connection resolves to the intended Ubuntu PostgreSQL instance | **PASS** | `Test-NetConnection 192.168.68.108:5433` → `True`; the probe connected through it and reported its own database identity |
+| 2 | The actual database name is exactly `amsdp_test` | **PASS** | `_tools/amsdp_test_db_env.ps1 -Verify` (no `-Migrate`): `connected database = amsdp_test; alembic revision = d1a4c7e92b38`, exit 0 |
+| 3 | The connection cannot accidentally resolve to `amsdp` | **PASS** | `common/test_safety.resolve()` in the test process → `database = amsdp_test`, target/database keys agree `True`/`True`; `refuse_reserved_database("amsdp")` → `TargetRefused`; `…("amsdp_demo")` → `TargetRefused`; `…("amsdp_test")` → allowed. The environment script refuses any name outside `amsdp*_test` **before** it reads a credential, and `conftest.py` applies the same refusal to every session |
+| 4 | The application remains configured to use `amsdp` | **PASS** | `pg_stat_activity` before and after: every connection is `datname = amsdp` from container addresses `172.19.0.x`; **zero** connections to `amsdp_test`. No `.env`, compose file or service was touched |
+| 5 | No fixture or setup hook can redirect the test connection | **PASS** | `common/database.py` binds `DATABASE_URL` and the engine **once at import** from `AMSDP_DATABASE_URL`; no dotenv loader exists in `backend/`; `conftest.py` sets no environment variable; the module under test contains no `monkeypatch`. The only `AMSDP_DATABASE_URL` mutation in the purge modules lives in `test_purge_org_safety.py`, which was **not** in this selection |
+| 6 | Destructive operations are limited to the isolated test database | **PASS** | §11.2: deletes keyed on generated ids inside `amsdp_test`, behind three refusals, one of which re-checks `current_database()` on the deleting connection |
+| 7 | The test database is safe to modify for this authorised test | **PASS** | `amsdp_test` is a dedicated test database whose contents are test residue: 167 organisations whose ids are hex-suffixed fixtures (`omp33-org-*`, `c1-foreign-*`, `grant-other-org`, `conc_org_*`, `Audit Org A/B`, `Foreign`), plus a seeded demo tenant `demo-org-001` that no service uses. No service is connected to it, no FDW or `dblink` can cross databases, and it is not an application database |
+| 8 | No test operation can affect the running application, its database, its volumes or its business records | **PASS** | separate database on the same server; no container, volume, network or compose change in the task; the tests contain no shell, HTTP or Docker call; `amsdp` table counts and audit count are identical before and after (§11.5) |
+
+**Nothing was inferred from a database name, an environment-variable name or a previous run.** Every row above cites a
+read-only query or a refusal observed in the process that ran the tests.
+
+### 11.4 Execution — exact command, target and result
+
+```
+# Windows workstation, E:\amsdp\backend, after dot-sourcing _tools/amsdp_test_db_env.ps1
+python -m pytest tests/test_purge_org_assignments.py -v --tb=short -p no:cacheprovider
+```
+
+| Field | Value |
+|---|---|
+| Started / finished (UTC) | `2026-12-06T15:09:23Z` → `2026-12-06T15:09:30Z` |
+| HEAD executed | `1c33c4f92770fabab72346d952d19c1668b34434` |
+| Runner | `E:\amsdp\.venv\Scripts\python.exe`, Python 3.13.5, pytest 9.2.0 |
+| Safety keys in the process | `AMSDP_TEST_MODE=destructive`, `AMSDP_TEST_TARGET=postgresql://amsdp@192.168.68.108:5433/amsdp_test`, `AMSDP_TEST_CONFIRM=amsdp_test`, `AMSDP_ENV=development` — **no password in any key** |
+| Target database | **`amsdp_test`** (Ubuntu host `192.168.68.108:5433`) |
+| Collected | 3 |
+| Result | **3 passed, 0 failed, 0 skipped, 0 errored — `3 passed in 3.98s`, exit code 0** |
+| Run lock | taken and released; no `amsdp-test-run-*.lock` remained afterwards |
+
+```
+tests/test_purge_org_assignments.py::test_purge_org_removes_the_doctor_assignment PASSED            [ 33%]
+tests/test_purge_org_assignments.py::test_the_purge_leaves_another_organizations_assignment_alone PASSED [ 66%]
+tests/test_purge_org_assignments.py::test_the_purge_keeps_the_reference_rows_the_audit_trail_needs PASSED [100%]
+============================== 3 passed in 3.98s ==============================
+```
+
+**No further test selection was run.** The remaining 31 modules were **not** executed — the whole suite needs a
+separate authorisation, and the three tests are isolable, so there was no reason to widen the blast radius.
+
+### 11.5 Post-test verification — both databases, the server and the stack
+
+| Check | Before | After | Verdict |
+|---|---|---|---|
+| `amsdp_test` revision | `d1a4c7e92b38` | `d1a4c7e92b38` | unchanged — **no migration ran** |
+| `amsdp` revision | `d1a4c7e92b38` | `d1a4c7e92b38` | unchanged |
+| PostgreSQL start time | `2026-12-03 09:01:21Z` | `2026-12-03 09:01:21Z` | server never restarted |
+| `amsdp` rows (org/branch/doctor/staff_user/assignment/grant/patient/appointment/queue/audit) | 421 / 268 / 605 / 1748 / 291 / 0 / 2994 / 2388 / 53 / 21,099 | identical | **no write reached the application database** |
+| `amsdp_test` rows (same list) | 167 / 245 / 325 / 471 / 50 / 0 / 445 / 112 / 13 / 6,327 | identical | the tests cleaned up after themselves |
+| Connections by database | `amsdp` only | `amsdp` only (23) | nothing lingers on `amsdp_test` |
+| Containers | ten `healthy`, `Up 3 days` / `3 hours` / `about an hour` | identical uptimes, all `healthy` | **no container restarted or recreated** |
+| Health endpoints | 8 ports `200`, frontend `200` | 8 ports `200`, frontend `200` | application unaffected |
+
+### 11.6 Side effects observed, and the ones that cannot be claimed away
+
+**What was written, precisely.** Row inserts and deletes inside `amsdp_test` only, on the tables named in §11.2, plus the
+`purge_org` calls themselves — which are *not* audit-writing: `purge_org` never inserts into, rewrites or deletes an
+`audit_events` row, and `amsdp_test`'s audit count is unchanged at 6,327. Nothing was written to `amsdp`, no volume was
+touched, no container, network or `.env` was changed, and no database was created, dropped, reset, restored or migrated.
+
+**What cannot be claimed.** `pg_stat_database` counters are **cumulative since the server started** (`stats_reset` is
+`NULL`), so they cannot isolate this run: `amsdp` reads `xact_commit` 291,217 / `tup_inserted` 1,045 / `tup_deleted`
+273, and `amsdp_test` 144,497 / 23,811 / 17,177. Those figures are recorded as context, **not** as a measurement of
+this execution. Likewise, because the module's teardown removes everything it created, no row survives in `amsdp_test`
+to point at afterwards — the durable evidence that the writes landed there is that the exact-count assertions
+(`== 1` after seeding, `== 0` after the purge, `== 1` for the untouched neighbouring organisation) passed against a
+live PostgreSQL round-trip, on a connection that had just re-proved its own `current_database()`.
+
+### 11.7 G-1 — closed, and what closing it does *not* cover
+
+**G-1 asked one thing:** *have the three PostgreSQL tests been executed on today's HEAD?* They have, against a database
+whose identity was proved before and inside the run, with a green result and an unchanged application. **G-1 is closed**
+for `1c33c4f` on the Windows workstation.
+
+What remains open is stated so the closure cannot be read as more than it is:
+
+| Id | State after this addendum |
+|---|---|
+| **G-2**, **G-3** | **Open, unchanged.** This addendum says nothing about CI run 191 or about job-log access; the published tree's red state is exactly as §6 measured it |
+| **G-4** | **Open.** The negative-control harness is still uncommitted; this addendum does not touch it |
+| **G-5** | **Open.** O-MP33-7's stale migration-head pin is untouched — and confirming it, `amsdp_test` and `amsdp` both sit at `d1a4c7e92b38`, so the chain head is real and the pin is the stale side |
+| **G-6** | **Partially eased, not closed.** "VERIFIED" no longer rests only on 2 December: named tests passed on named artefacts *today* as well. It still does not mean "green tree" |
+| **G-7** | **Open, untouched.** The 72 unexplained failures were not investigated; `O-CI-1` remains proposed and unauthorised |
+| **G-8** | **Unchanged.** MP-33 stays open until the owner decides |
+
+**Two limitations this run cannot escape.** (a) pytest's own output does not name the database; the target is established
+by the pre-run identity probe, by `verify_session_identity` inside `purge_org` (which would have raised on any other
+name), and by the application database's unchanged rows — a chain of three independent artefacts rather than one log
+line. (b) The module's teardown is self-cleaning, so the writes cannot be demonstrated post-hoc by leftover rows; §11.6
+records why the passing count assertions are the evidence instead.
+
+### 11.8 Status, and what was and was not done to the installation
+
+**Status, kept deliberately distinct:**
+
+| Grade | Applies to |
+|---|---|
+| **IMPLEMENTED** | the `staff_doctor_assignments` delete inside `purge_org` — reachable, unchanged by this task |
+| **TESTED** | the three PostgreSQL tests, **executed on `1c33c4f` against `amsdp_test` on 2026-12-06**: 3 passed, exit 0 |
+| **VERIFIED** | confirmed by independent artefacts — the live `amsdp_test` identity probe, the unchanged `amsdp` row counts and audit count, the unchanged migration revision, the unchanged PostgreSQL start time and container uptimes |
+| **PUBLISHED** | the tree tested is the published HEAD (`1c33c4f`); this addendum is published by the commit recorded in the register section that carries it |
+| **DEPLOYED** | **not claimed.** Nothing was deployed by this task; the Ubuntu host remains at `e4c4796` |
+| **ACCEPTED** | **not claimed, and not closeable by a passing test.** Only the Product Owner can sign O-MP33-6 (§7 of `.clinerules`) |
+
+**What this addendum did not do.** No code, test, migration, schema, seed, `.env`, credential or configuration change;
+no database created, dropped, reset, restored or migrated; no live `purge_org`; no deployment; no container, service,
+volume or network act; no force-push or history rewrite; no edit to §5.4, §7 or §8 — they keep their wording and are
+superseded by this addendum where they conflict (§6.6 precedent). The eleven unrelated public-website working paths
+(five modified files, six untracked) were preserved and left unstaged.
+
+**Document control.** Placement rule: `docs/testing/`, the file already registered there (§11 of `.clinerules`).
+Append-only within this file; no other document was moved, renamed or overwritten, so **no migration-manifest entry
+arises**. §10's `32,399 B / 440 lines` line describes the package *before* this addendum and is left as written;
+measured after appending, the file is **48,430 B / 619 lines**. Register **§101** and Docs Index **Revision 148**
+record this addendum.
+
+*End of addendum A-1. Nothing here is ACCEPTED; O-MP33-6 remains IMPLEMENTED · TESTED · VERIFIED · NOT ACCEPTED until
+the Product Owner signs it.*
+
+

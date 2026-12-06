@@ -1387,7 +1387,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` | 21,344 | **Before quoting any figure from the 27 November 2026 backend execution** — the 23 preserved artefacts with sizes, timestamps and SHA-256 digests, the two run summary lines bound to their databases by retained command history, the independent collection count, the migration chain, a claim-by-claim grading (CONFIRMED / REPORT-ONLY / NOT SUPPORTED), the evidence limitations (including that the engine under test is **PostgreSQL 16.4, not 17**) and the custody rules | — |
 | `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 27,073 B / 377 lines — **§14** records the 2026-11-30 **A-6 attempt** (no eligible slip-QR candidate; **zero writes**; F-5 still OPEN) | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
 | `AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` | 23,314 B / 306 lines | **Before running the backend suite locally, or before quoting any status for a module the register calls "unexecuted"** — `_tools/amsdp_test_db_env.ps1` (name-contract guard, in-connection target proof, credential never exposed), the proven target (`amsdp_test` @ `c9a2f4b8d1e7`), the **240 previously-unexecuted PostgreSQL-backed tests now executed locally with 0 failures** with their run times, why the full local suite is latency-bound and CI stays the gate, and the two corrections it makes to the register's open questions (Q-3 provenance is a CRLF artefact, not corruption; W6.6 dataset licence is unestablished upstream but the demo's patient data does not consume the dataset) | — |
-| `AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | 32,399 B / 440 lines | **Before signing O-MP33-6, before quoting any figure for its tests, or before assuming the published tree is green** — every artefact that grades the item in one place (`ad76da4`, CI run 82 on `a569ce2` with `1744 + 36 = 1780` and 0 failed / 0 skipped, the `amsdp_test` windows, run 46872860928), the three-mutation negative control, what was executed on 6 December 2026 and in what conditions (10 passed against an unreachable target; 3 collected), **eight enumerated evidence gaps**, and **§6: CI did run on the 6 December pushes and the tree is red** — 73 pre-existing backend failures plus the frontend test step, with the proof that no `purge_org` module is among them | **evidence package · nothing ACCEPTED** · proposes `O-CI-1` |
+| `AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | 48,430 B / 619 lines | **Before signing O-MP33-6, before quoting any figure for its tests, or before assuming the published tree is green** — every artefact that grades the item in one place (`ad76da4`, CI run 82 on `a569ce2` with `1744 + 36 = 1780` and 0 failed / 0 skipped, the `amsdp_test` windows, run 46872860928), the three-mutation negative control, what was executed on 6 December 2026 and in what conditions (10 passed against an unreachable target; 3 collected), **eight enumerated evidence gaps**, and **§6: CI did run on the 6 December pushes and the tree is red** — 73 pre-existing backend failures plus the frontend test step, with the proof that no `purge_org` module is among them. **§11 Addendum A-1: the three PostgreSQL tests executed against `amsdp_test` on `1c33c4f` — 3 passed, exit 0, with all eight safety conditions proved and the application's rows untouched; G-1 closed** | **evidence package · nothing ACCEPTED** · proposes `O-CI-1` |
 
 ---
 
@@ -7771,4 +7771,67 @@ explicit path and never `git add -A`: **`2512bae5941abba6eeaf8b670de2485eee88b00
 +515 / −0**), pushed and verified against `origin/hackathon-mvp` (`a457723..2512bae`). Its own SHA could not be cited
 inside that commit, so this paragraph arrives by the follow-up commit that carries it (§93 precedent), exactly as
 Revisions 145 and 146 were cited in turn.
+
+### Revision 148 — 2026-12-06 (the three O-MP33-6 PostgreSQL tests executed on today's HEAD against `amsdp_test`: 3 passed, G-1 closed)
+
+**Authority.** Addendum A-1 of the evidence package registered by Revision 147 — specifically that package's §8 act 3,
+*"one authorised destructive session on `amsdp_test` to re-run the three purge tests on today's HEAD"* — executed under
+`.clinerules` §13.5, which permits destructive database-backed tests **only** against a dedicated test database, and
+§12, which requires evidence to be produced rather than recalled. It accepts nothing: `.clinerules` §7 leaves acceptance
+to the Product Owner, and a passing test cannot supply it.
+
+**No document was created, moved, renamed or deleted**, so **no migration-manifest entry is required** (§11). One
+existing document grew by an appended addendum and one row of this index was brought up to date:
+
+| File | Change |
+|---|---|
+| `testing/AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | **§11 Addendum A-1** appended (32,399 B / 440 lines → **48,340 B / 619 lines**); §5.4, §7 and §8 keep their wording and are superseded by the addendum where they conflict (§6.6 precedent) |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§101** records the run, its gate, its results, its side effects and what it does not close |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the evidence-package row in the `docs/testing/` table refreshed to the addendum and the new size |
+
+**What was executed.** `python -m pytest tests/test_purge_org_assignments.py -v --tb=short -p no:cacheprovider` from
+`E:\amsdp\backend` on the Windows workstation, at **`1c33c4f92770fabab72346d952d19c1668b34434`** (the published
+`hackathon-mvp` HEAD), on `2026-12-06T15:09:23Z`, with `AMSDP_TEST_MODE=destructive` and the target pinned to
+`postgresql://amsdp@192.168.68.108:5433/amsdp_test` (`AMSDP_TEST_CONFIRM=amsdp_test`, no password in any key). Result:
+**3 passed, 0 failed, 0 skipped, 0 errored — `3 passed in 3.98s`, exit 0**, lock released. The three tests are
+`test_purge_org_removes_the_doctor_assignment`, `test_the_purge_leaves_another_organizations_assignment_alone` and
+`test_the_purge_keeps_the_reference_rows_the_audit_trail_needs`. No other selection was run.
+
+**How the target was proved, not assumed — eight conditions, each from a read-only artefact.** `Test-NetConnection`
+`192.168.68.108:5433` → `True`. `_tools/amsdp_test_db_env.ps1 -Verify` (never `-Migrate`) → `connected database =
+amsdp_test; alembic revision = d1a4c7e92b38`, exit 0. In the test process, `common.test_safety.resolve()` →
+`database = amsdp_test` with the target/confirm keys agreeing; `refuse_reserved_database("amsdp")` and `("amsdp_demo")`
+both raised `TargetRefused`, `amsdp_test` was allowed. `pg_stat_activity` showed every connection on `amsdp` from
+container addresses and **none** on `amsdp_test`. `common/database.py` binds the engine once at import from
+`AMSDP_DATABASE_URL`, no dotenv loader exists in `backend/`, `conftest.py` sets no variable and the module under test has
+no `monkeypatch`, so no fixture can redirect the connection. The deletes are keyed on `uuid4`-derived ids behind the
+reserved-database list, the protected-tenant list and `verify_session_identity`, which re-reads `current_database()` on
+the deleting connection — three in-connection proofs during the run. And the database itself: a single PostgreSQL server
+(`postgres:16-alpine`, started `2026-12-03 09:01:21Z`, **`plpgsql` only — no `dblink`, no `postgres_fdw`**) carrying
+`amsdp` 25 MB, three other test databases and **`amsdp_test` 16 MB**; **`amsdp_demo` still does not exist**.
+
+**What the run left untouched.** No migration: `amsdp_test` and `amsdp` both stayed at `d1a4c7e92b38`. No restart: the
+PostgreSQL start time and all ten container uptimes were unchanged, every container stayed `healthy`, all eight backend
+health endpoints and the frontend returned `200` before and after. No write to the application database: `amsdp` rows
+were **421 / 268 / 605 / 1,748 / 291 / 0 / 2,994 / 2,388 / 53 / 21,099** (organisations / branches / doctors / staff
+users / assignments / grants / patients / appointments / queue entries / audit rows) before and after, identical —
+**including the append-only audit trail, unchanged at 21,099**. `amsdp_test` returned to its own baseline
+(167 / 245 / 325 / 471 / 50 / 0 / 445 / 112 / 13 / 6,327) because the module's teardown removed what it created. What
+was written is therefore stated precisely: inserts and deletes **inside `amsdp_test` only**. `pg_stat_database` counters
+are cumulative since the server started (`stats_reset` is `NULL`), so they are recorded as context, not as a measurement
+of this run.
+
+**What it settles and what it does not.** It settles **G-1**: the three PostgreSQL tests have now been executed on
+today's HEAD, against a proved target, with a green result and an unchanged application. It settles nothing else. CI on
+the published tree (**G-2**, **G-3**), the uncommitted negative-control harness (**G-4**), O-MP33-7's stale
+migration-head pin (**G-5**) and the 72 unexplained failures (**G-7**) are untouched; **G-6** is eased, not closed —
+VERIFIED no longer rests only on 2 December, but it still does not mean a green tree. **O-MP33-6 remains IMPLEMENTED ·
+TESTED · VERIFIED · NOT ACCEPTED, MP-33 remains OPEN**, and `O-CI-1` remains proposed and unauthorised. No code, test,
+migration, seed, schema, `.env`, credential or deployment change; nothing deployed — **the Ubuntu host stays at
+`e4c4796`**; no container, service, volume or network act; no force-push or history rewrite. The eleven unrelated
+public-website working paths (five modified, six untracked) were preserved and left unstaged.
+
+**Publication.** One commit on `hackathon-mvp` carrying the package addendum, register §101 and this revision, staged by
+explicit path and never `git add -A`; its SHA and diff counts arrive by the follow-up commit that carries them (§93
+precedent, exactly as Revisions 145–147 and §100 did).
 
