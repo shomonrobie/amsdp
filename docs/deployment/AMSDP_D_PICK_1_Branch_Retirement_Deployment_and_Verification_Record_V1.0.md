@@ -299,14 +299,16 @@ exactly one recorded denial each (see §9.4). Refusing quietly is not a pass.
 
 `dpick1_ui.py`, five groups, **14 passed, 0 failed**, screenshots in `/tmp/dpick1_shots/`
 (`01_dashboard.png`, `02_scheduling.png`, `03_retired_notice.png`,
-`04_head_office_empty.png`):
+`04_head_office_empty.png`). The run was **repeated to capture its output** to
+`/tmp/dpick1_ui_rerun.log` rather than rely on a lost console, and returned the same
+`14 passed, 0 failed`.
 
 | Group | Result |
 |---|---|
 | 1. header branch picker | retired branch **not offered** (5 options); the legitimate Uttara branch still offered (`Uttara ×1`) |
-| 2. scheduling branch selector | selector renders; retired branch **not offered** (5 options); legitimate offered; **only one "Uttara Branch"** in the selector |
+| 2. scheduling branch selector | selector renders; retired branch **not offered** (5 options); legitimate offered (`demo-br-001`, `demo-br-hq`, `demo-br-003`, `demo-br-004`, `demo-br-002`); **only one "Uttara Branch"** labelled in the selector |
 | 3. a session whose branch was retired | the explicit-selection notice is shown; it says the branch is *no longer active* and asks for an active operating branch; **no** competing "no branch" notice; **the session was not switched and no token re-issued** |
-| 4. the notice clears | gone once the saved branch is an active one |
+| 4. the notice clears | no notice once the saved branch is gone |
 | 5. D-PICK-3 empty state | Head Office still reads as an empty branch, and is **not** reported as a load failure |
 
 Group 3 is the one that matters. The retired branch is not silently swapped for another:
@@ -358,6 +360,13 @@ unexpected writes" and stop there, all six were enumerated and each was attribut
 Six out of six explained; **zero unexplained writes**. And rows 2–6 are not noise — they
 are §3 ("denials are recorded, never silently swallowed") working on the real stack: the
 refusals this work package introduced left a trail rather than vanishing.
+
+**And the browser check wrote nothing at all.** After the re-run of §9.3 the ledger was
+re-read: `audit_events` **21,099 → 21,099**, with **no row** at or after the re-run. A
+signed-in browser session walked both pickers, the retired-session notice and the empty
+branch, and left the database exactly as it found it — the reads this work package adds are
+reads, not writes in disguise.
+
 
 A note on the absolute total: `audit_events` is append-only and the demo is live, so the
 ledger's running total drifts for reasons unrelated to any work package — `queuing` writes
