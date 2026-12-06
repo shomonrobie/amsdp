@@ -1387,6 +1387,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Backend_Execution_Evidence_27Nov2026_V1.0.md` | 21,344 | **Before quoting any figure from the 27 November 2026 backend execution** — the 23 preserved artefacts with sizes, timestamps and SHA-256 digests, the two run summary lines bound to their databases by retained command history, the independent collection count, the migration chain, a claim-by-claim grading (CONFIRMED / REPORT-ONLY / NOT SUPPORTED), the evidence limitations (including that the engine under test is **PostgreSQL 16.4, not 17**) and the custody rules | — |
 | `AMSDP_Wave7_Live_Readonly_Verification_Record_V1.0.md` | 27,073 B / 377 lines — **§14** records the 2026-11-30 **A-6 attempt** (no eligible slip-QR candidate; **zero writes**; F-5 still OPEN) | **Before claiming anything about what the running deployment serves, or re-measuring it** — `_tools/amsdp_live_readonly_check.py` and its four assertions, 8/8 service health, 60/60 published `GET` routes refusing anonymous callers, the 18-served/5-absent page inventory, the deployed-vs-tree schema drift, findings F-1…F-4 (including the `/track/<token>` route, now corrected in the tree under O-3 — see Revision 89 — and the correction to MP-38's deployed-bundle finding), and the reproduction commands | — |
 | `AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` | 23,314 B / 306 lines | **Before running the backend suite locally, or before quoting any status for a module the register calls "unexecuted"** — `_tools/amsdp_test_db_env.ps1` (name-contract guard, in-connection target proof, credential never exposed), the proven target (`amsdp_test` @ `c9a2f4b8d1e7`), the **240 previously-unexecuted PostgreSQL-backed tests now executed locally with 0 failures** with their run times, why the full local suite is latency-bound and CI stays the gate, and the two corrections it makes to the register's open questions (Q-3 provenance is a CRLF artefact, not corruption; W6.6 dataset licence is unestablished upstream but the demo's patient data does not consume the dataset) | — |
+| `AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | 31,535 B / 432 lines | **Before signing O-MP33-6, before quoting any figure for its tests, or before assuming the published tree is green** — every artefact that grades the item in one place (`ad76da4`, CI run 82 on `a569ce2` with `1744 + 36 = 1780` and 0 failed / 0 skipped, the `amsdp_test` windows, run 46872860928), the three-mutation negative control, what was executed on 6 December 2026 and in what conditions (10 passed against an unreachable target; 3 collected), **eight enumerated evidence gaps**, and **§6: CI did run on the 6 December pushes and the tree is red** — 73 pre-existing backend failures plus the frontend test step, with the proof that no `purge_org` module is among them | **evidence package · nothing ACCEPTED** · proposes `O-CI-1` |
 
 ---
 
@@ -7721,4 +7722,50 @@ and never `git add -A`: **`a982008ffe634eed3ec65848c0619fd91493f752`** (**`a9820
 pushed and verified against `origin/hackathon-mvp` (`2ffbd50..a982008`). Its own SHA cannot be cited inside that
 commit, so this paragraph arrives by the follow-up commit that carries it (§93 precedent), exactly as Revision
 145's did (**`63c1fc5`**, cited in turn by `2ffbd50`).
+
+
+### Revision 147 — 2026-12-06 (O-MP33-6 evidence packaged for acceptance — and the correction that CI did run, and the published tree is red)
+
+**Authority.** The open item **O-MP33-6** — carried since register §52 and §56 as *"the shared purge never removed an
+authority row"*, graded IMPLEMENTED · TESTED · VERIFIED · **NOT ACCEPTED** since 1–2 December 2026 and named in §57.5
+as **the last item between MP-33 and its acceptance decision**. This revision registers an **evidence package**:
+it accepts nothing, changes no code and authorises nothing. `.clinerules` §7 makes acceptance an owner act; gathering
+the evidence so that act can be taken on one document, with the gaps named, is the agent's part.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(§11). The filename was checked against `docs/testing/` before writing; **no collision** (nine `.md` files held
+before, ten after):
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `testing/AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | 31,535 | **Before signing O-MP33-6, before quoting any figure for its tests, or before assuming the published tree is green** — §2 the defect and the fix read off `amsdp_test_support.py:373-375` today; §3 the three test artefacts with the three-mutation negative control (each `2 failed / 8 passed`, file restored SHA-256-identical); §4 publication and the warning that the original report's status table is stale; §5 every recorded execution, above all **CI run 82 on `a569ce2` — 1780 passed, 0 failed, 0 skipped, `1744 + 36`, the 36 naming the 10 contract and 3 PostgreSQL tests**; §6 **CI on the published tree**; §7 eight enumerated gaps; §8 the signature asked for | **432 lines** · evidence package · **nothing ACCEPTED** · proposes `O-CI-1` and an O-MP33-7 pin correction |
+
+**The correction this revision carries, and why it is here rather than in §98/§99 of the register.** Both sections
+end with *"No CI ran."* **CI did run.** Read unauthenticated from the public GitHub REST API on 2026-12-06 (~14:40Z),
+runs on `hackathon-mvp`: **183** `1eeeed9` failure, **184** cancelled, **185** `96aba70` failure, **186** `e4c4796`
+failure (backend step 7 `Run backend tests (destructive class)`; frontend step 6 `Run frontend tests`), **187–189**
+cancelled, **190** `a457723` in progress. Annotations for run 186: **`pytest failures (73)`**, `pytest reasons (40)`,
+exit code 1. Those 73 are **measured pre-existing** — §98 records 1,412 passed / 73 failed on `1eeeed9` against
+1,397 passed / the same 73 on a clean `76f3e95` — so this is a long-standing red tree that the *"No CI ran"* wording
+concealed, not a regression from 6 December. The two register sections are **not edited** (append-only; §11); the
+correction is register **§100** and this revision.
+
+**Why the red does not touch O-MP33-6, and how that was checked rather than assumed.** The failing tests named in the
+annotations belong to seven modules, none of them a purge module; a regex over the complete annotation text returns
+**0** occurrences of `purge_org` and **0** of `test_purge`; and `test_purge_org_contract.py` was **re-executed green on
+this tree today — 10 passed in 0.04 s**, against a target (`127.0.0.1:1`) that cannot answer, so no database could
+have been touched. One of the 73 was reproduced locally and diagnosed: `test_the_chain_has_exactly_one_head` still
+pins the chain head to `c9a2f4b8d1e7` although DR-WORK-04's `d1a4c7e92b38` now sits on top of it — a stale assertion,
+not a broken migration chain, and **deliberately not fixed here** because it is O-MP33-7's test to correct.
+
+**What it settles and what it does not.** It settles where O-MP33-6's evidence is and what it proves, and it puts the
+red suite on the record with its size, its pre-existing measurement and its untracked origin. It settles nothing about
+acceptance: **O-MP33-6 remains NOT ACCEPTED, MP-33 remains OPEN**, and `O-CI-1` (proposed, not authorised) is the
+work package that would explain the 73. No code, test, migration, seed, schema, `.env`, credential or database change;
+no deployment; no container, service, volume or network act; no force-push or history rewrite. **O-DRW03-1, O-DPICK1-5,
+O-DPICK1-2, Q-3, Q-5, PO-10, D-8 and P10 are untouched.**
+
+**Publication.** One commit on `hackathon-mvp` carrying the new package, this revision and register §100, staged by
+explicit path and never `git add -A`. Its own SHA cannot be cited inside that commit, so it arrives by the follow-up
+commit that carries this paragraph (§93 precedent), exactly as Revisions 145 and 146 were cited in turn.
 

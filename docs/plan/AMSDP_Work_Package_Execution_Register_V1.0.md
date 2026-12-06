@@ -7733,3 +7733,39 @@ that carries it (§93 precedent: a commit cannot cite its own SHA).
 
 **Record and publication.** Full evidence in `docs/deployment/AMSDP_O_DPICK1_4_Deployment_and_Live_Verification_Record_V1.0.md` (new; filename checked for collision — none), this §99, and Docs Index **Revision 145**, staged by explicit path (never `git add -A`) as **`63c1fc553b34ae49c929b3df8677e71e14496f77`** (`63c1fc5`, **3 files, +434 / −0**), pushed to `origin/hackathon-mvp`. This sentence was added by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
 
+
+<!-- §100 appended 2026-12-06. §1–§99 preserved unedited. -->
+
+## §100 — 2026-12-06 — O-MP33-6 evidence consolidated for acceptance, and a correction: CI did run, and the published tree is red
+
+**Task.** Package the evidence that grades **O-MP33-6** — the last open item between MP-33 and its acceptance decision — so the owner can sign it from one document, with its gaps named. Authority: the item itself (register §52, §56, §57.5) and `.clinerules` §11 (placement) / §14 (publication). **No code change, no test change, no schema change, no migration, no seed, no database act, no deployment.** This is a documentation package.
+
+**Produced.** `docs/testing/AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` (new, **31,535 B / 432 lines**, filename collision-checked): §2 the defect and the fix read off the source today; §3 the three test artefacts and what each proves, with the three-mutation negative control; §4 publication (`ad76da4`, `6b888c6`, in `4a16577..a569ce2`) and the warning that the original report's §1 table is stale because it predates the CI run; §5 every recorded execution, including CI run 82 (`a569ce2`: **1780 passed / 0 failed / 0 skipped**, `1744 + 36`, the 36 naming the 10 contract and 3 PostgreSQL tests by group), the `amsdp_test` windows (3 passed; 43 passed; 17 passed) and run 46872860928 on `00f2702`; §6 CI on the published tree; §7 eight enumerated gaps; §8 the signature asked for.
+
+**The correction, and why it is here rather than edited into §98/§99.** Both of those sections end with *"No CI ran."* **CI did run on every push in that window.** Read from the public GitHub REST API on 2026-12-06 (~14:40Z), runs on `hackathon-mvp`: **183** `1eeeed9` **failure**, **184** `2f4150a` cancelled, **185** `96aba70` **failure**, **186** `e4c4796` **failure**, **187**–**189** cancelled, **190** `a457723` **in_progress** when read. The plausible cause of the belief — Windows pushes, host has no GitHub key — is true but irrelevant: push *triggering* does not depend on the host. §98 and §99 keep their wording; this section is the correction (append-only, `.clinerules` §11).
+
+**What the red actually is, measured.** Run 186: backend job failed at step 7 `Run backend tests (destructive class)` (step 8, seed class, passed; `Apply migrations` passed); frontend job failed at step 6 `Run frontend tests`. Annotations: **`pytest failures (73)`**, **`pytest reasons (40)`**, exit code 1. Failing modules named: `test_announcement_delivery_reference_contract`, `test_e2e`, `test_facility_doctor`, `test_overbooking_api`, `test_sequence3`, `test_sequence4`, `test_tracking_tokens`. **The 73 are pre-existing, not new:** §98 measured **1,412 passed / 73 failed** on `1eeeed9` against **1,397 passed / the same 73 failed** on a clean worktree of `76f3e95`. The last zero-failure backend job on record is run 82, so they appeared somewhere in `a569ce2..76f3e95` — and **no item tracks them**.
+
+**One of the 73 reproduced here, with its cause.** `test_the_chain_has_exactly_one_head` → `assert {'d1a4c7e92b38'} == {'c9a2f4b8d1e7'}`, **1 failed / 16 passed**. The chain is linear and correct (`d1a4c7e92b38` ← `c9a2f4b8d1e7` ← `b8e4c1a7d930`); the test pins the head to `c9a2f4b8d1e7`, which DR-WORK-04's `d1a4c7e92b38` (`67b6aeb`) superseded. A stale pin, not a broken migration. **Not fixed here**: it is O-MP33-7's test, and correcting it inside this package would silently alter an accepted package's evidence.
+
+**Executed today, in this tree, and only this.** (a) `pytest tests/test_purge_org_contract.py -q` with the ambient DSN: **refused before the first test** — `refusing a test session against 'amsdp': it is a reserved database`, `no tests ran in 0.03s`, **exit 4** — D-PICK-2's protection observed live rather than described. (b) the same selection with `AMSDP_TEST_MODE=destructive` and the target deliberately set to the unreachable `127.0.0.1:1/amsdp_probe_none`: **10 passed in 0.04s**, exit 0 — a run that cannot have touched a database because the target cannot exist. (c) `--collect-only` on `test_purge_org_assignments.py`: **3 tests collected**, exit 0 — collection, not passage. (d) `git merge-base --is-ancestor` for `ad76da4`, `6b888c6` and `a569ce2` against `HEAD`: **True** in all three cases. No suite run against a real database: §13.5 forbids it without an authorised destructive session, and none was sought.
+
+**Does the red set reach O-MP33-6? No, and the check is stated.** The annotations name **seven** modules; a regex over the complete annotation text returns **0** occurrences of `purge_org` and **0** of `test_purge`. None of `test_purge_org_contract`, `test_purge_org_assignments`, `test_purge_org_safety` is among the failures, and the ten contract guards pass on this tree today. **Limitation:** the annotations are GitHub's summary; the authoritative per-test list is the job log, and the log needs repository auth (`API 403`, the same wall §62.4 hit). Evidence, not the log.
+
+**Proposed, not authorised: `O-CI-1`.** *The published tree's backend suite has carried 73 failures since somewhere in `a569ce2..76f3e95`, and the frontend test step fails at `e4c4796`; no register item tracks either, and §98/§99 assert the opposite by saying no CI ran.* It needs its own work package with log access as its first task. The 72 that are not the stale migration pin carry only symptoms — `{"detail":"patient not found"}` from booking, check-in and token issuance; `assert 422 == 201` and `assert 422 == 404` in the overbooking module; `KeyError` chains where a refused booking left no id. **Whether any of them is a product regression is unknown, and is not guessed at here.**
+
+**Open items after this section.**
+
+| Id | State |
+|---|---|
+| **O-MP33-6** | IMPLEMENTED · TESTED · VERIFIED · **NOT ACCEPTED** — evidence packaged, **signature requested** ([package §8](docs/testing/AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md)) |
+| **O-CI-1** *(new, proposed)* | 73 backend failures + a failing frontend test step on the published tree; untracked until now |
+| **O-MP33-7 pin** *(new, proposed)* | one-line correction to the migration-head assertion, as that package's act |
+| MP-33 | **OPEN** — for the owner's acceptance decision once O-MP33-6 is signed |
+| Unchanged | O-DRW03-1 (awaiting the owner's answer to its §8), O-DPICK1-5, O-DPICK1-2, Q-3, Q-5, PO-10, D-8, P10 |
+
+**What this section does not do.** No code, test, migration, seed, schema or configuration change; no database act on any host; no deployment; no container, service, volume or network change; no `.env`, credential or SSH change; no force-push or history rewrite; **no edit to §98 or §99**; no dismissal of the red suite as unimportant. The unrelated uncommitted frontend work standing in the tree at the time (a public-website feature, ten paths) was **not read for evidence, not modified and not staged** (§9, §14.2).
+
+**Record and publication.** This §100, Docs Index **Revision 147**, and the new package — staged by explicit path (never `git add -A`). The commit SHA cannot be cited inside the commit that creates it, so it arrives by the follow-up commit that carries this sentence (§93 precedent). `docs/` `.md` count **269 → 270**; `docs/testing/` **9 → 10**; no file moved, renamed or deleted, so **no migration-manifest entry is due**.
+
+
