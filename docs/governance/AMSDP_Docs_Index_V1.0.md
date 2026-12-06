@@ -7624,5 +7624,5 @@ of the new module's assertions were wrong on first run and were fixed in the tes
 append-only ledger. A CRLF-poisoned `.sh` was rewritten with LF endings and re-run; its malformed output is not
 quoted as evidence.
 
-**Publication.** One commit on `hackathon-mvp` carrying the new record, register §98 and this revision, staged by explicit path and never `git add -A`; the commit SHA is recorded by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
+**Publication.** One commit on `hackathon-mvp` carrying the new record, register §98 and this revision, staged by explicit path and never `git add -A`: **`0d6c3c824a472d1c4ddb5b1474eb82bf7361e12d`** (`0d6c3c8`, **3 files, +592 / −0**). This paragraph was added by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
 
