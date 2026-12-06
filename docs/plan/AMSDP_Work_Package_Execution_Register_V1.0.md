@@ -7485,3 +7485,133 @@ implementation report, Docs Index Revision 140 and the assessment's Amendment A-
 documentation commit, which by the same rule carries no citation of its own SHA (§93 precedent).
 
 
+## §95 — 2026-12-06 — O-DPICK1-1b fixed: `organization.updated` now records the organization state before the change
+
+**Authority.** The work package register §94 raised as **O-DPICK1-1b** and the Product Owner's follow-up task
+named: *"`PATCH /api/v1/branches/{id}` must record the branch state before the change"* was the O-DPICK1-1 half;
+the same correction is now required for the organization half, in its own package. Code, tests, documentation and
+publication authorised under `.clinerules` §14; **no** database write, no migration, **no deployment**, no live
+organization or branch record modified, nothing ACCEPTED. Base revision
+`aed238ef2117974378c45636c895754f9ec3afa2`; working tree clean and aligned with `origin/hackathon-mvp` before
+the first edit.
+
+**The finding, re-established from the served code rather than from the earlier report.** `update_org`
+(`backend/organization/main.py`, `PATCH /api/v1/orgs/{org_id}`) ran its `setattr` loop first and built the audit
+event afterwards, so both halves of every `organization.updated` record were read from the already-mutated
+object:
+
+```python
+        for field in ("name", "address", "timezone", "locale", "status"):
+            ...
+                setattr(org, field, val)
+        record_audit(..., before={"name": org.name, "status": org.status},
+                          after={"name": org.name, "status": org.status})
+```
+
+Two defects in one record: the **timing** (the `before` half was not a record of anything the organization ever
+was) and the **width** (the payload named 2 of the endpoint's 5 mutable fields, so an address-, timezone- or
+locale-only edit was recorded as if nothing had changed). `grep 'organization\.updated'` matches exactly **one**
+emitter — `organization/main.py:311` after the fix. The other matches are documentation and an unrelated
+frontend field `organization.updatedBy`. Captured before the fix, from the new regression module run against the
+unmodified handler (exit 1, 18.81 s):
+
+```
+organization/tests/test_org_update_audit.py:170: AssertionError: the event's before payload is not
+the state the row held before the PATCH — the snapshot was taken after the mutation
+4 failed, 6 passed, 14 warnings in 18.81s
+```
+
+**Implementation.** One handler, one helper, one field list:
+
+* `_ORG_AUDITED_FIELDS = ("name", "address", "timezone", "locale", "status")` — the endpoint's mutable set, used
+  by both the update loop and the snapshot so they cannot drift;
+* `_org_snapshot(org)` — reads those five fields from the ORM row;
+* `before = _org_snapshot(org)` **before** the loop, `session.flush()` after it, then
+  `record_audit(..., before=before, after=_org_snapshot(org))` — the order `scheduling` uses for
+  `schedule.updated` and `update_branch` uses for `branch.updated`.
+
+The payload gains `address`, `timezone` and `locale`; `name` and `status` are retained, so no reader breaks, and
+nothing in this repository parses `organization.updated` into a fixed contract. No event was added, renamed or
+removed; `require_permission("org.manage")`, `require_org_access`, the non-disclosing 404, `OrgUpdate`
+validation, the response body and the transaction boundary are unchanged. No schema change was needed — the
+payload lives in the existing `audit_events.before` / `.after` JSON columns.
+
+**Paths examined, and what was deliberately not changed.** All 18 `record_audit(` call sites in
+`organization/*.py` were listed. `create_org` (`organization.created`) and `create_branch` (`branch.created`)
+write `after` only and are correct by construction. `announcement_config.*`, `doctor_name_announcement_config.*`,
+the facility, notification, queue-calling, walk-in, doctor-directory, appointment-config and voice-pack events
+are different contracts and none writes `organization.updated`. **`update_branch` was not modified**: O-DPICK1-1
+already repaired it, and no genuine shared defect was found — the two handlers keep separate field lists on
+purpose.
+
+**Regression tests — `backend/organization/tests/test_org_update_audit.py`, 10 tests, new module (325 lines).**
+The oracle is independent of the implementation: the five mutable fields are read from PostgreSQL in a fresh
+session **before** and **after** the request and compared with the event payloads field for field, which is what
+proves *when* the snapshot was taken (asserting merely that the halves differ would pass against the defect).
+Rows 1, 2, 3 and 5 were **red** against the unmodified handler.
+
+| # | Test | What it pins down |
+|---|---|---|
+| 1 | `test_before_snapshot_is_taken_before_the_mutation` | single-field update; `before` == the row read before the PATCH, `after` == the row read after it |
+| 2 | `test_every_changed_field_appears_in_both_snapshots` | all five fields changed at once; each accurate on its side |
+| 3 | `test_unchanged_fields_are_identical_in_both_snapshots` | a rename leaves address, timezone, locale, status identical in both halves |
+| 4 | `test_the_event_names_the_entity_tenant_and_actor` | service, target type, tenant, actor, role; no invented `branch_id` |
+| 5 | `test_no_op_update_is_still_audited_and_reads_as_no_change` | a no-op is still audited once, reading `before == after` |
+| 6 | `test_invalid_body_writes_no_organization_updated_event` | 422 writes no successful-update event |
+| 7 | `test_missing_organization_is_a_404_and_writes_no_event` | 404, no event |
+| 8 | `test_foreign_tenant_organization_is_a_404_and_is_left_untouched` | cross-tenant 404 (never 403), foreign row untouched |
+| 9 | `test_caller_without_org_manage_gets_403_and_no_event` | 403, row untouched, no event |
+| 10 | `test_a_failed_audit_write_leaves_no_partial_update` | a failing `record_audit` leaves the organization unchanged |
+
+**Tests and checks actually run (this tree).** Target: `amsdp_test` on the Ubuntu host, identity proved
+in-connection by the harness (`current_database()` → `amsdp_test`, revision `d1a4c7e92b38`, already at head — no
+`alembic upgrade` was run).
+
+| Command | Result |
+|---|---|
+| `pytest organization/tests/test_org_update_audit.py -q` **before** the fix | **4 failed, 6 passed** (exit 1, 18.81 s) |
+| `pytest organization/tests/test_org_update_audit.py -q` **after** the fix | **10 passed** (exit 0, 21.68 s) |
+| `pytest organization/tests audit/tests/test_audit.py tests/test_denial_audit.py tests/test_denial_audit_contract.py tests/test_doctor_scope_isolation.py tests/test_schedule_audit_coverage.py scheduling/tests/test_schedule_audit.py -q --tb=short` | **299 passed** (exit 0, 360.98 s) |
+| `pytest tests/test_security.py tests/test_role_coverage.py tests/test_platform_admin.py tests/test_dashboard_org_scope.py tests/test_doctor_directory_scope.py -q --tb=short` | **135 passed** (exit 0, 45.39 s) |
+| `pytest --collect-only -q` | **2,247 collected** (exit 0) — was 2,237, i.e. +10 = this module |
+
+**Unexecuted, stated.** The `schema`- and `seed`-marked families (16 tests) were excluded from the broad run: the
+safety guard refuses them under `AMSDP_TEST_MODE=destructive` by design, and running them needs a different mode
+and, for the seed family, a decision outside this package. The **broad backend suite itself was launched and not
+completed**: `pytest -q -m "not schema and not seed"` over all 2,231 remaining tests started at 05:58:37 on
+2026-12-06, reached **150 tests with 0 failures and 0 errors**, and was stopped at 06:08:20 because at ≈0.25
+tests/s it needed roughly three hours. No full-suite result is claimed; the run lock it held records a dead PID
+and is reclaimable by the guard's abandonment path. The frontend suite and build were not run (no frontend file
+touched); CI was not triggered from this workstation; no browser or live-API verification was performed, because
+the Ubuntu host runs an older revision and deploying it is outside this package.
+
+
+**Database acts.** None beyond `amsdp_test`. No write to `amsdp` or `amsdp_demo`, no DDL, no migration, no seed,
+no reset, no destructive cleanup, no database repair, no credential or `.env` change. **The stray Uttara branch
+`907face5-2ae0-4e26-9830-81773292ecfb` is still `active`** and was not modified; D-PICK-1 remains a proposal.
+
+**Deployment.** None. No image rebuilt, no service restarted, no Git reconciliation performed on the host.
+
+**Documents.** New:
+`docs/implementation/AMSDP_Organization_Update_Audit_Snapshot_Implementation_Report_V1.0.md`. Updated: this
+section, `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 141) and
+`docs/audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` (§12 Amendment A-2 marks O-DPICK1-1b
+fixed; O-DPICK1-1's own record above stands unchanged and the retirement is still open). No file moved, renamed
+or deleted — no migration-manifest entry.
+
+**Status. O-DPICK1-1b IMPLEMENTED + TESTED**, and **VERIFIED** only in the sense that the assertions read
+PostgreSQL directly (a second, independent artefact) — **not** verified against a deployed service, a browser or
+CI. **Nothing DEPLOYED. Nothing ACCEPTED.** O-DPICK1-1 stays a separate record; this package neither re-opens nor
+restates it.
+
+**Publication.** Code and test layer: one commit,
+**`86713717f73e85023776677c4a6cb7d9583addc7`** (`8671371`), **2 files, +360 / −3**
+(`backend/organization/main.py` +35/−3; `backend/organization/tests/test_org_update_audit.py` new, 325 lines),
+staged by explicit path and reviewed with `git diff --cached --stat` before the commit. Documentation layer: one
+commit — this section, the new implementation report, Docs Index Revision 141 and the assessment's Amendment A-2.
+Both are pushed to `origin/hackathon-mvp` and the remote verified with `git ls-remote`; the documentation
+commit's SHA is recorded by a further one-line addition, which by the same rule carries no citation of its own
+SHA (§93 precedent).
+
+
+

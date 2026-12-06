@@ -383,3 +383,39 @@ package beyond the dedicated test database; and nothing in this assessment is **
 Product Owner approval of the exact `PATCH` in §6 Option B — with the audit row it will produce now truthful
 (§12).*
 
+
+## 12. Amendment A-2 (2026-12-06) — O-DPICK1-1b is fixed; nothing in this assessment changes
+
+Appended after A-1, and like it **appended rather than substituted**: §1–§11 and Amendment A-1 stand exactly as
+written. This amendment records the closure of the open item A-1 raised, and nothing else.
+
+**What changed.** **O-DPICK1-1b** — `update_org` (`PATCH /api/v1/orgs/{org_id}`) built its `organization.updated`
+`before` snapshot *after* mutating the row, so both halves of every such event carried the post-change values, and
+the payload named only `name` and `status` out of the endpoint's five mutable fields — is **fixed and tested**, in
+a work package of its own (register §95; Docs Index Revision 141):
+
+* `backend/organization/main.py` — `before = _org_snapshot(org)` is taken from the persisted row before the
+  `setattr` loop, `session.flush()`, then `after=_org_snapshot(org)`; both read the same
+  `_ORG_AUDITED_FIELDS = ("name", "address", "timezone", "locale", "status")` the update loop uses.
+* `backend/organization/tests/test_org_update_audit.py` — new, 10 tests, 4 of which failed against the unmodified
+  handler and pass now. The oracle reads the five fields from PostgreSQL before and after the request, so it
+  proves *when* the snapshot was taken rather than merely that two dictionaries differ.
+* Evidence and full detail: `docs/implementation/AMSDP_Organization_Update_Audit_Snapshot_Implementation_Report_V1.0.md`.
+
+**The open-items table in A-1, corrected again rather than rewritten:**
+
+| ID | Status now |
+|---|---|
+| **O-DPICK1-1** | **FIXED** — `eb6a6de`, register §94, Revision 140. **Unchanged by this package** and not re-opened |
+| **O-DPICK1-1b** | **FIXED** — register §95, Revision 141, its own 10-test module. Closed here; it was never part of O-DPICK1-1 |
+| O-DPICK1-2, O-DPICK1-3, O-DPICK1-4 | unchanged — still open, as recorded in §9 |
+
+**Why this assessment is unaffected.** It is an assessment of retiring one stray branch
+(`907face5-2ae0-4e26-9830-81773292ecfb`), and every audit row that retirement will produce is a `branch.updated`
+event — the contract O-DPICK1-1 repaired, not the one this package repaired. The §7 ordering (*fix first, then
+retire*) is satisfied as it was after A-1, and the retirement's audit row is now truthful on both counts.
+
+**Still true, unchanged:** the retirement needs the Product Owner's explicit approval of the exact `PATCH`; that
+branch is still `active` and was not modified; nothing is deployed (the Ubuntu host still runs `8384ef6`); no
+database write was performed beyond the dedicated test database; and nothing in this assessment is **ACCEPTED**.
+

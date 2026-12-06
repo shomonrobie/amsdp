@@ -7446,3 +7446,50 @@ documentation layer **`a1289662774d5f33ca0ab3bf7c720587e68a688a`** (4 files, **+
 `origin/hackathon-mvp` and the remote verified with `git ls-remote origin hackathon-mvp`. The tree was clean
 afterwards and no run-lock file was left behind.
 
+### Revision 141 — 2026-12-06 (O-DPICK1-1b fixed: `organization.updated` records the state before the change)
+
+**Authority.** The open item Revision 140 registered (**O-DPICK1-1b**: `update_org` builds `before` after its own
+`setattr` loop) and the Product Owner's task to correct it as its own work package. Code, tests, documentation
+and publication authorised (`.clinerules` §14); **no** database write, no migration, **no deployment**, no live
+organization or branch record modified, nothing ACCEPTED. Base revision
+`aed238ef2117974378c45636c895754f9ec3afa2` — the tree was clean and aligned with `origin/hackathon-mvp` before
+the first edit.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(`.clinerules` §11). The filename was checked against `docs/implementation/` before writing; no collision:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `implementation/AMSDP_Organization_Update_Audit_Snapshot_Implementation_Report_V1.0.md` | 27,505 | **Before changing `update_org` in `backend/organization/main.py`, or before writing or changing any `organization.updated` audit assertion.** It records the defect as found in the served code (the `before` dictionary built *after* the `setattr` loop, and a payload naming 2 of the endpoint's 5 mutable fields), the correction (one `_ORG_AUDITED_FIELDS` list, one `_org_snapshot` helper called before *and* after the change, `session.flush()` before the after-snapshot), the payload widening from `{name, status}` to `{name, address, timezone, locale, status}` with both old keys retained, every emitter in the service, and the 10-test regression module | **2 files + 1 new module** · `main.py` **+35 / −3** · test module **325 lines** · focused module **4 failed / 6 passed before, 10 passed after** · regression set **299 passed** · authorisation set **135 passed** · **2,247 collected** (+10) · target `amsdp_test` proved in-connection · **no live database write, not deployed, nothing ACCEPTED** |
+
+**Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§95, written beside
+§94 so O-DPICK1-1 and O-DPICK1-1b stay separate records) and
+`audit/AMSDP_Uttara_Branch_Retirement_Impact_Assessment_V1.0.md` (§12 **Amendment A-2**, appended: O-DPICK1-1b
+fixed, O-DPICK1-1's own record and the retirement both unchanged), plus this revision. The assessment is now
+**26,899 B / 421 lines** — Revision 140 records the 24,200 B it had at the O-DPICK1-1 commit; the growth is
+Amendment A-2, appended rather than substituted. The code layer —
+`backend/organization/main.py` and the new `backend/organization/tests/test_org_update_audit.py` — is committed
+separately, with its measured diff, so the documentation layer carries no code claim it cannot show.
+
+**What it settles.** An `organization.updated` event can now be read as a before/after pair. The `before` half is
+taken from the persisted row **before** anything is applied to it, the `after` half from the state the database
+has accepted, and both come from one helper over the same field list the update loop uses. An address-only,
+timezone-only or locale-only edit can no longer be recorded as "nothing changed", which is the form the width
+defect took.
+
+**What it does not do.** It changes nothing about authorization, tenant scoping, validation, the response body or
+the transaction boundary; it does not re-open `update_branch` (O-DPICK1-1 is closed and stays its own record); it
+does not retire, rename or deactivate any branch — the stray Uttara branch `907face5-…` is still `active` and
+D-PICK-1 remains a proposal awaiting the Product Owner's approval of the exact `PATCH`; it does not touch `amsdp`
+or `amsdp_demo`; and it deploys nothing, so the Ubuntu host runs the revision it ran before. The `schema`- and
+`seed`-marked test families were excluded from the broad run (the safety guard refuses them under destructive
+mode) and CI was not triggered from this workstation, so neither is claimed. The broad backend run itself was
+launched and **not** completed (150 of 2,231 tests, no failures, then stopped — it needed roughly three hours), so
+no full-suite result is claimed either. **Nothing is ACCEPTED.**
+
+**Publication.** Code and test layer **`86713717f73e85023776677c4a6cb7d9583addc7`** (`8671371`, **2 files,
++360 / −3**); documentation layer one commit carrying this revision, register §95, the new report and the
+assessment's Amendment A-2. Both pushed to `origin/hackathon-mvp` and the remote verified with
+`git ls-remote origin hackathon-mvp`; the documentation commit's own SHA is recorded by a further one-line
+addition, which by the same rule carries no citation of its own SHA (§93 precedent).
+
