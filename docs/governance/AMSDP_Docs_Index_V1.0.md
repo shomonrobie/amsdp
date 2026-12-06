@@ -7626,3 +7626,54 @@ quoted as evidence.
 
 **Publication.** One commit on `hackathon-mvp` carrying the new record, register §98 and this revision, staged by explicit path and never `git add -A`: **`0d6c3c824a472d1c4ddb5b1474eb82bf7361e12d`** (`0d6c3c8`, **3 files, +592 / −0**). This paragraph was added by the follow-up commit that carries it (§93 precedent: a commit cannot cite its own SHA).
 
+
+### Revision 145 — 2026-12-06 (O-DPICK1-4 deployed and live-verified: every branch picker renders `Name · CODE`)
+
+**Authority.** Work package **O-DPICK1-4**, the item Revision 144 left open (*"its danger removed rather than its
+cause"*). Publication under `.clinerules` **§14**; deployment under the **§15** standing authority, runbook
+**Amendment A-2 §14** as procedure. **No §15.3 approval was needed or sought:** the change is frontend display
+only — no database content, no migration, no seed, no `.env` or credential, no destructive Docker or Git act, and
+no live business record touched.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(§11). The filename was checked against `docs/deployment/` before writing; **no collision**:
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `deployment/AMSDP_O_DPICK1_4_Deployment_and_Live_Verification_Record_V1.0.md` | 23,212 | **Before changing how a branch is labelled anywhere, before removing the code from a branch picker, before deciding whether an `inactive` branch may be assigned as a staff scope, and before any further `frontend`-only deployment to the Ubuntu host** — it records one label computed in one place (`branchLabel`), the twelve surfaces that now use it, the display-only boundary (option `value` stays the id; the server still decides the set), the 17 container-executed assertions proving the image carries the change, the hash-identical tree/container comparison, the SWC-escaped bundle scan (`\u00b7`, `\xB7`, `\xB7`), the 39-check browser run on the live stack including the two `Uttara Branch` rows now distinguishable, the zero-write deploy window, and the two safeguards that were thinner than §15.4 asks | **362 lines** · deployed `e4c4796` · image `073d6f72…` tagged `odpick14` · `alembic_version` `d1a4c7e92b38` unchanged · `audit_events` 21,099 → 21,099 (**0** writes in the window) · **nothing ACCEPTED** |
+
+**Files updated by this revision.** `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (**§99**) and this
+index, plus the new record above.
+
+**What was actually executed, one line each.** Source verified (`e4c4796`, clean tree, published); host
+fast-forwarded `1eeeed9` → `e4c4796` via an explicit **anonymous** HTTPS fetch (the host still has no GitHub key —
+no credential used or exposed); three owner-only untracked paths preserved and re-checked; **`frontend` alone**
+rebuilt and recreated, so `db` and the other nine services kept their uptimes; `10/10` healthy with restart count
+`0`; six pages served `200`; `alembic_version` unchanged; eight business counts unchanged and **0** rows written
+in the deploy window; the new test module run **inside the container** (17/17); the label found in 18 page chunks,
+four shared chunks and ten server-rendered pages; `39` browser checks passed against the live stack.
+
+**What it settles.** The ambiguity that made a branch picker dangerous is now *visible* rather than latent: the two
+branches both named `Uttara Branch` read `Uttara Branch · BR_UPH-003` and `Uttara Branch · BR-UPH-003` on live
+data, one character apart. And D-PICK-1's guarantee survived it — the retired branch is still **absent** from the
+operational pickers (5 offered), so the picker never offers a branch the server will refuse.
+
+**What it does not do.** It reactivates nothing, retires nothing further, deletes nothing, migrates nothing, seeds
+nothing, resets and restores nothing, changes no `.env`, credential, SSH, firewall or network setting, and writes
+no business record. **O-DPICK1-5** (whether an `inactive` branch may be assigned as a staff scope — the catalogue-
+driven *New staff* control still offers the retired branch) is **proposed, not authorised**. `O-DPICK1-2`, P10,
+D-8, O-MP33-6, O-DRW03-1, Q-3 and Q-5 are untouched. **Nothing is ACCEPTED.**
+
+**Recorded deviations.** No *fresh* pre-deployment backup was taken — the verified archive is the §97 one, and
+§15.4 C says "create the backup … before the deployment"; it was low-risk because the diff is `frontend/`-only and
+the window is proven zero-write, and the next deployment must not repeat it. No `pre-e4c4796` image tag was made,
+so rollback routes through a rebuild from `1eeeed9`. Three probe expectations of mine were wrong and were corrected
+**against the app**: the staff branch controls live in the *New staff* dialog rather than in `main`, `/login` is not
+a route (sign-in is `/`), and SWC escapes the middle dot so the bundle scan had to search the escaped forms. The
+staff doctor-assignment editor was not opened live (tests cover it, not a browser observation), the browser ran on
+the host because Windows has no Playwright, and no CI ran.
+
+**Publication.** One commit on `hackathon-mvp` carrying the new record, register §99 and this revision, staged by
+explicit path and never `git add -A`; the SHA is recorded by the follow-up commit that carries this paragraph
+(§93 precedent: a commit cannot cite its own SHA).
+
