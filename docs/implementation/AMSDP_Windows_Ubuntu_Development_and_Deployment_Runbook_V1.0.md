@@ -788,3 +788,155 @@ and **no database operation of any kind** was performed to write this section.
 
 *End of Amendment A-1.*
 
+---
+
+## 14. Amendment A-2 (2026-12-06) — standing routine development deployment authority: the procedure
+
+**Status:** this amendment **supersedes nothing**. It adds the operating procedure for an authority that did not exist when §1–§13 were written: the Product Owner's standing authorisation for Cline to deploy tested and published AMSDP changes from the Windows workstation to this Ubuntu development/demo host without per-deployment approval.
+
+**Authority:** Product Owner decision of **2026-12-06**. The *rules* live in `.clinerules` **§15**, which is normative for what is permitted and what still needs separate approval; **this amendment is the procedure** — how to execute an authorised deployment on this host. Where they appear to differ, `.clinerules` §15 governs and this amendment is the document to correct. Nothing in §1–§13 is deleted or rewritten by it; §4.1's lifecycle scripts, §4.3's migration rule, §4.4's backup drill and §7's publication discipline all remain in force and are referenced, not duplicated, below.
+
+**Nothing here was executed to write it.** No service was rebuilt or restarted, no Ubuntu Git state was reconciled, no backup was taken, no database was read or written, and no credential or `.env` was touched. Every command below is procedure, not evidence (§1 discipline).
+
+### 14.1 The two ends
+
+| End | Role | What it is |
+|---|---|---|
+| Windows PC (`E:\amsdp`) | **source and publication workstation** | where code is written, tested and published to `origin/hackathon-mvp` under `.clinerules` §14 |
+| Ubuntu host (`192.168.68.108`, `~/amsdp`) | **development/demo deployment host** | repository of record, Docker Compose project `amsdp`, the PostgreSQL instance the application uses |
+
+The Windows machine holds no database and no service (§5.6). Code travels Windows → Git → host, never Windows → host directly (§7). The host is reached over the SSH access established in Amendment A-1 (§13.2 of that amendment), and operations run from the repository root there.
+
+### 14.2 Preconditions on the Windows side (safeguard A)
+
+```powershell
+cd E:\amsdp
+git rev-parse --abbrev-ref HEAD      # must print hackathon-mvp
+git status --porcelain               # must be empty: nothing uncommitted, nothing untested
+git fetch origin
+git rev-parse HEAD                   # the SHA to be deployed
+git ls-remote origin hackathon-mvp   # must match the line above
+```
+
+A deployment starts only when the tree is clean, the branch is `hackathon-mvp`, local HEAD equals the remote SHA, and the work package's tests and checks have already been run and recorded (`.clinerules` §7, §14.1, §15.4 A). **Never deploy an uncommitted or untested tree**, and never deploy from a branch other than the published one.
+
+
+### 14.3 Reconcile the host — fast-forward only (safeguard B)
+
+```bash
+ssh <account>@192.168.68.108
+cd ~/amsdp
+
+git rev-parse --abbrev-ref HEAD       # must be hackathon-mvp
+git rev-parse HEAD                    # what the host currently runs
+git status --porcelain                # read it, do not tidy it
+git stash list                        # anything stashed must be explained before proceeding
+git fetch --prune origin
+git log --oneline -5 origin/hackathon-mvp
+```
+
+Read the working-tree state before touching it. **Untracked and modified files on the host belong to the owner until proven otherwise**: preserve them byte-for-byte, and reconcile only if the tracked files are clean and the move is a genuine fast-forward.
+
+```bash
+git merge --ff-only origin/hackathon-mvp      # the only reconciliation this amendment permits
+git rev-parse HEAD                            # must equal the SHA verified in 14.2
+```
+
+**Stop and report instead of proceeding** when any of these is true:
+
+- `HEAD` is not on `hackathon-mvp`, or the host has local commits the published branch does not contain;
+- tracked files are modified or deleted in ways this deployment did not cause;
+- `git merge --ff-only` refuses — that refusal *is* the divergence finding, and the answer is never `reset --hard`, `clean`, `rebase`, `push --force` or a history rewrite;
+- an untracked file would be overwritten by the incoming commit.
+
+Host-only paths known at the time of writing — `docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/` — are preserved unless the owner explicitly authorises otherwise. Their state is **re-inspected on every deployment rather than assumed**: an earlier deployment may have committed or removed them, and this list is a memory aid, not a contract. `git status --porcelain` on the host is the authority.
+
+### 14.4 Back up before changing anything (safeguard C)
+
+```bash
+cd ~/amsdp
+docker compose -p amsdp exec db psql -U amsdp -d amsdp \
+  -c "select current_database(), inet_server_port();"     # identity: amsdp, 5432 — in-connection, not assumed
+_tools/pg_backup.sh                                       # writes backups/amsdp_amsdp_<timestamp>.sql.gz
+ls -l backups/                                            # size, timestamp
+sha256sum backups/amsdp_amsdp_<timestamp>.sql.gz          # record this
+```
+
+Then verify the archive is readable before trusting it (`gzip -t`, or the restore drill in §4.4 against a scratch database — never against `amsdp`), and copy it **outside the repository directory**, for example `~/amsdp-backups/`, because `backups/` is gitignored but still inside the working tree. The copy outside the tree is the one that survives a mistake in the tree. Keep the mode restrictive; print no secret and no connection string (§9.3, `.clinerules` §3).
+
+**If the dump or its verification fails, the deployment does not proceed.** A backup that has never been read back is not a backup.
+
+
+### 14.5 Deploy — the affected services only (safeguard D)
+
+Decide from the published diff which images actually change, and name them. The services are the ten of §3.1 (`identity`, `organization`, `patient`, `doctor`, `scheduling`, `appointment`, `queuing`, `audit`, `frontend`, `db`); a backend change to one module changes one backend image, a change to `frontend/` changes one frontend image, and **`db` is never rebuilt or restarted for an application deployment**.
+
+```bash
+# record what is running now, so the rollback has a target
+docker compose -p amsdp ps
+docker inspect --format '{{.Name}} {{.State.Status}} {{.RestartCount}}' \
+  $(docker compose -p amsdp ps -q)
+
+# tag the images you are about to replace, so a revert has images as well as commits
+docker tag amsdp-organization amsdp-organization:pre-<short-sha>   # one line per affected service
+```
+
+Then rebuild and recreate **only those services**:
+
+```bash
+_tools/amsdp_rebuild.sh                       # the documented path: rebuilds and recreates affected services, then verifies
+# or, when the affected set is explicit and small:
+docker compose -p amsdp build organization frontend
+docker compose -p amsdp up -d --no-deps organization frontend
+```
+
+`--no-deps` keeps the restart confined to the named services; omit it only when a dependency genuinely changed. **Never** `docker compose -p amsdp down -v` (§4.1): `-v` deletes `amsdp_pg_data`.
+
+During a deployment, and without separate approval: **no** `alembic upgrade`, **no** seed, **no** data cleanup, **no** `.env` edit, **no** volume or network operation. §4.3's migration procedure stays conditional and separately approved — if the published change needs a revision this database does not have, stop here and report.
+
+### 14.6 Verify, then record the evidence (safeguard E)
+
+```bash
+cd ~/amsdp
+git rev-parse HEAD                                   # the deployed commit: must equal the published SHA
+docker compose -p amsdp ps                           # every service running/healthy, db untouched
+docker inspect --format '{{.Name}} {{.RestartCount}}' $(docker compose -p amsdp ps -q)
+docker compose -p amsdp logs --tail=100 organization # no tracebacks, no unexpected denials
+docker compose -p amsdp exec db psql -U amsdp -d amsdp \
+  -c "select version_num from alembic_version;"      # unchanged unless a migration was separately approved
+
+for p in 8110 8111 8112 8113 8114 8115 8116 8117; do
+  curl -fsS "http://127.0.0.1:$p/health/ready" >/dev/null && echo "$p ready" || echo "$p NOT READY"
+done
+curl -fsS http://127.0.0.1:3100/ >/dev/null && echo "frontend reachable"
+```
+
+Then the checks the change deserves: a live API call against the deployed revision, and — where the change is user-visible — the browser check in a real session, from the Windows machine against `http://192.168.68.108:3100` (§5.5). Business-record counts that must not have moved are re-read and compared with the values noted before the deployment; an unexpected audit row or business-record write is a failed deployment, not a footnote.
+
+Record in the deployment report and the register: the deployed SHA, the services rebuilt, the image tags kept, the backup path/size/SHA-256, the health and readiness results, the revision read from `alembic_version`, the business-record counts before and after, and the exact commands run. A restart count that rose during the deployment without an explanation is reported as such.
+
+
+### 14.7 Rollback (safeguard F)
+
+A failed deployment is rolled back in the application layer. Two routes, both history-preserving:
+
+1. **Images, immediately** — retag the kept pre-deployment tag as the service image and recreate only that service:
+   `docker tag amsdp-organization:pre-<short-sha> amsdp-organization && docker compose -p amsdp up -d --no-deps --force-recreate organization`
+2. **Commits, durably** — from Windows, publish a `git revert` of the offending commit (§14.2 rules of `.clinerules`, §7 here), then deploy that revert through 14.3–14.6 exactly as any other published change. This is the sanctioned route because it keeps history append-only (`git revert`, never `reset --hard`).
+
+**Never** make a database restore, drop, recreate or volume operation part of an automatic rollback. If the failure is a data problem rather than an application problem, stop, preserve evidence, and request separate approval — the §4.4 dump exists for recovery under approval, not as an automatic reflex.
+
+After a rollback, verify health and readiness again, confirm the previously-running SHA is what the host reports, and report the exact failure, the rollback performed and the recovery evidence.
+
+### 14.8 What this amendment does not authorise
+
+Authorised here: routine development **application** deployment and restart, on this host, from the published branch.
+
+Still needing explicit Product Owner approval, every time (`.clinerules` §15.3 is normative): Alembic migrations and any DDL; reseeding; database reset, restore, replacement or recreation; deleting, truncating or cleaning business data; creating, changing, deactivating, deleting or reassigning organizations or branches; changing staff, doctor, patient, appointment, schedule or queue records outside normal approved verification; retiring the stray Uttara branch (the proposed D-PICK-1 status change for `907face5-2ae0-4e26-9830-81773292ecfb` is **not** approved by this amendment); changing `.env`, credentials, passwords, SSH keys or host access; force-pushing or rewriting Git history; deleting branches; destructive repository cleanup; dropping or recreating databases; removing volumes; destructive Docker volume or network operations; host firewall, network, SSH or OS reconfiguration; and any unrelated infrastructure change.
+
+### 14.9 What this amendment does not change
+
+§1's evidence discipline, §2's roles, §3's inventory and port map, §4's lifecycle and migration procedures, §5's Windows-side rules (the workstation still holds no database and still reaches no backend port directly), §6's exposure notes, §7's publication discipline, §8's gates, §9's never-list, §10's handover checklist and §12's document map are all unchanged. Amendment A-1 is unchanged. No compose file, `.env`, service, volume, network or database object was modified to write it, and no deployment of any kind was performed.
+
+*End of Amendment A-2.*
+

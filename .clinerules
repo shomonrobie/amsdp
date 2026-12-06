@@ -60,7 +60,7 @@ If two requirements conflict, **identify the conflict and request clarification*
 | Dashboard / analytics / metrics | `saas-frontend-ux.md` + `saas-observability.md` (adapted), dashboard aggregate endpoints, Business Rules §8 | none installed → governance docs |
 | Queue / scheduling / workflow transitions / tokens | Business Rules Parts V–VII, `saas-api-throttling.md` (concurrency, adapted), M4/M5 implementation reports | none installed → governance docs |
 | Audit / data integrity / reporting | `saas-observability.md` (adapted, redaction + denial recording), `backend/common/audit.py`, Business Rules Part X | none installed → governance docs |
-| Docker, deployment, ports, infrastructure | **§13 (Windows workstation / Ubuntu host, database access)**, `saas-cicd-workflow.md` (adapted, git safety + honest CI state), `docker-compose.yml`, M6 constraints | none installed → governance docs |
+| Docker, deployment, ports, infrastructure | **§13 (Windows workstation / Ubuntu host, database access)** and **§15 (standing routine development deployment authority)**, `saas-cicd-workflow.md` (adapted, git safety + honest CI state), `docker-compose.yml`, M6 constraints | none installed → governance docs |
 | LLM / AI tooling, agent execution routing | §8 LLM Execution Routing Policy, AILI architecture docs | none installed → governance docs |
 | Documentation: reading project docs, writing reports, doc placement or migration | §12 (reading) and §11 (writing), `docs/governance/AMSDP_Docs_Index_V1.0.md`, `docs/governance/AMSDP_Docs_Inventory_and_Migration_Manifest_V1.0.md` | none installed → governance docs |
 
@@ -114,6 +114,7 @@ Every implementation report must contain a **Governance and Skill Compliance** s
 - CarbonTally agent-rules (adapt only, never copy): `ai_factory/docs/agent-rules/`
 - Environment and database access — the rules: **§13 below**.
 - Environment and database access — the procedure of record: `docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md`, **Amendment A-1** (§13 of that document). The PostgreSQL LAN-exposure / loopback-binding decision it defers remains open in `docs/deployment/AMSDP_PostgreSQL_Exposure_and_Host_Access_Plan_V1.0.md`.
+- Standing routine Ubuntu development deployment — the rules: **§15 below**; the procedure of record: the same runbook, **Amendment A-2** (§14 of that document).
 
 ## 11. Documentation Output Location Policy (single authoritative docs tree)
 
@@ -229,5 +230,73 @@ The Product Owner confirms that **Cline on the Windows development workstation i
 
 ### 14.3 What this authority does NOT cover
 
-Commit/push authority is **publication only**. It does not authorise: database creation, migration, reset, seed or drop; Ubuntu deployment or service recreation; changes to running production or demo configuration beyond existing approvals; new product behaviour requiring a Product Owner decision; changes to explicit deferrals or governance decisions. Those remain governed by §13, §3 and the applicable owner decisions (for example **A-6/A-7**, **O-4a**, **O-F5a-5…8**).
+Commit/push authority is **publication only**. It does not authorise: database creation, migration, reset, seed or drop; changes to running production or demo configuration beyond existing approvals; new product behaviour requiring a Product Owner decision; changes to explicit deferrals or governance decisions. Those remain governed by §13, §3 and the applicable owner decisions (for example **A-6/A-7**, **O-4a**, **O-F5a-5…8**). **One item left this list on 2026-12-06:** *"Ubuntu deployment or service recreation"* was part of it when this section was written, and routine development deployment is now authorised — and bounded — by **§15**, which also states every deployment-adjacent act that still needs separate approval (migration, seed, reset, volume work, credential change). Publishing a commit authorises nothing about deploying it beyond what §15 says.
+
+
+## 15. Standing Ubuntu Development Deployment Authority (owner-confirmed 2026-12-06)
+
+The Product Owner authorises Cline to deploy **tested and published** AMSDP changes from the Windows workstation to the Ubuntu development/demo host **without requesting approval for each routine deployment**. This authority is standing: it is not re-granted per deployment and it is not tied to a named work package. It is recorded here, in `.clinerules`, because that is the sole persistent agent-instruction file — no second instruction file exists for it.
+
+### 15.1 The environment it covers
+
+| Fact | Value |
+|---|---|
+| Publication workstation | Windows PC, `E:\amsdp`, branch `hackathon-mvp` |
+| Deployment host | Ubuntu PC `192.168.68.108`, repository `~/amsdp` (`/home/shomonrobie/amsdp`) |
+| Access route | the SSH access already established in §13.1 — no new transport, no credential change |
+| Runtime | the Docker Compose application services on that host, project `amsdp` |
+| Data | synthetic development/demo data. There is no production patient database — which is **not** permission to destroy the data that exists (§13.5) |
+
+### 15.2 What is authorised, without per-deployment approval
+
+1. Connect from Windows to the Ubuntu host over the configured SSH access.
+2. Fetch and verify the published `origin/hackathon-mvp` revision.
+3. Reconcile the Ubuntu working tree to that published branch using **fast-forward-only** operations.
+4. Preserve the host's owner-created, untracked and tracked local material.
+5. Create and verify a database backup before the deployment (§15.4 C).
+6. Rebuild and restart the **affected** AMSDP Docker Compose application services.
+7. Deploy tested and published backend and frontend changes.
+8. Run health, readiness, API, browser and regression checks appropriate to the deployment.
+9. Inspect logs and container restart counts.
+10. Roll application code or images back by the documented procedure when a deployment fails (§15.4 F).
+11. Record the deployment evidence and update the relevant deployment documentation and the register.
+
+This covers **routine development application deployments and restarts**. It reaches no further than that.
+
+
+### 15.3 What still requires separate Product Owner approval
+
+Deployment authority is not data authority. Every item below needs its own explicit approval, every time; approval for one act is never approval for the next.
+
+**Database changes.** Alembic migrations or any DDL/schema change; reseeding; database reset, restore, replacement or recreation; deleting, truncating or cleaning business data; changing database contents outside ordinary application behaviour; any destructive database test against a protected database. **A routine deployment must never silently run a migration or a seed** — if the published change needs one, stop, report and request approval.
+
+**Live/demo business records.** Creating, changing, deactivating, deleting or reassigning organizations or branches; changing staff, doctor, patient, appointment, schedule or queue records outside normal, explicitly approved verification; retiring the stray Uttara branch; any other non-routine business-data operation. **The proposed D-PICK-1 status change for branch `907face5-2ae0-4e26-9830-81773292ecfb` is not approved by this section** and remains a proposal awaiting its own decision.
+
+**Credentials and environment.** Changing `.env`; changing credentials or passwords; changing SSH keys, host authentication or access permissions; exposing, copying or publishing secrets (§3, §12).
+
+**Destructive and infrastructure operations.** Force-pushing or rewriting Git history; deleting branches; destructive repository cleanup; dropping or recreating a database; removing persistent volumes; destructive Docker volume or network operations (`down -v` in particular destroys `amsdp_pg_data`); reconfiguring host firewall, network, SSH or operating-system settings; unrelated infrastructure changes.
+
+
+### 15.4 Mandatory safeguards for every routine deployment
+
+**A — Verify the source.** Confirm the Windows repository root and branch; confirm the working-tree state; fetch `origin`; verify the exact published SHA. Deploy only tested and published code. Never deploy uncommitted or untested changes.
+
+**B — Inspect and preserve the host.** Before changing anything there: verify the current branch and HEAD; inspect tracked and untracked working-tree changes; preserve owner-created files byte-for-byte. Never `git reset --hard`, `git clean`, force-push, rebase or rewrite history; reconcile fast-forward-only; **stop** if unexpected tracked changes or unsafe divergence appear. Host-only paths known at the time of writing — `docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/` — are preserved unless the owner explicitly authorises otherwise, and their state is **re-inspected rather than assumed** (they may since have been committed or removed).
+
+**C — Back up.** Verify the target database identity (`current_database()`); create the backup by the established procedure (`_tools/pg_backup.sh`); verify the archive; record its size and SHA-256; keep it outside the Git working tree and protect it. Never print a secret or a connection string. **If backup verification fails, do not deploy.**
+
+**D — Deploy.** Identify only the application services the published change actually affects; rebuild/recreate only those and their necessary dependencies (`_tools/amsdp_rebuild.sh`, or a targeted `docker compose build` / `up -d` naming those services); do not restart or recreate PostgreSQL unnecessarily; run no migration, seed script or data cleanup; leave `.env` and credentials as they are; keep the change confined to the approved application code.
+
+**E — Verify.** Confirm the expected commit is deployed; confirm service health and readiness; check container restart counts and logs; run the relevant API and browser checks; confirm the database revision is unchanged unless a migration was separately approved; confirm relevant business-record counts are unchanged and that no unexpected audit or business-record writes occurred. Record failures and roll back where necessary.
+
+**F — Roll back.** Use the documented application code/image rollback. **Never** make a database restore or replacement part of an automatic rollback, and perform no destructive volume or data operation. Verify service health after the rollback and report the exact failure and the recovery evidence.
+
+
+### 15.5 Precedence and relationship to the other sections
+
+- **§15 authorises deployment, not data change.** §13 and its §13.5 safeguards are unchanged and still govern every database act; where a deployment would need one, §15 stops at "request approval".
+- **§14 governs publication.** A deployment always begins from a commit §14 has already pushed and verified; this section never authorises deploying an unpublished tree.
+- **§3 remains non-negotiable**, including the secrets rule and the fail-closed access rules.
+- **`.clinerules` is authoritative for permission; the runbook is the procedure.** Read together with `docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md` **Amendment A-2** (§14 of that document). If they differ, this section governs and the runbook is the document to correct.
+- **Nothing here is verified by this section alone.** A deployment is VERIFIED only by independent artefacts (§7): the deployed SHA read on the host, the health and readiness responses, the logs, and the unchanged business-record counts.
 
