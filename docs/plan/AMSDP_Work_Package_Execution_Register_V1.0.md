@@ -8340,8 +8340,11 @@ demo-session files written to `/tmp` on the host and to the workstation for the 
 use, and no token, password or connection string appears in this record or in any log it cites.
 
 **Record and publication.** This §106, Docs Index **Revision 153** and the report's addendum (§13) were staged by
-explicit path, reviewed with `git diff --cached`, and published; their SHA and the remote verification are recorded by
-the follow-up commit that carries them, because a commit cannot cite its own SHA (§93 precedent).
+explicit path, reviewed with `git diff --cached` (`3 files changed, 260 insertions(+), 4 deletions(-)`) and published
+as **`654f3d24881d0774299288af11161ef419e28934`** (`docs(queue): record the O-P3A6-1 deployment, the host and browser
+verification, and register 106`), pushed `a155000..654f3d2` and confirmed on the remote by `git ls-remote` →
+`654f3d24881d0774299288af11161ef419e28934`. This sentence arrives by the follow-up commit that carries it (§93
+precedent).
 
 
 

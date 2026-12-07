@@ -8129,5 +8129,9 @@ triggered because it writes a delivery row while the task's own §1 forbids modi
 **Counts.** `docs/` `.md` (filesystem) **276**; `implementation/` **126**; Git-tracked `.md` under `docs/` **272** —
 unchanged by this revision, which adds a register section, this revision and a report addendum to existing files.
 
+**Publication.** Part of the same work package as register **§106**: the report addendum, §106 and this revision were
+staged by explicit path and published as **`654f3d24881d0774299288af11161ef419e28934`** (`a155000..654f3d2`), the
+remote confirmed by `git ls-remote`. Those values arrive by the follow-up commit that carries them (§93 precedent).
+
 
 
