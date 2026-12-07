@@ -7977,6 +7977,8 @@ unstaged.
 the audit, the public-website report).
 
 **Publication.** This revision, the correction and register §103 were staged by explicit path — never `git add -A` — and
-published together on `hackathon-mvp`. The commit's own SHA cannot be cited inside it, so it is named by the follow-up
-commit that carries it (§93 precedent, as Revisions 145–149 and §100–§102 did).
+published together on `hackathon-mvp` as **`a86d882`** (`a86d882dad4c8913bd5235e9be4461d3cab94269`) — four files,
+**534 insertions, 3 deletions**, pushed `89c60e0..a86d882` and confirmed on the remote (`git ls-remote`; `--left-right
+--count` = `0 0`). Its own SHA could not be cited inside that commit, so this sentence arrives by the follow-up commit
+that carries it (§93 precedent, as Revisions 145–149 and §100–§102 did).
 

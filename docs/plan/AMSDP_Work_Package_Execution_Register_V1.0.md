@@ -8051,6 +8051,10 @@ untracked plan, audit and public-website report — was **preserved, unmodified 
 **Record and publication.** This §103, the test correction and Docs Index **Revision 150** were staged by explicit path —
 never `git add -A` — reviewed with `git diff --cached`, and published together on `hackathon-mvp`. `docs/` `.md`
 **273 → 274**; `docs/testing/` **11 → 12**; Git-tracked `docs/` `.md` **270 → 271**, leaving the three untracked owner
-documents. The commit's own SHA cannot be cited inside it, so it is named by the follow-up commit that carries it
+documents. The content commit is **`a86d882`** (`a86d882dad4c8913bd5235e9be4461d3cab94269`): **four files, 534
+insertions, 3 deletions** (`git diff --cached --numstat` — 26/3 test, 66/0 index, 87/0 register, 355/0 report), pushed
+`89c60e0..a86d882` to `origin/hackathon-mvp` and confirmed by `git ls-remote origin hackathon-mvp`
+(`a86d882dad4c8913bd5235e9be4461d3cab94269`) and `git rev-list --left-right --count origin/hackathon-mvp...HEAD` = `0 0`
+(§14.1 steps 8–9). A commit cannot cite its own SHA, so this sentence arrives by the follow-up commit that carries it
 (§93 precedent, as §100–§102 did).
 
