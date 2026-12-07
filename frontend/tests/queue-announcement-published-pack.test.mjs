@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { DICT } from '../lib/i18n.js';
 import { joinBasePath } from '../lib/announcements/segments.js';
 import {
-  PACK_REASON, MAX_PACK_CLIPS, announcementConfigPath, packManifestPath,
+  PACK_REASON, MAX_PACK_CLIPS, announcementPackPath, packManifestPath,
   assetBasePath, packFromManifest, packClipPaths, fetchPackClips,
   createAssetAudioFactory, loadPublishedPack,
 } from '../lib/announcements/published-pack.js';
@@ -61,12 +61,12 @@ function builtin() {
  */
 function fakeApi(options = {}) {
   const calls = [];
-  const configPath = announcementConfigPath(ORG);
+  const selectionPath = announcementPackPath(ORG);
   const json = async (target) => {
     calls.push(target);
-    if (target === configPath) {
-      if (options.configError) throw options.configError;
-      return options.config || {};
+    if (target === selectionPath) {
+      if (options.selectionError) throw options.selectionError;
+      return options.selection || {};
     }
     const m = /^\/api\/v1\/voice-packs\/([^/]+)\/manifest$/.exec(target);
     if (m) {
@@ -103,13 +103,17 @@ function loaderOptions(api, extra = {}) {
 // ---------------------------------------------------------------------------
 
 test('the routes are the ones the backend actually serves', () => {
-  assert.equal(announcementConfigPath(ORG), '/api/v1/orgs/' + ORG + '/announcement-config');
+  // O-P3A6-1: the terminal reads the narrow, `queue.view`-gated selection route.
+  // The configuration *screen* route stays behind `org.read` and is never asked.
+  assert.equal(announcementPackPath(ORG), '/api/v1/orgs/' + ORG + '/announcement-pack');
+  assert.ok(!/announcement-config/.test(announcementPackPath(ORG)),
+    'a terminal must not read the configuration surface');
   assert.equal(packManifestPath(PACK), '/api/v1/voice-packs/vp-0001/manifest');
   assert.equal(BASE, '/api/v1/voice-packs/vp-0001/assets');
   // A pack id is one path segment or it is not used at all: an id that could
   // climb out of its own route is refused here, before a request is built.
   for (const bad of ['', ' ', '../admin', 'a/b', 'a b', 'x?y=1', '#frag', null, 7, {}]) {
-    assert.equal(announcementConfigPath(bad), '', 'accepted org id ' + JSON.stringify(bad));
+    assert.equal(announcementPackPath(bad), '', 'accepted org id ' + JSON.stringify(bad));
     assert.equal(packManifestPath(bad), '', 'accepted pack id ' + JSON.stringify(bad));
     assert.equal(assetBasePath(bad), '', 'accepted base id ' + JSON.stringify(bad));
   }
@@ -269,27 +273,31 @@ test('the audio factory maps a pack src onto its object URL', () => {
 // 5. Which pack is in force — and every way it is refused
 // ---------------------------------------------------------------------------
 
-function configWith(packId, source = 'organization') {
+/**
+ * The narrow route's answer, exactly as the backend documents it
+ * (`announcement_config.get_organization_pack_selection`): the resolved
+ * selection, and nothing else. No catalogue, no organisation block, no history.
+ */
+function selectionWith(packId, source = 'organization') {
   return {
-    organization_id: ORG,
-    organization: { language: 'en', voice_packs: { en: packId } },
-    platform: { language: 'bn', voice_packs: {} },
-    resolved: { language: 'en', voice_packs: { en: packId, bn: null },
-                sources: { en: source }, warnings: [] },
-    available_packs: [],
+    language: 'en',
+    voice_packs: { en: packId, bn: null },
+    sources: { en: source, bn: 'none' },
+    warnings: [],
   };
 }
 
-test('the server’s resolved answer is the pack the terminal speaks', async () => {
-  const api = fakeApi({ config: configWith(PACK) });
+test('the server’s resolved selection is the pack the terminal speaks', async () => {
+  const api = fakeApi({ selection: selectionWith(PACK) });
   const result = await loadPublishedPack(loaderOptions(api));
   assert.equal(result.reason, PACK_REASON.READY);
+  assert.equal(result.status, 0);
   assert.equal(result.source, 'organization');
   assert.equal(result.pack.id, PACK);
   assert.equal(result.pack.basePath, BASE);
   assert.equal(result.urls.size, 2, 'the whole pack is ready to speak');
-  // The configuration is read first, then the manifest, then the audio.
-  assert.equal(api.calls[0], '/api/v1/orgs/' + ORG + '/announcement-config');
+  // The selection is read first, then the manifest, then the audio.
+  assert.equal(api.calls[0], '/api/v1/orgs/' + ORG + '/announcement-pack');
   assert.equal(api.calls[1], packManifestPath(PACK));
   assert.deepEqual(api.calls.slice(2).sort(), [
     BASE + '/en/digit/1.wav', BASE + '/en/phrase/token-number.wav',
@@ -297,7 +305,7 @@ test('the server’s resolved answer is the pack the terminal speaks', async () 
 });
 
 test('a platform default is reported as the platform', async () => {
-  const api = fakeApi({ config: configWith(PACK, 'platform') });
+  const api = fakeApi({ selection: selectionWith(PACK, 'platform') });
   const result = await loadPublishedPack(loaderOptions(api));
   assert.equal(result.source, 'platform');
   assert.equal(result.pack.scope, 'platform');
@@ -305,7 +313,7 @@ test('a platform default is reported as the platform', async () => {
 });
 
 test('nothing published falls back to the built-in pack', async () => {
-  const api = fakeApi({ config: configWith(null) });
+  const api = fakeApi({ selection: selectionWith(null) });
   const result = await loadPublishedPack(loaderOptions(api));
   assert.equal(result.reason, PACK_REASON.NO_PUBLISHED_PACK);
   assert.equal(result.source, 'builtin');
@@ -316,88 +324,91 @@ test('nothing published falls back to the built-in pack', async () => {
     'no pack is even fetched when none is in force');
 });
 
-test('without the server answer the precedence rule still decides', async () => {
-  // The same rule the configuration screen shows (W3), applied to the same
-  // inputs, for a server that does not return `resolved`.
-  const config = {
-    organization_id: ORG,
-    organization: { language: 'en', voice_packs: { en: 'vp-org' } },
-    platform: { language: 'en', voice_packs: { en: 'vp-platform' } },
-    available_packs: [
-      { id: 'vp-org', language: 'en', status: 'published' },
-      { id: 'vp-platform', language: 'en', status: 'published' },
-    ],
+test('a language with no pack is never filled in from the other language', async () => {
+  // The server resolves each language independently; the loader must not helpfully
+  // substitute one pack for another (assignment §3.4 — never a different language).
+  const selection = {
+    language: 'en',
+    voice_packs: { en: null, bn: 'vp-bn' },
+    sources: { en: 'none', bn: 'organization' },
+    warnings: [],
   };
-  const org = await loadPublishedPack(loaderOptions(fakeApi({ config })));
-  assert.equal(org.pack.id, 'vp-org');
-  assert.equal(org.source, 'organization');
-
-  // A draft organisation pack is not selectable, so the platform default wins.
-  const draft = {
-    ...config,
-    available_packs: [
-      { id: 'vp-org', language: 'en', status: 'draft' },
-      { id: 'vp-platform', language: 'en', status: 'published' },
-    ],
-  };
-  const platform = await loadPublishedPack(loaderOptions(fakeApi({ config: draft })));
-  assert.equal(platform.pack.id, 'vp-platform');
-  assert.equal(platform.source, 'platform');
-
-  // A pack in another language is never substituted for the one asked for.
-  const wrongLanguage = {
-    ...config,
-    available_packs: [{ id: 'vp-org', language: 'bn', status: 'published' }],
-    platform: { language: 'en', voice_packs: {} },
-  };
-  const none = await loadPublishedPack(loaderOptions(fakeApi({ config: wrongLanguage })));
-  assert.equal(none.reason, PACK_REASON.NO_PUBLISHED_PACK);
-  assert.equal(none.source, 'builtin');
+  const result = await loadPublishedPack(loaderOptions(fakeApi({ selection })));
+  assert.equal(result.reason, PACK_REASON.NO_PUBLISHED_PACK);
+  assert.equal(result.source, 'builtin');
+  assert.equal(result.pack.id, builtin().id);
 });
 
-test('a terminal with no organisation reads no configuration at all', async () => {
-  const api = fakeApi({ config: configWith(PACK) });
+test('an answer that is not the documented contract is unreadable, not guessed at', async () => {
+  // The narrow route always answers `voice_packs`; anything else is a malformed
+  // response, and guessing which pack was meant is exactly what a terminal must
+  // not do.
+  for (const selection of [null, {}, [], { voice_packs: 'vp-1' }]) {
+    const result = await loadPublishedPack(loaderOptions(fakeApi({ selection })));
+    assert.equal(result.reason, PACK_REASON.CONFIG_UNREADABLE,
+      'accepted ' + JSON.stringify(selection));
+    assert.equal(result.source, 'builtin');
+    assert.equal(result.pack.id, builtin().id, 'the built-in pack is still there');
+  }
+});
+
+test('a terminal with no organisation reads no selection at all', async () => {
+  const api = fakeApi({ selection: selectionWith(PACK) });
   const result = await loadPublishedPack(loaderOptions(api, { organizationId: '' }));
   assert.equal(result.reason, PACK_REASON.NO_ORGANIZATION);
   assert.equal(result.source, 'builtin');
   assert.deepEqual(api.calls, [], 'nothing is requested without an organisation');
 });
 
-test('a refused configuration read is reported, and the terminal still speaks', async () => {
+test('a read that was never attempted is not reported as a missing organisation', async () => {
+  // O-P3A6-1: an organisation that exists must never be reported as absent merely
+  // because no read was made. `no_request` says what actually happened.
+  const result = await loadPublishedPack({
+    organizationId: ORG, language: 'en', builtin: builtin(),
+  });
+  assert.equal(result.reason, PACK_REASON.NO_REQUEST);
+  assert.notEqual(result.reason, PACK_REASON.NO_ORGANIZATION);
+});
+
+test('a refused or failed selection read is reported, and the terminal still speaks', async () => {
   for (const [status, reason] of [[403, PACK_REASON.NO_CONFIG_PERMISSION],
     [401, PACK_REASON.NO_CONFIG_PERMISSION],
+    [404, PACK_REASON.CONFIG_UNREADABLE],
     [500, PACK_REASON.CONFIG_UNREADABLE], [0, PACK_REASON.CONFIG_UNREADABLE]]) {
     const api = fakeApi({
-      configError: Object.assign(new Error('refused'), status ? { status } : {}),
+      selectionError: Object.assign(new Error('refused'), status ? { status } : {}),
     });
     const result = await loadPublishedPack(loaderOptions(api));
     assert.equal(result.reason, reason, 'status ' + status);
+    assert.equal(result.status, status, 'the status is kept for diagnosis');
     assert.equal(result.source, 'builtin');
     assert.equal(result.pack.id, builtin().id, 'the built-in pack is still there');
   }
-  // A caller without `org.read` is not told anything about the pack library: the
-  // refusal is a 403/401 from the server, and the client reports a fallback, not
-  // the reason the server refused.
+  // The three reason strings are distinct: a refusal, an unreadable read and a
+  // missing organisation are three different facts.
   assert.equal(PACK_REASON.NO_CONFIG_PERMISSION, 'no_config_permission');
+  assert.notEqual(PACK_REASON.NO_CONFIG_PERMISSION, PACK_REASON.NO_ORGANIZATION);
+  assert.notEqual(PACK_REASON.NO_REQUEST, PACK_REASON.NO_ORGANIZATION);
+  assert.notEqual(PACK_REASON.CONFIG_UNREADABLE, PACK_REASON.NO_CONFIG_PERMISSION);
 });
 
 test('an unreadable manifest or unusable audio falls back to the built-in pack', async () => {
   const unreadable = await loadPublishedPack(loaderOptions(fakeApi({
-    config: configWith(PACK),
+    selection: selectionWith(PACK),
     manifestError: Object.assign(new Error('gone'), { status: 404 }),
   })));
   assert.equal(unreadable.reason, PACK_REASON.MANIFEST_UNREADABLE);
   assert.equal(unreadable.source, 'builtin');
 
   const notAManifest = await loadPublishedPack(loaderOptions(fakeApi({
-    config: configWith(PACK),
+    selection: selectionWith(PACK),
     manifest: () => ({ id: PACK }),
   })));
   assert.equal(notAManifest.reason, PACK_REASON.MANIFEST_UNREADABLE);
 
   const revoked = [];
   const noAudio = await loadPublishedPack(loaderOptions(fakeApi({
-    config: configWith(PACK),
+    selection: selectionWith(PACK),
     assetError: Object.assign(new Error('gone'), { status: 404 }),
   }), { revokeObjectURL: (url) => revoked.push(url) }));
   assert.equal(noAudio.reason, PACK_REASON.ASSETS_UNAVAILABLE);
@@ -414,11 +425,16 @@ const PANEL = read('components', 'queue', 'QueueAnnouncements.js');
 const TRACK = read('pages', 'track', '[token].js');
 
 test('the queue panel asks for the published pack, then falls back', () => {
-  assert.match(PANEL, /import \{\s*loadPublishedPack, createAssetAudioFactory,\s*\}/);
+  assert.match(PANEL, /import \{\s*PACK_REASON, loadPublishedPack, createAssetAudioFactory,\s*\}/);
   assert.match(PANEL, /loadPublishedPack\(\{/);
-  // Only a caller who may read the organisation reads its configuration — the
-  // panel does not probe a route the server would refuse.
-  assert.match(PANEL, /can\('org\.read', user\)/);
+  // O-P3A6-1: the panel pre-checked `can('org.read', user)`, a capability no
+  // queue-operating role holds, so it never issued the request. That gate is gone,
+  // and the configuration route is never asked by a terminal.
+  assert.ok(!/can\('org\.read', user\)/.test(PANEL), 'the org.read pre-gate is gone');
+  assert.ok(!/announcement-config/.test(PANEL),
+    'a terminal does not read the configuration surface');
+  assert.match(PANEL, /const organizationId = \(user && user\.organization_id\) \|\| '';/);
+  assert.match(PANEL, /if \(builtin && organizationId\) \{/);
   // The bytes are read with the caller's own bearer token: an organisation pack
   // is never a public URL.
   assert.match(PANEL, /Authorization: 'Bearer ' \+ token/);
@@ -428,6 +444,20 @@ test('the queue panel asks for the published pack, then falls back', () => {
   assert.match(PANEL, /published\.pack && published\.source !== 'builtin'/);
   // Object URLs are released on unmount, so a page left open does not hold audio.
   assert.match(PANEL, /if \(releaseAssets\) releaseAssets\(\);/);
+});
+
+test('the panel keeps the fallback reason as a diagnostic, never as an error', () => {
+  // O-P3A6-1: the reason used to be discarded, and the descriptor claimed
+  // `no_organization` before any request had been attempted. Both halves are
+  // pinned here: the reason survives, and it is not rendered at the patient.
+  assert.match(PANEL, /reason: organizationId \? PACK_REASON\.NO_REQUEST : PACK_REASON\.NO_ORGANIZATION,/);
+  assert.match(PANEL, /setPackInfo\(\{/);
+  assert.match(PANEL, /data-pack-reason=\{\(packInfo\.reason \|\| ''\)\}/);
+  assert.match(PANEL, /data-pack-source=\{\(packInfo\.source \|\| ''\)\}/);
+  // A fallback is not a failure: no reason becomes a paragraph or an alert.
+  assert.ok(!/PACK_REASON\.NO_CONFIG_PERMISSION/.test(PANEL),
+    'an authorization fallback is not surfaced as copy');
+  assert.ok(!/role="alert"/.test(PANEL), 'the panel keeps its polite status role');
 });
 
 test('the panel can say which pack is in force', () => {

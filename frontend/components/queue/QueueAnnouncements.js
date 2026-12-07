@@ -12,12 +12,12 @@
  */
 import React from 'react';
 import { t, getLocale } from '../../lib/i18n';
-import { can, getUser, getToken, apiFetch } from '../../lib/auth';
+import { getUser, getToken, apiFetch } from '../../lib/auth';
 import { createSpeechSynthesisAdapter } from '../../lib/announcements/speech-synthesis';
 import { createPrerecordedPlayer } from '../../lib/announcements/prerecorded-audio';
 import { resolveAnnouncementConfig } from '../../lib/announcements/voice-packs';
 import {
-  loadPublishedPack, createAssetAudioFactory,
+  PACK_REASON, loadPublishedPack, createAssetAudioFactory,
 } from '../../lib/announcements/published-pack';
 import { createAnnouncementController, ACTIVATION } from '../../lib/announcements/controller';
 import { activationControl } from '../../lib/announcements/activation-control';
@@ -38,6 +38,19 @@ export const INITIAL_STATE = Object.freeze({
   requiresActivation: false,
   speaking: false,
   last: null,
+});
+
+/**
+ * Why the published pack was — or was not — used. `reason` is a `PACK_REASON`.
+ *
+ * O-P3A6-1. Kept beside the audible state rather than inside it, because it is a
+ * diagnostic, not something an operator or a patient should be shown: a terminal
+ * that falls back to the built-in pack is a terminal that still works.
+ */
+export const INITIAL_PACK_INFO = Object.freeze({
+  reason: '',
+  source: 'builtin',
+  status: 0,
 });
 
 /**
@@ -67,6 +80,9 @@ async function readAssetBlob(path) {
  */
 export function useQueueAnnouncements() {
   const [state, setState] = React.useState(INITIAL_STATE);
+  // O-P3A6-1: why the published pack was or was not used. Held separately from
+  // the audible state so the reason survives without becoming an error surface.
+  const [packInfo, setPackInfo] = React.useState(INITIAL_PACK_INFO);
   const controllerRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -129,13 +145,31 @@ export function useQueueAnnouncements() {
       // unusable audio — returns the built-in pack and the reason is not shown
       // as an error, because a terminal that cannot read its own configuration
       // is still a working terminal.
+      //
+      // O-P3A6-1: the read is the narrow `GET .../announcement-pack`, which asks
+      // for `queue.view` — the capability every queue-operating role holds. It
+      // used to ask for the configuration *screen* route, which is gated on
+      // `org.read` and therefore refused a `branch_admin`, a `receptionist`, a
+      // `doctor` and an `assistant`; the panel additionally pre-checked
+      // `can('org.read')` and so never issued the request at all, which made the
+      // facility's published pack inaudible and mislabelled it as "no
+      // organisation".
       const user = getUser();
+      const organizationId = (user && user.organization_id) || '';
       let published = {
-        pack: builtin, urls: new Map(), source: 'builtin', reason: 'no_organization', revoke: null,
+        pack: builtin,
+        urls: new Map(),
+        source: 'builtin',
+        status: 0,
+        // `no_organization` means exactly one thing here: this session carries no
+        // tenant, so there is nothing to ask about. A tenant that exists but
+        // whose read was skipped is reported as `no_request`, never as missing.
+        reason: organizationId ? PACK_REASON.NO_REQUEST : PACK_REASON.NO_ORGANIZATION,
+        revoke: null,
       };
-      if (builtin && user && user.organization_id && can('org.read', user)) {
+      if (builtin && organizationId) {
         published = await loadPublishedPack({
-          organizationId: user.organization_id,
+          organizationId,
           language,
           builtin,
           requestJson: (path) => apiFetch(path),
@@ -162,6 +196,14 @@ export function useQueueAnnouncements() {
         const resolved = resolveAnnouncementConfig({ builtin: { [language]: builtin } });
         pack = resolved.packs[language] || null;
       }
+      // O-P3A6-1: keep *why* — never discard it. The reason is a diagnostic read
+      // by the panel's data attributes (and available to any caller of this hook);
+      // it is not rendered as an error, because a fallback is not a failure.
+      setPackInfo({
+        reason: published.reason || '',
+        source: published.source || 'builtin',
+        status: typeof published.status === 'number' ? published.status : 0,
+      });
       controller.refresh();
     };
     loadPack();
@@ -197,7 +239,7 @@ export function useQueueAnnouncements() {
     []
   );
 
-  return { state, announce, activate, cancel };
+  return { state, announce, activate, cancel, packInfo };
 }
 
 function badgeClass(state) {
@@ -272,6 +314,8 @@ export default function QueueAnnouncements({ controller, canAnnounce, delivery }
   // satisfies the browser's autoplay rule; it calls the announcement controller
   // and nothing else, so enabling audio cannot grant a queue permission.
   const control = activationControl(state, !!canAnnounce);
+  // O-P3A6-1: the loader's own account of why this pack is in force.
+  const packInfo = (controller && controller.packInfo) || INITIAL_PACK_INFO;
 
   return (
     <div className="card" role="status" aria-live="polite">
@@ -298,9 +342,15 @@ export default function QueueAnnouncements({ controller, canAnnounce, delivery }
       {/* P3-2 / A-6: which pack is actually speaking. It reads
           `platform.<lang>.draft.v1` until a published pack is in force, and the
           organisation's or platform's published id once it is, so an operator
-          can tell at a glance what their terminal will say. */}
+          can tell at a glance what their terminal will say.
+          O-P3A6-1 adds `data-pack-reason` / `data-pack-source`: why that pack is
+          the one in force. They are attributes, not sentences — an authorization
+          fallback must stay invisible to a patient while remaining inspectable
+          by whoever is diagnosing the terminal. */}
       {state.packId && (
-        <p className="muted" data-testid="announce-pack">
+        <p className="muted" data-testid="announce-pack"
+           data-pack-reason={(packInfo.reason || '')}
+           data-pack-source={(packInfo.source || '')}>
           {t('announcePackInForce')}: {state.packId}
         </p>
       )}

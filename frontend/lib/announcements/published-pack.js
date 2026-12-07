@@ -8,9 +8,17 @@
  *
  * Three facts decide the design, all read from the backend rather than assumed:
  *
- *  1. `GET /api/v1/orgs/{org_id}/announcement-config` is gated on `org.read`,
- *     and it returns the *resolved* configuration: the organisation block, the
- *     platform defaults and the packs this caller may see.
+ *  1. `GET /api/v1/orgs/{org_id}/announcement-pack` is the *terminal's* read and
+ *     it is gated on `queue.view`. It answers the resolved selection and nothing
+ *     else — `{language, voice_packs, sources, warnings}` — and the server
+ *     resolves it (`voice_pack_policy.resolve_config`), so the terminal cannot
+ *     disagree with the configuration screen about which pack is in force.
+ *     (Until O-P3A6-1 this module read
+ *     `GET /api/v1/orgs/{org_id}/announcement-config`, which is gated on
+ *     `org.read`. No queue-operating role holds `org.read` — only `super_admin`
+ *     and `org_admin` do — so a `branch_admin` or a `receptionist` was refused,
+ *     this loader fell back to the built-in draft, and a published pack was never
+ *     heard at the terminals the feature exists for.)
  *  2. `GET /api/v1/voice-packs/{id}/manifest` and
  *     `GET /api/v1/voice-packs/{id}/assets/{path}` are gated on `queue.view` —
  *     `_may_stream` in `backend/organization/voice_packs.py` says so in as many
@@ -22,21 +30,30 @@
  *     URLs are looked up by the exact `src` the player computes.
  *
  * Nothing here invents a second configuration store, a second precedence rule or
- * a second player: the selection is `voice-packs.js`'s precedence resolver, the
- * paths are `voice-pack-audition.js`'s validated asset path, and the audio is the
- * existing `createPrerecordedPlayer`. Every refusal falls back to the built-in
- * catalogue and reports *why*, so a terminal never speaks a pack the selection
- * rule would reject and never silently pretends to be configured.
+ * a second player: the selection is the server's own resolver
+ * (`voice_pack_policy.resolve_config`, read through the narrow route — never
+ * re-derived here), the paths are `voice-pack-audition.js`'s validated asset path,
+ * and the audio is the existing `createPrerecordedPlayer`. Every refusal falls
+ * back to the built-in catalogue and reports *why*, so a terminal never speaks a
+ * pack the selection rule would reject and never silently pretends to be
+ * configured.
  */
-import { resolveAnnouncementConfig } from './voice-packs.js';
 import { joinBasePath, normalisePack } from './segments.js';
 import { auditionPath } from '../voice-pack-audition.js';
 
 /** Why the published pack was not used. `''` means it was. */
 export const PACK_REASON = Object.freeze({
   READY: '',
+  // The session has no organization at all, so there is nothing to ask about.
+  // Deliberately *not* used when a request was refused or was not attempted —
+  // an organization that exists is never reported as a missing one.
   NO_ORGANIZATION: 'no_organization',
+  // A tenant is known but no read was made (no request function, or no shipped
+  // catalogue to fall back to), so the terminal never asked the server.
+  NO_REQUEST: 'no_request',
+  // The pack-selection read was refused: 401/403 from the narrow route.
   NO_CONFIG_PERMISSION: 'no_config_permission',
+  // The read failed or answered something unusable: network, 5xx, malformed.
   CONFIG_UNREADABLE: 'config_unreadable',
   NO_PUBLISHED_PACK: 'no_published_pack',
   MANIFEST_UNREADABLE: 'manifest_unreadable',
@@ -55,10 +72,17 @@ function idOf(value) {
   return ID_RE.test(id) ? id : '';
 }
 
-/** The organisation's configuration read, or `''` when the id is not usable. */
-export function announcementConfigPath(organizationId) {
+/**
+ * The organisation's pack-selection read, or `''` when the id is not usable.
+ *
+ * The narrow route (O-P3A6-1): `queue.view`-gated, resolved on the server, and
+ * carrying no configuration surface. The configuration *screen* lives at
+ * `/announcement-config` and stays behind `org.read`; a terminal must never ask
+ * for it.
+ */
+export function announcementPackPath(organizationId) {
   const id = idOf(organizationId);
-  return id ? '/api/v1/orgs/' + id + '/announcement-config' : '';
+  return id ? '/api/v1/orgs/' + id + '/announcement-pack' : '';
 }
 
 /** One pack's authenticated asset catalogue, or `''`. */
@@ -223,36 +247,28 @@ export function createAssetAudioFactory(urlsOrGetter, createAudio) {
 /**
  * The pack id in force for *language*, and the precedence level it came from.
  *
- * `config.resolved` is the server's own answer
- * (`backend/organization/voice_pack_policy.resolve_config`) and is used
- * verbatim, so the terminal cannot speak a pack the configuration screen does
- * not show as in force. When an older server omits `resolved`, the same
- * documented precedence rule is applied to the same inputs the server was
- * given — both agree on which level wins; only the author differs.
+ * The answer is the server's own (`backend/organization/voice_pack_policy.py`
+ * `resolve_config`, through `GET /api/v1/orgs/{org_id}/announcement-pack`), so
+ * the terminal cannot speak a pack the configuration screen does not show as in
+ * force. There is no second precedence rule here on purpose: a client-side copy
+ * of the rule could disagree with the server, and a terminal that guessed would
+ * speak a pack nobody chose.
  *
- * @returns {{id: string, source: 'organization'|'platform'|'builtin'|'none'}}
+ * `source` is `'organization'` or `'platform'` when a pack is chosen, and
+ * `'none'` when the server says nothing is in force for that language.
+ *
+ * @param {object} payload the narrow read's answer
+ * @param {'bn'|'en'} language the language this terminal announces in
+ * @returns {{id: string, source: string}}
  */
-function chosenPackId(config, language) {
-  const resolved = config.resolved && typeof config.resolved === 'object' ? config.resolved : null;
-  const served = resolved && resolved.voice_packs && typeof resolved.voice_packs === 'object'
-    ? resolved.voice_packs[language] : null;
-  if (typeof served === 'string' && served) {
-    const sources = resolved.sources && typeof resolved.sources === 'object' ? resolved.sources : {};
-    return { id: served, source: sources[language] === 'platform' ? 'platform' : 'organization' };
-  }
-
-  const local = resolveAnnouncementConfig({
-    organizationId: typeof config.organization_id === 'string' ? config.organization_id : null,
-    organization: config.organization,
-    platform: config.platform,
-    packs: Array.isArray(config.available_packs) ? config.available_packs : [],
-    builtin: {},
-  });
-  const pack = local.packs[language];
-  return {
-    id: pack && typeof pack.id === 'string' ? pack.id : '',
-    source: local.sources[language] || 'none',
-  };
+function chosenPackId(payload, language) {
+  const packs = payload.voice_packs && typeof payload.voice_packs === 'object'
+    ? payload.voice_packs : {};
+  const id = typeof packs[language] === 'string' ? packs[language].trim() : '';
+  if (!id) return { id: '', source: 'none' };
+  const sources = payload.sources && typeof payload.sources === 'object'
+    ? payload.sources : {};
+  return { id, source: sources[language] === 'platform' ? 'platform' : 'organization' };
 }
 
 /**
@@ -260,14 +276,18 @@ function chosenPackId(config, language) {
  *
  * Order of preference, and the reason recorded when each step declines:
  *   1. no organisation on the session        → `no_organization`
- *   2. the config read is refused            → `no_config_permission`
- *   3. the config read fails                 → `config_unreadable`
- *   4. no published pack is in force         → `no_published_pack`
- *   5. its manifest cannot be read           → `manifest_unreadable`
- *   6. its audio cannot be fetched           → `assets_unavailable` / `pack_too_large`
+ *   2. no read was attempted                 → `no_request`
+ *   3. the selection read is refused         → `no_config_permission`
+ *   4. the selection read fails/is unusable  → `config_unreadable`
+ *   5. no published pack is in force         → `no_published_pack`
+ *   6. its manifest cannot be read           → `manifest_unreadable`
+ *   7. its audio cannot be fetched           → `assets_unavailable` / `pack_too_large`
  *
  * Every one of them returns the built-in descriptor, so the terminal keeps
- * working offline and speaks nothing it was not told to speak.
+ * working offline and speaks nothing it was not told to speak. `status` carries
+ * the HTTP status of the refused/failed read (0 when no response was involved)
+ * so the caller can log *why* the fallback happened without putting a server
+ * error in front of a patient.
  *
  * @param {object} options
  * @param {string} [options.organizationId] the token's organisation, never a request body
@@ -279,41 +299,51 @@ function chosenPackId(config, language) {
  * @param {(url: string) => void} [options.revokeObjectURL]
  * @param {number} [options.maxClips]
  * @returns {Promise<{pack: object|null, urls: Map<string,string>, source: string,
- *                    reason: string, revoke: (() => void)|null}>}
+ *                    reason: string, status: number, revoke: (() => void)|null}>}
  */
 export async function loadPublishedPack(options = {}) {
   const language = options.language === 'en' ? 'en' : 'bn';
   const builtin = options.builtin && typeof options.builtin === 'object'
     ? options.builtin : null;
   const requestJson = options.requestJson;
-  const fallback = (reason) => ({
-    pack: builtin, urls: new Map(), source: 'builtin', reason, revoke: null,
+  const fallback = (reason, status = 0) => ({
+    pack: builtin, urls: new Map(), source: 'builtin', reason, status, revoke: null,
   });
 
-  const configPath = announcementConfigPath(options.organizationId);
-  if (!configPath || typeof requestJson !== 'function') {
+  const selectionPath = announcementPackPath(options.organizationId);
+  if (!selectionPath) {
+    // No organisation on the session at all: there is nothing to ask about, and
+    // this is the one case that is honestly `no_organization`.
     return fallback(PACK_REASON.NO_ORGANIZATION);
   }
+  if (typeof requestJson !== 'function') {
+    // A tenant is known, but no authenticated read is available. Reporting this
+    // as a missing organisation would be a lie about an organisation that exists.
+    return fallback(PACK_REASON.NO_REQUEST);
+  }
 
-  let config = null;
+  let selection = null;
   try {
-    config = await requestJson(configPath);
+    selection = await requestJson(selectionPath);
   } catch (err) {
     const status = err && typeof err.status === 'number' ? err.status : 0;
     return fallback(status === 401 || status === 403
-      ? PACK_REASON.NO_CONFIG_PERMISSION : PACK_REASON.CONFIG_UNREADABLE);
+      ? PACK_REASON.NO_CONFIG_PERMISSION : PACK_REASON.CONFIG_UNREADABLE, status);
   }
-  if (!config || typeof config !== 'object') {
+  if (!selection || typeof selection !== 'object'
+      || !selection.voice_packs || typeof selection.voice_packs !== 'object') {
+    // Not the contract the narrow route documents: report an unreadable answer
+    // rather than guessing which pack the server meant.
     return fallback(PACK_REASON.CONFIG_UNREADABLE);
   }
 
-  // The server resolves the configuration itself (`voice_pack_policy.resolve_config`)
-  // and returns the answer as `resolved: {language, voice_packs, sources, warnings}`
-  // — deliberately the same shape the client resolver produces. So the server's
-  // answer is consumed first: whatever the configuration screen says is in force
-  // is what this terminal speaks.
-  const chosen = chosenPackId(config, language);
-  if (!chosen.id || chosen.source === 'none' || chosen.source === 'builtin') {
+  // The narrow route answers the selection the server resolved
+  // (`voice_pack_policy.resolve_config`) as `{language, voice_packs, sources,
+  // warnings}` — deliberately the same shape the client resolver produces, but
+  // authoritative. So the server's answer is consumed as it arrives: whatever
+  // the configuration screen says is in force is what this terminal speaks.
+  const chosen = chosenPackId(selection, language);
+  if (!chosen.id || chosen.source === 'none') {
     return fallback(PACK_REASON.NO_PUBLISHED_PACK);
   }
   const source = chosen.source;
@@ -339,5 +369,6 @@ export async function loadPublishedPack(options = {}) {
   });
   if (!assets.ok) return fallback(assets.reason);
 
-  return { pack, urls: assets.urls, source, reason: PACK_REASON.READY, revoke: assets.revoke };
+  return { pack, urls: assets.urls, source, reason: PACK_REASON.READY,
+           status: 0, revoke: assets.revoke };
 }

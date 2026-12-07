@@ -15,6 +15,18 @@ Two scopes, one surface, and a strict boundary between them:
     ``appointment_config`` and ``notification_config``, so this half needs no
     schema change.
 
+``/api/v1/orgs/{org_id}/announcement-pack``
+    the **queue terminal's** read: the selection in force, and nothing else,
+    gated on ``queue.view`` (O-P3A6-1, Product Owner approval).  The screen route
+    above cannot serve a terminal, because ``org.read`` is held by the two
+    administrator roles only — a ``branch_admin`` or a ``receptionist`` was
+    refused, the terminal silently fell back to the built-in catalogue, and a
+    published pack was therefore never heard at a facility that is operated by
+    the roles the playback feature was written for.  The narrow route answers
+    exactly ``{language, voice_packs, sources, warnings}``; it never returns the
+    configuration view, the pack catalogue, or who last changed anything, and it
+    writes nothing.
+
 An organisation without overrides inherits the platform defaults, and language and
 voice are separate settings chosen independently per language (assignment §3.2–
 §3.4).  Every write is validated against the pack registry through
@@ -366,6 +378,88 @@ def get_organization_config(org_id: str,
     session = SessionFactory()
     try:
         return _organization_view(session, _org_or_404(session, org_id), auth)
+    finally:
+        session.close()
+
+
+# ---------------------------------------------------------------------------
+# The queue terminal's narrow read (O-P3A6-1, Product Owner approval)
+# ---------------------------------------------------------------------------
+
+#: The capability the terminal's pack read is gated on — deliberately not
+#: ``org.read``.  ``org.read`` is held by ``super_admin`` and ``org_admin`` only
+#: (``common.permissions``), so the screen route above refuses every role that
+#: actually operates a queue; ``queue.view`` is held by all six roles and is the
+#: same capability the manifest and asset routes already require
+#: (``voice_packs._may_stream``).  Stated as a named constant so the gate is
+#: greppable and so a test can assert the route is not quietly widened.
+PACK_SELECTION_CAPABILITY = "queue.view"
+
+#: Exactly the fields the narrow read answers with — nothing else is returned.
+#: ``voice_pack_policy.resolve_config`` produces these four and no others, which
+#: is what makes the response safe to hand a queue terminal: it names the pack in
+#: force, where that pack came from, and why a configured one was refused.  It
+#: carries no catalogue, no configuration history and no organisation view.
+PACK_SELECTION_FIELDS: tuple = ("language", "voice_packs", "sources", "warnings")
+
+
+def resolved_pack_selection(platform_config: Dict[str, Any],
+                            organization_config: Dict[str, Any],
+                            packs: List[Dict[str, Any]],
+                            organization_id: str) -> Dict[str, Any]:
+    """The selection in force for one organisation, projected to four fields.
+
+    The projection is the security-relevant half of the narrow route.  The
+    configuration *screen* also needs ``available_packs`` (the catalogue it
+    offers) and ``updated_by`` (who last changed it); a queue terminal needs
+    neither, and returning the whole view for the client to discard would put the
+    configuration surface behind a ``queue.view`` token (``.clinerules`` §3 — the
+    interface is never the boundary).  So the narrowing happens here, on the
+    server, and a test asserts the field set rather than trusting it.
+
+    The precedence is not re-implemented: :func:`voice_pack_policy.resolve_config`
+    is the same call the screen makes, so the terminal and the screen cannot
+    disagree about which pack is in force.
+    """
+    resolved = policy.resolve_config(platform_config, organization_config,
+                                     packs, organization_id)
+    return {field: resolved[field] for field in PACK_SELECTION_FIELDS}
+
+
+@router.get("/api/v1/orgs/{org_id}/announcement-pack")
+def get_organization_pack_selection(
+        org_id: str,
+        auth: AuthContext = Depends(
+            require_permission(PACK_SELECTION_CAPABILITY))):
+    """The announcement pack in force — what the terminal speaks, and nothing else.
+
+    O-P3A6-1.  ``GET /api/v1/orgs/{org_id}/announcement-config`` answers the
+    configuration *screen* and is gated on ``org.read``; a ``branch_admin``, a
+    ``receptionist``, a ``doctor`` or an ``assistant`` is refused it, so a queue
+    terminal could never learn which published pack the facility had put in
+    force and fell back to the built-in draft.  This is the terminal's read.
+
+    Three properties, each inherited rather than re-invented:
+
+    * **The tenant is the one in the token.** :func:`_scoped_org` is the same
+      non-disclosing gate the screen route uses: a foreign ``org_id`` is a 404,
+      never a 403, and the path value is never trusted on its own.
+    * **Pack visibility is unchanged.** :func:`_visible_pack_rows` is the same
+      query the screen uses — the organisation's own packs plus the platform
+      packs that have been released to organisations — so this route cannot name
+      a pack the configuration screen would refuse.
+    * **Read-only and un-audited.** Nothing is written and no event is recorded:
+      a terminal reads this on load, and the audit trail is for changes and
+      denials, not for polling.  (The denial audit still records a refusal,
+      because ``common.denial_audit`` records the 403/404 this route answers.)
+    """
+    _scoped_org(auth, org_id)
+    session = SessionFactory()
+    try:
+        org = _org_or_404(session, org_id)
+        return resolved_pack_selection(
+            _platform_view(session), get_announcement_config(org.config),
+            _visible_pack_rows(session, auth), org.id)
     finally:
         session.close()
 
