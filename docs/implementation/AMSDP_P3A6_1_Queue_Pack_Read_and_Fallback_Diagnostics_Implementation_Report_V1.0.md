@@ -162,14 +162,23 @@ Six files, **+1 035 / −141**. Nothing else in the tree belongs to this work pa
 
 ## 10. Limits and open items
 
-- **`O-P3A6-6` — runtime verification outstanding.** At publication nobody had opened the terminal in a browser
-  against a deployed host. *Deployment and its verification are recorded in register **§106**, not here.*
+- **`O-P3A6-6` — runtime verification outstanding at publication.** Nobody had opened the terminal in a browser
+  against a deployed host when this report was written. *Deployment and its verification are recorded in **§13
+  below**, and in register **§106**.*
 - **`O-P3A6-7` — PostgreSQL-backed narrow-route coverage** (§8): deferred until an approved test database exists.
 - **`O-P3A6-8` — a platform pack withdrawn with `POST /{pack_id}/availability`** can strand a tenant whose
   configuration still names it: the selection then resolves to the built-in catalogue with a warning rather than an
   error. Pre-existing behaviour, not introduced here, and deliberately untouched.
 - **`O-P3A6-9` — record entry.** This report and register **§105** were written *after* the code was published
   (`ea63274`), because the implementation commit could not carry its own SHA (§93 / §100–§104 precedent).
+- **`O-P3A6-10` — a real queue announcement not triggered during verification** (it writes a delivery row; the
+  deployment task's §1 forbids modifying live business records while its §6.1 asks for the announcement). Needs one
+  explicit line of approval, or an isolated test tenant.
+- **`O-P3A6-11` — human audibility unattested.** Playback is proven programmatically (`readyState 4`,
+  `currentTime` reaching `duration`, no error); no person heard it.
+- **`O-P3A6-12` — the *published-pack* path is unexercised on the host**, because `voice_packs` is empty there and
+  creating/uploading/publishing a pack is a business write requiring separate approval.
+
 
 ## 11. Governance and skill compliance
 
@@ -196,7 +205,84 @@ Six files, **+1 035 / −141**. Nothing else in the tree belongs to this work pa
 
 **IMPLEMENTED · TESTED · PUBLISHED.** **DEPLOYED: no. VERIFIED: no. NOT ACCEPTED.**
 
-Acceptance is the Product Owner's alone; nothing in this document claims it.
+## 13. Addendum — deployment and runtime verification (2026-12-07)
+
+Written after the record in §1–§12, and superseding nothing: §1–§12 stand as the state at publication. This
+addendum records what happened next, under the Product Owner's standing deployment authority (`.clinerules` §15).
+
+**Transport and source.** The Ubuntu host has no GitHub key (the long-standing **O-F1-2**), so the published commit
+travelled by the route the register already establishes: an **anonymous HTTPS fetch** of `hackathon-mvp`, with
+`FETCH_HEAD` asserted to equal **`a155000cc65fc6c577b0eb406375130e3e8f748d`** *before* any merge, then `git merge
+--ff-only` → `Updating e4c4796..a155000`, **Fast-forward**, 20 files. No force-push, no reset, no clean; the host's
+three owner-only untracked paths were preserved and re-checked afterwards.
+
+**Backup (safeguard C).** `_tools/pg_backup.sh /home/shomonrobie/amsdp-backups` →
+`amsdp_amsdp_20261207-170201.sql.gz`, **1,808,725 B**, `gzip -t` **OK**, SHA-256
+`a66813d1e96f1bab0e00a808b59659a8af37c9e827587cddd44846f0af6e8a1f`, outside the repository tree, row-count spot
+check `organizations=421 · patients=2994` equal to the pre-deployment read.
+
+**Deployment, in the mandated order.** Images `amsdp-organization:pre-a155000` and `amsdp-frontend:pre-a155000`
+were tagged for rollback. Then:
+
+1. `docker compose build organization` → built; `up -d --no-deps organization` → recreated, **healthy**,
+   `/health/ready` **200**, and the service's own OpenAPI now advertises
+   `/api/v1/orgs/{org_id}/announcement-pack` with **`get` only** — the route is mounted on the deployed build.
+2. Only after that: `docker compose build frontend` (`Compiled successfully` in the build log);
+   `up -d --no-deps frontend` → recreated, **healthy**, `http://127.0.0.1:3100/` **200**.
+
+The other eight services were never rebuilt or recreated (uptimes unchanged: `db` 4 days, `audit`/`doctor`/`patient`
+3 days, `identity`/`queuing`/`scheduling`/`appointment` 23 hours) and every container reports
+`RestartCount 0`. No migration, seed, reset, `.env` or credential change; `db` untouched.
+
+**Runtime API verification (deployed host).** Logging in through `identity` and calling the narrow route for each
+role's own organisation:
+
+| Role | Login | `GET …/announcement-pack` | Keys returned |
+|---|---|---|---|
+| `receptionist` | 200 | **200** | `language, sources, voice_packs, warnings` |
+| `branch_admin` | 200 | **200** | same |
+| `org_admin` | 200 | **200** | same |
+
+`available_packs`, `updated_by`, `updated_at`, `organization`, `organization_id`, `platform` and `resolved` were
+**absent in all three** responses. Content for `demo-org-001`: `language='bn'`, `sources={'bn':'none','en':'none'}`,
+`voice_packs={'bn':null,'en':null}`, and a `no_voice_pack` warning per language — correct, because this host has
+**no voice pack at all** (`voice_packs` count 0) and therefore nothing published to select.
+
+**Browser verification (real Chrome, headless, CDP).** `/queue` loaded for a `receptionist` session and for a
+`branch_admin` session, on `http://192.168.68.108:3100`:
+
+- `[data-testid="announce-pack"]` present, `data-pack-reason="no_published_pack"`,
+  `data-pack-source="builtin"`, text naming the built-in pack in force (`platform.bn.draft.v1`).
+- The page's only `/api/v1/orgs` call was **`/api/v1/orgs/demo-org-001/announcement-pack` → 200**.
+  **`announcement-config` was never requested** — the receptionist obtained the selection with `queue.view`.
+- A **trusted CDP click** on `audio-activation` created the real player for
+  `/audio/en/phrase/room-suffix.mp3` and played it to completion (`readyState 4`, `currentTime 0.3` of
+  `duration 0.3`, `error` null), and the control then read "audio on". The media path is the built-in catalogue,
+  because no published pack exists (§ above).
+- React hydration errors (#418/#423) appeared on `/queue`. The **same three** appeared on `/dashboard` — a page
+  this work package does not touch and which makes no pack request — under the same session-seeding method
+  (a `sessionStorage` session written after server render). They are **pre-existing and harness-induced**, not
+  caused by this change, and are recorded rather than excused.
+
+**Post-deployment data state.** `alembic_version` = `d1a4c7e92b38`, **unchanged**. Counts identical to the
+pre-deployment read: organizations 421, branches 268, staff 1748, patients 2994, appointments 2388, queue entries
+53, `voice_packs` 0, `queue_announcement_deliveries` 2, `audit_events` **21100**. **Audit rows since 10:45Z: 0** —
+the logins, the API calls and the deployment itself wrote nothing to the audit trail, and no denial was generated.
+
+**Deliberately not performed.**
+- **A live cross-organisation probe** — it would write a denial-audit row; the automated tests already cover the
+  404.
+- **Live 403 probes against `/announcement-config`** — same reason; static inspection and the suites cover it.
+- **Triggering a real queue announcement** (which creates a delivery row): register **§106** records why this was
+  left open rather than guessed (**O-P3A6-10**).
+- **Human audibility** — programmatic playback is proven, but no human ear and no speaker attestation exist here
+  (**O-P3A6-11**).
+
+**Grade after this addendum.** **DEPLOYED: yes** (both services, in the mandated order, healthy). **VERIFIED: in
+part** — the deployed route, its authorization, its response shape and real audio playback are evidenced on the
+host and in a browser; the *published-pack* path and the *announcement delivery* path remain unverified for the
+reasons above. **NOT ACCEPTED.**
+
 
 
 

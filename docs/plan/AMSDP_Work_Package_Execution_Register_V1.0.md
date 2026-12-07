@@ -8216,5 +8216,136 @@ absent), blocked on an approved test database. **O-P3A6-8** — a platform pack 
 warning); pre-existing, untouched. **O-P3A6-9** — this record was written after the code was published, because the
 implementation commit could not carry its own SHA.
 
+## §106 — 2026-12-07 — O-P3A6-1 published, deployed in the mandated order and verified on the host and in a browser: the receptionist's terminal now reads the pack it speaks
+
+**Authority.** `.clinerules` **§15** — the standing Ubuntu development deployment authority (routine application
+deployment, verification and rollback), plus **§14** for the documentation commit and **§7** for the grading. §15.3
+was respected in full: **no migration, seed, reset, restore, truncation or data change; no `.env`, credential or SSH
+change; no `down -v`, volume or network operation; no force-push and no history rewrite.** Nothing here is
+**ACCEPTED**.
+
+**Publication reconciled first.** Local `hackathon-mvp` `HEAD` = `origin/hackathon-mvp` =
+**`ea632741c852d846d74c0daab70e09ee97e89d22`**, whose six files are exactly the work package (`announcement_config.py`
++94, the new 408-line test module, `published-pack.js`, `QueueAnnouncements.js` +66/−14, and the two frontend test
+modules). Nothing had superseded or reverted it. The owner's uncommitted material was untouched at every step:
+**five modified** (`frontend/components/AppShell.js`, `components/ui/Alert.js`, `lib/auth.js`, `pages/_app.js`,
+`pages/index.js`) and **nine untracked** entries (`components/public/`, `lib/public/`, `pages/public/`, `pages/login.js`,
+`styles/public.css`, `tests/public-site.test.mjs`, and the three owner documents in `docs/`).
+
+**Documentation layer, published as its own commit.** The new implementation report
+(`docs/implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md`), this
+register's **§105** and Docs Index **Revision 152** were staged **by explicit path** — never `git add -A` — reviewed
+with `git diff --cached` (`3 files changed, 330 insertions(+), 0 deletions`), and pushed as
+**`a155000cc65fc6c577b0eb406375130e3e8f748d`** (`docs(queue): O-P3A6-1 implementation report, register 105 and Docs
+Index Revision 152`); `git ls-remote` confirms the remote holds it. Counts after it: `docs/` `.md` **276** on disk,
+**272** Git-tracked, `implementation/` **126**.
+
+**Host reconciliation — fast-forward only.** The host's `origin` is SSH and the host holds **no GitHub key**
+(`Permission denied (publickey)`), which is **O-F1-2**; the established route was therefore used: an **anonymous
+HTTPS** `git fetch https://github.com/shomonrobie/amsdp hackathon-mvp` with **`FETCH_HEAD` asserted equal to
+`a155000…` before any merge**, then **`git merge --ff-only`** → `Updating e4c4796..a155000`, **Fast-forward**, 20
+files. `e4c4796` was verified to be an ancestor of the target before the fetch, so this was a true fast-forward and
+not a reconciliation dressed as one. The host's three owner-only untracked paths
+(`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`,
+`docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) were re-inspected
+before and after and preserved byte-for-byte; no stash existed and none was created.
+
+**Backup gate — passed, and the deployment began only after it did.** `_tools/pg_backup.sh
+/home/shomonrobie/amsdp-backups` → `amsdp_amsdp_20261207-170201.sql.gz`, **1,808,725 B**, `gzip -t` **OK**, SHA-256
+`a66813d1e96f1bab0e00a808b59659a8af37c9e827587cddd44846f0af6e8a1f`, written **outside** the Git working tree, with
+the tool's own spot check (`organizations=421`, `patients=2994`) equal to the pre-deployment counts.
+
+**Deployment — the mandated order, and only the affected services.** `amsdp-organization:pre-a155000` and
+`amsdp-frontend:pre-a155000` were tagged first, so a rollback had images as well as commits. Then:
+
+| Step | Command | Result |
+|---|---|---|
+| 1 | `docker compose build organization` · `up -d --no-deps organization` | built; recreated; **healthy**; `/health/ready` **200**; the deployed OpenAPI advertises `/api/v1/orgs/{org_id}/announcement-pack` — **`get` only** |
+| 2 | `docker compose build frontend` · `up -d --no-deps frontend` | built (`Compiled successfully`); recreated; **healthy**; `http://127.0.0.1:3100/` **200** |
+
+The organization service was verified healthy **before** the frontend was touched, as required. The other eight
+services were not rebuilt or recreated — their uptimes are unchanged (`db` 4 days, `audit`/`doctor`/`patient` 3 days,
+`identity`/`queuing`/`scheduling`/`appointment` 23 hours) — and **every** container reports `RestartCount 0`.
+
+**Runtime API verification, on the deployed host.** A real login through `identity` and a real call to the narrow
+route for the caller's own organisation:
+
+| Role | `POST /api/v1/staff/login` | `GET …/announcement-pack` | Keys returned |
+|---|---|---|---|
+| `receptionist` | **200** | **200** | `language`, `sources`, `voice_packs`, `warnings` |
+| `branch_admin` | **200** | **200** | the same four |
+| `org_admin` | **200** | **200** | the same four |
+
+`available_packs`, `updated_by`, `updated_at`, `organization`, `organization_id`, `platform` and `resolved` were
+**absent from all three** bodies. For `demo-org-001` the content was `language='bn'`,
+`sources={'bn':'none','en':'none'}`, `voice_packs={'bn':null,'en':null}` plus one `no_voice_pack` warning per
+language — **correct for this host**, which holds **no voice pack at all** (`voice_packs` = 0) and therefore nothing
+published to select. The receptionist obtaining this at all is the defect O-P3A6-1 named, now fixed.
+
+**Browser and audio verification, in a real browser.** Chrome (headless, driven over CDP from the workstation, no
+new dependency) against `http://192.168.68.108:3100`, for a `receptionist` session and again for a `branch_admin`
+session:
+
+- `/queue` rendered, signed in as the real demo user, with `[data-testid="announce-pack"]` present,
+  **`data-pack-reason="no_published_pack"`**, **`data-pack-source="builtin"`**, and the built-in pack
+  (`platform.bn.draft.v1`) shown in force.
+- The page's only `/api/v1/orgs` request was **`/api/v1/orgs/demo-org-001/announcement-pack` → 200**.
+  **`/announcement-config` was never requested**, which is the whole point of Option B: the desk role reads the
+  selection with `queue.view` and never touches the configuration surface.
+- A **trusted CDP click** on the `audio-activation` control instantiated the real player for
+  **`/audio/en/phrase/room-suffix.mp3`** and played it to completion (`readyState 4`, `currentTime 0.3` of
+  `duration 0.3`, `error` null); the control then read "audio on". **Playback is verified; human audibility is
+  not** — no person heard it and no speaker was attested (**O-P3A6-11**).
+- Three React hydration errors (#418 / #423) appeared on `/queue`. The **same three** appeared on `/dashboard`, a
+  page this work package does not touch and which makes no pack request, under the same session-seeding method
+  (a `sessionStorage` session written after the server render). They are **pre-existing and induced by the
+  harness**, not caused by this change, and are recorded here rather than explained away.
+
+**Permission boundary — unchanged, and checked without manufacturing denials.** No live cross-organisation probe and
+no live 403 probe were issued: either would append a denial row to the audit trail for evidence the suites already
+provide. Static inspection confirms `backend/common/permissions.py`, `frontend/lib/auth.js` and the configuration
+routes are untouched by `ea63274`; the automated suites cover the 404 and the `org.read` refusals; and the deployed
+route advertises **no method but `get`**. No queue role gained `org.read`.
+
+**Data and audit safety — measured, not assumed.** `alembic_version` = **`d1a4c7e92b38`**, unchanged by the
+deployment. Counts identical before and after: organizations **421**, branches **268**, staff **1748**, patients
+**2994**, appointments **2388**, queue entries **53**, `voice_packs` **0**, `queue_announcement_deliveries` **2**,
+`audit_events` **21100**. **Audit rows since 10:45Z: 0** — the logins, the API calls and the deployment wrote
+**nothing** to the audit trail, and no denial event exists to explain.
+
+**What was deliberately not done, and why.** A **real queue announcement** (the task's §6.1 step) was **not**
+triggered: it creates a delivery row, and the task's own §1 forbids modifying live business records while §6.1 asks
+for the announcement. That contradiction is a safety ambiguity, so it was reported rather than resolved in favour of
+the more convenient reading (**O-P3A6-10**); the announcement's wording, player and delivery path are untouched by
+`ea63274`, whose six files contain none of them. **Human audibility** is unattested (**O-P3A6-11**). The
+**published-pack** path could not be exercised because the host holds no pack and creating one is a business write
+(**O-P3A6-12**). PostgreSQL-backed narrow-route coverage remains unexecuted (**O-P3A6-7**, unchanged).
+
+**Rollback position, unused.** `amsdp-organization:pre-a155000` and `amsdp-frontend:pre-a155000` are retained; the
+documented rollback is `docker tag …:pre-a155000 … && docker compose up -d --no-deps --force-recreate <service>`, or a
+published `git revert` deployed through the same procedure. **No database restore is part of any rollback**, and none
+was needed — both deployments succeeded first time.
+
+**Grading, by `.clinerules` §7.** **IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED.** **VERIFIED: in part** — the deployed
+commit (`a155000`, read on the host), the mounted route, its `queue.view` authorization for three roles, the
+four-field response, the browser's use of the narrow route and real audio **playback** are each evidenced by an
+independent artefact. **Not verified**: human audibility, a real queue announcement, and the published-pack path (no
+pack exists on the host). **NOT ACCEPTED** — acceptance is the Product Owner's alone.
+
+**What this section does not do.** No migration, seed, reset, restore or truncation; no business-record change
+(verified by count and by a zero audit delta); no `.env`, credential or SSH change; no infrastructure, firewall,
+network or reverse-proxy change; no `down -v`, volume or network operation; no new dependency; no force-push and no
+history rewrite; the owner's working-tree material was preserved and never staged, on either machine. Temporary
+demo-session files written to `/tmp` on the host and to the workstation for the browser run were **deleted** after
+use, and no token, password or connection string appears in this record or in any log it cites.
+
+**Record and publication.** This §106, Docs Index **Revision 153** and the report's addendum (§13) were staged by
+explicit path, reviewed with `git diff --cached`, and published; their SHA and the remote verification are recorded by
+the follow-up commit that carries them, because a commit cannot cite its own SHA (§93 precedent).
+
+
+
+
+
 
 
