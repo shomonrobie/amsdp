@@ -1367,6 +1367,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_Demo_Seed_Bangladeshi_Data_Realism_Implementation_Report_V1.0.md` | 11 sections, ~15,500 B | **Before changing `backend/seed/seed_demo.py`, re-seeding a demo database, or answering "is the demo data really Bangladeshi?"** — the mandatory demo-data requirement measured rather than asserted: 40 patients (20 male / 20 female, **6 children**, 7 aged 60+, Hindu/Buddhist/Christian households) in one recognisable synthetic mobile block (`018112200xx`, canonical `01[3-9]\\d{8}`, **not** claimed unallocated); six **named** staff instead of role labels; a `Dhanmondi Branch` that matches its own address; a 19:00–23:00 evening chamber; a facility priority queue entry with its reason and `priority_history` and **no fabricated audit row**; the four requirements the schema cannot express (no nurse role, no Bangla facility name column, no designation, no currency) named instead of dropped; and the **opt-in `--refresh-identity`** path that updates an already-seeded database without inserting, deleting, or touching a status, appointment, credential or audit row. Evidence: **29** database-free data tests, **37** with the real seed on `amsdp_test` (revision `c9a2f4b8d1e7`), **149** across the seed-importing modules, **57** guard/purge tests unchanged, plus a direct database read-back. **ACCEPTED: nothing** | — |
 | `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | 11 sections, ~28,900 B | **Before running any path that can delete or write AMSDP rows — `purge_org`, `seed_demo.py --reset`, `synthetic_scenario --apply` — or before removing `AMSDP_TEST_MODE` / `AMSDP_TEST_TARGET` / `AMSDP_TEST_CONFIRM` from a shell, `.env` or CI job** (approval **A-3**, plan F-1…F-7): the three-key contract and the exact fail-closed order (production, unknown dialect, unparseable DSN, missing/mismatched keys, protected database, protected organisation), why classification is derived from the **operation** rather than a marker (15 of the 52 Python files under `backend/tests/` reference `purge_org`, so 15 need no edit, and a new module cannot forget), the per-target run lock and the two failures it exposed — a killed run's lock blocking every session for the TTL, fixed by pid liveness with `OpenProcess`/`GetExitCodeProcess` rather than `os.kill(pid, 0)` (which on Windows would terminate the run it asks about), and an abandoned lock blocking read-only sessions; the observed refusals (**exit 4** in pytest, **1** from `--reset`, **2** from `--apply`), the 52 new tests plus 136/265/43 passes, what was deliberately **not** done (no full-suite *local* run, no reset, no migration), the one residual gap it names rather than hides: `seed_demo.seed()` carries no `require()` call (**closed in §12, Revision 103**), and the CI evidence for it — run **46872860928** on `00f2702`, both jobs green with the three keys in the backend job | — |
 | `implementation/AMSDP_P3_2_A6_Published_Voice_Pack_and_Track_Language_Implementation_Report_V1.0.md` | 21,946 B / 258 lines | **Before changing `frontend/lib/announcements/published-pack.js`, the `/queue` announcement panel, the announcement-config consumer, or the account-free `/track/[token]` language control — and before claiming a published voice pack is actually heard** — P3-2 / A-6: the terminal-side consumer that did not exist (the pack could be uploaded, approved, published and configured and was still never spoken), the contract it was built on (config read needs `org.read`; `/manifest` and `/assets` need `queue.view`; `resolved` is the server's own answer), the seven-step ladder with a reason for every refusal and the built-in catalogue as the fallback of last resort, the `blob:` object-URL audio path with no token in any URL, the panel's `can('org.read')` gate and its release-on-unmount rule, the track page's switch to the shared `getLocale()`/`setLocale()` with `data-testid="pqt-lang"` on all three states, and the executed evidence (**22/22** new tests, **95 / 94 / 1 skipped** across the seven announcement/i18n modules, `npm test` **963 / 961 / 2 skipped**, `npx next build` **exit 0**) — plus **O-P3A6-1**, the finding that the desk roles (`branch_admin`, `receptionist`) hold `queue.view` but not `org.read`, so they hear the built-in catalogue until the Product Owner decides. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | — |
+| `implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md` | 14,756 B / 209 lines | **Before changing the pack-selection route in `backend/organization/announcement_config.py`, the `/queue` panel's pack loader, or any fallback reason — and before telling anyone the terminal "needs `org.read`"** — O-P3A6-1 answered with the Product Owner's **Option B**: the narrow, read-only, **`queue.view`**-gated `GET /api/v1/orgs/{org_id}/announcement-pack` (`PACK_SELECTION_CAPABILITY`, `PACK_SELECTION_FIELDS`, `resolved_pack_selection`) reusing `_scoped_org` (foreign tenant ⇒ non-disclosing **404**), `_org_or_404`, `_visible_pack_rows` and `voice_pack_policy.resolve_config`; the response that returns **only** `language`, `voice_packs`, `sources`, `warnings` and excludes `available_packs`, `updated_by`, `updated_at`, `organization_id`, `platform` and the whole `resolved` view; the frontend's switch to `announcementPackPath`, the deleted client-side precedence re-derivation and the **removed** `can('org.read')` pre-gate; the corrected reason contract (`no_organization` only with no tenant, new `no_request`, 401/403 ⇒ `no_config_permission`, network/5xx/404/malformed ⇒ `config_unreadable`); and the executed evidence (**18** module tests, **68** with the pack-policy suite, **50** voice-configuration checks, **50 / 49 pass / 0 fail / 1 skipped** frontend announcement tests, `npm test` **977 / 975 / 2 skipped**, `npm run build` green), with the PostgreSQL-backed coverage and the browser/audio verification left **explicitly open**. **IMPLEMENTED · TESTED · PUBLISHED · NOT ACCEPTED** | — |
+
 
 
 
@@ -8043,5 +8045,50 @@ revision's row, Revision 151 and the report — 3 files, +394/−0), fast-forwar
 `4be1f27..c35c53f` and confirmed by `git ls-remote origin hackathon-mvp` = `c35c53f6751d285634acbd3b50138eb89d1d7cfc`.
 Those SHA values arrive by the follow-up commit that carries them, because a commit cannot cite its own SHA
 (§93 precedent).
+
+### Revision 152 — 2026-12-07 (O-P3A6-1 answered with Option B: a `queue.view`-gated published-pack read, and a fallback that stops calling a live tenant missing)
+
+**Authority.** **O-P3A6-1**, the finding Revision 151 and register §104 *raised and did not take*, answered by the
+Product Owner's choice of **Option B** — a narrow read route rather than widening `org.read`. Executed under
+`.clinerules` §1 (precedence: the owner's decision over generic convention), §4 (backend-security and RBAC rows),
+§3 (non-negotiables), §6 (compliance reporting), §7 (evidence standard), §9 (execution boundaries), §11/§12
+(documentation) and §14 (publication). **It accepts nothing.**
+
+**One document created**, so **no migration-manifest entry is due** (§11 — nothing was moved, renamed or deleted):
+
+| File | Change |
+|---|---|
+| `implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md` | **new** — 14,756 B / 209 lines; row added to the `implementation/` table above |
+| `backend/organization/announcement_config.py` | **+94**: `PACK_SELECTION_CAPABILITY = "queue.view"`, `PACK_SELECTION_FIELDS`, `resolved_pack_selection(...)`, `GET /api/v1/orgs/{org_id}/announcement-pack` |
+| `backend/organization/tests/test_announcement_pack_read.py` | **new** — 408 lines, 18 database-free tests |
+| `frontend/lib/announcements/published-pack.js` | narrow path (`announcementPackPath`), server-resolved selection, the new `no_request` reason and a `status` on every descriptor |
+| `frontend/components/queue/QueueAnnouncements.js` | **+66 / −14**: the `can('org.read')` pre-gate removed, the truthful default reason, `data-pack-reason` / `data-pack-source` |
+| `frontend/tests/queue-announcement-pack-read.test.mjs`, `tests/queue-announcement-published-pack.test.mjs` | new and updated suites for the corrected contract |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§105** records the task, the executed evidence, the grading and the open items |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the `implementation/` table row |
+
+**What changed, and — more importantly — what did not.** A queue terminal can now learn *which* published pack is
+in force with the capability it already holds for the pack's audio, and the descriptor stops calling a live tenant
+missing. The projection that makes that safe is **server-side** (`resolved_pack_selection`), not a client-side
+discard. **No** change to `backend/common/permissions.py`, `frontend/lib/auth.js`, any migration, seed, `.env`,
+compose file or deployment artefact; no second tenant column; no audit rewrite.
+
+**Executed evidence.** Backend `68 passed` (module alone `18 passed`) and `50` voice-configuration checks; frontend
+announcement suites `50 tests / 49 pass / 0 fail / 1 skipped`; whole `npm test` `977 / 975 / 0 / 2 skipped`; build
+`exit 0`. PostgreSQL-backed pack API tests remain **unexecuted** — the module create-and-purges and there is still no
+approved dedicated test database (§13.5) — so they are reported as unexecuted, never as passing.
+
+**Grade, and what is not claimed.** **IMPLEMENTED · TESTED · PUBLISHED** (`ea63274`). **NOT DEPLOYED** and
+**NOT VERIFIED** at the time of this revision — no browser run, no authenticated session, no audio heard; deployment
+and its verification are recorded in register **§106**. **NOT ACCEPTED.**
+
+**Counts.** `docs/` `.md` (filesystem) **275 → 276**; `implementation/` **125 → 126**; Git-tracked `.md` under
+`docs/` **271 → 272** on publication, leaving the three untracked `.md` documents that belong to the owner's
+programme (the plan, the audit, the public-website report).
+
+**Publication.** Part of the same work package as register **§105**: the report, §105 and this revision, staged by
+explicit path — never `git add -A` — reviewed with `git diff --cached` and published as that work package's
+documentation commit. Its SHA, and the remote verification, are recorded in register **§106**, because a commit
+cannot cite its own SHA (§93 precedent, as Revisions 145–151 did).
 
 

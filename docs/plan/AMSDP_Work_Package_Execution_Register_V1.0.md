@@ -8144,3 +8144,77 @@ sentence in Revision 151, arrive by the follow-up commit that carries them.
 
 
 
+## §105 — 2026-12-07 — O-P3A6-1 answered with Option B: the queue terminal reads the pack it speaks with `queue.view`, and the fallback stops calling a live tenant missing
+
+**Task and authority.** **O-P3A6-1** — the finding §104 raised and deliberately did not take: `org.read` is held
+only by `super_admin` and `org_admin`, while the pack **audio** routes need only `queue.view`, so the two roles that
+operate the queue desk (`branch_admin`, `receptionist`) heard the built-in catalogue and were told, by the
+descriptor, that they had **`no_organization`** — a falsehood, because the session had one. The Product Owner chose
+**Option B**, a narrow `queue.view`-gated read, over widening `org.read` (Option A) or accepting the silence
+(Option C). Written to
+`docs/implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md`
+(200 lines). `.clinerules` §1, §3, §6, §7, §9, §11/§12 and §14 apply; **nothing here is ACCEPTED**, and no grade
+above **PUBLISHED** is claimed.
+
+**What was built, in one line each.** *Backend*: an additive `+94` lines in
+`backend/organization/announcement_config.py` — `PACK_SELECTION_CAPABILITY = "queue.view"`,
+`PACK_SELECTION_FIELDS = ("language", "voice_packs", "sources", "warnings")`, `resolved_pack_selection(...)` and
+`GET /api/v1/orgs/{org_id}/announcement-pack`, which reuses `_scoped_org` (foreign tenant ⇒ non-disclosing **404**),
+`_org_or_404`, `_visible_pack_rows` and `voice_pack_policy.resolve_config` rather than re-deriving precedence.
+*Frontend*: `announcementConfigPath` → `announcementPackPath`, the client-side precedence re-derivation deleted (the
+server's answer is the answer), a new **`no_request`** reason plus a `status` on every descriptor, the
+`can('org.read', user)` pre-gate **removed** from `QueueAnnouncements.js` (and its now-unused import), a truthful
+default reason (`organizationId ? 'no_request' : 'no_organization'`), and `data-pack-reason` / `data-pack-source` on
+the existing `announce-pack` element so the outcome is inspectable without becoming patient-facing text.
+
+**The projection is the security half, and it is server-side.** `available_packs`, `updated_by`, `updated_at`,
+`organization`, `organization_id`, `platform` and the whole `resolved` view are **not** returned for a client to
+discard — the narrowing happens in `resolved_pack_selection` (`.clinerules` §3: the interface is never the
+boundary). `GET .../announcement-config`, the `PUT` and the rollback route keep `org.read` / `org.manage`
+unchanged; **`backend/common/permissions.py`, `frontend/lib/auth.js`, every migration, seed and deployment file are
+absent from the commit.**
+
+**Fallback contract now stated as fact.** `no_organization` only when the session genuinely carries no organisation;
+`no_request` when an organisation exists but no read was made; `no_config_permission` for **401/403**;
+`config_unreadable` for network failure, **5xx**, **404** or a malformed body; the P3-2/A-6 pack and asset reasons
+(`no_published_pack`, `manifest_unreadable`, `assets_unavailable`, `pack_too_large`) keep their meanings. The
+built-in catalogue remains the fallback of last resort for every outcome.
+
+**Executed evidence, from this workstation.** `pytest organization/tests/test_voice_pack_policy.py
+organization/tests/test_announcement_pack_read.py -q` → **68 passed** (0.93 s; re-run on 2026-12-07 to confirm the
+published tree, the new module alone being **18 passed**). `python
+scripts/que-006-w3-voice-config/check_voice_config.py` → **50 passed**. `node --test` over the four announcement
+suites → **50 tests, 49 pass, 0 fail, 1 skipped** (the pre-existing `next/dist/build/swc` JSX-compile skip),
+181 ms. `npm test` → **977 / 975 pass / 0 fail / 2 skipped**; `npm run build` → **exit 0**, `Compiled successfully`.
+The route was confirmed **mounted** through the application's OpenAPI paths. **Unexecuted, and reported as
+unexecuted**: `organization/tests/test_voice_packs_api.py` and any PostgreSQL-backed narrow-route coverage — both
+create-and-purge, and there is still no approved dedicated test database (`.clinerules` §13.5).
+
+**Grading, by `.clinerules` §7.** **IMPLEMENTED** (route mounted and imported by the panel), **TESTED** (counts
+above), **PUBLISHED** (`ea63274`). **DEPLOYED: no** — the Ubuntu host was not touched by the implementation (host
+state at reconciliation: HEAD `e4c4796`, **an ancestor** of `ea63274`). **VERIFIED: no** — no browser run, no
+authenticated session, no audio heard. **NOT ACCEPTED**; acceptance is the Product Owner's alone.
+
+**What this section does not do.** No permission-matrix or role change, no second tenant column, no migration, seed,
+reset or DDL, **no database write of any kind**, no audit rewrite, no `.env`, credential or SSH change, no deployment
+or service restart, no new dependency. The owner's uncommitted material — `frontend/components/AppShell.js`,
+`components/ui/Alert.js`, `lib/auth.js`, `pages/_app.js`, `pages/index.js` and every untracked public-website path
+(`components/public/`, `lib/public/`, `pages/public/`, `pages/login.js`, `styles/public.css`,
+`tests/public-site.test.mjs`, and the three owner documents in `docs/`) — was **preserved, unmodified and
+unstaged**.
+
+**Record and publication.** This §105, the new report and Docs Index **Revision 152** were staged **by explicit
+path** — never `git add -A` — reviewed with `git diff --cached`, and published as their own documentation commit.
+The commit SHA and the remote verification are recorded in **§106**, which cannot cite a commit that does not yet
+exist (§93, §100–§104 precedent). Counts measured before this record: `docs/` `.md` **275** on disk, **271**
+Git-tracked, `implementation/` **125**; after it: **276 / 272 / 126**, leaving the three untracked owner documents.
+
+**Open items.** **O-P3A6-6** — runtime and browser verification on the deployed host (**§106**). **O-P3A6-7** —
+PostgreSQL-backed coverage of the narrow route (real rows, unreleased platform pack excluded, foreign tenant's pack
+absent), blocked on an approved test database. **O-P3A6-8** — a platform pack withdrawn via
+`POST /{pack_id}/availability` can still strand a tenant configured to it (resolves to the built-in catalogue with a
+warning); pre-existing, untouched. **O-P3A6-9** — this record was written after the code was published, because the
+implementation commit could not carry its own SHA.
+
+
+
