@@ -1366,6 +1366,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Implementation_Report_V1.0.md` | 24,118 B / 304 lines | **Before applying migration `c9a2f4b8d1e7`, changing `queue_announcement_deliveries`, or answering "why may a delivery have a NULL `queue_entry_id`"** — O-MP33-7 implemented under the Product Owner's approval in principle (2026-12-01): the guarded revision (catalogue-discovered FK name, `attnotnull`/`confdeltype` idempotency reads, `NULL`-refusing downgrade), the ORM change, the `None`-safe doctor/assistant 404, the corrected BR §39.8 citation, the **17 passing** contract tests and the **6 PostgreSQL behavioural tests, verified by CI run 82** (§10); **§11** records the 2026-12-02 acceptance and the application of the revision to `amsdp` (with runtime verification), superseding the "NOT APPLIED · NOT ACCEPTED" line the report's own header still preserves. **O-MP33-7 is closed** | — |
 | `implementation/AMSDP_Demo_Seed_Bangladeshi_Data_Realism_Implementation_Report_V1.0.md` | 11 sections, ~15,500 B | **Before changing `backend/seed/seed_demo.py`, re-seeding a demo database, or answering "is the demo data really Bangladeshi?"** — the mandatory demo-data requirement measured rather than asserted: 40 patients (20 male / 20 female, **6 children**, 7 aged 60+, Hindu/Buddhist/Christian households) in one recognisable synthetic mobile block (`018112200xx`, canonical `01[3-9]\\d{8}`, **not** claimed unallocated); six **named** staff instead of role labels; a `Dhanmondi Branch` that matches its own address; a 19:00–23:00 evening chamber; a facility priority queue entry with its reason and `priority_history` and **no fabricated audit row**; the four requirements the schema cannot express (no nurse role, no Bangla facility name column, no designation, no currency) named instead of dropped; and the **opt-in `--refresh-identity`** path that updates an already-seeded database without inserting, deleting, or touching a status, appointment, credential or audit row. Evidence: **29** database-free data tests, **37** with the real seed on `amsdp_test` (revision `c9a2f4b8d1e7`), **149** across the seed-importing modules, **57** guard/purge tests unchanged, plus a direct database read-back. **ACCEPTED: nothing** | — |
 | `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | 11 sections, ~28,900 B | **Before running any path that can delete or write AMSDP rows — `purge_org`, `seed_demo.py --reset`, `synthetic_scenario --apply` — or before removing `AMSDP_TEST_MODE` / `AMSDP_TEST_TARGET` / `AMSDP_TEST_CONFIRM` from a shell, `.env` or CI job** (approval **A-3**, plan F-1…F-7): the three-key contract and the exact fail-closed order (production, unknown dialect, unparseable DSN, missing/mismatched keys, protected database, protected organisation), why classification is derived from the **operation** rather than a marker (15 of the 52 Python files under `backend/tests/` reference `purge_org`, so 15 need no edit, and a new module cannot forget), the per-target run lock and the two failures it exposed — a killed run's lock blocking every session for the TTL, fixed by pid liveness with `OpenProcess`/`GetExitCodeProcess` rather than `os.kill(pid, 0)` (which on Windows would terminate the run it asks about), and an abandoned lock blocking read-only sessions; the observed refusals (**exit 4** in pytest, **1** from `--reset`, **2** from `--apply`), the 52 new tests plus 136/265/43 passes, what was deliberately **not** done (no full-suite *local* run, no reset, no migration), the one residual gap it names rather than hides: `seed_demo.seed()` carries no `require()` call (**closed in §12, Revision 103**), and the CI evidence for it — run **46872860928** on `00f2702`, both jobs green with the three keys in the backend job | — |
+| `implementation/AMSDP_P3_2_A6_Published_Voice_Pack_and_Track_Language_Implementation_Report_V1.0.md` | 21,946 B / 258 lines | **Before changing `frontend/lib/announcements/published-pack.js`, the `/queue` announcement panel, the announcement-config consumer, or the account-free `/track/[token]` language control — and before claiming a published voice pack is actually heard** — P3-2 / A-6: the terminal-side consumer that did not exist (the pack could be uploaded, approved, published and configured and was still never spoken), the contract it was built on (config read needs `org.read`; `/manifest` and `/assets` need `queue.view`; `resolved` is the server's own answer), the seven-step ladder with a reason for every refusal and the built-in catalogue as the fallback of last resort, the `blob:` object-URL audio path with no token in any URL, the panel's `can('org.read')` gate and its release-on-unmount rule, the track page's switch to the shared `getLocale()`/`setLocale()` with `data-testid="pqt-lang"` on all three states, and the executed evidence (**22/22** new tests, **95 / 94 / 1 skipped** across the seven announcement/i18n modules, `npm test` **963 / 961 / 2 skipped**, `npx next build` **exit 0**) — plus **O-P3A6-1**, the finding that the desk roles (`branch_admin`, `receptionist`) hold `queue.view` but not `org.read`, so they hear the built-in catalogue until the Product Owner decides. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | — |
 
 
 
@@ -7981,4 +7982,62 @@ published together on `hackathon-mvp` as **`a86d882`** (`a86d882dad4c8913bd5235e
 **534 insertions, 3 deletions**, pushed `89c60e0..a86d882` and confirmed on the remote (`git ls-remote`; `--left-right
 --count` = `0 0`). Its own SHA could not be cited inside that commit, so this sentence arrives by the follow-up commit
 that carries it (§93 precedent, as Revisions 145–149 and §100–§102 did).
+
+### Revision 151 — 2026-12-07 (P3-2 / A-6 built: the queue terminal speaks a *published* voice pack, and the tracking page gains a real language control)
+
+**Authority.** **P3-2 / A-6** — the two frontend wiring defects the W3 record left standing: the published pack was
+"real but not audible", and the account-free tracking page had no way to change its language. Executed under
+`.clinerules` §2 (routing — frontend and announcement rows), §3 (non-negotiables), §7 (evidence standard), §9 (no
+server, no database, no destructive Git), §11/§12 (documentation) and §14 (publication). It accepts nothing.
+
+**One document created**, so **no migration-manifest entry is due** (§11 — nothing was moved, renamed or deleted):
+
+| File | Change |
+|---|---|
+| `implementation/AMSDP_P3_2_A6_Published_Voice_Pack_and_Track_Language_Implementation_Report_V1.0.md` | **new** — 21,946 B / 258 lines; row added to the `implementation/` table above |
+| `frontend/lib/announcements/published-pack.js` | **new** — 15,101 B / 343 lines: the terminal-side consumer that did not exist |
+| `frontend/components/queue/QueueAnnouncements.js` | **+98 / −14** (327 lines): the panel asks for the published pack, falls back to the built-in catalogue, and says which pack is in force |
+| `frontend/pages/track/[token].js` | **+37 / −7** (197 lines): the language control, on the card, on all three states, through the shared `getLocale()` / `setLocale()` |
+| `frontend/lib/i18n.js` | **+4**: `announcePackInForce`, `pqtLangSwitch`, `pqtLangSwitchLabel`, both languages |
+| `frontend/styles/global.css` | **+4**: `.pqt-head`; the print-hide of `.dqds-lang` already existed (135–140) and was reused, not re-added |
+| `frontend/tests/queue-announcement-published-pack.test.mjs` | **new** — 21,924 B / 477 lines, 22 tests, no React, no network, no audio |
+| `frontend/tests/queue-announcement-voice-packs.test.mjs` | **+6 / −1**: the W3 seam test now pins the panel's *real* call shape (the loader, and the built-in fallback through the same resolver) |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§104** records the task, the contract it was built on, the executed evidence and the five open items |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the `implementation/` table row |
+
+**What was built, in one line each.** A resolver step that reads the organisation's configuration, takes the
+server's own `resolved` answer for "which pack is in force", fetches that pack's manifest and its audio through the
+caller's bearer, holds the bytes as `blob:` object URLs keyed by the exact `src` the existing player computes, and
+returns the built-in catalogue with a reason for **every** refusal. A panel that asks for it only when the caller
+holds `org.read`, installs the result into the player it already had, releases the object URLs on unmount or on a
+late response, and shows the pack id in force. A tracking page whose language switch writes through the one i18n
+mechanism, so the choice persists and the rest of the tab follows it.
+
+**Executed evidence — run on this workstation, from `frontend/`, and observed.** `node --test
+tests/queue-announcement-published-pack.test.mjs` → **22 tests, 22 pass, 0 fail**. The seven announcement/i18n
+modules together → **95 tests, 94 pass, 0 fail, 1 skipped** (the pre-existing `next/dist/build/swc` JSX-compile
+skip). `npm test` (whole tree) → **963 tests, 961 pass, 0 fail, 0 cancelled, 2 skipped**. `npx next build` →
+**exit 0**, `Compiled successfully`, `/queue` **21.5 kB** (178 kB first load), `/track/[token]` **1.67 kB** (120 kB
+first load). No pre-existing test changed verdict, and none was deleted, skipped or loosened.
+
+**A finding raised, not taken (O-P3A6-1).** `GET /api/v1/orgs/{org_id}/announcement-config` requires `org.read`,
+which only `super_admin` and `org_admin` hold, while the pack *audio* needs only `queue.view`. The two roles that
+actually operate the queue desk therefore hear the **built-in** catalogue, correctly and silently
+(`no_config_permission`), until the Product Owner chooses between widening the read, adding a narrow
+"which pack is in force" route, or accepting the behaviour. **No permission matrix, route guard or role constant was
+changed.**
+
+**Grade, and what is not claimed.** **IMPLEMENTED** and **TESTED**; **NOT VERIFIED** — no browser run, no
+authenticated session, no published pack on the host, no audio heard, so nothing here rests on a second independent
+artefact (**O-P3A6-2**). **NOT ACCEPTED.** No backend change, no migration, no seed, no audit write, no database
+act, no deployment, no new dependency, no change to the player, the W2 claim/report path or any audio asset. The
+owner's uncommitted public-website material was **preserved, unmodified and unstaged**.
+
+**Counts.** `docs/` `.md` (filesystem) **274 → 275**; `implementation/` **124 → 125**; Git-tracked `.md` under
+`docs/` **271 → 272** on publication, leaving the three untracked `.md` documents that belong to the owner's
+programme (the plan, the audit, the public-website report).
+
+**Publication.** Part of the same work package as register **§104**; the file lists and the SHA are recorded there,
+because a commit cannot cite its own SHA (§93 precedent).
+
 

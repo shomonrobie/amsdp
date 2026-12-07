@@ -8058,3 +8058,80 @@ insertions, 3 deletions** (`git diff --cached --numstat` — 26/3 test, 66/0 ind
 (§14.1 steps 8–9). A commit cannot cite its own SHA, so this sentence arrives by the follow-up commit that carries it
 (§93 precedent, as §100–§102 did).
 
+
+## §104 — 2026-12-07 — P3-2 / A-6: the queue terminal speaks a *published* voice pack, and the tracking page gains a real language control
+
+**Task and authority.** **P3-2 / A-6** — the two frontend wiring defects the W3 record left standing: a published pack
+that could be uploaded, approved, published and configured and was still **never spoken**, because no terminal-side
+consumer of a *published* pack existed (`QUE-006_W3_VOICE_CONFIGURATION_IMPLEMENTATION_AND_VERIFICATION_REPORT`);
+and the account-free `/track/[token]` page, which read `sessionStorage` directly and offered a patient no way to
+change language. Both are wiring defects, not new product behaviour, so neither needed a product decision — the
+permission consequence did, and it is raised (**O-P3A6-1**), not taken. Written to
+`docs/implementation/AMSDP_P3_2_A6_Published_Voice_Pack_and_Track_Language_Implementation_Report_V1.0.md`
+(258 lines, 21,946 B). `.clinerules` §2, §3, §7, §9, §11/§12 and §14 apply; **nothing here is ACCEPTED**, and no
+grade above TESTED is claimed.
+
+**The contract was read from the backend, not assumed.** `GET /api/v1/orgs/{org_id}/announcement-config` is gated on
+**`org.read`** (`backend/organization/announcement_config.py:360–370`) and returns the server's own **`resolved`**
+selection (`:331–357`) — that field, not a client re-derivation, is what the terminal obeys. `GET
+/api/v1/voice-packs/{id}/manifest` and `/assets/{path}` are gated on **`queue.view`**, carry no `basePath` (organisation
+packs are not static files) and answer a non-disclosing **404** to a caller who may not stream them. `next.config.js`
+already rewrites both prefixes, so no proxy change was needed. The existing seams were reused verbatim:
+`resolveAnnouncementConfig` (precedence organisation → platform → built-in → none),
+`createPrerecordedPlayer({ packProvider, audioFactory })` and its `state.packId`.
+
+**What was built — one new module, four files edited, two test modules.**
+
+| File | Change |
+|---|---|
+| `frontend/lib/announcements/published-pack.js` | **new** — 343 lines, 15,101 B: `PACK_REASON` (eight named outcomes), `MAX_PACK_CLIPS = 60`, route builders with id validation, `packFromManifest`, `packClipPaths` (the player's own `joinBasePath` + the audition validator, so cache key and lookup cannot drift), `fetchPackClips` (one fetch per clip, `blob:` object URLs keyed by `src`, refuses empty/oversized packs **before** downloading, releases a half-loaded pack), `createAssetAudioFactory` (pack `src` → object URL, built-in path passed through, getter form read live), `loadPublishedPack` (the whole ladder; **every** refusal returns the built-in descriptor with a reason) |
+| `frontend/components/queue/QueueAnnouncements.js` | **+98 / −14** → 327 lines: asks for the published pack only when `can('org.read', user)` and `user.organization_id` are both present (the client mirror of the route, so a refused role issues no request), feeds the **existing** pack provider through a closure (`() => assetUrls`), releases object URLs on unmount and on a late response, shows the pack in force in `data-testid="announce-pack"` with the new `announcePackInForce` text |
+| `frontend/pages/track/[token].js` | **+37 / −7** → 197 lines: `readLocale()` delegates to the shared `getLocale()`, `toggleLanguage()` to the shared `setLocale()` (so the choice persists exactly like every other page — no new key, no cookie, no server call); `className="dqds-lang"` + `data-testid="pqt-lang"` on the error, loading and loaded states, beside the title in `.pqt-head` when loaded |
+| `frontend/lib/i18n.js` | **+4**: `announcePackInForce`, `pqtLangSwitch`, `pqtLangSwitchLabel`, bn + en |
+| `frontend/styles/global.css` | **+4**: `.pqt-head` only — the `.dqds-lang` print-hide already existed (`styles/global.css:135–140`, `@media print { … .dqds-lang { display:none !important; } }`) and was **reused, not re-added** |
+| `frontend/tests/queue-announcement-published-pack.test.mjs` | **new** — 477 lines, 21,924 B, 22 tests: routes and id validation, `packFromManifest`, `packClipPaths`, `fetchPackClips`, `createAssetAudioFactory`, and all eight `PACK_REASON` outcomes of `loadPublishedPack`; no React, no network, no audio |
+| `frontend/tests/queue-announcement-voice-packs.test.mjs` | **+6 / −1**: the W3 seam test now pins the panel's **real** call shape — `loadPublishedPack({` and `resolveAnnouncementConfig({ builtin: { [language]: builtin } })` — instead of the old shape |
+
+**Executed evidence — every figure below was observed on this workstation on 2026-12-07, from `frontend/`.**
+
+| Command | Observed |
+|---|---|
+| `node --test tests/queue-announcement-published-pack.test.mjs` | `tests 22 · pass 22 · fail 0 · skipped 0`, **exit 0**, 112 ms |
+| the seven announcement/i18n modules together (`published-pack`, `voice-packs`, `w2-integration`, `queue-announcements-boundary`, `i18n-coverage`, `prerecorded`, `controller`) | `tests 95 · pass 94 · fail 0 · cancelled 0 · skipped 1`, **exit 0**, 278 ms — the skip is the pre-existing `next/dist/build/swc unavailable in this install` JSX-compile check |
+| `npm test` (whole tree) | `tests 963 · pass 961 · fail 0 · cancelled 0 · skipped 2 · todo 0`, **exit 0**, 2 734 ms |
+| `npx next build` | **exit 0**; `/queue` **21.5 kB** (178 kB first load), `/track/[token]` **1.67 kB** (120 kB first load) |
+
+No pre-existing test changed verdict; none was deleted, skipped, renamed or loosened. `git diff --numstat` on the five
+edited tracked files returns exactly `98 14 / 4 0 / 37 7 / 4 0 / 6 1`, which is the change described above and nothing
+else.
+
+**A finding raised and not taken — O-P3A6-1.** `org.read` is held only by `super_admin` and `org_admin`
+(`backend/common/permissions.py`; mirrored in `frontend/lib/auth.js`), while the pack **audio** route needs only
+`queue.view`. The two roles that operate the queue desk — `branch_admin`, `receptionist` — therefore hear the
+**built-in** catalogue, correctly and silently (`NO_CONFIG_PERMISSION`, no request issued), until the Product Owner
+chooses between widening the read, adding a narrow `queue.view`-gated "which pack is in force" route, or accepting
+the behaviour. **No permission matrix, route guard or role constant was changed.**
+
+**Grading, by `.clinerules` §7.** **IMPLEMENTED** and **TESTED** — the module is imported by the panel and by the page,
+the suites were executed and the production build compiled. **VERIFIED: no** — no browser run, no authenticated
+session, no published pack on the host, no audio heard, no device; nothing here rests on a second independent artefact
+(**O-P3A6-2**). **NOT ACCEPTED.** Supporting open items: **O-P3A6-3** (eager prefetch, `MAX_PACK_CLIPS` = 60),
+**O-P3A6-4** (the operator sees an internal pack id), **O-P3A6-5** (deployment after publication, §15).
+
+**What this section does not do.** No backend change, no migration, no seed, no schema or configuration change; **no
+database opened, read, written or migrated**; no audit write; no deployment or service restart (the Ubuntu host is
+untouched); no `.env`, credential or SSH change; no new dependency (`package.json` untouched); no change to the
+player, the W2 claim/outcome path, the announcement wording or any audio asset; no force-push and no history rewrite.
+The owner's unrelated working-tree material — the modified shared shell / `_app` / `index` / `Alert` / `auth` files and
+every `frontend/components/public/`, `frontend/lib/public/`, `frontend/pages/public/` path — was **preserved,
+unmodified and unstaged**.
+
+**Record and publication.** This §104, the report and Docs Index **Revision 151** were staged **by explicit path** —
+never `git add -A` — reviewed with `git diff --cached`, and published in **import-closed layers** (§14.2): layer 1 the
+frontend code, tests and styles (a partial commit of that layer would not import), layer 2 the documentation. The SHAs
+and the remote verification arrive in the follow-up commit that carries them, because a commit cannot cite its own SHA
+(§93 precedent, as §100–§103 did). `docs/` `.md` **274 → 275**; `implementation/` **124 → 125**; Git-tracked `docs/`
+`.md` **271 → 272**, leaving the three untracked owner documents.
+
+
+
