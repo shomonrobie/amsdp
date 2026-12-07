@@ -191,6 +191,7 @@ announceLastFailed: 'চালানো যায়নি',
 announceElsewhere: 'অন্য টার্মিনালে ঘোষণা হয়েছে',
 announcePackMissing: 'ভয়েস প্যাক পাওয়া যায়নি',
 announcePackHint: 'রেকর্ড করা ভয়েস ক্যাটালগ ইনস্টল না থাকলে ঘোষণা বন্ধ থাকবে — অন্য ভাষা বা অন্য ভয়েস দিয়ে পড়া হবে না।',
+    announcePackInForce: 'ব্যবহৃত ভয়েস প্যাক',
     announceNeverBlocks: 'কিউ পরিচালনা অডিওর উপর নির্ভর করে না।',
     // DR-SCOPE-01 — the queue page's audio control and its empty-board states
     audioEnabledLabel: 'অডিও চালু আছে',
@@ -471,6 +472,7 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     histAllStatuses: 'সব অবস্থা', histEmpty: 'এই দিনে কোনো কিউ এন্ট্রি নেই',
     histLoadFailed: 'কিউ ইতিহাস লোড করা যায়নি',
     /* MP-25 / MP-28 — the patient tracking page */
+    pqtLangSwitch: 'English', pqtLangSwitchLabel: 'Switch to English',
     pqtTitle: 'আমার অ্যাপয়েন্টমেন্ট', pqtPrivacy: 'এই পৃষ্ঠা শুধুমাত্র আপনার অ্যাপয়েন্টমেন্ট দেখায়।',
     pqtNowServing: 'বর্তমানে সেবা', pqtAhead: 'আপনার আগে',
     pqtEta: 'আনুমানিক অপেক্ষা', pqtWarn: 'অপেক্ষার সময় পরিবর্তন হতে পারে।',
@@ -1001,6 +1003,7 @@ announceLastFailed: 'playback failed',
 announceElsewhere: 'announced on another terminal',
 announcePackMissing: 'Voice pack unavailable',
 announcePackHint: 'Without an installed voice catalogue announcements stay off — no other language or voice is substituted.',
+    announcePackInForce: 'Voice pack in use',
     announceNeverBlocks: 'Queue operations never depend on audio.',
     // DR-SCOPE-01 — the queue page's audio control and its empty-board states
     audioEnabledLabel: 'Audio is on',
@@ -1275,6 +1278,7 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     histAllStatuses: 'All statuses', histEmpty: 'No queue entries on this day',
     histLoadFailed: 'Could not load the queue history',
     /* MP-25 / MP-28 — the patient tracking page */
+    pqtLangSwitch: 'বাংলা', pqtLangSwitchLabel: 'বাংলায় দেখুন',
     pqtTitle: 'Your appointment', pqtPrivacy: 'This page shows only your appointment.',
     pqtNowServing: 'Now serving', pqtAhead: 'Ahead of you',
     pqtEta: 'Estimated wait', pqtWarn: 'Waiting times can change.',

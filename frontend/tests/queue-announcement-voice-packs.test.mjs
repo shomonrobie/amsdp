@@ -141,6 +141,11 @@ test('W3 an invalid configured language falls back to the platform, then to bn',
 
 test('W3 the queue panel resolves its pack through the precedence rule', () => {
   const panel = readFileSync(join(HERE, '..', 'components', 'queue', 'QueueAnnouncements.js'), 'utf8');
-  assert.match(panel, /resolveAnnouncementConfig\(\{ builtin \}\)/);
+  // P3-2 / A-6 changed this seam: the panel now asks the published-pack loader
+  // first — which resolves through this same rule — and falls back to the
+  // bundled catalogue through the resolver. Both paths are pinned, so neither
+  // can quietly go around the precedence rule.
+  assert.match(panel, /loadPublishedPack\(\{/);
+  assert.match(panel, /resolveAnnouncementConfig\(\{ builtin: \{ \[language\]: builtin \} \}\)/);
   assert.match(panel, /pack = resolved\.packs\[language\]/);
 });

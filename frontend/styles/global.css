@@ -117,6 +117,10 @@ tr:hover { background:#f8faff; }
 /* PQT tracking page — account-free, mobile-first */
 .pqt-root { min-height:100vh; background:#f0f4f8; display:flex; align-items:flex-start; justify-content:center; padding:1rem; }
 .pqt-card { background:#fff; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.08); max-width:420px; width:100%; padding:1.25rem; }
+/* The language control sits beside the heading, on the card: this page is
+   account-free, so there is no shell header to hold it. `.dqds-lang` is the
+   existing control style and it is already hidden in `@media print`. */
+.pqt-head { display:flex; align-items:flex-start; justify-content:space-between; gap:0.5rem; }
 .pqt-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; font-size:0.85rem; }
 .pqt-queue { text-align:center; }
 .pqt-serving { font-size:0.9rem; margin-bottom:0.75rem; }

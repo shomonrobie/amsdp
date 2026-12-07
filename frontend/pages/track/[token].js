@@ -1,5 +1,5 @@
 import React from 'react';
-import { tIn } from '../../lib/i18n';
+import { tIn, getLocale, setLocale } from '../../lib/i18n';
 
 /* PQT — Personal Queue Tracking: account-free appointment visibility.
  *
@@ -37,10 +37,12 @@ function getToken() {
   } catch (e) { return ''; }
 }
 
-function deviceLang() {
-  try {
-    return window.sessionStorage.getItem('locale') === 'en' ? 'en' : 'bn';
-  } catch (e) { return 'bn'; }
+/* The locale read is not re-implemented here: `getLocale()` is the one rule,
+ * and it is the same value the staff shell and the queue page use (MP-28 —
+ * one i18n mechanism).  A stored value that is not a language this page has a
+ * table for is treated as Bangla, which is what `tIn` would fall back to. */
+function readLocale() {
+  try { return getLocale() === 'en' ? 'en' : 'bn'; } catch (e) { return 'bn'; }
 }
 
 export default function Track() {
@@ -51,7 +53,7 @@ export default function Track() {
   const [printed, setPrinted] = React.useState(false);
   const token = getToken();
 
-  React.useEffect(() => { setLang(deviceLang()); }, []);
+  React.useEffect(() => { setLang(readLocale()); }, []);
 
   React.useEffect(() => {
     if (!token || token.length < 32) {
@@ -83,9 +85,33 @@ export default function Track() {
 
   const tr = (k) => tIn(lang, k);
 
+  /* This page is account-free: a patient who opens the link has no shell, no
+     menu and no other way to reach a language setting, so the control lives on
+     the card. The choice is written through `setLocale()`, the one i18n
+     mechanism, so the rest of the tab follows it — and it is persisted, so a
+     reload keeps it. The printed card never carries the control (`.dqds-lang`
+     is hidden in `@media print`). */
+  function toggleLanguage() {
+    const next = lang === 'en' ? 'bn' : 'en';
+    setLang(next);
+    try {
+      setLocale(next);
+    } catch (e) {
+      // Storage unavailable (private mode): the switch still holds for this view.
+    }
+  }
+
+  const langButton = (
+    <button type="button" className="dqds-lang" data-testid="pqt-lang"
+      onClick={toggleLanguage} aria-label={tr('pqtLangSwitchLabel')}>
+      {tr('pqtLangSwitch')}
+    </button>
+  );
+
   if (err) {
     return (
       <div className="pqt-root"><div className="pqt-card">
+        {langButton}
         <p style={{ color: '#888', textAlign: 'center', padding: '2rem' }}>{tr('error')}</p>
       </div></div>
     );
@@ -93,6 +119,7 @@ export default function Track() {
   if (loading) {
     return (
       <div className="pqt-root"><div className="pqt-card">
+        {langButton}
         <p style={{ textAlign: 'center', padding: '2rem' }}>{tr('loading')}</p>
       </div></div>
     );
@@ -110,7 +137,10 @@ export default function Track() {
   return (
     <div className="pqt-root">
       <div className="pqt-card" data-testid="pqt-card">
-        <h2 style={{ margin: '0 0 0.5rem' }} data-testid="pqt-title">{tr('pqtTitle')}</h2>
+        <div className="pqt-head">
+          <h2 style={{ margin: '0 0 0.5rem' }} data-testid="pqt-title">{tr('pqtTitle')}</h2>
+          {langButton}
+        </div>
         <p style={{ fontSize: '0.75rem', color: '#888', marginBottom: '0.8rem' }}>{tr('pqtPrivacy')}</p>
 
         <div className="pqt-grid">

@@ -12,9 +12,13 @@
  */
 import React from 'react';
 import { t, getLocale } from '../../lib/i18n';
+import { can, getUser, getToken, apiFetch } from '../../lib/auth';
 import { createSpeechSynthesisAdapter } from '../../lib/announcements/speech-synthesis';
 import { createPrerecordedPlayer } from '../../lib/announcements/prerecorded-audio';
 import { resolveAnnouncementConfig } from '../../lib/announcements/voice-packs';
+import {
+  loadPublishedPack, createAssetAudioFactory,
+} from '../../lib/announcements/published-pack';
 import { createAnnouncementController, ACTIVATION } from '../../lib/announcements/controller';
 import { activationControl } from '../../lib/announcements/activation-control';
 
@@ -37,6 +41,27 @@ export const INITIAL_STATE = Object.freeze({
 });
 
 /**
+ * Fetch one pack asset with the caller's own bearer token.
+ *
+ * The asset routes are authenticated (`queue.view`), so the bytes are read
+ * through `fetch` and handed to the player as `blob:` object URLs. Nothing is
+ * cached to disk and nothing is written server-side.
+ *
+ * @param {string} path validated asset path (see `voice-pack-audition.js`)
+ * @returns {Promise<Blob>}
+ */
+async function readAssetBlob(path) {
+  const token = getToken();
+  const response = await fetch(path, token
+    ? { headers: { Authorization: 'Bearer ' + token } }
+    : {});
+  if (!response.ok) {
+    throw Object.assign(new Error('asset_unavailable'), { status: response.status });
+  }
+  return response.blob();
+}
+
+/**
  * Own one adapter + player + controller for the lifetime of the page.
  * @returns {{state: object, announce: Function, activate: Function, cancel: Function}}
  */
@@ -53,8 +78,17 @@ export function useQueueAnnouncements() {
     // from the installed catalogue; until it arrives the player reports
     // "pending", never a substituted mechanism.
     let pack = null;
+    // P3-2 / A-6: a published organisation or platform pack serves its audio
+    // from an authenticated route, so its bytes are held as object URLs and the
+    // player resolves a segment's `src` through them. The map is replaced when
+    // the pack loads, which is why the factory reads it through a closure.
+    let assetUrls = new Map();
+    let releaseAssets = null;
     let disposed = false;
-    const player = createPrerecordedPlayer({ packProvider: () => pack });
+    const player = createPrerecordedPlayer({
+      packProvider: () => pack,
+      audioFactory: createAssetAudioFactory(() => assetUrls),
+    });
     const adapter = createSpeechSynthesisAdapter();
     // A speech adapter is still required by the controller: browser speech is
     // the documented alternative transport, chosen explicitly by configuration.
@@ -65,16 +99,14 @@ export function useQueueAnnouncements() {
     setState(controller.getState());
 
     const loadPack = async () => {
+      // The shipped catalogue is the built-in draft pack: the fallback of last
+      // resort, and the only source that works with no session at all.
+      let builtin = null;
       try {
         const response = await fetch('/audio/manifest.json', { cache: 'force-cache' });
-        if (!response.ok || disposed) return;
-        const manifest = await response.json();
-        if (disposed) return;
-        // The shipped catalogue is the built-in draft pack. Selection goes
-        // through the precedence resolver so an organisation override (W3)
-        // only has to supply configuration, not a new code path.
-        const builtin = {
-          [language]: {
+        if (response.ok) {
+          const manifest = await response.json();
+          builtin = {
             id: 'platform.' + language + '.draft.v1',
             language,
             version: 1,
@@ -83,15 +115,54 @@ export function useQueueAnnouncements() {
             status: 'draft',
             basePath: '/audio',
             manifest,
-          },
-        };
-        const resolved = resolveAnnouncementConfig({ builtin });
-        pack = resolved.packs[language];
-        controller.refresh();
+          };
+        }
       } catch (err) {
         // Offline or missing catalogue: the panel says so instead of speaking
         // with a different voice or a different language.
       }
+      if (disposed) return;
+
+      // P3-2 / A-6: prefer the pack this organisation has *published*, selected
+      // by the same precedence rule the configuration screen shows (W3). Any
+      // refusal — no organisation, no published pack, unreadable manifest,
+      // unusable audio — returns the built-in pack and the reason is not shown
+      // as an error, because a terminal that cannot read its own configuration
+      // is still a working terminal.
+      const user = getUser();
+      let published = {
+        pack: builtin, urls: new Map(), source: 'builtin', reason: 'no_organization', revoke: null,
+      };
+      if (builtin && user && user.organization_id && can('org.read', user)) {
+        published = await loadPublishedPack({
+          organizationId: user.organization_id,
+          language,
+          builtin,
+          requestJson: (path) => apiFetch(path),
+          requestBlob: readAssetBlob,
+          createObjectURL: (blob) => URL.createObjectURL(blob),
+          revokeObjectURL: (url) => URL.revokeObjectURL(url),
+        });
+        if (disposed) {
+          if (published.revoke) published.revoke();
+          return;
+        }
+      }
+
+      if (published.pack && published.source !== 'builtin') {
+        // A published pack: already resolved by the same precedence rule, so it
+        // is used as it came back and never re-resolved as a "builtin" source.
+        pack = published.pack;
+        assetUrls = published.urls || new Map();
+        releaseAssets = published.revoke || null;
+      } else if (builtin) {
+        // The shipped catalogue is the built-in draft pack. Selection still goes
+        // through the precedence resolver so an organisation override (W3) only
+        // ever has to supply configuration, not a new code path.
+        const resolved = resolveAnnouncementConfig({ builtin: { [language]: builtin } });
+        pack = resolved.packs[language] || null;
+      }
+      controller.refresh();
     };
     loadPack();
 
@@ -101,6 +172,10 @@ export function useQueueAnnouncements() {
       controller.dispose();
       adapter.dispose();
       player.dispose();
+      // An object URL holds its bytes until it is released, so a page that was
+      // left open on a published pack does not leak the whole catalogue.
+      if (releaseAssets) releaseAssets();
+      assetUrls = new Map();
       controllerRef.current = null;
     };
   }, []);
@@ -220,6 +295,15 @@ export default function QueueAnnouncements({ controller, canAnnounce, delivery }
         )}
       </div>
       {control.hintKey && <p className="muted">{t(control.hintKey)}</p>}
+      {/* P3-2 / A-6: which pack is actually speaking. It reads
+          `platform.<lang>.draft.v1` until a published pack is in force, and the
+          organisation's or platform's published id once it is, so an operator
+          can tell at a glance what their terminal will say. */}
+      {state.packId && (
+        <p className="muted" data-testid="announce-pack">
+          {t('announcePackInForce')}: {state.packId}
+        </p>
+      )}
       {state.capability === 'no_voice' && (
         <p className="muted">
           {state.transport === 'prerecorded' ? t('announcePackHint') : t('announceNoVoiceHint')}
