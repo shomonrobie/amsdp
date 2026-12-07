@@ -7911,5 +7911,6 @@ rewrite.
 
 **Publication.** This revision, the new report and register §102 were staged by explicit path — never `git add -A` — and
 published together on `hackathon-mvp`. The commit's own SHA cannot be cited inside it, so it is named by the follow-up
-commit that carries it (§93 precedent, as Revisions 145–148 and §100–§101 did).
+commit that carries it (§93 precedent, as Revisions 145–148 and §100–§101 did): **`42ec51a`**
+(`42ec51a274f4c00b4bca74c917dc5115e7cafc3b`), pushed `4ff453b..42ec51a` and confirmed on the remote.
 

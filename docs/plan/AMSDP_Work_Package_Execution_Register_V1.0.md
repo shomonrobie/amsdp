@@ -7961,6 +7961,9 @@ public-website report — was **preserved, not modified, not staged**.
 
 **Record and publication.** This §102, the diagnosis report and Docs Index **Revision 149** were staged by explicit path —
 never `git add -A` — and published together on `hackathon-mvp`. `docs/` gains one document; `docs/testing/` goes from 10
-to 11. The commit's own SHA cannot be cited inside it, so it is named by the follow-up commit that carries it (§93
-precedent, as §100 and §101 did).
+to 11. The commit's own SHA cannot be cited inside it, so it is named here by the follow-up commit that carries it:
+**`42ec51a`** (`42ec51a274f4c00b4bca74c917dc5115e7cafc3b`), the three files staged together as **628 insertions, 0
+deletions** (`git diff --cached --stat`), pushed `4ff453b..42ec51a` to `origin/hackathon-mvp` and confirmed by
+`git ls-remote` and `git rev-list --left-right --count origin/hackathon-mvp...HEAD` = `0 0` (§93 precedent, as §100 and
+§101 did).
 
