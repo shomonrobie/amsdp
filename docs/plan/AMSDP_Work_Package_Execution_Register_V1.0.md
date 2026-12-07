@@ -7864,3 +7864,103 @@ as §100 did).
 
 
 
+## §102 — 2026-12-07 — P0-1 executed: the CI red is diagnosed, four causes named, and the pipeline is still red
+
+**Task and authority.** **P0-1** of `docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md` §2 (lines 43–55): *first
+failing step per workflow, error signature, one root cause or several, recorded under `docs/testing/`; read-only; done
+when the failure is attributable to a named cause with a log excerpt, or the report states plainly that the logs are
+unavailable.* Executed **read-only** — no application, test, workflow, migration, seed, schema, `.env`, credential or
+deployment change, no database opened, **no suite executed** (`.clinerules` §9), no service touched. Written to
+`docs/testing/AMSDP_P0_1_CI_Failure_Diagnosis_V1.0.md` (452 lines, ~33 KB).
+
+**Method, and what it could not reach.** The published run history was read straight from the public GitHub REST API —
+**all 194 runs** (`actions/runs`, two pages; run numbers 1…194, none missing) — and 24 runs job-by-job
+(`actions/runs/{id}/jobs`: 111–121, 123, 130, 140, 150, 160, 167, 170, 180, 183, 186, 190, 192, 194). The backend job
+republishes its `pytest` failures as **public annotations** (`ci.yml:175`), so the backend evidence is first-hand; the
+**frontend job publishes no annotation body and its log requires an authenticated account** — `gh` is not installed here
+and no GitHub connection is active — so the frontend's literal error text is **unobtainable**, and the report says so
+instead of inventing it. The unauthenticated allowance (60 requests/hour) capped the per-run sampling at 24.
+
+**The census.** 194 runs: **29 success, 80 failure, 85 cancelled**. Runs **111–194 — 84 consecutive runs, none green.**
+That is the "84 runs" of F-1: **39 genuine failures and 45 concurrency cancellations**, not 84 defects. Last green is run
+**110** on **`7501366`** (2026-12-03 06:26), a docs-only commit — so the green belongs to the tree *before* `2b2b894`.
+
+**Per job, the first failing step.** Both jobs pass every infrastructure step (checkout, setup, install,
+`alembic upgrade head`, `npm ci`, `npm run build`). The red is **test-level**:
+
+| Job | First failing step | Signature |
+|---|---|---|
+| `Backend — pytest on PostgreSQL 16` | **`Run backend tests (destructive class)`** (`ci.yml:134`) | 73 `FAILED` ids with `--tb=line` reasons, ~13 min into the job |
+| `Frontend — build and unit tests` | **`Run frontend tests`** (`ci.yml:315`) | **exit 1 in 2–3 s**, no test name, no annotation |
+
+**Four causes, and they are independent — fixing one leaves the pipeline red.**
+
+| # | Cluster | Cause | Category | Grade |
+|---|---|---|---|---|
+| 1 | **F** — frontend, every completed run 111→194 | unclosed `test()` callbacks at `frontend/tests/doctor-scope-ui.test.mjs:94` and `:162` introduced by **`2b2b894`**; 18 of the file's 24 tests become children of a finished parent, Node 22 cancels them (2–3 s exit). Bracketed to that commit: the only other commit between the last green run and the first red one, `f9d5394`, is docs-only | test code | onset **CONFIRMED** · mechanism **INFERRED** (log text unobtainable) |
+| 2 | **B2·A** — backend 167–194, **72 of the 73** | booking refused: `appointment/main.py:1099–1101` scopes the patient lookup by `auth.organization_id` and returns **`422 patient not found`**; the 72 divide as 44 direct `patient not found`, 17 `assert 422 == 201`, 1 `assert 422 == 404`, 9 `KeyError` (`'appointment_id'` / `'queue_entry_id'` / `'room_name'` / `'id'`) and 1 `assert 0 == 1` — a classification with no line left over | application code or its inputs | site **CONFIRMED** · trigger **UNKNOWN** |
+| 3 | **B2·B** — backend 167–194, 1 | `test_the_chain_has_exactly_one_head` pins the head to its own migration `c9a2f4b8d1e7`; the chain's single head is `d1a4c7e92b38` — **unsatisfiable by construction** | test code | **CONFIRMED** (F-4 family, P0-2) |
+| 4 | **C** — 45 of the 84 red runs | `concurrency.cancel-in-progress: true` (`ci.yml:23–25`) lets the register/docs push cancel the code run; **runs 131–166 were all cancelled**, so the B2 onset is unobservable | CI configuration | **CONFIRMED** |
+
+A fifth, historical cause — **B1**: `test_dashboard.py::…test_waiting_and_in_queue_are_different_populations`
+(`a completed entry has left the queue`) — was the **only** backend failure in runs 121–130, bracketed to the single code
+commit `28af6ad`; it is **absent from the 73** and is recorded as **superseded**, never observed passing again.
+
+**Why cause 2 is not isolated.** Last completed B1 verdict: run **130** (`dc34ddf`, 2026-12-03 13:12, 1 failure). First
+completed B2 verdict: run **167** (`a6a863c`, 2026-12-05 08:17, already the full 73). The 36 runs between them were all
+cancelled, so **no completed run exists inside the window**. Six code commits touch the affected modules
+(`4248d5e`, `5a91f37`, `67b6aeb`, `b85f730`, `28fa90d`, `1deebd3`) — `git log --oneline dc34ddf..a6a863c --
+backend/appointment backend/patient backend/scheduling backend/queuing` returns exactly these six of the window's 41
+commits — and `1deebd3` is the only one that also touches the failing test modules; so it is as plausible a source as the
+five application commits. The report **does not pick one**; isolation is **P0-3**, which is **gated by D-2**. The lookup
+line itself is unchanged since `1448612`, which is why the defect is in what feeds it, not in the line.
+
+**Grading, by `.clinerules` §7, term by term.** The report is **IMPLEMENTED** — it exists at the stated path and is
+reachable. It is **not TESTED**: no test, suite, job or service was executed or re-triggered. Its individual findings are
+graded inside it as **CONFIRMED** (read directly from the pipeline, the tree or `git`), **INFERRED** (frontend mechanism)
+or **UNKNOWN** (cause 2's trigger). The **73-failure count is corroborated by two independent artefacts** — the CI
+annotation set on run 194 and audit finding F-2 — and every number in it was re-derived into a file and re-read before
+being written, because several intermediate command outputs in this session were discarded by the shell integration. It
+is **NOT ACCEPTED**: no Product Owner has signed it, and nothing here assigns that grade.
+
+**A material governance finding, raised not acted on.** The two documents this diagnosis depends on —
+**`docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md`** (which *defines* P0-1) and
+**`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md`** (which records F-1…F-4) — exist **only in the Windows
+working tree**. `git log --all` has no commit for either, and neither is present in `origin/hackathon-mvp` (`git cat-file`
+→ *"exists on disk, but not in 'origin/hackathon-mvp'"*). The programme is therefore being executed against an
+**unpublished plan**. They were **preserved and not staged** — they are not this task's work to publish — and the
+question is put as **O-P0102-1** below.
+
+**Document counts, measured not assumed.** `docs/` `.md` files (filesystem): **272 → 273**; `docs/testing/`: **10 → 11**;
+Git-tracked `.md` under `docs/`: **268**, because **four** stand untracked — this new report (published by this commit,
+leaving three) plus the plan, the audit and `docs/implementation/AMSDP_PUBLIC_WEBSITE_IMPLEMENTATION_REPORT.md` (the last
+belonging to the owner's public-website work, preserved and unstaged). The `270` recorded in §101 reconciles as *270 at
+that time, plus the plan and the audit later created untracked, plus this report*. **No migration-manifest entry is due:**
+nothing was moved, renamed or deleted; one file was created.
+
+| Id | State |
+|---|---|
+| **P0-1** | **diagnosis COMPLETE · IMPLEMENTED · NOT ACCEPTED** — `docs/testing/AMSDP_P0_1_CI_Failure_Diagnosis_V1.0.md` |
+| F-1 | **OPEN** — its diagnosis half is answered; it closes only on a green run |
+| F-2 | **CONFIRMED and reused** — 73 failures, agreed by the annotations and the audit |
+| F-3 / **P0-5** | **OPEN** — the Node 22 / Node 24 differential is the mask over cause 1 |
+| F-4 / **P0-2** | **OPEN** — cause 3 belongs to this family (with O-MP33-7's stale pin, G-5) |
+| **P0-3** | **proposed only — GATED BY D-2**; isolation requires executing the suite |
+| `O-CI-1` | **left proposed, unrevived**; no CI-configuration decision is taken here |
+| **O-P0102-1** *(new, needs a decision)* | publish `docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md` and `docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md` to `hackathon-mvp`, or confirm they are intentionally local |
+| **O-P0102-2** *(new, needs a decision)* | whether `cancel-in-progress: true` (`ci.yml:23–25`, cause 4) should be removed or scoped so a code push is never cancelled by the register push that follows it |
+| **O-P0102-3** *(new, needs a decision)* | give the frontend job an annotation step like the backend's (`ci.yml:175`), so a frontend failure is diagnosable without an authenticated account |
+| MP-33 | **OPEN**, unchanged — this task did not touch it |
+
+**What this section does not do.** No code, test, workflow, migration, seed, schema or configuration change; no database
+opened, created, dropped, reset, restored, migrated or deleted from; **no test or suite executed**, no service started or
+restarted, nothing deployed (the Ubuntu host is untouched by this task); no `.env`, credential or SSH change; no
+force-push or history rewrite; **no dismissal of the red suite and no claim that CI is fixed, green or closer to green**.
+The owner's unrelated working-tree material — eleven public-website paths, plus the untracked plan, audit and
+public-website report — was **preserved, not modified, not staged**.
+
+**Record and publication.** This §102, the diagnosis report and Docs Index **Revision 149** were staged by explicit path —
+never `git add -A` — and published together on `hackathon-mvp`. `docs/` gains one document; `docs/testing/` goes from 10
+to 11. The commit's own SHA cannot be cited inside it, so it is named by the follow-up commit that carries it (§93
+precedent, as §100 and §101 did).
+
