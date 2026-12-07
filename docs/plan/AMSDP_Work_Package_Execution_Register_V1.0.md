@@ -7967,3 +7967,90 @@ deletions** (`git diff --cached --stat`), pushed `4ff453b..42ec51a` to `origin/h
 `git ls-remote` and `git rev-list --left-right --count origin/hackathon-mvp...HEAD` = `0 0` (§93 precedent, as §100 and
 §101 did).
 
+
+## §103 — 2026-12-07 — P0-2 executed (retargeted): the unsatisfiable head pin is corrected and the module is green
+
+**Task and authority.** **P0-2** of `docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md` §2, **retargeted under
+explicit Product Owner instruction (Option A)** after the order's own §3 stop-and-report clause fired. Written to
+`docs/testing/AMSDP_P0_2_Migration_Head_Test_Correction_V1.0.md` (355 lines, 24,242 B).
+
+**The premise did not survive the tree — three findings, all read-only, before any edit.**
+
+1. `backend/alembic/tests/test_migrations.py` **does not exist and never has**: there is no `backend/alembic/tests/`
+   directory, `git ls-files backend/alembic` gives `README`, `env.py`, `script.py.mako` + 23 version modules,
+   `git log --all -- <path>` is empty and `git ls-files '*test_migrations*'` is empty.
+2. **No tracked Python contains `len(revs)`** (`git grep -n 'len(revs)' -- '*.py'` empty); the string lives only in the
+   two untracked owner documents that describe the finding.
+3. The chain has **exactly one head, `d1a4c7e92b38`** — 23 revisions, no duplicate ids, no dangling parent — agreed by
+   two independent, database-free computations (an AST parse of every module; Alembic's own
+   `ScriptDirectory.from_config(...).get_heads()`). `b8e4c1a7d930`, which the audit quotes as a head, is **two revisions
+   behind** `c9a2f4b8d1e7` and therefore an ancestor of the head, not a second head. **No merge revision was needed and
+   none was made**; had the premise been implemented literally it would have produced a *third* unsatisfiable assertion
+   pinning the chain to two heads it has never had.
+
+**The real defect, in a different file, with different semantics.**
+`backend/tests/test_announcement_delivery_reference_contract.py:140` asserted
+`heads == {MIGRATION_PATH.stem.split("_")[0]}` — *this file's own migration is the head*. True when written
+(`fbf0ff5`, 2026-12-01, when `c9a2f4b8d1e7` **was** the head); permanently false since **`67b6aeb`** (DR-WORK-04,
+2026-12-04) chained `d1a4c7e92b38` on top of it. A **stale pin** — P0-1's signature B — not a broken chain, and not a
+`len(revs)` count. `67b6aeb` is **not** an ancestor of `f9d5394` (run 111) or of `7501366` (run 110), so the pin did
+**not** start the 84-run streak; §102's four-independent-causes conclusion stands unchanged.
+
+**The change — one file, 26 insertions / 3 deletions, 245 → 268 lines.** A module-level
+`EXPECTED_HEADS = {"d1a4c7e92b38"}` — the repository's **current head set**, not the file's own revision — compared with
+strict equality; a failure message that tells the next person to move the constant in the commit that moves the head;
+and a second assertion, `parents <= revisions`, so a **hole in the middle** of the chain — invisible to any head-set
+comparison — fails as well. No migration file, application code, workflow, `.env`, seed, schema, credential or
+deployment change.
+
+**Verification — every run executed on this workstation, no database contacted.** `python -m py_compile` exit **0**. The
+module under pytest → **17 passed, exit 0** (previously `1 failed, 16 passed`), run with `AMSDP_DATABASE_URL` pointing at
+an **unreserved** name on `127.0.0.1:5433`, a port **where nothing listens on Windows** — so a passing run is itself the
+proof that the module needs no database; the default DSN resolves to reserved `amsdp` and is refused before the first
+test (§13.5 / D-PICK-2), which is why the target was chosen. A direct function call **bypassing pytest** → PASSED, with
+`observed heads = ['d1a4c7e92b38']`, 23 modules parsed, no dangling parent. **Negative control 1** — the declared control,
+the pin widened to three heads → `1 failed, 16 passed`, exit 1, failing on that assertion and naming both sets.
+**Negative control 2** — the root revision loaded with `down_revision='ghost0000000'` **in memory only**, no file touched
+→ `AssertionError: down_revision names a revision with no file: ['ghost0000000']`, with the head set unchanged, which is
+exactly why the second assertion had to exist. **Restoration proved byte-for-byte:** SHA-256
+`BFB94157CBF913A7E170D783DA97B48DDD3913C546A360446374F00BFC2298B9` before the control and after the restore, backup hash
+equal, `git diff --numstat` again `26 3`, the control's marker **0** occurrences, and the re-run **17 passed, exit 0**.
+`git status --porcelain -- backend/alembic` is **empty**: no migration file was created, edited or deleted.
+
+
+**Grading, by `.clinerules` §7.** **IMPLEMENTED** and **TESTED** — the correction is reachable, the module was executed,
+and two declared negative controls show the assertions are live. **VERIFIED only in part**: pytest, a direct call and
+Alembic's own `get_heads()` agree with each other, but **no CI run has seen this commit**, which is the independent
+artefact that matters here — recorded as **O-P02-1**, not glossed over. **NOT ACCEPTED.** The *defect* F-4 names is
+answered; **F-4's description is wrong on all three counts** — wrong file path, wrong `len(revs)` semantics, "two heads"
+— and it is **not rewritten**, because the audit and the plan are owner-controlled and untracked (**O-P02-2**, with
+**O-P0102-1**). **F-1 stays OPEN**: 72 other backend failures and the frontend cause stand between this module and a
+green pipeline, and nothing here claims otherwise.
+
+| Id | State |
+|---|---|
+| **P0-2** | **executed (retargeted) · IMPLEMENTED · TESTED · NOT CI-VERIFIED · NOT ACCEPTED** |
+| **F-4** | defect **corrected**; the finding's description **still wrong** — O-P02-2 |
+| **F-1** | **OPEN** — closes only on a green run |
+| **P0-3** | unchanged — **gated by D-2** |
+| **P0-5 / F-3** | **OPEN**, unchanged |
+| **O-P02-1** *(new, needs a decision)* | CI confirmation of the corrected test on the published commit |
+| **O-P02-2** *(new, needs a decision)* | correct F-4 and P0-2 in the untracked audit and plan (owner-controlled) |
+| **O-P02-3** *(new, noted, not proposed)* | the next head-moving migration must move `EXPECTED_HEADS` in the same commit — friction accepted on purpose |
+| **O-P0102-1 / -2 / -3** | **still open**, unchanged |
+| `O-CI-1` | **left proposed, unrevived**; no CI-configuration decision is taken here |
+| MP-33 | **OPEN**, unchanged |
+
+**What this section does not do.** No migration, application, workflow, `.env`, credential, seed, schema or deployment
+change; no database opened, created, migrated, reset, seeded or dropped; no service started or restarted; **no CI run
+triggered**; no force-push and no history rewrite; **no claim that CI is green, fixed, or closer to green** — it is one
+failure lighter, and that one failure has not yet been observed by the pipeline. No test was added, removed, renamed or
+skipped (17 collected before and after). The owner's material — five modified frontend files, nine untracked paths, the
+untracked plan, audit and public-website report — was **preserved, unmodified and unstaged**.
+
+**Record and publication.** This §103, the test correction and Docs Index **Revision 150** were staged by explicit path —
+never `git add -A` — reviewed with `git diff --cached`, and published together on `hackathon-mvp`. `docs/` `.md`
+**273 → 274**; `docs/testing/` **11 → 12**; Git-tracked `docs/` `.md` **270 → 271**, leaving the three untracked owner
+documents. The commit's own SHA cannot be cited inside it, so it is named by the follow-up commit that carries it
+(§93 precedent, as §100–§102 did).
+

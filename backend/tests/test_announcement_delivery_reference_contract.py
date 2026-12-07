@@ -125,8 +125,24 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
     assert (migration.TABLE, migration.COLUMN) == (TABLE, COLUMN)
 
 
+#: The head set the repository is expected to carry. One head today: DR-WORK-04
+#: (``d1a4c7e92b38``) is chained onto ``c9a2f4b8d1e7``, so this module's own
+#: revision stopped being the head on 2026-12-04 and an assertion pinned to it
+#: could never pass again. The pin stays strict — an unexpected extra head, a
+#: missing head or a re-pointed ``down_revision`` all fail. Moving it is a
+#: one-line act; merging or re-basing the chain is a migration decision (D-2),
+#: never a side effect of a test change.
+EXPECTED_HEADS = {"d1a4c7e92b38"}
+
+
 def test_the_chain_has_exactly_one_head():
-    """Two heads make ``alembic upgrade head`` refuse — the a7c3f19d2b64 lesson."""
+    """Two heads make ``alembic upgrade head`` refuse — the a7c3f19d2b64 lesson.
+
+    The expected value is the repository's *current* head set, not this module's
+    own revision. Pinning ``c9a2f4b8d1e7`` made the assertion unsatisfiable the
+    moment ``d1a4c7e92b38`` was chained onto it, and no product change could fix
+    it — the red it produced said nothing about the migration it guarded.
+    """
     modules = [_load(path) for path in sorted(VERSIONS.glob("*.py"))]
     revisions = {module.revision for module in modules}
     parents = set()
@@ -137,8 +153,15 @@ def test_the_chain_has_exactly_one_head():
         elif down:
             parents.add(down)
     heads = revisions - parents
-    assert heads == {MIGRATION_PATH.stem.split("_")[0]}, (
-        f"expected one head, found {sorted(heads)}")
+    assert heads == EXPECTED_HEADS, (
+        f"expected heads {sorted(EXPECTED_HEADS)}, found {sorted(heads)}; "
+        "move EXPECTED_HEADS in the commit that moves the head")
+    # A head set alone cannot see a hole in the middle of the chain: delete a
+    # middle revision and the survivor is still the only head, while
+    # ``alembic upgrade head`` cannot reach it. A dangling parent is the tell.
+    assert parents <= revisions, (
+        "down_revision names a revision with no file: "
+        f"{sorted(parents - revisions)}")
 
 
 def test_the_foreign_key_name_is_discovered_not_assumed():

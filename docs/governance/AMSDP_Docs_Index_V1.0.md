@@ -1389,6 +1389,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` | 23,314 B / 306 lines | **Before running the backend suite locally, or before quoting any status for a module the register calls "unexecuted"** — `_tools/amsdp_test_db_env.ps1` (name-contract guard, in-connection target proof, credential never exposed), the proven target (`amsdp_test` @ `c9a2f4b8d1e7`), the **240 previously-unexecuted PostgreSQL-backed tests now executed locally with 0 failures** with their run times, why the full local suite is latency-bound and CI stays the gate, and the two corrections it makes to the register's open questions (Q-3 provenance is a CRLF artefact, not corruption; W6.6 dataset licence is unestablished upstream but the demo's patient data does not consume the dataset) | — |
 | `AMSDP_O_MP33_6_Acceptance_Evidence_Package_V1.0.md` | 48,430 B / 619 lines | **Before signing O-MP33-6, before quoting any figure for its tests, or before assuming the published tree is green** — every artefact that grades the item in one place (`ad76da4`, CI run 82 on `a569ce2` with `1744 + 36 = 1780` and 0 failed / 0 skipped, the `amsdp_test` windows, run 46872860928), the three-mutation negative control, what was executed on 6 December 2026 and in what conditions (10 passed against an unreachable target; 3 collected), **eight enumerated evidence gaps**, and **§6: CI did run on the 6 December pushes and the tree is red** — 73 pre-existing backend failures plus the frontend test step, with the proof that no `purge_org` module is among them. **§11 Addendum A-1: the three PostgreSQL tests executed against `amsdp_test` on `1c33c4f` — 3 passed, exit 0, with all eight safety conditions proved and the application's rows untouched; G-1 closed** | **evidence package · nothing ACCEPTED** · proposes `O-CI-1` |
 | `AMSDP_P0_1_CI_Failure_Diagnosis_V1.0.md` | 33,068 B / 452 lines | **Before re-diagnosing the red pipeline, quoting a failure count, or claiming CI is broken by one thing** — P0-1's read-only diagnosis: the full **194-run** census (29 success / 80 failure / 85 cancelled; runs 111–194 = 84 consecutive runs, none green, of which **39 failed and 45 were cancelled**), the **first failing step per job** (`Run backend tests (destructive class)`; `Run frontend tests` exiting in 2–3 s), and **four independent causes** — the unclosed `test()` callbacks in `frontend/tests/doctor-scope-ui.test.mjs` (lines 94, 162) introduced by `2b2b894`; booking refused with `422 patient not found` at `backend/appointment/main.py:1101` plus its `KeyError` cascade (**72 of the 73**: 44 direct, 17 `422`/201, 1 `422`/404, 9 `KeyError`, 1 zero count); the unsatisfiable migration-head pin in `test_announcement_delivery_reference_contract.py:140`; and `cancel-in-progress: true` erasing runs 131–166 — with one **superseded** cause (the dashboard test from `28af6ad`), a CONFIRMED / INFERRED / UNKNOWN grade per attribution, and an explicit list of the evidence that could not be obtained unauthenticated (the frontend log text). **CI is NOT fixed; F-1 stays open; nothing ACCEPTED** | — |
+| `AMSDP_P0_2_Migration_Head_Test_Correction_V1.0.md` | 24,242 B / 355 lines | **Before touching the migration chain, quoting its head revision, or repeating the audit's F-4 description** — P0-2, **retargeted under Product Owner instruction**: the three premises that failed (no `backend/alembic/tests/`, no `len(revs)` in any tracked Python, and **one** head `d1a4c7e92b38`, not two), the real stale pin at `backend/tests/test_announcement_delivery_reference_contract.py:140` (file identity, not a count) and why it could never pass again after `67b6aeb`, the 26-insertion / 3-deletion change (`EXPECTED_HEADS` plus a dangling-parent assertion), and the executed evidence — `17 passed` / exit 0 against an unreachable unreserved DSN, `py_compile` exit 0, **two declared negative controls** (the pin widened to three heads → `1 failed, 16 passed`; an in-memory `ghost0000000` parent → the dangling-parent assertion fires), byte-identical restore proved by SHA-256, and `backend/alembic` untouched. **CI has not seen this commit; F-1 stays OPEN; nothing ACCEPTED** | — |
+
 
 
 ---
@@ -7913,4 +7915,68 @@ rewrite.
 published together on `hackathon-mvp`. The commit's own SHA cannot be cited inside it, so it is named by the follow-up
 commit that carries it (§93 precedent, as Revisions 145–148 and §100–§101 did): **`42ec51a`**
 (`42ec51a274f4c00b4bca74c917dc5115e7cafc3b`), pushed `4ff453b..42ec51a` and confirmed on the remote.
+
+### Revision 150 — 2026-12-07 (P0-2 executed, retargeted: the unsatisfiable migration-head pin is corrected and its module is green)
+
+**Authority.** **P0-2** of `docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md` §2, **retargeted under an explicit
+Product Owner instruction (Option A)** after the order's own §3 clause — *stop and report a graph discrepancy, do not
+invent expected revision identifiers* — fired. Executed under `.clinerules` §9 (no server, no suite beyond the one module,
+no database), §13.5 (no database act) and §14 (publication). It accepts nothing: §7 leaves acceptance to the Product
+Owner, and a green module cannot supply it.
+
+**One document created**, so **no migration-manifest entry is due** (§11 — nothing was moved, renamed or deleted):
+
+| File | Change |
+|---|---|
+| `testing/AMSDP_P0_2_Migration_Head_Test_Correction_V1.0.md` | **new** — 24,242 B / 355 lines; row added to the `testing/` table above |
+| `backend/tests/test_announcement_delivery_reference_contract.py` | **the correction** — 26 insertions, 3 deletions, 245 → 268 lines; **no test added, removed, renamed or skipped** (17 collected before and after) |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§103** records the task, the three falsified premises, the real defect, the change, the executed evidence and the three decisions it raises (O-P02-1…3) |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the `testing/` table row |
+
+**What the tree said, before any edit — the premise failed three times.** (1) `backend/alembic/tests/test_migrations.py`
+**does not exist and never has**: no such directory, `git ls-files backend/alembic` lists only `README`, `env.py`,
+`script.py.mako` and 23 version modules, and `git log --all -- <path>` is empty. (2) **No tracked Python contains
+`len(revs)`** — `git grep -n 'len(revs)' -- '*.py'` is empty; the string occurs only in the two untracked owner documents.
+(3) The chain has **exactly one head, `d1a4c7e92b38`**, not two — 23 revisions, no duplicate ids, no dangling parent —
+agreed by an AST parse of every module **and** by Alembic's own `ScriptDirectory.from_config(...).get_heads()`. The
+`b8e4c1a7d930` the audit calls a head is **two revisions behind** `c9a2f4b8d1e7`, an ancestor of the head. **No merge
+revision was needed; none was made.**
+
+**The real defect — a stale pin, in a different file, with different semantics.**
+`backend/tests/test_announcement_delivery_reference_contract.py:140` asserted
+`heads == {MIGRATION_PATH.stem.split("_")[0]}`: *this file's own migration is the head*. True when written (`fbf0ff5`,
+2026-12-01); permanently false since **`67b6aeb`** (DR-WORK-04, 2026-12-04) chained `d1a4c7e92b38` on top of it. It pins
+**file identity**, not a count — the same signature as O-MP33-7, not the same defect as the audit describes. And
+`67b6aeb` is not an ancestor of `f9d5394` (run 111) or `7501366` (run 110), so the pin did **not** cause the 84-run
+streak: Revision 149's four independent causes stand.
+
+**The change, and the evidence it works.** `EXPECTED_HEADS = {"d1a4c7e92b38"}` — the repository's current head set —
+compared with strict equality, a failure message that tells the next person what to do, and a second assertion
+(`parents <= revisions`) that catches a **hole in the middle** of the chain, which no head-set comparison can see.
+Executed, not asserted: the module under pytest → **17 passed, exit 0** (previously `1 failed, 16 passed`) against an
+**unreserved** DSN on `127.0.0.1:5433`, a port where **nothing listens on Windows** — so the pass is itself the proof the
+module needs no database; a direct call bypassing pytest → PASSED, 23 modules, `observed heads = ['d1a4c7e92b38']`, no
+dangling parent; `py_compile` exit 0. **Two declared negative controls**: the pin widened to three heads → `1 failed,
+16 passed`, exit 1, failing on that assertion and naming both sets; the root revision loaded with
+`down_revision='ghost0000000'` **in memory only**, no file touched → `AssertionError: down_revision names a revision with
+no file: ['ghost0000000']` while the head set stayed unchanged. Restoration is proved byte-for-byte — SHA-256
+`BFB94157…98B9` before the control and after the restore, `--numstat` again `26 3`, control marker **0** occurrences,
+re-run **17 passed**. `git status --porcelain -- backend/alembic` is **empty**.
+
+**Grade, and what is not claimed.** **IMPLEMENTED** and **TESTED**; **VERIFIED only in part** — the pytest run, the
+direct call and Alembic's own heads agree, but **no CI run has seen this commit** (**O-P02-1**). **NOT ACCEPTED.** The
+defect **F-4** names is corrected; **F-4's description remains wrong on all three counts** and is not rewritten, because
+the audit and the plan are owner-controlled and untracked (**O-P02-2**, alongside **O-P0102-1**). **F-1 stays OPEN** —
+72 other backend failures and the frontend cause remain, and **CI is not fixed, not green, and not claimed to be closer
+to green**. No migration, application, workflow, `.env`, credential, seed, schema or deployment change; no database
+opened; no service touched; **no CI run triggered**; no force-push or history rewrite; owner material preserved and
+unstaged.
+
+**Counts.** `docs/` `.md` (filesystem) **273 → 274**; `testing/` **11 → 12**; Git-tracked `.md` under `docs/`
+**270 → 271** on publication, leaving the three untracked `.md` documents that belong to the owner's programme (the plan,
+the audit, the public-website report).
+
+**Publication.** This revision, the correction and register §103 were staged by explicit path — never `git add -A` — and
+published together on `hackathon-mvp`. The commit's own SHA cannot be cited inside it, so it is named by the follow-up
+commit that carries it (§93 precedent, as Revisions 145–149 and §100–§102 did).
 
