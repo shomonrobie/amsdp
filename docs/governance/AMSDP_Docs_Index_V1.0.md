@@ -8037,7 +8037,11 @@ owner's uncommitted public-website material was **preserved, unmodified and unst
 `docs/` **271 → 272** on publication, leaving the three untracked `.md` documents that belong to the owner's
 programme (the plan, the audit, the public-website report).
 
-**Publication.** Part of the same work package as register **§104**; the file lists and the SHA are recorded there,
-because a commit cannot cite its own SHA (§93 precedent).
+**Publication.** Part of the same work package as register **§104**; the file lists are recorded there, and the
+commits are **`d670457`** (the `frontend/` code, tests and styles — 7 files, +969/−22) and **`c35c53f`** (this
+revision's row, Revision 151 and the report — 3 files, +394/−0), fast-forwarded to `origin/hackathon-mvp` as
+`4be1f27..c35c53f` and confirmed by `git ls-remote origin hackathon-mvp` = `c35c53f6751d285634acbd3b50138eb89d1d7cfc`.
+Those SHA values arrive by the follow-up commit that carries them, because a commit cannot cite its own SHA
+(§93 precedent).
 
 

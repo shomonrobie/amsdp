@@ -8096,9 +8096,9 @@ already rewrites both prefixes, so no proxy change was needed. The existing seam
 
 | Command | Observed |
 |---|---|
-| `node --test tests/queue-announcement-published-pack.test.mjs` | `tests 22 · pass 22 · fail 0 · skipped 0`, **exit 0**, 112 ms |
-| the seven announcement/i18n modules together (`published-pack`, `voice-packs`, `w2-integration`, `queue-announcements-boundary`, `i18n-coverage`, `prerecorded`, `controller`) | `tests 95 · pass 94 · fail 0 · cancelled 0 · skipped 1`, **exit 0**, 278 ms — the skip is the pre-existing `next/dist/build/swc unavailable in this install` JSX-compile check |
-| `npm test` (whole tree) | `tests 963 · pass 961 · fail 0 · cancelled 0 · skipped 2 · todo 0`, **exit 0**, 2 734 ms |
+| `node --test tests/queue-announcement-published-pack.test.mjs` | `tests 22 · pass 22 · fail 0 · cancelled 0 · skipped 0 · todo 0`, **exit 0**, 119 ms |
+| the seven announcement/i18n modules together (`published-pack`, `voice-packs`, `w2-integration`, `queue-announcements-boundary`, `i18n-coverage`, `prerecorded`, `controller`) | `tests 95 · pass 94 · fail 0 · cancelled 0 · skipped 1 · todo 0`, **exit 0**, 211 ms — the skip is the pre-existing `next/dist/build/swc unavailable in this install` JSX-compile check |
+| `npm test` (whole tree) | `tests 963 · pass 961 · fail 0 · cancelled 0 · skipped 2 · todo 0`, **exit 0**, 2 051 ms |
 | `npx next build` | **exit 0**; `/queue` **21.5 kB** (178 kB first load), `/track/[token]` **1.67 kB** (120 kB first load) |
 
 No pre-existing test changed verdict; none was deleted, skipped, renamed or loosened. `git diff --numstat` on the five
@@ -8132,6 +8132,15 @@ frontend code, tests and styles (a partial commit of that layer would not import
 and the remote verification arrive in the follow-up commit that carries them, because a commit cannot cite its own SHA
 (§93 precedent, as §100–§103 did). `docs/` `.md` **274 → 275**; `implementation/` **124 → 125**; Git-tracked `docs/`
 `.md` **271 → 272**, leaving the three untracked owner documents.
+
+**Publication evidence.** Layer 1 — `d670457` (`feat(queue): speak the published voice pack…`) — carries the seven
+`frontend/` paths and nothing else (`98/14`, `343/0`, `4/0`, `37/7`, `4/0`, `477/0`, `6/1`; 7 files, +969/−22).
+Layer 2 — `c35c53f` (`docs(queue): P3-2 / A-6 implementation report…`) — carries this §104, the report and Docs Index
+Revision 151 (3 files, +394/−0). Both were staged by explicit path and reviewed with `git diff --cached`; the owner's
+`AppShell.js`, `_app.js`, `index.js`, `ui/Alert.js` and `lib/auth.js` modifications and every untracked public-website
+path were left out. Fast-forwarded to `origin/hackathon-mvp` (`4be1f27..c35c53f`, push exit 0) and the remote verified
+with `git ls-remote origin hackathon-mvp` → `c35c53f6751d285634acbd3b50138eb89d1d7cfc`. This paragraph, and the SHA
+sentence in Revision 151, arrive by the follow-up commit that carries them.
 
 
 
