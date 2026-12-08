@@ -8996,7 +8996,7 @@ transition or business-record write; the `transport` vocabulary untouched; nothi
 live · **NOT ACCEPTED**. 227 announcement tests green is a statement about the *existing* tree, not about R-2.
 
 **Document and publication.** The analysis is recorded in
-`docs/decisions/AMSDP_R2_Authoritative_Facility_Language_Decision_Brief_V1.0.md` (new, 372 lines / 26,844 bytes,
+`docs/decisions/AMSDP_R2_Authoritative_Facility_Language_Decision_Brief_V1.0.md` (new, 390 lines / 28,264 bytes,
 `docs/decisions/` per §11 — the established folder for owner-facing decision briefs; **created, not moved**, so
 **no migration-manifest entry is due**), with Docs Index **Revision 160** and its `decisions/` row in the same
 work package. Three files only, staged by explicit path and reviewed with `git diff --cached`: the new brief,
