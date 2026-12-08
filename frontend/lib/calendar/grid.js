@@ -190,19 +190,37 @@ export function templatesForDate(schedules, iso) {
  *
  * When two templates overlap (morning + afternoon clinic) the larger
  * `max_patients` wins, so the grid never under-reports capacity.
+ *
+ * Each entry also carries *which* schedule published it — `branch_id`,
+ * `schedule_id` and the full `branch_ids` it was seen in (O-P3A6-22).  Without
+ * those, a cell was an anonymous time: the booking dialog had no way to say which
+ * branch it meant, and the write path resolved the branch from the caller's
+ * session instead of from the slot the receptionist clicked.  A doctor who
+ * publishes 09:00 in two branches now yields one cell that knows both, and the
+ * dialog books the branch it is scoped to.
  */
 export function slotsForDate(schedules, iso) {
   const merged = new Map();
   templatesForDate(schedules, iso).forEach(({ schedule, template }) => {
     expandTemplate(template).forEach((slot) => {
       const previous = merged.get(slot.start);
+      const branch = schedule.branch_id || '';
       if (!previous) {
-        merged.set(slot.start, { ...slot, doctor_id: schedule.doctor_id || '' });
+        merged.set(slot.start, {
+          ...slot,
+          doctor_id: schedule.doctor_id || '',
+          branch_id: branch,
+          schedule_id: schedule.id || '',
+          branch_ids: branch ? [branch] : [],
+        });
       } else {
+        const branchIds = previous.branch_ids || [];
         merged.set(slot.start, {
           ...previous,
           capacity: Math.max(previous.capacity, slot.capacity),
           end: compareTime(slot.end, previous.end) > 0 ? slot.end : previous.end,
+          branch_ids: branch && !branchIds.includes(branch)
+            ? [...branchIds, branch] : branchIds,
         });
       }
     });

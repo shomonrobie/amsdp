@@ -8728,3 +8728,63 @@ else** — the new record, this revision and register §117. Published as
 untracked owner documents stayed **unstaged**. This follow-up commit adds this sentence, because a commit cannot cite
 itself (Revision 122 precedent).
 
+### Revision 164 — 2026-12-08 (O-P3A6-22: a booking lands in the branch whose slot was displayed — the screen states its branch, and the server checks it instead of guessing)
+
+**What this revision records.** A defect report with two faces — a booking made from the appointment screen
+landed in a branch other than the one whose availability was on screen, and the grid offered times the
+displayed branch never published — traced to three independent fallbacks, each enough on its own to produce
+the wrong write: a grid cell that kept only `doctor_id`, a doctor list that fell back to *every* doctor when
+the branch-scoped answer was empty, and a server that resolved the branch from the token and then took any
+reachable branch's schedule for that doctor.
+
+| Finding | Evidence |
+|---|---|
+| The screen now says **which** branch it showed | `grid.js` stamps `branch_id` / `schedule_id` / `branch_ids` per cell; `appointments.js` scopes schedules, doctors and the POST body, and sends the slot's branch |
+| The server treats the branch as a **request**, not a fact | tenant gate `branch_in_organization` runs **first** (because `branch_accessible` returns `True` for `org_admin` without a tenant check), then `_may_book_branch`; both answer the same non-disclosing `404 "branch not found"` |
+| Naming a branch makes it **strict** | `strict_branch = bool(requested_branch)` skips the cross-branch fallback; nothing published there → `422 doctor_not_at_branch: … pick another doctor or branch`, **nothing written anywhere** |
+| **Q4 is preserved, not sacrificed** | a caller naming **no** branch keeps the pre-feature resolution; `test_cross_branch_capability.py`, 5 tests, unchanged and passing |
+| Contract proven without a database | `backend/tests/test_appointment_branch_scope_contract.py`, **10** AST tests, runs on the workstation |
+| Behaviour proven through HTTP and SQL | `backend/appointment/tests/test_branch_scoped_booking.py`, **7** tests on `amsdp_test`: refusal, correct-branch write, audit branch, foreign-tenant **404**, unnamed-branch backward path |
+| Backend run | **22 passed**, 3 warnings, **34.93 s**, exit 0; `connected database = amsdp_test; alembic revision = d1a4c7e92b38` proven from inside the connection |
+| Frontend run | **1029 tests · 1027 pass · 0 fail · 2 skipped**, exit 0; the **15** new tests alone: `15 · 15 pass · 0 fail` |
+| Build | `npm run build` → `✓ Compiled successfully`, full route table |
+| Voice-pack locale reactivity | `subscribeLocale` / `notifyLocale` in `lib/i18n.js`, `useLocale()` over `useSyncExternalStore`; the screen renders `t(problemLabel(p))` with the raw code kept in `<code>`; `REFUSAL_KEYS` 23 → **24** |
+| Schema | **none** — no migration, DDL, seed or reset; the Alembic revision is the same before and after |
+
+**Deviations disclosed, not edited out.** **D-1** the `AppShell.js` locale subscription is **not** in this
+package — the file also carries the owner's in-flight public-site hunks (§14.2), so the shell keeps its own
+copy until that work is published. **D-2** the commissioned label `O-P3A6-18` was **already assigned**
+(register line 8507); this work is published as **`O-P3A6-22`** and 21 comment occurrences were renamed before
+publication, with both suites re-run afterwards. **D-3** no browser run: the rendered click→POST behaviour is
+**NOT VERIFIED**. **D-4** only the affected backend modules plus the Q4 regression module were executed (22
+tests); the full collection is unexecuted here and is reported as unexecuted. **D-5** `npm run build` ran
+against the working tree, which also holds the owner's in-flight frontend work. **D-6** the SHA is added by a
+following documentation-only commit.
+
+**Open items.** **O-1** ratify `O-P3A6-22` or renumber it (owner). **O-2** the shell subscription rides with
+the owner's public-site commit. **O-3** the browser run — switch branch, click a cell, watch the POST carry
+that branch, and see the refusal in the operator's language. **O-4** deploy the published revision (§15
+authorises it; no migration is required). **O-5** a caller that names no branch keeps the old cross-branch
+resolution; making that strict would reverse **Q4** and is an owner decision, not a defect fix. **O-6** the
+locale listener set is module-level, so dev fast-refresh may hold a stale listener until unmount; only a
+browser run proves the dev behaviour.
+
+| Document | Size | Read when | Status |
+|---|---|---|---|
+| `implementation/AMSDP_O_P3A6_22_Branch_Scoped_Booking_Implementation_Report_V1.0.md` | see file | **Before changing appointment booking, branch scoping, the calendar grid, or the locale store** — it holds the ordering constraint (tenant gate before authority check), the strictness rule (`bool(requested_branch)`), the Q4 preservation argument, the test classes, and the grade of every claim | **IMPLEMENTED · TESTED · NOT VERIFIED · NOT DEPLOYED · NOT ACCEPTED** |
+
+**Files in this work package:** 12 code and test files — `backend/appointment/main.py`, the two new backend
+test modules, `frontend/lib/calendar/grid.js`, `frontend/lib/calendar/booking.js`, `frontend/lib/i18n.js`, the
+new `frontend/lib/use-locale.js`, `frontend/pages/appointments.js`, `frontend/pages/voice-packs.js`, the two
+new frontend test modules and `frontend/tests/appointment-booking-feedback.test.mjs` — plus this revision,
+register §118 and the new implementation report. No schema, dependency, `package.json`, `.env`, compose or
+host-configuration change; nothing deployed.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` (§14.1 steps 4–6). The owner's
+in-flight public-site work — `frontend/components/AppShell.js`, `frontend/components/ui/Alert.js`,
+`frontend/lib/auth.js`, `frontend/pages/_app.js`, `frontend/pages/index.js`, `frontend/pages/login.js`,
+`frontend/pages/public/`, `frontend/lib/public/`, `frontend/components/public/`, `frontend/styles/public.css`,
+`frontend/tests/public-site.test.mjs` — and the three untracked owner documents stayed **unstaged**. The SHA is
+added by a following documentation-only commit, because a commit cannot cite itself (Revision 122 precedent).
+
+

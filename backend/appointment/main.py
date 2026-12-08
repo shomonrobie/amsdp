@@ -19,7 +19,7 @@ from common.permissions import check as permission_check
 
 from common.auth import (AuthContext, branch_accessible, get_current_user,
                          require_permission)
-from common.branch_scope import branch_is_operating
+from common.branch_scope import branch_in_organization, branch_is_operating
 from common.config import (get_appointment_config, get_attendance_config,
                            get_cancellation_config, get_overbooking_config,
                            reserved_for_capacity)
@@ -236,6 +236,14 @@ def _require_capability(auth, capability: str, message: str) -> None:
 class AppointmentCreate(BaseModel):
     patient_id: str
     doctor_id: str
+    #: The branch whose slots the operator was looking at when they picked one
+    #: (O-P3A6-22).  Optional, because a branch-scoped caller's branch already
+    #: comes from the token and older clients send nothing — but when it *is*
+    #: sent it is enforced: the booking lands in that branch or is refused.
+    #: Before this field, the route resolved the location from ``auth.branch_id``
+    #: alone and fell back to *any* reachable branch, so a slot displayed in one
+    #: branch could be written into another (``_resolve_location``).
+    branch_id: Optional[str] = None
     appointment_date: str  # YYYY-MM-DD
     # F-02: the time is part of the slot's identity, so it is validated at the
     # boundary instead of being stored as whatever string arrived.  A malformed
@@ -433,7 +441,8 @@ def _may_book_branch(auth, branch_id) -> bool:
 
 def _resolve_location(session, *, auth, doctor_id: str, organization_id: str,
                       branch_id, appointment_date, start_time,
-                      allow_cross_branch: bool = False):
+                      allow_cross_branch: bool = False,
+                      strict_branch: bool = False):
     """Resolve the session — therefore the chamber — a booking lands in.
 
     Returns ``(schedule, clinic_session)``.  ``clinic_session`` is ``None`` for
@@ -450,6 +459,14 @@ def _resolve_location(session, *, auth, doctor_id: str, organization_id: str,
     ``allow_cross_branch`` — which the booking route sets only after the Q4
     capability check — a branch the caller may *book into* but not read is a
     candidate too.
+
+    ``strict_branch`` (O-P3A6-22): when the caller told us which branch the
+    booking is for, nothing outside it may answer.  Without it, a branch that
+    published no schedule for this doctor that weekday silently answered from
+    another reachable branch — the appointment was then filed in a branch the
+    receptionist was not looking at, and a slot that branch never published could
+    be booked.  With it, that shape is refused (``doctor_not_at_branch``) instead
+    of being guessed at.
     """
     weekday = appointment_date.weekday()          # 0 = Monday, as in models
     slot = start_time or ""
@@ -469,7 +486,10 @@ def _resolve_location(session, *, auth, doctor_id: str, organization_id: str,
         if row.status in (None, "", "active") and _date_covered(row, appointment_date):
             schedule = row
             break
-    if schedule is None:
+    # The cross-branch fallback below is kept *only* for callers that named no
+    # branch at all.  When one was named, a schedule in a different branch is not
+    # an answer to the question that was asked (O-P3A6-22).
+    if schedule is None and not strict_branch:
         for row in schedule_rows:
             if row.status in (None, "", "active") and _date_covered(row, appointment_date):
                 schedule = row
@@ -493,6 +513,13 @@ def _resolve_location(session, *, auth, doctor_id: str, organization_id: str,
     clinic = matched[0] if matched else None
     if clinic is not None and clinic.schedule is not None:
         schedule = clinic.schedule
+    # Nothing at all published in the branch that was asked for: say so.  The
+    # receptionist's next step is "pick another doctor or another branch", which is
+    # a different answer from "that slot is full" and must not look like one.
+    if strict_branch and schedule is None and clinic is None:
+        raise HTTPException(
+            422, "doctor_not_at_branch: this doctor has no published schedule at "
+                 "the selected branch on that date — pick another doctor or branch")
     return schedule, clinic
 
 
@@ -1125,11 +1152,38 @@ def create_appointment(
         # early rather than silently booked into no chamber.  Q4: a holder of
         # ``appointment.book_cross_branch`` may resolve a chamber in a branch
         # they may book into but not read.
+        # The branch this booking is *for* (O-P3A6-22).  The caller's own branch
+        # comes from the token and is never read from the body (§3); a branch the
+        # operator named is a *request*, honoured only when the token's authority
+        # allows booking into it — otherwise it fails closed as 404, exactly like a
+        # branch that does not exist, so a foreign branch id is never confirmed.
+        requested_branch = (data.branch_id or "").strip() or None
+        # O-DRW03-2: the branch must be *this tenant's* before anything is asked
+        # about it.  ``branch_accessible`` answers True for an ``org_admin`` without
+        # looking at the tenant at all, so a named branch of another organization
+        # would otherwise reach resolution and be answered as "no schedule here" —
+        # the wrong reason, from the wrong place.  It is the same non-disclosing 404
+        # an unknown identifier gets.
+        if requested_branch is not None and not branch_in_organization(
+                session, requested_branch, auth.organization_id):
+            raise HTTPException(404, "branch not found")
+        if requested_branch is not None and not _may_book_branch(auth, requested_branch):
+            raise HTTPException(404, "branch not found")
+        # Naming the branch makes the resolution strict (O-P3A6-22): a schedule in
+        # another branch can no longer answer for the branch the operator was looking
+        # at, which is what let a slot displayed in one branch be booked into another.
+        # A caller that names *no* branch keeps the pre-feature resolution: the Q4
+        # cross-branch grant is exactly a receptionist booking into a branch she did
+        # not name, and an older client that never sent the field must not start
+        # failing.  The grid names the branch on every booking (the clicked slot
+        # carries it), so the flow that had the defect is the flow that is strict.
+        booking_target = requested_branch or auth.branch_id
         schedule, clinic = _resolve_location(
             session, auth=auth, doctor_id=data.doctor_id,
-            organization_id=auth.organization_id, branch_id=auth.branch_id,
+            organization_id=auth.organization_id, branch_id=booking_target,
             appointment_date=apt_date, start_time=data.start_time,
-            allow_cross_branch=auth.has_capability("appointment.book_cross_branch"))
+            allow_cross_branch=auth.has_capability("appointment.book_cross_branch"),
+            strict_branch=bool(requested_branch))
 
         # D-PICK-1 (Product Owner approval, 2026-12-06): a retired branch must not
         # receive a new booking.  The guard middleware already refuses a *session*
@@ -1139,7 +1193,7 @@ def create_appointment(
         # claimed further down, so nothing has been written when this refuses.
         booking_branch = (clinic.branch_id if clinic is not None
                           else (schedule.branch_id if schedule is not None
-                                else (auth.branch_id or "")))
+                                else (booking_target or "")))
         if not branch_is_operating(session, booking_branch):
             raise HTTPException(422, "branch is not active")
 
@@ -1182,7 +1236,7 @@ def create_appointment(
         # there is one, so a doctor working two branches is filed correctly.
         branch_for_appt = (clinic.branch_id if clinic is not None
                            else (schedule.branch_id if schedule is not None
-                                 else (auth.branch_id or "")))
+                                 else (booking_target or "")))
         # Q4: booking into a branch the caller cannot *read* is only reached with
         # the cross-branch grant, and it is recorded as such on the audit event.
         cross_branch = (branch_for_appt is not None

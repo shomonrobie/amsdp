@@ -369,6 +369,7 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     aptErrPatient: 'রোগীটি পাওয়া যায়নি — আবার খুঁজুন',
     aptErrDoctor: 'ডাক্তারটি পাওয়া যায়নি — আবার বেছে নিন',
     aptErrBranch: 'শাখাটি পাওয়া যায়নি — অন্য শাখা বেছে নিন',
+    aptErrBranchNoSchedule: 'এই শাখায় এই ডাক্তারের ওই দিনে কোনো প্রকাশিত সময়সূচি নেই — অন্য ডাক্তার বা শাখা বেছে নিন',
     aptErrNotFound: 'তথ্যটি পাওয়া গেল না — তালিকা হালনাগাদ করুন',
     aptErrNeedReason: 'কারণ আবশ্যক',
     aptErrForbidden: 'এই কাজটি আপনার অনুমতির বাইরে',
@@ -1254,6 +1255,7 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     aptErrPatient: 'That patient was not found — search again',
     aptErrDoctor: 'That doctor was not found — choose again',
     aptErrBranch: 'That branch was not found — choose another',
+    aptErrBranchNoSchedule: 'That doctor publishes no schedule at that branch on that date — pick another doctor or branch',
     aptErrNotFound: 'That record was not found — refresh the list',
     aptErrNeedReason: 'A reason is required',
     aptErrForbidden: 'This action is outside your permission',
@@ -1780,9 +1782,37 @@ export function getLocale() {
   return sessionStorage.getItem('locale') || 'bn';
 }
 
+/* Locale subscribers — the shell's switch and every screen that renders `t()`.
+ *
+ * Before this, `setLocale` wrote sessionStorage and told nobody: `AppShell` kept
+ * its own copy in local state and re-rendered *itself*, so the page below it kept
+ * the old language until the operator navigated (O-P3A6-22).  The set lives
+ * outside the dictionaries so `t()` stays a pure read.
+ */
+const localeListeners = new Set();
+
+/** Subscribe to locale changes; returns the unsubscribe function. */
+export function subscribeLocale(listener) {
+  if (typeof listener !== 'function') return () => {};
+  localeListeners.add(listener);
+  return () => { localeListeners.delete(listener); };
+}
+
+function notifyLocale(locale) {
+  localeListeners.forEach((listener) => {
+    try {
+      listener(locale);
+    } catch (e) {
+      // One broken listener must not stop the others from re-rendering.
+    }
+  });
+}
+
 export function setLocale(l) {
   if (typeof window === 'undefined') return;
+  const previous = sessionStorage.getItem('locale') || 'bn';
   sessionStorage.setItem('locale', l);
+  if (previous !== l) notifyLocale(l);
 }
 
 /** Translate a key for an explicit locale.

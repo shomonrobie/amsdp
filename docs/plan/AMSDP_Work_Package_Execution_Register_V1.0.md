@@ -9287,3 +9287,79 @@ else** — the new record, Docs Index Revision 163 and this entry. Published as
 untracked owner documents stayed **unstaged**. This follow-up commit adds the SHA, because a commit cannot cite
 itself.
 
+---
+
+## §118 — 2026-12-08 — O-P3A6-22: a booking lands in the branch whose slot was on screen
+
+**Task and authority.** The owner reported that a booking made on the appointment screen landed in a branch
+other than the one whose availability was displayed, and that the grid offered times the displayed branch
+never published. The work was commissioned under the label `O-P3A6-18`; that label is **already assigned**
+(§108, line 8507 — the client-attested voice-pack delivery row) and `O-P3A6-1…O-P3A6-21` are in use, so the
+package is published as **`O-P3A6-22`** and the collision is disclosed rather than smoothed over (**D-2**).
+Constraints carried into the work: keep the Q4 `appointment.book_cross_branch` grant working, keep locale
+reactivity on the voice-pack screen, and never let the request body decide the principal's tenancy
+(`.clinerules` §3).
+
+**What was wrong, and where.** Two independent fallbacks produced the same wrong outcome, so fixing either
+alone would have left the defect reachable. (1) `frontend/lib/calendar/grid.js` merged every readable
+schedule into one cell per start time, keeping only `doctor_id` — a cell was an anonymous time with no way to
+say which branch published it. (2) `frontend/pages/appointments.js` built its doctor list from
+`getActiveBranch()` and, when the branch-scoped answer came back **empty**, replaced it with every doctor.
+(3) `backend/appointment/main.py` resolved the branch from `auth.branch_id` and then fell back to *any*
+reachable branch's schedule for that doctor, so the write landed wherever a schedule happened to exist.
+
+**What was changed.** A new optional `branch_id` on the create payload, treated as a *request*: tenant
+membership is checked first (`branch_in_organization` — first, because `branch_accessible` answers `True` for
+an `org_admin` without looking at the tenant at all), then the booking authority (`_may_book_branch`); both
+answer the same non-disclosing `404 "branch not found"`. Naming a branch makes the resolution **strict**
+(`strict_branch=bool(requested_branch)`): the cross-branch fallback loop is skipped and "nothing published
+there" raises `422 doctor_not_at_branch: … pick another doctor or branch` instead of guessing. The grid now
+stamps each cell with `branch_id`/`schedule_id`/`branch_ids`, the page scopes its schedules, doctors and POST
+body to the branch it is showing, and the screen sends that branch with the booking. A caller that names **no**
+branch keeps the pre-feature resolution exactly — that is the Q4 path and it is deliberate, not an oversight.
+
+| Evidence | Result |
+|---|---|
+| Dedicated test database proven from inside the connection | `connected database = amsdp_test; alembic revision = d1a4c7e92b38` (`_tools/amsdp_test_db_env.ps1 -Verify`); `amsdp` never touched |
+| Backend, three modules | **22 passed**, 3 warnings, **34.93 s**, exit 0 (10 AST contract + 7 behavioural HTTP/SQL + 5 Q4 regression) |
+| Frontend, full suite | **1029 tests · 1027 pass · 0 fail · 2 skipped**, 3 857 ms, exit 0 |
+| Frontend, the 15 new tests only | **15 · 15 pass · 0 fail**, 112 ms, exit 0 |
+| `npm run build` | `✓ Compiled successfully`, full route table, no compile error |
+| Label rename | 21 comment occurrences `O-P3A6-18` → `O-P3A6-22`; **0** left in this package's files; `git diff --numstat` unchanged, so comments only; both suites re-run after the rename |
+| Schema | **no** migration, no DDL, no seed, no reset; Alembic revision unchanged before and after |
+
+**Deviations.** **D-1** — `frontend/components/AppShell.js` carries one hunk of this work (the shell reading
+`useLocale()` instead of its own `useState` copy) and is **not committed here**, because the same file carries
+the owner's in-flight public-site hunks and §14.2 forbids committing unrelated work. Import closure holds
+without it: `setLocale` still notifies, every page that renders `t()` subscribes itself, and the HEAD shell
+keeps its own copy. **D-2** — the label collision above; 21 comment occurrences were renamed *before*
+publication and both suites were re-run afterwards, so every recorded run is post-rename. **D-3** — no browser
+run was performed; the rendered click→POST behaviour is **NOT VERIFIED**. **D-4** — only the affected backend
+modules plus the Q4 regression module were executed (22 tests); the full collection was not run here and is
+reported as unexecuted, not as passing. **D-5** — `npm run build` ran against the working tree, which also
+holds the owner's in-flight frontend work, so it proves the tree compiles, not the subset alone. **D-6** — the
+SHA is added by a second documentation-only commit.
+
+**Open items.** **O-1** — ratify `O-P3A6-22` or renumber it (owner). **O-2** — the shell subscription rides
+with the owner's public-site commit. **O-3** — the browser run (switch branch, click a cell, watch the POST
+carry that branch, see the refusal in the operator's language). **O-4** — deploy the published revision; §15
+authorises it and no migration is required. **O-5** — a caller that names no branch keeps the old cross-branch
+resolution; making it strict would reverse **Q4** and is an owner decision, not a defect fix. **O-6** — the
+locale listener set is module-level, so dev fast-refresh could hold a stale listener until unmount; only a
+browser run proves the dev behaviour.
+
+**Documents.** New record at
+`docs/implementation/AMSDP_O_P3A6_22_Branch_Scoped_Booking_Implementation_Report_V1.0.md` (§11 subject match,
+**created not moved**; the filename was checked for collision first — none existed, so no migration-manifest
+entry is due), with Docs Index **Revision 164** and one new `implementation/` row.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` (§14.1 steps 4–6). The owner's
+in-flight public-site work stayed **unstaged**: `frontend/components/AppShell.js`,
+`frontend/components/ui/Alert.js`, `frontend/lib/auth.js`, `frontend/pages/_app.js`, `frontend/pages/index.js`,
+`frontend/pages/login.js`, `frontend/pages/public/`, `frontend/lib/public/`, `frontend/components/public/`,
+`frontend/styles/public.css`, `frontend/tests/public-site.test.mjs`, and the three untracked owner documents
+under `docs/`. The SHA and the pushed remote reference are added by a following documentation-only commit,
+because a commit cannot cite itself.
+
+
+

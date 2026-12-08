@@ -30,6 +30,7 @@ import PackAudition from '../components/voice-packs/PackAudition';
 import PackUploadForm from '../components/voice-packs/PackUploadForm';
 import { getUser, apiFetch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
+import { useLocale } from '../lib/use-locale';
 import {
   ACTIONS, ACTION_LABELS, BUCKET_KEYS, FILTER_STATUSES, INHERIT, PACK_LANGUAGES,
   PLATFORM_ROLES, ROLLBACK_LANGUAGES, actionsFor, configPayload,
@@ -37,7 +38,7 @@ import {
   mayReadLibrary, packLabel, refusalKey, roleOf, rollbackBody, selectablePacks,
   statusLabelKey, versionRows,
 } from '../lib/voice-pack-admin';
-import { UPLOAD_CAPABILITY, mayUpload } from '../lib/voice-pack-upload';
+import { UPLOAD_CAPABILITY, mayUpload, problemLabel } from '../lib/voice-pack-upload';
 
 /** Turn a fetch failure into something an operator can act on. */
 function failure(e) {
@@ -83,6 +84,9 @@ function ActionButtons({ pack, user, busy, onRun }) {
 
 export default function VoicePacks() {
   const user = getUser() || {};
+  /* A language switch must reach this screen's `t()` calls (O-P3A6-22); without
+     the subscription the page kept the language it mounted with. */
+  useLocale();
   const mayRead = mayReadLibrary(user) && can('org.read');
   const isPlatformAdmin = PLATFORM_ROLES.indexOf(roleOf(user)) >= 0;
   /* D-3/P1-3 — creating a pack version is `org.manage`; publishing it is not, so
@@ -392,7 +396,13 @@ function PackDetail({ selected, preview, note, history, setNote, user, busy, onR
               ? t('vpNoProblems')
               : (
                 <ul className="mt-1 list-disc pl-5">
-                  {(preview.problems || []).map((p) => <li key={p}>{p}</li>)}
+                  {/* O-P3A6-22 — the server's problem codes were printed raw in
+                      English on a Bangla screen. `problemLabel` maps each code to
+                      a caption in the current language and the verbatim code stays
+                      beside it, so nothing the server said is lost. */}
+                  {(preview.problems || []).map((p) => (
+                    <li key={p}>{t(problemLabel(p))} <code>{p}</code></li>
+                  ))}
                 </ul>
               )}
           </div>

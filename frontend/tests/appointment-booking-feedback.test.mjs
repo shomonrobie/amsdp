@@ -120,8 +120,11 @@ test('each code has a caption, and every caption exists in both languages', () =
   // MP-13 / BR §22 added the three overbooking codes (`overbookDisabled`,
   // `overbookScope`, `overbookLimit`), each with its own next step, and
   // MP-14/MP-15 / BR §20–§21 + §19 added three more (`noShowTooEarly`,
-  // `noShowNotApplicable`, `lateCancellation`).
-  assert.equal(Object.keys(REFUSAL_KEYS).length, 23, 'no code is left captionless');
+  // `noShowNotApplicable`, `lateCancellation`).  O-P3A6-22 added the 24th,
+  // `branchNoSchedule`: the booking named a branch the doctor publishes nothing
+  // in, whose next step — another doctor or another branch — is neither
+  // "search again" nor "that slot is full".
+  assert.equal(Object.keys(REFUSAL_KEYS).length, 24, 'no code is left captionless');
 });
 
 test('the booking dialog translates refusals instead of pasting the server sentence', () => {

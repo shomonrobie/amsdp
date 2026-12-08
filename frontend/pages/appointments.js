@@ -28,7 +28,7 @@ import BranchSelect from '../components/shared/BranchSelect';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import SymptomPicker, { OnsetField } from '../components/SymptomPicker';
-import { getUser, apiFetch, getActiveBranch } from '../lib/auth';
+import { getUser, apiFetch } from '../lib/auth';
 import { statusLabel } from '../lib/status';
 import {
   rangeFor, shiftAnchor, formatRange, formatDayLong, todayIso, slotsForDate,
@@ -49,6 +49,7 @@ import {
   overrideProblem,
 } from '../lib/calendar/booking';
 import { t } from '../lib/i18n';
+import { useLocale } from '../lib/use-locale';
 
 /** Dynamic keys (server refusals, list views) share the `apt` namespace. */
 function aptKey(k) {
@@ -215,6 +216,9 @@ function slotsForBooking({ schedules, doctorId, date, dayRows }) {
 
 export default function Appointments() {
   const user = getUser();
+  /* O-P3A6-22 — a language switch has to reach this page's captions; `t()`
+     alone does not re-render anything. */
+  useLocale();
   const [view, setView] = React.useState('week');
   const [anchor, setAnchor] = React.useState(() => todayIso());
   const [doctorId, setDoctorId] = React.useState('');
@@ -372,21 +376,51 @@ export default function Appointments() {
   );
   const nearestOther = matchesSummary ? nearestMatchDate(matchesSummary, anchor) : '';
 
+  /* O-P3A6-22 — the branch this screen is *showing*.
+   *
+   * The page's own branch filter is the control in front of the operator, so it
+   * wins.  Otherwise a branch-scoped token names its own branch, and everything
+   * below has to respect it: that is the live finding "doctors who are not
+   * assigned to this branch are listed".  `getActiveBranch()` is deliberately not
+   * used here — it falls back to the shell's selected branch, which would turn a
+   * deliberate "all branches" choice into a one-branch view without saying so.
+   * Empty therefore means organisation-wide, and it says so honestly.
+   */
+  const branchContext = String((query && query.branch_id) || (user && user.branch_id) || '');
+
+  /* Schedules are read once for the token's reach, then scoped here.  A doctor
+     who also works another branch must not publish *that* branch's hours into
+     this grid — the cross-branch merge that put a slot on screen in a branch
+     where nobody works at that hour, and then booked it somewhere else. */
+  const branchSchedules = React.useMemo(
+    () => (branchContext
+      ? (schedules || []).filter((s) => s && s.branch_id === branchContext)
+      : (schedules || [])),
+    [schedules, branchContext],
+  );
+
+  /* The bookable doctors: the branch's own directory, as the server returns it.
+     The old code fell back to *every* doctor whenever the scoped list came back
+     empty, which is precisely the defect — an empty answer now stays empty, and
+     the dialog asks for a doctor instead of quietly offering another branch's. */
   React.useEffect(() => {
-    if (!user.id) return;
-    const branch = getActiveBranch();
-    const url = '/api/v1/doctors' + (branch ? '?branch_id=' + encodeURIComponent(branch) : '');
+    if (!user.id) return undefined;
+    let alive = true;
+    const url = '/api/v1/doctors'
+      + (branchContext ? '?branch_id=' + encodeURIComponent(branchContext) : '');
     apiFetch(url)
-      .then((d) => {
-        const items = (d && d.items) || [];
-        if (items.length || !branch) return setDoctors(items);
-        // Branch context may not map to a doctor record; never hide the calendar for it.
-        return apiFetch('/api/v1/doctors').then((all) => setDoctors((all && all.items) || []));
-      })
-      .catch(() => setDoctors([]));
+      .then((d) => { if (alive) setDoctors((d && d.items) || []); })
+      .catch(() => { if (alive) setDoctors([]); });
+    return () => { alive = false; };
+  }, [user.id, branchContext]);
+
+  React.useEffect(() => {
+    if (!user.id) return undefined;
+    let alive = true;
     apiFetch('/api/v1/schedules')
-      .then((d) => setSchedules(Array.isArray(d) ? d : []))
-      .catch(() => setSchedules([]));
+      .then((d) => { if (alive) setSchedules(Array.isArray(d) ? d : []); })
+      .catch(() => { if (alive) setSchedules([]); });
+    return () => { alive = false; };
   }, [user.id]);
 
   /* The symptom catalogue: one request, no request per keystroke.  A failure
@@ -452,10 +486,20 @@ export default function Appointments() {
     setBookError(''); setDayRows([]);
     const date = opts.date || (view === 'day' ? anchor : today);
     const time = opts.time || '';
+    const chosen = opts.doctorId || preferredDoctor(date, time);
+    /* Which branch published the cell that was clicked (O-P3A6-22).  The
+       organisation-wide grid merges branches, so in it the branch has to come
+       from the slot rather than from the caller's session — otherwise clicking
+       16:00 could book a branch that never published 16:00. */
+    const published = (time && chosen)
+      ? slotsForDate(branchSchedules.filter((s) => s.doctor_id === chosen), date)
+        .find((s) => s.start === time)
+      : null;
     setBook({
       date,
       time,
-      doctorId: opts.doctorId || preferredDoctor(date, time),
+      doctorId: chosen,
+      branchId: opts.branchId || (published && published.branch_id) || '',
       patient: null,
       notes: '',
       // AMSDP-SYMPTOM-01 — the two optional questions start empty, always.  No
@@ -493,6 +537,11 @@ export default function Appointments() {
         body: JSON.stringify({
           patient_id: book.patient.id,
           doctor_id: book.doctorId,
+          /* O-P3A6-22 — the branch the operator was looking at.  The server
+             enforces it (strict resolution) instead of picking a branch from the
+             caller's session, so the slot on screen and the branch written into
+             the record cannot disagree.  Empty falls back to the token's branch. */
+          branch_id: book.branchId || branchContext || '',
           appointment_date: book.date,
           start_time: time || null,
           appointment_type: unscheduled ? 'unscheduled' : 'scheduled',
@@ -584,7 +633,7 @@ export default function Appointments() {
    */
   function preferredDoctor(date, time) {
     if (doctorId) return doctorId;
-    const ids = [...new Set(schedules.map((s) => s.doctor_id).filter(Boolean))];
+    const ids = [...new Set(branchSchedules.map((s) => s.doctor_id).filter(Boolean))];
     if (!date || !time || !ids.length) return ids[0] || (doctors[0] && doctors[0].id) || '';
     const counts = {};
     appointments.forEach((a) => {
@@ -592,7 +641,7 @@ export default function Appointments() {
       if (a.appointment_date !== date || slotOf(a) !== time) return;
       counts[a.doctor_id] = (counts[a.doctor_id] || 0) + 1;
     });
-    const slotOfDoctor = (id) => slotsForDate(schedules.filter((s) => s.doctor_id === id), date)
+    const slotOfDoctor = (id) => slotsForDate(branchSchedules.filter((s) => s.doctor_id === id), date)
       .find((s) => s.start === time);
     const withRoom = ids.find((id) => {
       const slot = slotOfDoctor(id);
@@ -656,9 +705,11 @@ export default function Appointments() {
     return a.symptom_onset_note ? label + ' — ' + a.symptom_onset_note : label;
   };
 
-  const scopedSchedules = doctorId ? schedules.filter((s) => s.doctor_id === doctorId) : schedules;
+  const scopedSchedules = doctorId
+    ? branchSchedules.filter((s) => s.doctor_id === doctorId) : branchSchedules;
   const slotChoices = book
-    ? slotsForBooking({ schedules, doctorId: book.doctorId, date: book.date, dayRows })
+    ? slotsForBooking({ schedules: branchSchedules, doctorId: book.doctorId,
+                        date: book.date, dayRows })
     : [];
   /* One vocabulary for every status on this page: the badge, the filter options
      and the action buttons all read lib/status. */
@@ -1001,7 +1052,13 @@ export default function Appointments() {
                           className={'btn btn-sm' + (book.time === s.start ? '' : ' btn-outline')}
                           style={{ opacity: s.full ? 0.45 : 1, margin: 1 }}
                           title={t('aptCapacity') + ': ' + s.capacity + ' · ' + seats}
-                          onClick={() => setBook({ ...book, time: s.start })}>
+                          onClick={() => setBook({
+                            ...book,
+                            time: s.start,
+                            /* Remember which branch published this slot: the two
+                               can differ for a doctor who works several branches. */
+                            branchId: s.branch_id || book.branchId,
+                          })}>
                           {s.start}{' '}
                           <span style={{ fontSize: '0.68rem' }}>{seats}</span>
                         </button>
