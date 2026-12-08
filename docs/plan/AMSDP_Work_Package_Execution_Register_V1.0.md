@@ -8432,8 +8432,10 @@ or Bengali announcement behaviour. **NOT ACCEPTED** — nothing was implemented,
 **Document and publication.** Assessments and plan:
 `docs/implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` (new); companion
 evidence: `docs/implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` (new, §107). No existing
-document was rewritten, moved or renamed, so **no migration-manifest entry is due** (§11). The commit that carries
-these is cited by the follow-up commit that adds its SHA (§93 precedent).
+document was rewritten, moved or renamed, so **no migration-manifest entry is due** (§11). **Published as
+`12ef4ba2c87062aa50acef50717bff4be1b0cbb9`** (`203d368..12ef4ba`, `hackathon-mvp -> hackathon-mvp`, confirmed by
+`git ls-remote origin hackathon-mvp` after the push), which carried the two new reports, §§107–108 and Docs Index
+Revision 154 — 4 files, 952 insertions, 0 deletions.
 
 
 unconfirmed**, and the pack that was heard was the **built-in English draft catalogue**, not a published

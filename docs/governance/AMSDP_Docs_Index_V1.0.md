@@ -8195,7 +8195,8 @@ configuration, not a demonstration.
 
 **Publication.** Part of the same work package as register §§107–108: the two new reports, both register sections and
 this revision, staged by explicit path — never `git add -A` — and reviewed with `git diff --cached` before commit.
-The commit SHA and the remote verification are recorded by the follow-up commit that carries them (§93 precedent),
-because a commit cannot cite its own SHA.
+**Published as `12ef4ba2c87062aa50acef50717bff4be1b0cbb9`** (`203d368..12ef4ba`), 4 files / 952 insertions / 0
+deletions, verified on the remote with `git ls-remote origin hackathon-mvp` after the push. This sentence, which
+carries the SHA, arrives by the follow-up commit that adds it (§93 precedent).
 
 
