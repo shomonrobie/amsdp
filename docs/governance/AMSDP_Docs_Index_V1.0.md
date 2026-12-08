@@ -1370,6 +1370,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md` | 21,109 B / 295 lines | **Before changing the pack-selection route in `backend/organization/announcement_config.py`, the `/queue` panel's pack loader, or any fallback reason — and before telling anyone the terminal "needs `org.read`"** — O-P3A6-1 answered with the Product Owner's **Option B**: the narrow, read-only, **`queue.view`**-gated `GET /api/v1/orgs/{org_id}/announcement-pack` (`PACK_SELECTION_CAPABILITY`, `PACK_SELECTION_FIELDS`, `resolved_pack_selection`) reusing `_scoped_org` (foreign tenant ⇒ non-disclosing **404**), `_org_or_404`, `_visible_pack_rows` and `voice_pack_policy.resolve_config`; the response that returns **only** `language`, `voice_packs`, `sources`, `warnings` and excludes `available_packs`, `updated_by`, `updated_at`, `organization_id`, `platform` and the whole `resolved` view; the frontend's switch to `announcementPackPath`, the deleted client-side precedence re-derivation and the **removed** `can('org.read')` pre-gate; the corrected reason contract (`no_organization` only with no tenant, new `no_request`, 401/403 ⇒ `no_config_permission`, network/5xx/404/malformed ⇒ `config_unreadable`); and the executed evidence (**18** module tests, **68** with the pack-policy suite, **50** voice-configuration checks, **50 / 49 pass / 0 fail / 1 skipped** frontend announcement tests, `npm test` **977 / 975 / 2 skipped**, `npm run build` green), with the PostgreSQL-backed coverage and the browser/audio verification left **explicitly open**. **IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · VERIFIED in part** (deployment and browser/audio evidence: §13 of the report, register §106, Docs Index Revision 153) · **NOT ACCEPTED** | — |
 | `implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` | 14,363 B / 224 lines | **Before quoting O-P3A6-10 as still open, before saying a queue announcement has never been executed end-to-end, or before describing human audibility as unattested** — the executable resolution of the ambiguity §106 raised: exactly one authorised `waiting → called` transition on `qe-T-DR003-005-2026-12-03`, its single claim (`event qce:…:1`, `language en`, `platform.en.draft.v1` v1, `prerecorded`, **201**), its single delivery `e98084a6-a76b-4ff9-9980-509613e248c2` (`completed`, 3.95 s) and its one outcome; the **read-only re-verification a day later** (delivery row, entry `called` with history 2, three audit rows `queue.call` / `.requested` / `.completed` at `04:04:49–04:04:53` and nothing after, `+1` delivery, unchanged `alembic_version d1a4c7e92b38`, `voice_packs 0`); the Product Owner's statement **"I heard it - in english."** and its exact scope (English only, built-in pack); what `completed` does and does not mean; **eight disclosed deviations** (the inert pre-hydration login clicks, the `fetch` login workaround with the password kept in memory, the forced `en` locale, the earlier 03:26–03:49 activity on another entry, `.clinerules` having **no §4.5**, `E:\Temp` residue, deployed `203d368` ≠ the workstation tree, and the report having existed only in-session); and the grading plus **proposed closures** (O-P3A6-10 as demonstrated, O-P3A6-11 for English only, O-P3A6-1 untouched). **VERIFIED in part · human audibility VERIFIED by PO statement, English only · NOT ACCEPTED** | — |
 | `implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` | 49,788 B / 552 lines | **Before touching the voice-pack store or its compose wiring, the terminal's language selection, the `/voice-packs` screen, or the delivery record's pack identity — and before claiming a published *organisation* pack has ever been resolved, streamed or heard** — O-P3A6-12's readiness assessment: the complete implemented workflow (registry, per-version rows, lifecycle and who may drive each step, the single server-side precedence rule, the three reads and their different capabilities, the `ON CONFLICT` claim, the two audit trails) mapped against the eight steps an organisation pack needs; a **twelve-item defect register** with file-and-line evidence and the finding that **three block the feature** — pack audio written into the container's writable layer with **no volume** (critical, `PACK_ROOT` → `/var/voice-packs`, `/var/voice-packs` absent in the live container), the terminal announcing in the operator's **UI locale** rather than the resolved facility language, and **no upload UI** for `POST /api/v1/voice-packs` anywhere in `frontend/`; the missing-coverage list (no E2E from publish to heard; `MAX_PACK_ASSETS` 250 vs `MAX_PACK_CLIPS` 60 unreconciled; client-attested pack identity); the **English/Bengali readiness** finding that one pack can never serve both languages and that Bengali audibility has never been tested; the **login root cause** (a Next.js 14 production server, not a static export; a pre-hydration native `GET` submit that also puts the password in the URL) with a two-line minimal fix left unapplied because the file is the owner's; the **host Git diagnosis** (stale `refs/remotes/origin/hackathon-mvp` at `ed7239f` from 2026-11-30, `[ahead 174]` is arithmetic, `HEAD` = `ls-remote` = `203d368`); a prioritised plan with dependencies; and a **six-act demo-data proposal** whose rollback is retirement, an audited `null` override and an irreversible queue call — with the explicit warning that the demonstration must not precede the storage fix. Executed evidence: backend **69 passed**, frontend **98/98**, policy runner **50/50**. **INVESTIGATED · ASSESSED · TESTED · VERIFIED in part · NOT ACCEPTED** | **assessment · nothing ACCEPTED** |
+| `implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Implementation_Report_V1.0.md` | 17,318 B / 220 lines | **Before changing the queue terminal's announcement language, the pack loader's `language` handling, or the built-in catalogue's fallback — and before claiming a facility's language now governs what a patient hears** — O-P3A6-14: the defect that made the operator's *UI locale* the announcement language while the server was already returning the authoritative one (a Bangla facility with a published Bangla pack fell to `NO_PUBLISHED_PACK` and spoke the built-in **English** catalogue, so the pack could be uploaded, approved, published, selected and never heard); the authoritative chain read in the code (`queue.view`-gated `GET …/announcement-pack`, `resolved_pack_selection` → `{language, voice_packs, sources, warnings}`, `voice_pack_policy.resolve_config` with `LANGUAGES = ("bn","en")` and `DEFAULT_LANGUAGE = "bn"`); the fix in two files and no API change (`announcementLanguage()` + `DEFAULT_ANNOUNCEMENT_LANGUAGE`, the caller's language demoted to a pre-read default, `language` reported on **every** answer, the language-neutral catalogue fetched once and re-described via `builtinFor(language)`, `controller.setLanguage()` before `refresh()`, so announced/played/claimed agree with no request carrying a language at all); what was deliberately not done (backend untouched, `queue.view` not widened, fallback policy unchanged, **no configuration change** — Bangla for a live facility is an approved business-data act); and the executed evidence (**13/13** new tests over all nine required cases, **300 pass / 0 fail / 1 skipped** across 25 announcement, voice-pack and doctor-scope modules, **988 pass / 0 fail / 2 skipped** across the whole frontend suite, Babel parse of both edited files OK) with the live Bangla demonstration, `npx next build` and the 25 PostgreSQL-backed API cases left **explicitly open**. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | — |
+
 
 
 
@@ -8348,5 +8350,58 @@ extended.
 reviewed with `git diff --cached` before commit; pushed to `hackathon-mvp`; the remote SHA confirmed with
 `git ls-remote`. The commit SHA is recorded by the follow-up commit that carries it (§93 precedent) and in
 register **§110**; no SHA is invented here.
+
+
+### Revision 157 — 2026-12-07 (O-P3A6-14 fixed: the queue terminal announces in the facility's language, not the operator's UI locale)
+
+**Authority.** The Product Owner's direction to complete legitimately authorised coding work, executed
+under `.clinerules` **§14** (publication) and **§13.5** (no destructive or configuration database act).
+**It accepts nothing and verified nothing live.**
+
+**What changed in the record.** **O-P3A6-14** — opened by Revision 154 as the second blocking defect of
+the P3A6-12 register — is now **fixed in code and closed for code**, and open only for live verification.
+The terminal had derived its announcement language from `getLocale()` while the server was already
+returning the authoritative value through the `queue.view`-gated `GET /api/v1/orgs/{id}/announcement-pack`
+(`voice_pack_policy.resolve_config`: organisation → platform → `DEFAULT_LANGUAGE`, `LANGUAGES = ("bn","en")`).
+The consequence was not merely a wrong voice: a facility that had published **only** a Bangla pack
+answered `voice_packs: {bn: "vp-…", en: null}`, so a terminal asking for `en` fell to
+`NO_PUBLISHED_PACK` and spoke the built-in **English** catalogue — a published Bangla pack could be
+uploaded, approved, published, selected and **never heard**, with no diagnostic saying why. The fix demotes
+the caller's language to a **pre-read default** (`announcementLanguage()` accepts exactly `'en'`/`'bn'`
+and rejects rather than coerces; an absent or unsupported server value leaves the default in place rather
+than mapping one language onto another), has `loadPublishedPack` report the resolved `language` on **every**
+answer including every fallback, fetches the language-neutral bundled catalogue once and re-describes it
+per language (`builtinFor(language)`), and calls `controller.setLanguage(language)` **before**
+`controller.refresh()` — so the announced clips, the played clips and the delivery claim (which already
+sends `language: state.language`) agree. **No request carries a language at all**, so there is nothing a
+client could choose or override. No backend change, no permission widened, no configuration touched.
+
+**Files.**
+
+| File | Change |
+|---|---|
+| `frontend/lib/announcements/published-pack.js` | `announcementLanguage` and `DEFAULT_ANNOUNCEMENT_LANGUAGE` exported; the caller's language is a pre-read default; the server's `selection.language` is adopted and **reported on every answer**; JSDoc states both contracts |
+| `frontend/components/queue/QueueAnnouncements.js` | `localeLanguage` is only the starting value; the catalogue is fetched once and described per language; the resolved language is adopted before the pack is described; `controller.setLanguage()` precedes `refresh()` |
+| `frontend/tests/queue-announcement-facility-language.test.mjs` | **new** — 13 tests: all nine required cases, the validator, and a Bangla-segment honesty check against the shipped `public/audio/manifest.json` |
+| `implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Implementation_Report_V1.0.md` | **new** — 17,318 B / 220 lines; row added to the `implementation/` table above |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§111** — the execution record, the evidence, the five stated deviations and the grade |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision and the `implementation/` row |
+
+**Executed evidence — real output.**
+
+| Check | Result |
+|---|---|
+| new suite | **tests 13 · pass 13 · fail 0 · skipped 0 · duration_ms 164.4** |
+| announcement / voice-pack / doctor-scope modules (25 files) | **tests 301 · pass 300 · fail 0 · skipped 1** |
+| whole frontend suite (`tests/*.test.mjs`) | **tests 990 · pass 988 · fail 0 · skipped 2** |
+| JSX parse of both edited files | OK via `next/dist/compiled/babel/parser` (`jsx`) — the project's own `next/dist/build/swc` assertion is the two **skips**, so this is not claimed as the project gate |
+| database, deployment, configuration | **none** — no migration, seed, config change or deployment was performed |
+
+**Publication.** Staged by explicit path — the two edited frontend files, the new test, the new report,
+register **§111** and this revision — and reviewed with `git diff --cached` before commit. The owner's
+uncommitted **public-website** material in `frontend/` and the untracked programme documents are **not**
+part of this package. No document was added to a new folder, moved, renamed or deleted, so **no
+migration-manifest entry is due** (§11). The commit SHA is recorded by the follow-up commit that carries it
+(§93 precedent) and in register §111; no SHA is invented here.
 
 

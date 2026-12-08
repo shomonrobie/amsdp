@@ -86,9 +86,15 @@ export function useQueueAnnouncements() {
   const controllerRef = React.useRef(null);
 
   React.useEffect(() => {
-    // The facility language setting (OD-2) does not exist yet, so the client
-    // speaks the operator's current interface language and never guesses.
-    const language = getLocale() === 'en' ? 'en' : 'bn';
+    // O-P3A6-14: the *facility's* language decides what is spoken, not the
+    // operator's interface locale. The locale is only the pre-read default — the
+    // value used until the terminal has read its configuration, and the honest
+    // fallback when that read is refused — while the authoritative language comes
+    // from `GET /api/v1/orgs/{id}/announcement-pack`, which resolves it
+    // server-side (`voice_pack_policy.resolve_config`). No request carries a
+    // language, so a client cannot choose or override it.
+    const localeLanguage = getLocale() === 'en' ? 'en' : 'bn';
+    let language = localeLanguage;
 
     // QUE-006: prerecorded playback is the primary mechanism. The pack is read
     // from the installed catalogue; until it arrives the player reports
@@ -116,28 +122,30 @@ export function useQueueAnnouncements() {
 
     const loadPack = async () => {
       // The shipped catalogue is the built-in draft pack: the fallback of last
-      // resort, and the only source that works with no session at all.
-      let builtin = null;
+      // resort, and the only source that works with no session at all. It is
+      // language-neutral — one manifest carrying both locales, with every
+      // segment id prefixed `<lang>.` — so it is fetched once and *described* for
+      // whichever language turns out to be in force (O-P3A6-14).
+      let catalogue = null;
       try {
         const response = await fetch('/audio/manifest.json', { cache: 'force-cache' });
-        if (response.ok) {
-          const manifest = await response.json();
-          builtin = {
-            id: 'platform.' + language + '.draft.v1',
-            language,
-            version: 1,
-            scope: 'platform',
-            source: 'builtin',
-            status: 'draft',
-            basePath: '/audio',
-            manifest,
-          };
-        }
+        if (response.ok) catalogue = await response.json();
       } catch (err) {
         // Offline or missing catalogue: the panel says so instead of speaking
         // with a different voice or a different language.
       }
       if (disposed) return;
+      const builtinFor = (lang) => (catalogue ? {
+        id: 'platform.' + lang + '.draft.v1',
+        language: lang,
+        version: 1,
+        scope: 'platform',
+        source: 'builtin',
+        status: 'draft',
+        basePath: '/audio',
+        manifest: catalogue,
+      } : null);
+      let builtin = builtinFor(language);
 
       // P3-2 / A-6: prefer the pack this organisation has *published*, selected
       // by the same precedence rule the configuration screen shows (W3). Any
@@ -170,6 +178,8 @@ export function useQueueAnnouncements() {
       if (builtin && organizationId) {
         published = await loadPublishedPack({
           organizationId,
+          // The pre-read default only; the loader answers with the language the
+          // server resolved, and that value wins below (O-P3A6-14).
           language,
           builtin,
           requestJson: (path) => apiFetch(path),
@@ -183,6 +193,15 @@ export function useQueueAnnouncements() {
         }
       }
 
+      // O-P3A6-14: the loader reports the language the *server* resolved. Adopt it
+      // before the pack is described or announced, so the built-in fallback, the
+      // spoken language and the delivery claim all agree with the facility's
+      // configuration rather than with this browser's locale. An absent or
+      // unsupported value leaves the pre-read default in place.
+      if (published.language === 'en' || published.language === 'bn') {
+        language = published.language;
+      }
+
       if (published.pack && published.source !== 'builtin') {
         // A published pack: already resolved by the same precedence rule, so it
         // is used as it came back and never re-resolved as a "builtin" source.
@@ -193,6 +212,11 @@ export function useQueueAnnouncements() {
         // The shipped catalogue is the built-in draft pack. Selection still goes
         // through the precedence resolver so an organisation override (W3) only
         // ever has to supply configuration, not a new code path.
+        //
+        // Re-described for the language in force: the catalogue carries both
+        // locales and the segment ids are `<lang>.…`, so this is the facility's
+        // language being selected, never one language standing in for another.
+        builtin = builtinFor(language);
         const resolved = resolveAnnouncementConfig({ builtin: { [language]: builtin } });
         pack = resolved.packs[language] || null;
       }
@@ -204,6 +228,11 @@ export function useQueueAnnouncements() {
         source: published.source || 'builtin',
         status: typeof published.status === 'number' ? published.status : 0,
       });
+      // O-P3A6-14: the controller speaks and claims in the facility's language —
+      // the delivery claim reads `language: state.language`, so switching here is
+      // what makes the announced language, the played clips and the recorded
+      // delivery consistent.
+      controller.setLanguage(language);
       controller.refresh();
     };
     loadPack();

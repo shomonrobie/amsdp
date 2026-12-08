@@ -8609,3 +8609,86 @@ reviewed with `git diff --cached`, committed and pushed under §14.1; the SHA is
 follow-up commit that carries it (§93 precedent). The owner's uncommitted `frontend/` material is **not**
 part of this package.
 
+
+## §111 — 2026-12-07 — O-P3A6-14: the queue terminal announces in the facility's language, not the operator's UI locale
+
+**Authority.** The Product Owner's direction to complete legitimately authorised coding work, executed
+under `.clinerules` **§14** (publication) and **§13.5** (no destructive or configuration database act).
+**Nothing was deployed, migrated, seeded or reconfigured, and nothing is accepted.**
+
+**The finding, from the code.** `frontend/components/queue/QueueAnnouncements.js` derived the
+announcement language from `getLocale()` — the operator's interface locale — while the server was already
+returning the authoritative value. `GET /api/v1/orgs/{org_id}/announcement-pack`
+(`backend/organization/announcement_config.py:429-464`, capability `queue.view`, tenant from the token,
+foreign tenant ⇒ non-disclosing **404**) projects `resolved_pack_selection`
+(`announcement_config.py:406-426`) to `{language, voice_packs, sources, warnings}`, and `language` is
+produced by `voice_pack_policy.resolve_config` (organisation → platform → `DEFAULT_LANGUAGE`, accepted
+only if in `LANGUAGES = ("bn", "en")`, `voice_pack_policy.py:82-83`). The panel ignored that field. The
+consequence is worse than a wrong voice: a facility that has published **only** a Bangla pack answers
+`voice_packs: {bn: "vp-…", en: null}`, so a terminal asking for `en` fell to `NO_PUBLISHED_PACK` and spoke
+the built-in **English** catalogue — a published Bangla pack could be uploaded, approved, published,
+selected and never heard, on every English-UI terminal, with no diagnostic saying why.
+
+**The fix, in two files and no API change.** `frontend/lib/announcements/published-pack.js` now exports
+`announcementLanguage()` (accepts exactly `'en'`/`'bn'`, rejects rather than coerces) and
+`DEFAULT_ANNOUNCEMENT_LANGUAGE` (mirrors the server's `DEFAULT_LANGUAGE`); `loadPublishedPack` treats the
+caller's language as a **pre-read default only**, adopts `selection.language` when the server answers
+(`language = announcementLanguage(selection.language) || language;`), and **reports `language` on every
+answer** including every fallback. `frontend/components/queue/QueueAnnouncements.js` keeps the locale as
+the starting value, adopts the server's language before the pack is described, fetches the bundled
+catalogue **once** (it is language-neutral — one manifest, both locales, ids prefixed `<lang>.`) and
+re-describes it through `builtinFor(language)`, then calls `controller.setLanguage(language)` **before**
+`controller.refresh()`. `pages/queue.js` was not touched: its claim already sends
+`language: state.language`, so announced, played and claimed languages now agree. **No request carries a
+language at all**, so there is nothing a client could choose or override — a stronger property than
+validating a client-supplied value.
+
+**Deliberately not done.** No backend change (the server was already correct); no weakened permission
+(the read stays `queue.view`); no change to the fallback policy when the read is refused (a terminal that
+cannot read its configuration still announces in the operator's locale and says so, because the codebase's
+position is that it never guesses); and **no configuration change** — giving a live facility Bangla is
+`PUT …/announcement-config`, a business-data act that needs its own approval (§13.5, §15.3).
+
+**Tests — real output.** New `frontend/tests/queue-announcement-facility-language.test.mjs`:
+**tests 13 · pass 13 · fail 0 · skipped 0 · duration_ms 164.4**, covering all nine required cases
+(UI-English/facility-Bangla, UI-Bangla/facility-English, agreement, missing, unsupported, pack present,
+pack absent ⇒ fallback, tenant isolation, locale-cannot-override) plus the validator and a
+built-in-catalogue honesty check that resolves real Bangla segments out of the shipped
+`public/audio/manifest.json`. Because the fake API records every path, the language cases assert **which
+language's clips were fetched**, not merely a returned string.
+
+| Command | Result |
+|---|---|
+| `node --test tests/queue-announcement-*.test.mjs tests/queue-announcements-boundary.test.mjs tests/voice-pack-*.test.mjs tests/doctor-scope-ui.test.mjs tests/doctor-name-announcement-settings.test.mjs` | **tests 301 · pass 300 · fail 0 · skipped 1** |
+| `node --test tests/*.test.mjs` (whole frontend suite) | **tests 990 · pass 988 · fail 0 · skipped 2** |
+| Babel parse of both edited files (`next/dist/compiled/babel/parser`, `jsx`) | both **OK** |
+
+**Deviations and open items, stated rather than hidden.** (1) The **two skips** are
+`next/dist/build/swc` JSX assertions — this install ships no swc — so the edited component's JSX was
+parsed with Next's bundled Babel parser instead; that is a real parse but **not** the project's gate.
+(2) **`npx next build` was not run** in this package; it remains the outstanding automated gate.
+(3) **The live Bangla demonstration is outstanding**: no organisation's language was changed, so
+*patient-audible* Bangla needs a PO-approved configuration change and a human listener (`AMSDP_P3A6_10`
+established that audibility is the Product Owner's statement, not the agent's). (4) The
+`setLanguage → refresh` ordering is pinned by source assertion; the re-render it causes is not exercised
+because this project has no DOM harness for the panel. (5) No backend test was run, so the 25
+PostgreSQL-backed voice-pack API cases stay **unexecuted** (§13.5).
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED · TESTED** (13/13 new; 300/301 and 988/990 re-run for this
+report) · **NOT VERIFIED** (no live read, no build, no listener) · **NOT ACCEPTED**.
+**O-P3A6-14 is closed for code and open for live verification.** **F-5**, **F-6/U-D3**, **F-7…F-10** and
+**O-P3A6-15…O-P3A6-21** are untouched.
+
+**Document and publication.** The evidence is recorded in
+`docs/implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Implementation_Report_V1.0.md`
+(new, `docs/implementation/`, `.clinerules` §11 — no document was moved, renamed or deleted, so **no
+migration-manifest entry is due**), with Docs Index **Revision 157** and its `implementation/` row in the
+same work package. Staged **by explicit path**: the two edited frontend files, the new test, the new
+report, this section and the index. The owner's uncommitted **public-website** material in `frontend/`
+(`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`, `index.js`, `components/public/`, `lib/public/`,
+`pages/public/`, `pages/login.js`, `styles/public.css`, `tests/public-site.test.mjs`) and the untracked
+programme documents (`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md`,
+`docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md`,
+`docs/implementation/AMSDP_PUBLIC_WEBSITE_IMPLEMENTATION_REPORT.md`) are **not** part of this package and
+were left untouched.
+

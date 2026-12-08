@@ -64,6 +64,24 @@ export const PACK_REASON = Object.freeze({
 /** A pack bigger than this is not prefetched onto a terminal. */
 export const MAX_PACK_CLIPS = 60;
 
+/** The language a terminal assumes before it has read its configuration. */
+export const DEFAULT_ANNOUNCEMENT_LANGUAGE = 'bn';
+
+/**
+ * A supported announcement language, or `''` when *value* is not one.
+ *
+ * O-P3A6-14. The facility's language is resolved on the server and arrives as the
+ * narrow route's `language`; this is the only check the terminal applies to it, so
+ * an unexpected value is ignored rather than spoken, and a supported language is
+ * never mapped onto a different one (`segments.js` refuses those too).
+ *
+ * @param {unknown} value
+ * @returns {'en'|'bn'|''}
+ */
+export function announcementLanguage(value) {
+  return value === 'en' || value === 'bn' ? value : '';
+}
+
 /** Ids the server generates: they are one path segment and nothing else. */
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
@@ -291,7 +309,9 @@ function chosenPackId(payload, language) {
  *
  * @param {object} options
  * @param {string} [options.organizationId] the token's organisation, never a request body
- * @param {'bn'|'en'} [options.language] the language this terminal announces in
+ * @param {'bn'|'en'} [options.language] **pre-read default only** — the language in
+ *   force is the server's resolved `language` (O-P3A6-14); this value is used only
+ *   until that answer arrives, and when no answer ever does
  * @param {object|null} [options.builtin] the bundled catalogue descriptor
  * @param {(path: string) => Promise<object>} [options.requestJson]
  * @param {(path: string) => Promise<Blob>} [options.requestBlob]
@@ -299,15 +319,33 @@ function chosenPackId(payload, language) {
  * @param {(url: string) => void} [options.revokeObjectURL]
  * @param {number} [options.maxClips]
  * @returns {Promise<{pack: object|null, urls: Map<string,string>, source: string,
- *                    reason: string, status: number, revoke: (() => void)|null}>}
+ *                    reason: string, status: number, language: string,
+ *                    revoke: (() => void)|null}>} `language` is the facility's
+ *   resolved language whenever the server answered, so the caller can play and
+ *   claim in the same language it announced in. On a `source: 'builtin'` answer
+ *   the `pack` is the descriptor the caller supplied; the loader never relabels
+ *   it, so the caller describes that catalogue for the returned `language`
+ *   (the queue panel re-describes it through `builtinFor(language)`).
  */
 export async function loadPublishedPack(options = {}) {
-  const language = options.language === 'en' ? 'en' : 'bn';
+  // O-P3A6-14. The caller's language is a *pre-read default*, never the decision:
+  // the facility's language is resolved on the server
+  // (`voice_pack_policy.resolve_config`, read through the narrow route as
+  // `language`) and adopted below the moment it arrives. An operator's UI locale
+  // therefore cannot choose the language a facility speaks, and no request carries
+  // a language a client picked.
+  const requested = announcementLanguage(options.language)
+    || DEFAULT_ANNOUNCEMENT_LANGUAGE;
+  let language = requested;
   const builtin = options.builtin && typeof options.builtin === 'object'
     ? options.builtin : null;
   const requestJson = options.requestJson;
+  // `language` is reported on every answer, so a caller can switch the player and
+  // the delivery claim to the language actually in force — including on the
+  // fallbacks taken *after* the server has answered.
   const fallback = (reason, status = 0) => ({
-    pack: builtin, urls: new Map(), source: 'builtin', reason, status, revoke: null,
+    pack: builtin, urls: new Map(), source: 'builtin', reason, status, language,
+    revoke: null,
   });
 
   const selectionPath = announcementPackPath(options.organizationId);
@@ -342,6 +380,13 @@ export async function loadPublishedPack(options = {}) {
   // warnings}` — deliberately the same shape the client resolver produces, but
   // authoritative. So the server's answer is consumed as it arrives: whatever
   // the configuration screen says is in force is what this terminal speaks.
+  //
+  // O-P3A6-14: `selection.language` is the facility's resolved language, and it
+  // replaces the caller's pre-read default here — this is the line that stops an
+  // operator's UI locale from deciding what a facility speaks. An absent or
+  // unsupported value leaves the default in place rather than mapping one
+  // language onto another.
+  language = announcementLanguage(selection.language) || language;
   const chosen = chosenPackId(selection, language);
   if (!chosen.id || chosen.source === 'none') {
     return fallback(PACK_REASON.NO_PUBLISHED_PACK);
@@ -370,5 +415,5 @@ export async function loadPublishedPack(options = {}) {
   if (!assets.ok) return fallback(assets.reason);
 
   return { pack, urls: assets.urls, source, reason: PACK_REASON.READY,
-           status: 0, revoke: assets.revoke };
+           status: 0, language, revoke: assets.revoke };
 }
