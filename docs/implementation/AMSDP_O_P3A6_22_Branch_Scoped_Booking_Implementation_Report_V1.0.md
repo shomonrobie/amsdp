@@ -156,8 +156,6 @@ audit trail is append-only and outlives `purge_org`, so "empty" is not an assert
 | 8 | **no lint gate exists** | `eslint` is not a dependency, there is no `.eslintrc*` or `eslint.config.*` in `frontend/` or the repository root, and `npx eslint` would fetch an unconfigured tool from the registry — so **it was not used as evidence and no lint result is claimed**. Module parsing is covered by `node --test`, which imports every changed frontend module, and by the build |
 | 9 | the harness guard fired, and that is recorded | running the AST-only module **without** the environment was refused before the first test — `ERROR: this session would write to a database no test may use … refusing a test session against 'amsdp'`. The module opens no connection, but the guard is **session-level**, so it was re-run under `_tools/amsdp_test_db_env.ps1` (row 2b). Recorded because it corrects a tempting claim: "database-free test, no harness needed" is false here |
 
-
-
 **The database this ran against.** `_tools/amsdp_test_db_env.ps1` refuses `amsdp`, `amsdp_demo`, `postgres`,
 `template0` and `template1` by name before it reads a credential, refuses any name not matching
 `amsdp[A-Za-z0-9_]*_test`, and sets `AMSDP_TEST_MODE=destructive` / `AMSDP_TEST_TARGET` /
@@ -271,7 +269,3 @@ keeps compiling; `lib/voice-pack-upload.js` is unmodified at HEAD and already ex
 recorded here by a second, documentation-only commit, following the Revision 122 and 117 precedent.
 **Deployment state: not deployed.** The Ubuntu host still runs `ab94dc4` (register §117), so the fix is in the
 branch, not in front of a user.
-
-
-
-
