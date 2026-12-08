@@ -1368,6 +1368,9 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_Test_Harness_Safety_Implementation_Report_V1.0.md` | 11 sections, ~28,900 B | **Before running any path that can delete or write AMSDP rows — `purge_org`, `seed_demo.py --reset`, `synthetic_scenario --apply` — or before removing `AMSDP_TEST_MODE` / `AMSDP_TEST_TARGET` / `AMSDP_TEST_CONFIRM` from a shell, `.env` or CI job** (approval **A-3**, plan F-1…F-7): the three-key contract and the exact fail-closed order (production, unknown dialect, unparseable DSN, missing/mismatched keys, protected database, protected organisation), why classification is derived from the **operation** rather than a marker (15 of the 52 Python files under `backend/tests/` reference `purge_org`, so 15 need no edit, and a new module cannot forget), the per-target run lock and the two failures it exposed — a killed run's lock blocking every session for the TTL, fixed by pid liveness with `OpenProcess`/`GetExitCodeProcess` rather than `os.kill(pid, 0)` (which on Windows would terminate the run it asks about), and an abandoned lock blocking read-only sessions; the observed refusals (**exit 4** in pytest, **1** from `--reset`, **2** from `--apply`), the 52 new tests plus 136/265/43 passes, what was deliberately **not** done (no full-suite *local* run, no reset, no migration), the one residual gap it names rather than hides: `seed_demo.seed()` carries no `require()` call (**closed in §12, Revision 103**), and the CI evidence for it — run **46872860928** on `00f2702`, both jobs green with the three keys in the backend job | — |
 | `implementation/AMSDP_P3_2_A6_Published_Voice_Pack_and_Track_Language_Implementation_Report_V1.0.md` | 21,946 B / 258 lines | **Before changing `frontend/lib/announcements/published-pack.js`, the `/queue` announcement panel, the announcement-config consumer, or the account-free `/track/[token]` language control — and before claiming a published voice pack is actually heard** — P3-2 / A-6: the terminal-side consumer that did not exist (the pack could be uploaded, approved, published and configured and was still never spoken), the contract it was built on (config read needs `org.read`; `/manifest` and `/assets` need `queue.view`; `resolved` is the server's own answer), the seven-step ladder with a reason for every refusal and the built-in catalogue as the fallback of last resort, the `blob:` object-URL audio path with no token in any URL, the panel's `can('org.read')` gate and its release-on-unmount rule, the track page's switch to the shared `getLocale()`/`setLocale()` with `data-testid="pqt-lang"` on all three states, and the executed evidence (**22/22** new tests, **95 / 94 / 1 skipped** across the seven announcement/i18n modules, `npm test` **963 / 961 / 2 skipped**, `npx next build` **exit 0**) — plus **O-P3A6-1**, the finding that the desk roles (`branch_admin`, `receptionist`) hold `queue.view` but not `org.read`, so they hear the built-in catalogue until the Product Owner decides. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | — |
 | `implementation/AMSDP_P3A6_1_Queue_Pack_Read_and_Fallback_Diagnostics_Implementation_Report_V1.0.md` | 21,109 B / 295 lines | **Before changing the pack-selection route in `backend/organization/announcement_config.py`, the `/queue` panel's pack loader, or any fallback reason — and before telling anyone the terminal "needs `org.read`"** — O-P3A6-1 answered with the Product Owner's **Option B**: the narrow, read-only, **`queue.view`**-gated `GET /api/v1/orgs/{org_id}/announcement-pack` (`PACK_SELECTION_CAPABILITY`, `PACK_SELECTION_FIELDS`, `resolved_pack_selection`) reusing `_scoped_org` (foreign tenant ⇒ non-disclosing **404**), `_org_or_404`, `_visible_pack_rows` and `voice_pack_policy.resolve_config`; the response that returns **only** `language`, `voice_packs`, `sources`, `warnings` and excludes `available_packs`, `updated_by`, `updated_at`, `organization_id`, `platform` and the whole `resolved` view; the frontend's switch to `announcementPackPath`, the deleted client-side precedence re-derivation and the **removed** `can('org.read')` pre-gate; the corrected reason contract (`no_organization` only with no tenant, new `no_request`, 401/403 ⇒ `no_config_permission`, network/5xx/404/malformed ⇒ `config_unreadable`); and the executed evidence (**18** module tests, **68** with the pack-policy suite, **50** voice-configuration checks, **50 / 49 pass / 0 fail / 1 skipped** frontend announcement tests, `npm test` **977 / 975 / 2 skipped**, `npm run build` green), with the PostgreSQL-backed coverage and the browser/audio verification left **explicitly open**. **IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · VERIFIED in part** (deployment and browser/audio evidence: §13 of the report, register §106, Docs Index Revision 153) · **NOT ACCEPTED** | — |
+| `implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` | 14,363 B / 224 lines | **Before quoting O-P3A6-10 as still open, before saying a queue announcement has never been executed end-to-end, or before describing human audibility as unattested** — the executable resolution of the ambiguity §106 raised: exactly one authorised `waiting → called` transition on `qe-T-DR003-005-2026-12-03`, its single claim (`event qce:…:1`, `language en`, `platform.en.draft.v1` v1, `prerecorded`, **201**), its single delivery `e98084a6-a76b-4ff9-9980-509613e248c2` (`completed`, 3.95 s) and its one outcome; the **read-only re-verification a day later** (delivery row, entry `called` with history 2, three audit rows `queue.call` / `.requested` / `.completed` at `04:04:49–04:04:53` and nothing after, `+1` delivery, unchanged `alembic_version d1a4c7e92b38`, `voice_packs 0`); the Product Owner's statement **"I heard it - in english."** and its exact scope (English only, built-in pack); what `completed` does and does not mean; **eight disclosed deviations** (the inert pre-hydration login clicks, the `fetch` login workaround with the password kept in memory, the forced `en` locale, the earlier 03:26–03:49 activity on another entry, `.clinerules` having **no §4.5**, `E:\Temp` residue, deployed `203d368` ≠ the workstation tree, and the report having existed only in-session); and the grading plus **proposed closures** (O-P3A6-10 as demonstrated, O-P3A6-11 for English only, O-P3A6-1 untouched). **VERIFIED in part · human audibility VERIFIED by PO statement, English only · NOT ACCEPTED** | — |
+| `implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` | 49,788 B / 552 lines | **Before touching the voice-pack store or its compose wiring, the terminal's language selection, the `/voice-packs` screen, or the delivery record's pack identity — and before claiming a published *organisation* pack has ever been resolved, streamed or heard** — O-P3A6-12's readiness assessment: the complete implemented workflow (registry, per-version rows, lifecycle and who may drive each step, the single server-side precedence rule, the three reads and their different capabilities, the `ON CONFLICT` claim, the two audit trails) mapped against the eight steps an organisation pack needs; a **twelve-item defect register** with file-and-line evidence and the finding that **three block the feature** — pack audio written into the container's writable layer with **no volume** (critical, `PACK_ROOT` → `/var/voice-packs`, `/var/voice-packs` absent in the live container), the terminal announcing in the operator's **UI locale** rather than the resolved facility language, and **no upload UI** for `POST /api/v1/voice-packs` anywhere in `frontend/`; the missing-coverage list (no E2E from publish to heard; `MAX_PACK_ASSETS` 250 vs `MAX_PACK_CLIPS` 60 unreconciled; client-attested pack identity); the **English/Bengali readiness** finding that one pack can never serve both languages and that Bengali audibility has never been tested; the **login root cause** (a Next.js 14 production server, not a static export; a pre-hydration native `GET` submit that also puts the password in the URL) with a two-line minimal fix left unapplied because the file is the owner's; the **host Git diagnosis** (stale `refs/remotes/origin/hackathon-mvp` at `ed7239f` from 2026-11-30, `[ahead 174]` is arithmetic, `HEAD` = `ls-remote` = `203d368`); a prioritised plan with dependencies; and a **six-act demo-data proposal** whose rollback is retirement, an audited `null` override and an irreversible queue call — with the explicit warning that the demonstration must not precede the storage fix. Executed evidence: backend **69 passed**, frontend **98/98**, policy runner **50/50**. **INVESTIGATED · ASSESSED · TESTED · VERIFIED in part · NOT ACCEPTED** | **assessment · nothing ACCEPTED** |
+
 
 
 
@@ -8133,5 +8136,66 @@ unchanged by this revision, which adds a register section, this revision and a r
 staged by explicit path and published as **`654f3d24881d0774299288af11161ef419e28934`** (`a155000..654f3d2`), the
 remote confirmed by `git ls-remote`. Those values arrive by the follow-up commit that carries them (§93 precedent).
 
+
+
+### Revision 154 — 2026-12-08 (O-P3A6-10 evidenced and recommended closed; O-P3A6-12 assessed: the published organisation pack path is implemented but not yet exercisable)
+
+**Authority.** The O-P3A6-12 task instruction, read with `.clinerules` **§7** (evidence standard), **§11**
+(documentation output), **§12** (reading and retrieval), **§13** (database access) and **§15** (what deployment
+authority does not cover). **It accepts nothing.** No document was moved, renamed or deleted, so **no
+migration-manifest entry is due** (§11); one existing file was **read and left byte-identical**.
+
+**What changed in the record.** Two things, and only two. *(1)* **O-P3A6-10 is evidenced and recommended for
+closure**: one authorised `waiting → called` transition was executed exactly once through the real application, its
+single claim and single delivery settled `completed` in 3.95 s, the artefacts were **re-read independently a day
+later** (delivery row, entry `called` with history 2, three audit rows at `04:04:49–04:04:53`, `+1` delivery,
+unchanged `alembic_version`, `voice_packs` still 0), and the Product Owner has confirmed **"I heard it - in
+english."** *(2)* **O-P3A6-12 is assessed**: the published-pack workflow is complete in code and **not yet
+exercisable as a product**, because pack audio is written into a container layer with no volume (**O-P3A6-13**,
+critical), the terminal announces in the operator's UI locale rather than the resolved facility language
+(**O-P3A6-14**), and no UI can create a pack at all (**O-P3A6-15**).
+
+**What did not change.** No acceptance flag. **O-P3A6-1 stays open and NOT ACCEPTED.** No code, compose file,
+migration, seed, `.env` or credential was touched; nothing was deployed, restarted or rebuilt; no voice pack was
+created or published; no business record was written by this work package; the owner's uncommitted
+`frontend/pages/login.js` and the rest of the owner's working-tree material were read only, and the login fix is a
+**proposal**.
+
+**Files.**
+
+| File | Change |
+|---|---|
+| `implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` | **new** — 14,363 B / 224 lines; row added to the `implementation/` table above |
+| `implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` | **new** — 49,788 B / 552 lines; row added to the `implementation/` table above |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§107** (O-P3A6-10 evidence, deviations, grading, proposed closure) and **§108** (O-P3A6-12 findings, the two side investigations, the plan and the demo-data proposal) |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the two `implementation/` table rows |
+
+**Executed evidence.** Backend `69 passed` (50 voice-pack policy + 18 narrow-route projection + 1 container-layout
+import); frontend `98 tests / 98 pass / 0 fail` across the six voice-pack and announcement suites; the dependency-free
+policy runner `50 tests / 50 pass`. Read-only host reads: `HEAD 203d368` = workstation `ls-remote`;
+`alembic_version d1a4c7e92b38`; `voice_packs 0`; deliveries `7`; `audit_events 21,121`; `called 9 / waiting 8`;
+`/var/voice-packs` **absent** in the `organization` container; `.next` present and `out` absent in the `frontend`
+container. Every PostgreSQL-backed voice-pack module is **unexecuted** (no approved test database, §13.5).
+
+**Open items raised (numbered after the existing sequence, none reused).** **O-P3A6-13** pack audio is not persisted
+across a container recreation; **O-P3A6-14** the terminal ignores the server-resolved language; **O-P3A6-15** no pack
+upload UI; **O-P3A6-16** no server-side completeness rule; **O-P3A6-17** the 250-asset / 60-clip mismatch;
+**O-P3A6-18** client-attested pack identity in the delivery row; **O-P3A6-19** the pre-hydration login submit and its
+password-in-URL path; **O-P3A6-20** the host's stale remote-tracking ref; **O-P3A6-21** the DB-backed voice-pack
+suites remain unexecuted (an extension of O-P3A6-7). A **Product Owner decision** is also pending on whether an
+organisation may ever publish its own pack (D-5) and on the three approvals the plan needs (infrastructure volume,
+live demo data, the owner's login file).
+
+**Grade.** **INVESTIGATED · ASSESSED · TESTED · VERIFIED in part · NOT ACCEPTED.** The O-P3A6-10 half is **VERIFIED**
+for everything except Bengali audibility and any published pack; the O-P3A6-12 half is an assessment of code and live
+configuration, not a demonstration.
+
+**Counts.** `docs/` `.md` (filesystem) **276 → 278**; `implementation/` **126 → 128**; Git-tracked `.md` under
+`docs/` **272 → 274** on publication, leaving the same three untracked owner `.md` documents as Revision 153.
+
+**Publication.** Part of the same work package as register §§107–108: the two new reports, both register sections and
+this revision, staged by explicit path — never `git add -A` — and reviewed with `git diff --cached` before commit.
+The commit SHA and the remote verification are recorded by the follow-up commit that carries them (§93 precedent),
+because a commit cannot cite its own SHA.
 
 

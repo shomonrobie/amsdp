@@ -8352,3 +8352,115 @@ precedent).
 
 
 
+## §107 — 2026-12-08 — O-P3A6-10: one authorised queue announcement executed exactly once, re-verified read-only, and heard by the Product Owner
+
+**Task and authority.** **O-P3A6-10**, the safety ambiguity §106 raised and deliberately did not resolve (a real
+announcement writes a delivery row, while that task also forbade modifying live business records). It was resolved
+afterwards by an explicit, single-use authorisation: **exactly one** `waiting → called` transition on
+`qe-T-DR003-005-2026-12-03`, its single announcement, and a report. This section records the outcome, the Product
+Owner's confirmation, and a closure recommendation. It accepts nothing.
+
+**What was executed, once.** A trusted browser click → `PATCH /api/v1/queue/qe-T-DR003-005-2026-12-03`
+`{"action":"call"}` **200** (`04:04:49.360Z`) → one `queue.call` audit row (`04:04:49.420554`) → one claim
+`POST …/announcement` (`event qce:qe-T-DR003-005-2026-12-03:1`, `language en`, `platform.en.draft.v1` v1,
+`prerecorded`) **201** (`04:04:49.515`) → one `queue.announcement.requested` row (`04:04:49.636353`) → one outcome
+`POST …/announcements/e98084a6-a76b-4ff9-9980-509613e248c2/outcome` `{"outcome":"completed"}` **200**
+(`04:04:53.546`) → one `queue.announcement.completed` row (`04:04:53.577746`). No retry; one of each.
+
+**Independent re-read (2026-12-08, read-only, through the container's own `psql`).** The delivery row still reads
+`queue_entry_id qe-T-DR003-005-2026-12-03`, `call_event_id qce:…:1`, `language en`, `voice_pack_id
+platform.en.draft.v1`, `voice_pack_version 1`, `transport prerecorded`, **`status completed`**, `requested_at
+04:04:49.624234+00`, `outcome_at 04:04:53.577697+00` (**3.95 s**). The entry reads `status called`, history **2**. The
+last four `audit_events` rows are exactly the three above plus the previous run's `03:49:34` row — **nothing after
+`04:04:53`**. `queue_announcement_deliveries` **7** (6 before, **+1**); `queue_entries` by status `called 9`,
+`waiting 8` (the run took `waiting 9→8`, `called 8→9`); `voice_packs` **0**; `alembic_version` **`d1a4c7e92b38`**
+unchanged; organisations/branches/staff/patients **421 / 268 / 1,748 / 2,994**. Deployed `HEAD` **`203d368`**, equal
+to the workstation's `git ls-remote origin hackathon-mvp`.
+
+**Product Owner confirmation.** The Product Owner states: **"I heard it - in english."** Human audibility is
+therefore **confirmed for the English announcement** of that entry and delivery. **Bengali audibility remains
+## §108 — 2026-12-08 — O-P3A6-12: the published organisation voice-pack path is implemented but not yet exercisable, and three defects stand in the way
+
+**Task and authority.** **O-P3A6-12**, raised in §106 ("the published-pack path could not be exercised because the
+host holds no pack and creating one is a business write"). This section is a **readiness assessment and plan**: it
+investigates, it does not implement, deploy, publish a pack, migrate, seed or change any business record.
+`.clinerules` §§7, 9, 11, 12, 13 and 15 applied; §15.3 was honoured, and nothing that requires its approval was done.
+
+**What was found — twelve items, three of them blocking.** Full detail, file-and-line evidence and per-item grades
+are in `docs/implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` §5.
+
+| Severity | Finding | Raised as |
+|---|---|---|
+| **Critical** | Uploaded pack audio is written to the container's writable layer (`PACK_ROOT` → `/var/voice-packs` in the image) and the `organization` service mounts **no volume**, so any recreate/rebuild silently destroys every published pack's audio while its database rows survive | **O-P3A6-13** |
+| **High** | The queue terminal announces in the operator's **UI locale**, not the facility's resolved `language`; the narrow route returns the right value and `QueueAnnouncements.js` ignores it | **O-P3A6-14** |
+| **High** | There is **no operator path to create or upload a pack**: `POST /api/v1/voice-packs` has no caller in `frontend/`; publishing an organisation pack needs `curl` with base64 audio | **O-P3A6-15** |
+| Medium | Publication-time validation does not check that a pack contains the phrases an announcement resolves, so an incomplete pack can be published and then fail at the terminal | **O-P3A6-16** |
+| Medium | The server accepts up to **250** assets; the terminal refuses more than **60** clips and falls back, with no warning to the publisher | **O-P3A6-17** |
+| Medium | The delivery row's `voice_pack_id` / `voice_pack_version` are **client-attested**, never compared with the server's resolved selection | **O-P3A6-18** |
+| Medium · **REQUIRES PO DECISION** | An organisation can never publish, retire or release its own pack (`super_admin` only) — correct against assignment §3.5, but it makes the product workflow two-party | D-5, decision pending |
+| Low | No route edits a draft's content while `policy.assert_mutable` is referenced only by tests; assets are written before the row commits; a client may pick an unused version number; a client comment still says the server half "is NOT implemented"; a terminal's fallback is invisible to the server | — |
+
+**What was verified, and how.** Backend `69 passed` (50 policy + 18 narrow-route + 1 container-layout); frontend `98
+tests / 98 pass`; the dependency-free policy runner `50/50`. Read-only host inspection confirmed the deployed SHA
+`203d368`, `alembic_version d1a4c7e92b38`, `voice_packs = 0`, `queue_announcement_deliveries = 7`, `audit_events =
+21,121`, `called 9 / waiting 8`, and that `/var/voice-packs` **does not exist** inside the `organization` container
+(hence **O-P3A6-13**). Every PostgreSQL-backed voice-pack module remains **unexecuted** — no approved test database
+(§13.5) — and is reported as unexecuted, never as passing (**O-P3A6-21**, an extension of O-P3A6-7).
+
+**Two side investigations the task asked for.** *(a) Login.* The earlier record called the frontend a "static
+export"; it is a Next.js 14 **production server** (`.next` present, no `out/`, no `output: 'export'`). The dead click
+is the pre-hydration **native form submit** in `frontend/pages/login.js`: before React attaches `onSubmit`, the
+`type="submit"` button submits a form with no `action`/`method`, so the browser issues a `GET` with the password in
+the query string and reloads. A two-line minimal fix (`disabled={!ready}` plus `method="post" action="/login"`) is
+proposed and **not applied**, because that file is the owner's uncommitted work (**O-P3A6-19**). *(b) Host Git.* The
+"different SHA" is a **stale remote-tracking ref**: host `HEAD` = `203d368`, `ls-remote` = `203d368`, but
+`refs/remotes/origin/hackathon-mvp` still reads `ed7239f` from **2026-11-30**, so `git status` reports
+`[ahead 174]` — arithmetic against a six-day-old snapshot, not divergence. No fetch, reset or reconcile was performed
+(**O-P3A6-20**).
+
+**Plan and proposal.** The implementation plan is prioritised with dependencies (P0 persist assets, then server
+completeness, then terminal language, clip budget and upload UI, then delivery identity); the demo-data proposal
+lists six acts, their exact writes and their rollback path, and states plainly that the queue call in step 5 is
+**not** reversible. **The demonstration must not be attempted before O-P3A6-13 is fixed**, because the deployment
+that would carry the fix is itself the deployment that would destroy the uploaded pack.
+
+**Grading.** **INVESTIGATED · ASSESSED · TESTED** (the executed suites above) · **VERIFIED** for the storage,
+language, upload-path, clip-budget and client-attestation findings (code plus container evidence) · **NOT VERIFIED**:
+a published organisation pack being resolved, streamed and recorded; SQL-level tenant isolation; Bengali audibility
+or Bengali announcement behaviour. **NOT ACCEPTED** — nothing was implemented, deployed or published.
+
+**Document and publication.** Assessments and plan:
+`docs/implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` (new); companion
+evidence: `docs/implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` (new, §107). No existing
+document was rewritten, moved or renamed, so **no migration-manifest entry is due** (§11). The commit that carries
+these is cited by the follow-up commit that adds its SHA (§93 precedent).
+
+
+unconfirmed**, and the pack that was heard was the **built-in English draft catalogue**, not a published
+organisation pack (`voice_packs = 0`).
+
+**Deviations disclosed.** (1) Login was not performed through the form: two pre-hydration submit clicks were inert —
+proved by the absence of any `/api/v1/staff/login` call, any `login_attempts` row and any audit row — and the session
+was established with an in-page `fetch` to the real endpoint plus the page's own storage keys; the password was read
+from the host `.env` into memory only and never printed. (2) Only the Call action was a click. (3) The terminal's
+locale was forced to `en`, so the announcement was English although the resolved facility language is `bn` (**O-P3A6-14**).
+(4) Activity on a *different* entry between `03:26` and `03:49` is disclosed for completeness; it is why appointments
+read 2,389 and queue entries 54 today rather than §106's 2,388 / 53, and it is not part of this demonstration.
+(5) `.clinerules` has §§1–15 and **no §4.5**; §§1, 3, 7, 9, 10, 11, 12, 13, 14, 15 were applied. (6) The deployed build
+is the published `203d368`; the workstation's uncommitted owner work was neither built nor deployed.
+
+**Grading (`.clinerules` §7).** **IMPLEMENTED · TESTED** (98 frontend announcement/voice-pack tests re-executed
+today: 98 pass / 0 fail) · **VERIFIED** for the single transition, the single claim and delivery, the recorded
+outcome, and the absence of unrelated writes · **human audibility VERIFIED by Product Owner statement, English only**
+· **NOT VERIFIED**: Bengali audibility, and any published organisation pack · **NOT ACCEPTED**.
+
+**Proposed closure.** **O-P3A6-10 — recommend CLOSED as demonstrated**, on exactly the scope exercised (one entry, one
+English announcement, built-in pack). **O-P3A6-11 — recommend CLOSED for English only**; Bengali stays open under
+**O-P3A6-12**. **O-P3A6-1 remains open and NOT ACCEPTED** — nothing here touches it.
+
+**Document and publication.** The evidence is written to
+`docs/implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` (new; no earlier report rewritten,
+`§11`). This section and Docs Index Revision 154 record the change of state. The commit that carries them is cited by
+the follow-up commit that adds its SHA (§93 precedent); no SHA is invented here.
+
+
