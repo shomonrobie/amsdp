@@ -8480,4 +8480,8 @@ The owner's uncommitted **public-website** material in `frontend/` and the three
 **not** part of this package and were left untouched (§12). This revision's own commit SHA is carried by the small
 follow-up commit that records it (§93 precedent); it is not invented here.
 
+**Published as `399d70648a8766beb5db363cd01a77b0968b4ee3`** (`7c386d0..399d706`, 8 files, 2,069 insertions /
+14 deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up
+documentation commit adds this sentence, because a commit cannot cite itself (Revision 122).
+
 

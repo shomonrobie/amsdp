@@ -8800,4 +8800,10 @@ frontend files, the new test, the new report, this section and the index. The ow
 left untouched. The commit SHA is recorded by the follow-up documentation commit (§93 precedent) and stated
 there, not invented here.
 
+**Published as `399d70648a8766beb5db363cd01a77b0968b4ee3`** — `7c386d0..399d706`, **8 files, 2,069 insertions /
+14 deletions**, on `hackathon-mvp`, confirmed on both sides with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The SHA line is carried by the small follow-up documentation commit, for the
+reason Revision 122 gives: a commit cannot cite itself.
+
+
 
