@@ -27,6 +27,12 @@ or a foreign tenant's pack is excluded by SQL.  That is
 ``_visible_pack_rows`` query as the screen route, which is why it inherits that
 predicate unchanged; §5 below asserts the reuse structurally.
 
+**R-2 (decision O-1)** added the response's fifth field, ``language_attestation``:
+a signed assertion of the ``language`` the same answer publishes, which the queue
+service verifies when a terminal claims an announcement.  §3b proves it is minted
+from the value that was resolved, for the organisation that answered, and that the
+policy projection and the screen route are untouched by it.
+
 Run: ``cd backend && pytest organization/tests/test_announcement_pack_read.py``
 """
 
@@ -34,6 +40,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from common.announcement_attestation import verify as verify_language_attestation
 from common.auth import AuthContext, get_current_user
 from common.models import Organization
 from common.permissions import check as permission_check
@@ -284,7 +291,8 @@ def test_the_platform_administrator_keeps_its_cross_organisation_read(world):
 # 3. The response is narrow, on the server
 # ---------------------------------------------------------------------------
 
-APPROVED_FIELDS = {"language", "voice_packs", "sources", "warnings"}
+APPROVED_FIELDS = {"language", "voice_packs", "sources", "warnings",
+                   "language_attestation"}
 
 
 def test_the_response_carries_only_the_approved_fields(world):
@@ -301,6 +309,66 @@ def test_the_field_list_is_the_one_the_route_projects(world):
     assert tuple(config_module.PACK_SELECTION_FIELDS) == (
         "language", "voice_packs", "sources", "warnings")
     assert config_module.PACK_SELECTION_CAPABILITY == "queue.view"
+
+
+# ---------------------------------------------------------------------------
+# 3b. The assertion of the language (R-2, decision O-1)
+# ---------------------------------------------------------------------------
+
+def test_the_answer_carries_a_verifiable_assertion_of_its_own_language(world):
+    """The terminal's answer proves the language it publishes, and only that one."""
+    world.packs = [_pack()]
+    body = narrow(world, "receptionist").json()
+    assert body["language_attestation"], "the assertion is part of the contract"
+    assert verify_language_attestation(body["language_attestation"], ORG) == (
+        body["language"], "")
+
+
+def test_the_assertion_follows_the_facility_rather_than_the_default(world):
+    """A Bangla-configured facility asserts Bangla, whatever its pack situation is."""
+    world.org = _org_row(language="bn", voice_packs={"bn": PACK})
+    world.packs = [_pack(language="bn")]
+    body = narrow(world, "branch_admin").json()
+    assert body["language"] == "bn"
+    assert verify_language_attestation(body["language_attestation"], ORG) == ("bn", "")
+
+
+def test_the_assertion_is_minted_for_the_organisation_that_answered(world):
+    """A platform operator reading another tenant's selection gets *that* tenant."""
+    world.org = _org_row(OTHER_ORG, voice_packs={"en": PACK})
+    world.packs = [_pack(owner=OTHER_ORG)]
+    body = world.client("super_admin", ORG).get(
+        NARROW.format(org_id=OTHER_ORG)).json()
+    assert verify_language_attestation(body["language_attestation"], OTHER_ORG) == (
+        "en", "")
+    # It is not an assertion for the caller's own organisation.
+    assert verify_language_attestation(body["language_attestation"], ORG) == (
+        "", "org_mismatch")
+
+
+def test_the_assertion_is_added_by_the_route_not_by_the_policy_projection(world):
+    """`resolve_config`'s projection stays four fields, so the screen cannot drift."""
+    organization_config = config_module.get_announcement_config(
+        {"announcement": {"language": "en", "voice_packs": {}}})
+    projected = config_module.resolved_pack_selection(
+        {}, organization_config, [], ORG)
+    assert set(projected) == set(config_module.PACK_SELECTION_FIELDS)
+    assert config_module.PACK_SELECTION_ATTESTATION not in projected
+
+    whole = config_module.published_pack_selection(
+        {}, organization_config, [], ORG)
+    assert set(whole) == APPROVED_FIELDS
+    # The assertion describes whatever was emitted — never a second resolution.
+    assert verify_language_attestation(
+        whole["language_attestation"], ORG) == (whole["language"], "")
+
+
+def test_the_screen_route_does_not_carry_the_assertion(world):
+    """The assertion exists for the delivery claim; the configuration screen has no
+    delivery to make, so widening it would be an unapproved surface change."""
+    world.packs = [_pack()]
+    body = screen(world, "org_admin").json()
+    assert config_module.PACK_SELECTION_ATTESTATION not in body
 
 
 def test_the_screen_route_still_answers_the_wider_view(world):

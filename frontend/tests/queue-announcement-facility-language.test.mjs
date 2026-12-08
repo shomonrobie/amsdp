@@ -24,8 +24,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  PACK_REASON, DEFAULT_ANNOUNCEMENT_LANGUAGE, announcementLanguage,
-  announcementPackPath, loadPublishedPack,
+  PACK_REASON, DEFAULT_ANNOUNCEMENT_LANGUAGE, MAX_ATTESTATION_LENGTH,
+  announcementLanguage, announcementPackPath, loadPublishedPack,
 } from '../lib/announcements/published-pack.js';
 import { resolveSegments } from '../lib/announcements/segments.js';
 
@@ -35,6 +35,7 @@ const read = (rel) => fs.readFileSync(path.join(FE, rel), 'utf8');
 
 const PANEL = read('components/queue/QueueAnnouncements.js');
 const QUEUE_PAGE = read('pages/queue.js');
+const DELIVERY = read('lib/announcements/delivery.js');
 const CATALOGUE = JSON.parse(read('public/audio/manifest.json'));
 
 const ORG = '7f0a1c2e-0000-4000-8000-000000000001';
@@ -59,8 +60,8 @@ function builtinFor(language) {
   };
 }
 
-/** The narrow route's answer, in the documented four-field shape. */
-function selectionAnswer(language, packs) {
+/** The narrow route's answer, in the documented shape (four fields + R-2's assertion). */
+function selectionAnswer(language, packs, attestation) {
   const sources = {};
   Object.keys(packs).forEach((lang) => {
     sources[lang] = packs[lang] ? 'organization' : 'none';
@@ -69,6 +70,8 @@ function selectionAnswer(language, packs) {
   // Deliberately omitted by one test: the route always sends `language`, but a
   // response without it must not be guessed from the operator's locale.
   if (language !== undefined) answer.language = language;
+  // R-2: also omitted by tests that pin the "no proof, no language" behaviour.
+  if (attestation !== undefined) answer.language_attestation = attestation;
   return answer;
 }
 
@@ -294,6 +297,92 @@ test('the built-in catalogue is language-neutral, so a switch is a selection', (
   assert.ok(ids.includes('bn.phrase.token-number') && ids.includes('en.phrase.token-number'),
     'both locales ship in one catalogue under `<lang>.` ids');
   assert.equal(CATALOGUE.catalogue.languages.length, 2);
+});
+
+
+// ---------------------------------------------------------------------------
+// R-2 (decision O-1): the language the terminal reads also becomes provable
+//
+// O-P3A6-14 made the facility's language decide what is *spoken*. R-2 makes the
+// same value decide what is *recorded*: the narrow route now answers
+// `language_attestation` beside `language`, and the terminal relays it on the
+// delivery claim instead of relying on its own account. Nothing here verifies the
+// token — that is the queue service's job — so these tests pin only that the
+// terminal passes on exactly what it was given, and fabricates nothing.
+// ---------------------------------------------------------------------------
+
+test('R2 the assertion the server sent is the one the terminal reports', async () => {
+  const token = 'attestation.bn.signature';
+  const api = fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null }, token));
+  const result = await loadPublishedPack(loader(api, 'en'));
+
+  assert.equal(result.reason, PACK_REASON.READY);
+  assert.equal(result.language, 'bn');
+  assert.equal(result.attestation, token, 'relayed verbatim');
+});
+
+test('R2 an answer without an assertion reports none, and never invents one', async () => {
+  const api = fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null }));
+  const result = await loadPublishedPack(loader(api, 'bn'));
+
+  assert.equal(result.language, 'bn', 'the language is still adopted');
+  assert.equal(result.attestation, '',
+    'no proof is reported as none, so the claim records "" and says why');
+});
+
+test('R2 a value that cannot be an assertion is dropped rather than repaired', async () => {
+  for (const value of ['', '   ', 7, null, {}, []]) {
+    const api = fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null }, value));
+    const result = await loadPublishedPack(loader(api, 'bn'));
+    assert.equal(result.attestation, '', JSON.stringify(value));
+  }
+  const padded = await loadPublishedPack(loader(
+    fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null }, '  a.b.c  ')), 'bn'));
+  assert.equal(padded.attestation, 'a.b.c', 'surrounding whitespace is not a token');
+
+  const tooLong = 'x'.repeat(MAX_ATTESTATION_LENGTH + 1);
+  const dropped = await loadPublishedPack(loader(
+    fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null }, tooLong)), 'bn'));
+  assert.equal(dropped.attestation, '', 'an oversized value is not relayed at all');
+});
+
+test('R2 no read, no assertion — and a failure after the read keeps it', async () => {
+  // No tenant: nothing was asked, so nothing can be proven.
+  const none = await loadPublishedPack(loader(
+    fakeApi(selectionAnswer('bn', { bn: PACK_BN }, 'attestation.bn.signature')), 'bn', ''));
+  assert.equal(none.reason, PACK_REASON.NO_ORGANIZATION);
+  assert.equal(none.attestation, '');
+
+  // The server answered the selection and *then* the manifest failed: the
+  // facility's language is still known and still proven, so the terminal keeps
+  // both — the terminal speaks the built-in catalogue in that same language.
+  const api = fakeApi(selectionAnswer('bn', { bn: PACK_BN, en: null },
+    'attestation.bn.signature'));
+  const broken = { ...api, json: async (target) => {
+    if (target.includes('/manifest')) throw Object.assign(new Error('gone'), { status: 404 });
+    return api.json(target);
+  } };
+  const result = await loadPublishedPack(loader(broken, 'bn'));
+  assert.equal(result.reason, PACK_REASON.MANIFEST_UNREADABLE);
+  assert.equal(result.source, 'builtin');
+  assert.equal(result.language, 'bn');
+  assert.equal(result.attestation, 'attestation.bn.signature');
+});
+
+test('R2 the panel holds the assertion and the page relays it on the claim', () => {
+  // The panel keeps what the loader answered ...
+  assert.match(PANEL, /const \[languageAttestation, setLanguageAttestation\] = React\.useState\(''\);/);
+  assert.match(PANEL, /setLanguageAttestation\(\s*typeof published\.attestation === 'string'/);
+  assert.match(PANEL,
+    /return \{ state, announce, activate, cancel, packInfo, languageAttestation \};/);
+  // ... the page maps it onto the descriptor the announcer reads ...
+  assert.match(QUEUE_PAGE,
+    /languageAttestation: announcementsRef\.current\.languageAttestation,/);
+  // ... and the claim carries it as `language_attestation`.
+  assert.match(DELIVERY, /language_attestation: attestation\.length > MAX_ATTESTATION_LENGTH/);
+  // The panel never builds a token: it has no secret, no signer and no crypto.
+  assert.ok(!/createHmac|\bcrypto\b|\bjwt\b|mint\(/i.test(PANEL),
+    'the terminal relays an assertion; it never produces one');
 });
 
 

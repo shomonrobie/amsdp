@@ -164,6 +164,11 @@ export default function Queue(){
       return {
         enabled: state.enabled,
         language: state.language,
+        // R-2 (decision O-1): the assertion the pack read returned, relayed so the
+        // queue service can record the facility's *resolved* language instead of
+        // this browser's account of it. Empty until that read answers (or if it
+        // never does) — the claim then records `''` and says why.
+        languageAttestation: announcementsRef.current.languageAttestation,
         voicePackId: state.packId,
         voicePackVersion: state.packVersion,
         transport: state.transport,

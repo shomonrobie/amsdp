@@ -42,16 +42,23 @@ What this module deliberately does not do
   is reported as ``null`` rather than normalised to ``""``: an empty string would
   spell two different stories the same way.
 * It does not decide, and does not consult, the facility's announcement language
-  (O-P3A6-14). What a terminal *speaks* is resolved from facility configuration by
-  the organisation service and read by the terminal through
-  ``GET /api/v1/orgs/{org_id}/announcement-pack``; the ``language`` on a claim is
-  the terminal's account of what it spoke, and is recorded as an attestation.
-  Only a declared announcement language (:mod:`common.announcement_language`) may
-  reach the row, so an unrecognised value is stored as ``""`` and the discarded
-  claim is disclosed in the audit event rather than rewritten. The facility
-  language lives in another service's store, and reading that table from inside
-  the queue transaction would be the wrong way to make it authoritative — see the
-  O-P3A6-14 report, residual R-1.
+  itself (O-P3A6-14). What a terminal *speaks* is resolved from facility
+  configuration by the organisation service and read by the terminal through
+  ``GET /api/v1/orgs/{org_id}/announcement-pack``. What this module *records*
+  changed in R-2 (decision O-1, Product Owner approval 2026-12-08): the
+  ``language`` column now holds the language the configuration owner resolved —
+  taken from the signed assertion that same read mints
+  (:mod:`common.announcement_attestation`), never from the terminal's own claim.
+  The claim is still accepted (the announcement has already been spoken, so
+  refusing it would refuse to record a real event) and is still disclosed in the
+  audit event, but it can no longer *set* the record. A claim whose assertion is
+  missing, expired, unrelated to this organisation or not signed by us records
+  ``""`` — the column's meaning for "not known" — and the audit event says which
+  of those it was. Reading the organisation's configuration table from inside the
+  queue transaction was rejected for the same reason it was rejected in
+  O-P3A6-14 (residual R-1): the facility language lives in another service's
+  store, and a second reader of it would be a second implementation of
+  precedence.
 """
 
 import logging
@@ -66,7 +73,10 @@ from common.database import SessionFactory
 from common.models import QueueAnnouncementDelivery, QueueEntry
 from common.auth import AuthContext, get_current_user, branch_accessible
 from common.permissions import check_granted
-from common.announcement_language import announcement_language
+from common.announcement_attestation import (
+    MAX_ATTESTATION_LENGTH,
+    verify as verify_language_attestation,
+)
 from common.audit import record_audit
 
 try:                    # service runs both as a package and with its dir on path
@@ -149,9 +159,18 @@ def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
 
 
 class AnnouncementClaim(BaseModel):
-    """What a terminal must send to be allowed to speak a call event."""
+    """What a terminal must send to be allowed to speak a call event.
+
+    ``language`` is the terminal's own account of what it spoke. Since R-2 it is
+    recorded as a *claim* only — it is disclosed in the audit event and never
+    written to the delivery row, because the row now holds the facility's resolved
+    language (taken from ``language_attestation``). It stays in the body so an
+    older terminal keeps working and so a disagreement remains visible in the
+    trail.
+    """
     event_id: str
     language: str = ""
+    language_attestation: str = ""
     voice_pack_id: str = ""
     voice_pack_version: int = 0
     transport: str = ""
@@ -269,6 +288,11 @@ def claim_announcement(entry_id: str, data: AnnouncementClaim, response: Respons
     The claim is a single ``INSERT ... ON CONFLICT DO NOTHING RETURNING``, so
     two terminals racing on the same event cannot both win — no advisory lock,
     no polling and no permanent per-browser record is involved.
+
+    R-2 (decision O-1): the row's ``language`` is the facility's resolved language,
+    verified from the caller's ``language_attestation``. A claim that cannot prove
+    one still answers ``201`` and records ``""`` — the announcement has already
+    been spoken, so refusing the claim would refuse to record a real event.
     """
     _require_announce(auth)
     event_id = _clip(data.event_id, 120)
@@ -287,16 +311,23 @@ def claim_announcement(entry_id: str, data: AnnouncementClaim, response: Respons
             raise HTTPException(409, "announcement event is not the current call")
 
         row_id = str(uuid.uuid4())
-        # O-P3A6-14 (residual R-1): the language is a *claim* by the terminal, not
-        # an instruction, and only a declared announcement language may reach the
-        # append-only record. `voice_pack_policy.LANGUAGES` is the same vocabulary
-        # the facility's language is resolved from, so a delivery can no longer
-        # name a language the configuration layer could never produce. An
-        # unrecognised claim is recorded as "" — the column's existing meaning for
-        # "not known" — and disclosed in the audit event below instead of being
-        # silently rewritten.
+        # R-2 (decision O-1): the recorded language is the *facility's*, not the
+        # terminal's. `language_attestation` is the assertion the organisation
+        # service minted beside the selection it published; it is verified here —
+        # signature, audience, expiry, vocabulary, and against *this entry's*
+        # organisation, which comes from the stored row and never from the body.
+        # Anything that does not verify records "" (the column's meaning for "not
+        # known"), and the audit event below names the reason. Nothing is
+        # substituted: an unverifiable assertion must never be replaced by the
+        # terminal's claim, because that is exactly the substitution R-2 removes.
+        #
+        # Verification cannot raise (see `common.announcement_attestation`): by the
+        # time this route runs, the announcement has already been spoken, so a
+        # language record must never become a new way for playback to fail.
         claimed_language = _clip(data.language, 8)
-        language = announcement_language(claimed_language)
+        language, attestation_state = verify_language_attestation(
+            _clip(data.language_attestation, MAX_ATTESTATION_LENGTH),
+            entry.organization_id)
         inserted = session.execute(_CLAIM_SQL, {
             "id": row_id,
             "organization_id": entry.organization_id,
@@ -335,11 +366,17 @@ def claim_announcement(entry_id: str, data: AnnouncementClaim, response: Respons
                        "voice_pack_version": delivery.voice_pack_version,
                        "transport": delivery.transport}
         if claimed_language != delivery.language:
-            # O-P3A6-14: the terminal claimed a language that is not one the
-            # facility can be configured for, so the claim was not recorded. It is
-            # *added* to the audit event rather than dropped, so the trail can
-            # never be read as if the two agreed (append-only: nothing is rewritten).
+            # R-2: the terminal claimed a language other than the one the facility
+            # resolved (or it claimed one and nothing could be verified). It is
+            # *added* to the audit event rather than dropped, so the trail can never
+            # be read as if the two agreed — append-only, nothing is rewritten.
             audit_after["language_claim"] = claimed_language
+        if attestation_state:
+            # Why the row has no resolved language. Named, never guessed: a reader
+            # of the trail can tell "the terminal sent nothing" (missing) from
+            # "what it sent had expired" (expired) or "was not ours" (rejected) or
+            # "was ours but for another organisation" (org_mismatch).
+            audit_after["language_attestation"] = attestation_state
         record_audit(session, service="queuing", org_id=entry.organization_id,
                      branch_id=entry.branch_id or "",
                      action="queue.announcement.requested",

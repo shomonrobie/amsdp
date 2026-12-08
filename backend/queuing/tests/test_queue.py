@@ -11,6 +11,7 @@ from common.models import (Organization, Branch, StaffUser, Doctor,
                            DoctorBranch, Patient, QueueEntry, Appointment,
                            QueueAnnouncementDelivery)
 from identity.models import _SECRET, _ALGO
+from common.announcement_attestation import mint as mint_language_attestation
 from common.timeutil import operational_today
 
 # The facility's day, never the runner's.  `/queue/enqueue` stamps a walk-in with
@@ -1583,6 +1584,10 @@ class _AnnouncementFixture:
         return next(x for x in r.json()["entries"] if x["id"] == entry_id)
 
     def _claim(self, token, entry_id, event_id, **extra):
+        # No `language_attestation` by default: that is exactly what an un-upgraded
+        # terminal sends, and R-2 must record `""` for it rather than the claim.
+        # A test that wants a resolved language passes one (see
+        # `TestAnnouncementLanguageAuthority`).
         body = {"event_id": event_id, "language": "bn",
                 "voice_pack_id": "platform.bn.draft.v1", "voice_pack_version": 1,
                 "transport": "prerecorded"}
@@ -1615,6 +1620,23 @@ class _AnnouncementFixture:
         try:
             return [e.action for e in s.query(AuditEvent).filter(
                 AuditEvent.target_id == event_id).all()]
+        finally:
+            s.close()
+
+    def _requested_after(self, event_id):
+        """The `after` payload of this event's `queue.announcement.requested` row.
+
+        Read from the append-only trail, not from the response: the point of these
+        tests is what a later reader of the audit record would see.
+        """
+        from common.models import AuditEvent
+        s = SessionFactory()
+        try:
+            rows = s.query(AuditEvent).filter(
+                AuditEvent.target_id == event_id,
+                AuditEvent.action == "queue.announcement.requested").all()
+            assert len(rows) == 1, "exactly one claim event per call event"
+            return rows[0].after
         finally:
             s.close()
 
@@ -1816,14 +1838,18 @@ class TestAnnouncementDeliveryClaim(_AnnouncementFixture):
 
     def test_claim_records_scope_and_voice_selection(self, receptionist):
         e = self._called_entry(receptionist)
-        r = self._claim(_token(receptionist), e["id"], e["call_event_id"])
+        # R-2: the language is recorded from the assertion, not from `language`.
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language_attestation=mint_language_attestation(
+                            e["organization_id"], "bn"))
         assert r.status_code == 201, r.text
         row = self._deliveries(e["call_event_id"])[0]
         # Scope comes from the stored entry, never from the request body.
         assert row["org"] == e["organization_id"]
         assert row["branch"] == e["branch_id"]
         assert row["entry_id"] == e["id"]
-        # The selected language and voice pack are part of the record (POD-4).
+        # The voice pack is still part of the record (POD-4); the language is now
+        # the facility's resolved one, proven by the assertion.
         assert row["language"] == "bn"
         assert row["pack"] == "platform.bn.draft.v1"
         assert row["version"] == 1
@@ -1872,6 +1898,144 @@ class TestAnnouncementDeliveryClaim(_AnnouncementFixture):
                         json={"event_id": e["call_event_id"]})
         assert r.status_code == 401
 
+
+
+class TestAnnouncementLanguageAuthority(_AnnouncementFixture):
+    """R-2 (decision O-1): the row records the facility's language, not the claim.
+
+    Every test here states a *pair* — what the terminal claimed, and what the
+    configuration owner resolved — because the whole point of the decision is that
+    the two are different facts. The negative control
+    (``test_a_claim_with_no_assertion_records_nothing``) is the one that makes the
+    change tested rather than merely asserted: a terminal that says ``en`` at a
+    Bangla facility and proves nothing must record **neither** ``en`` nor ``bn``.
+    """
+
+    @staticmethod
+    def _assertion(entry, language, **kwargs):
+        return mint_language_attestation(entry["organization_id"], language, **kwargs)
+
+    def test_a_bangla_facility_records_bangla_while_the_terminal_claims_english(
+            self, receptionist):
+        e = self._called_entry(receptionist)
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="en",
+                        language_attestation=self._assertion(e, "bn"))
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == "bn"
+        after = self._requested_after(e["call_event_id"])
+        assert after["language"] == "bn", "the audit reports what was stored"
+        assert after["language_claim"] == "en", "the disagreement is disclosed"
+        assert "language_attestation" not in after, "nothing was refused"
+
+    def test_an_english_facility_records_english_while_the_terminal_claims_bangla(
+            self, receptionist):
+        e = self._called_entry(receptionist)
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn",
+                        language_attestation=self._assertion(e, "en"))
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == "en"
+        after = self._requested_after(e["call_event_id"])
+        assert after["language"] == "en"
+        assert after["language_claim"] == "bn"
+
+    def test_a_claim_with_no_assertion_records_nothing(self, receptionist):
+        """The negative control: no proof, no language — and never the claim."""
+        e = self._called_entry(receptionist)
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="en")
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == ""
+        after = self._requested_after(e["call_event_id"])
+        assert after["language"] == ""
+        assert after["language_attestation"] == "missing"
+        assert after["language_claim"] == "en"
+
+    def test_an_expired_assertion_records_nothing_and_says_so(self, receptionist):
+        e = self._called_entry(receptionist)
+        stale = self._assertion(
+            e, "bn", issued_at=datetime.now(timezone.utc) - timedelta(hours=2))
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn", language_attestation=stale)
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == ""
+        assert self._requested_after(e["call_event_id"])[
+            "language_attestation"] == "expired"
+
+    def test_a_tampered_assertion_records_nothing_and_says_so(self, receptionist):
+        e = self._called_entry(receptionist)
+        honest = self._assertion(e, "bn")
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn",
+                        language_attestation=honest[:-3] + "abc")
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == ""
+        assert self._requested_after(e["call_event_id"])[
+            "language_attestation"] == "rejected"
+
+    def test_an_assertion_for_another_organisation_records_nothing(self, receptionist):
+        """The tenant comes from the stored entry, so a foreign assertion fails closed."""
+        e = self._called_entry(receptionist)
+        foreign = mint_language_attestation("m5-other-org", "bn")
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn", language_attestation=foreign)
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == ""
+        assert self._requested_after(e["call_event_id"])[
+            "language_attestation"] == "org_mismatch"
+
+    def test_an_assertion_for_another_audience_records_nothing(self, receptionist):
+        """A token signed with the platform secret is not automatically ours."""
+        e = self._called_entry(receptionist)
+        now = int(datetime.now(timezone.utc).timestamp())
+        elsewhere = jwt.encode({"iss": "organization", "aud": "queuing.other",
+                                "org": e["organization_id"], "lang": "bn",
+                                "iat": now, "exp": now + 900},
+                               _SECRET, algorithm=_ALGO)
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn", language_attestation=elsewhere)
+        assert r.status_code == 201, r.text
+        assert self._deliveries(e["call_event_id"])[0]["language"] == ""
+        assert self._requested_after(e["call_event_id"])[
+            "language_attestation"] == "rejected"
+
+
+class TestAnnouncementLanguageClaimVocabulary(_AnnouncementFixture):
+    """R-2 keeps R-1's vocabulary guarantee on both sides of the exchange.
+
+    The claim is now only *disclosed*, so a malformed one can no longer reach the
+    row at all — the assertion is the only way in, and it may name only a declared
+    language. When the two agree, nothing is disclosed: the trail carries no
+    `language_claim` key, so a reader cannot think a disagreement happened.
+    """
+
+    def test_a_malformed_claim_cannot_change_the_recorded_language(self, receptionist):
+        for claim in ("fr", "EN", "en-US", "bangla", ""):
+            e = self._called_entry(receptionist)
+            r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                            language=claim,
+                            language_attestation=mint_language_attestation(
+                                e["organization_id"], "bn"))
+            assert r.status_code == 201, (claim, r.text)
+            assert self._deliveries(e["call_event_id"])[0]["language"] == "bn", claim
+            after = self._requested_after(e["call_event_id"])
+            assert after["language"] == "bn"
+            assert after["language_claim"] == claim, claim
+
+    def test_an_agreement_discloses_no_claim(self, receptionist):
+        e = self._called_entry(receptionist)
+        r = self._claim(_token(receptionist), e["id"], e["call_event_id"],
+                        language="bn",
+                        language_attestation=mint_language_attestation(
+                            e["organization_id"], "bn"))
+        assert r.status_code == 201, r.text
+        after = self._requested_after(e["call_event_id"])
+        assert after["language"] == "bn"
+        assert "language_claim" not in after, "the trail must not invent a disagreement"
+        assert "language_attestation" not in after
+        assert set(after) == {"status", "queue_entry_id", "language", "voice_pack_id",
+                              "voice_pack_version", "transport"}
 
 
 class TestAnnouncementAudit(_AnnouncementFixture):

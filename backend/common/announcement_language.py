@@ -7,8 +7,11 @@ Two services need the same two facts:
     (:data:`LANGUAGES` / :data:`DEFAULT_LANGUAGE`, used by
     ``organization.voice_pack_policy.resolve_config``).
 ``queuing``
-    *records* the language an announcement delivery claimed to speak
-    (:func:`announcement_language`, used by ``queuing.announcements``).
+    *records* the language the facility resolved, taken from the signed assertion
+    the organisation service mints (:func:`announcement_language`, used by
+    ``common.announcement_attestation.verify``).  Before R-2 (decision O-1) it
+    gated the terminal's own claim instead; the column now holds a resolution, and
+    the same vocabulary guards it — one step earlier, at the verifier.
 
 If each service carried its own copy of the tuple, the delivery record could
 name a language the configuration layer would never resolve — and the trail

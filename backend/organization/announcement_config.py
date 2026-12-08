@@ -23,9 +23,14 @@ Two scopes, one surface, and a strict boundary between them:
     refused, the terminal silently fell back to the built-in catalogue, and a
     published pack was therefore never heard at a facility that is operated by
     the roles the playback feature was written for.  The narrow route answers
-    exactly ``{language, voice_packs, sources, warnings}``; it never returns the
+    exactly ``{language, voice_packs, sources, warnings, language_attestation}``
+    — the four resolved fields plus one signed assertion of the language
+    (:mod:`common.announcement_attestation`, R-2); it never returns the
     configuration view, the pack catalogue, or who last changed anything, and it
-    writes nothing.
+    writes nothing.  The assertion is minted by the route rather than by the
+    policy layer, so ``resolve_config`` stays the single decision and the
+    terminal cannot be handed an assertion that disagrees with the selection
+    beside it.
 
 An organisation without overrides inherits the platform defaults, and language and
 voice are separate settings chosen independently per language (assignment §3.2–
@@ -42,6 +47,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, DateTime, JSON, String
 
+from common.announcement_attestation import mint as mint_language_attestation
 from common.audit import record_audit, record_platform_audit
 from common.auth import AuthContext, require_permission
 from common.database import Base, SessionFactory
@@ -400,7 +406,13 @@ PACK_SELECTION_CAPABILITY = "queue.view"
 #: is what makes the response safe to hand a queue terminal: it names the pack in
 #: force, where that pack came from, and why a configured one was refused.  It
 #: carries no catalogue, no configuration history and no organisation view.
+#: The response's *fifth* field — ``language_attestation`` (R-2) — is added by
+#: :func:`published_pack_selection`, deliberately not by the policy layer, so this
+#: tuple stays the projection of one ``resolve_config`` answer.
 PACK_SELECTION_FIELDS: tuple = ("language", "voice_packs", "sources", "warnings")
+
+#: The field that carries the signed assertion of ``language`` (R-2, decision O-1).
+PACK_SELECTION_ATTESTATION = "language_attestation"
 
 
 def resolved_pack_selection(platform_config: Dict[str, Any],
@@ -424,6 +436,39 @@ def resolved_pack_selection(platform_config: Dict[str, Any],
     resolved = policy.resolve_config(platform_config, organization_config,
                                      packs, organization_id)
     return {field: resolved[field] for field in PACK_SELECTION_FIELDS}
+
+
+def published_pack_selection(platform_config: Dict[str, Any],
+                             organization_config: Dict[str, Any],
+                             packs: List[Dict[str, Any]],
+                             organization_id: str) -> Dict[str, Any]:
+    """The narrow read's whole answer: the four resolved fields, plus the assertion.
+
+    R-2 (decision O-1).  The ``language`` the terminal reads decides what it
+    *speaks*; the delivery record it then writes needs the same value to be
+    *provable* by the queue service, which cannot resolve it itself (separate
+    image, separate store).  So the answer carries
+    ``language_attestation`` — a short-lived signature of exactly the ``language``
+    in this same response, minted after ``resolve_config`` has decided.
+
+    Two properties this function exists to keep:
+
+    * **One decision.** The assertion is minted from ``selection["language"]``,
+      the value this response also publishes, never from a second resolution.
+    * **Narrowness.** :data:`PACK_SELECTION_FIELDS` stays the four-field
+      projection of ``resolve_config``; the assertion is added here, by name, so
+      the response cannot grow a field by accident.
+
+    An assertion that cannot be minted (an organisation id the signer refuses,
+    or a language outside the vocabulary) is ``""``. That is the terminal's
+    existing "nothing yet" state; a claim made with it records ``""`` and says so
+    in the audit trail rather than recording a language nobody vouched for.
+    """
+    selection = dict(resolved_pack_selection(platform_config, organization_config,
+                                             packs, organization_id))
+    selection[PACK_SELECTION_ATTESTATION] = mint_language_attestation(
+        organization_id, selection["language"])
+    return selection
 
 
 @router.get("/api/v1/orgs/{org_id}/announcement-pack")
@@ -452,12 +497,18 @@ def get_organization_pack_selection(
       a terminal reads this on load, and the audit trail is for changes and
       denials, not for polling.  (The denial audit still records a refusal,
       because ``common.denial_audit`` records the 403/404 this route answers.)
+
+    R-2: the answer also carries ``language_attestation`` — this same resolved
+    ``language``, signed.  Minting is not a write: no row is created and no audit
+    event is emitted, which is why the route stays un-audited.  The signature
+    makes the value checkable by the queue service, which records it on the
+    announcement delivery instead of the terminal's own claim.
     """
     _scoped_org(auth, org_id)
     session = SessionFactory()
     try:
         org = _org_or_404(session, org_id)
-        return resolved_pack_selection(
+        return published_pack_selection(
             _platform_view(session), get_announcement_config(org.config),
             _visible_pack_rows(session, auth), org.id)
     finally:

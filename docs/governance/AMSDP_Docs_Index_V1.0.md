@@ -8613,3 +8613,32 @@ documentation commit (§93 precedent); it is not invented here.
 0 deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up
 documentation commit adds this sentence, because a commit cannot cite itself (Revision 122).
 
+### Revision 161 — 2026-12-08 (R-2 implemented on the Product Owner's O-1 approval: the facility's language is signed by the service that resolves it, and recorded by the service that announces it)
+
+**What the owner decided.** Q1 **O-1 approved**; Q3 **approved** (new records carry the authoritative language, historical
+rows stay client attestations, no backfill); Q4 **approved** (`delivery.js`'s `'en' : 'bn'` coercion out of scope);
+Q2 **declined** ("do not pursue O-2 or add infrastructure configuration"). Revision 160 costed the six options; this
+revision records the one that was chosen, built.
+
+**What changed.** `GET /api/v1/orgs/{org_id}/announcement-pack` answers a **fifth** field, `language_attestation` — a
+signed assertion of the `language` the same response publishes (`iss=organization`, `aud=queuing.announcement`, `org`,
+`lang`, `iat`, `exp = iat + 900`). The claim route verifies it against **the queue entry's** organisation and records
+`language = <verified lang>` or `""`, disclosing `language_claim` and `language_attestation` (the reason) in the
+`queue.announcement.requested` event. The terminal relays the assertion from the pack read into the claim; it never
+builds or checks one. `PACK_SELECTION_FIELDS` is still the four-field projection of `resolve_config`, and the
+configuration screen does not carry the assertion.
+
+| Document | Size | Read when |
+|---|---|---|
+| `implementation/AMSDP_R2_Authoritative_Facility_Language_Implementation_Report_V1.0.md` | see file | **Before reviewing, deploying or auditing R-2, before reading `queue_announcement_deliveries.language`, and before writing any client that posts an announcement claim** — it states the contract, the verification order, the column's meaning change (pre-change rows are attestations; **no backfill**), the *behavioural cost* for a terminal that sends no assertion (`""` + `missing`), the executed test evidence with figures, and — plainly — that the PostgreSQL-backed claim tests are **written, collected and NOT executed** because `ssh` to the host failed today, so nothing is `VERIFIED` and nothing is `ACCEPTED` | **IMPLEMENTED · TESTED (pure + frontend) · NOT VERIFIED live · NOT ACCEPTED** |
+
+**Files in the work package** (13 code/test + 3 documents): `backend/common/announcement_attestation.py` (new),
+`backend/common/models.py` (docstring: column meaning), `backend/common/announcement_language.py` (docstring only),
+`backend/organization/announcement_config.py`, `backend/queuing/announcements.py`,
+`backend/tests/test_announcement_attestation.py` (new), `backend/tests/test_announcement_claim_language.py`,
+`backend/organization/tests/test_announcement_pack_read.py`, `backend/queuing/tests/test_queue.py`,
+`frontend/lib/announcements/published-pack.js`, `frontend/lib/announcements/delivery.js`,
+`frontend/components/queue/QueueAnnouncements.js`, `frontend/pages/queue.js`,
+`frontend/tests/queue-announcement-delivery.test.mjs`, `frontend/tests/queue-announcement-facility-language.test.mjs`,
+this revision and register §115. No migration, schema, dependency, environment, compose, credential or deployment change.
+

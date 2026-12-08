@@ -83,6 +83,12 @@ export function useQueueAnnouncements() {
   // O-P3A6-1: why the published pack was or was not used. Held separately from
   // the audible state so the reason survives without becoming an error surface.
   const [packInfo, setPackInfo] = React.useState(INITIAL_PACK_INFO);
+  // R-2 (decision O-1): the server's signed assertion of the facility's language,
+  // held beside the audible state and handed to the delivery claim. It is not part
+  // of `state` because the controller neither speaks with it nor decides from it —
+  // it is evidence about *this* configuration read, kept until the pack is loaded
+  // again. `''` until the server answers, and `''` when it answers without one.
+  const [languageAttestation, setLanguageAttestation] = React.useState('');
   const controllerRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -174,6 +180,9 @@ export function useQueueAnnouncements() {
         // whose read was skipped is reported as `no_request`, never as missing.
         reason: organizationId ? PACK_REASON.NO_REQUEST : PACK_REASON.NO_ORGANIZATION,
         revoke: null,
+        // R-2: no assertion until the server answers. The delivery claim sends
+        // `''` in that case, and the record says why instead of guessing.
+        attestation: '',
       };
       if (builtin && organizationId) {
         published = await loadPublishedPack({
@@ -228,6 +237,12 @@ export function useQueueAnnouncements() {
         source: published.source || 'builtin',
         status: typeof published.status === 'number' ? published.status : 0,
       });
+      // R-2 (decision O-1): keep the assertion the server returned beside the
+      // language, and hand it to the delivery claim. The terminal relays it and
+      // never builds one: the queue service records the language *this* proves,
+      // not the one this browser says it spoke.
+      setLanguageAttestation(
+        typeof published.attestation === 'string' ? published.attestation : '');
       // O-P3A6-14: the controller speaks and claims in the facility's language —
       // the delivery claim reads `language: state.language`, so switching here is
       // what makes the announced language, the played clips and the recorded
@@ -268,7 +283,7 @@ export function useQueueAnnouncements() {
     []
   );
 
-  return { state, announce, activate, cancel, packInfo };
+  return { state, announce, activate, cancel, packInfo, languageAttestation };
 }
 
 function badgeClass(state) {

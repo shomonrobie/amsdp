@@ -9009,3 +9009,87 @@ follow-up documentation commit (§93 precedent), not invented here.
 `git ls-remote origin hackathon-mvp`. No code, schema, seed, credential or deployment accompanied it.
 
 
+## §115 — 2026-12-08 — R-2 implemented on the owner's O-1 approval: the organisation service signs the facility language, the queue service verifies and records it
+
+**Owner decisions this section executes (2026-12-08).** **Q1 — O-1 approved.** **Q3 — approved:** new records carry
+the authoritative language, historical rows stay client attestations, **no backfill**. **Q4 — approved:**
+`delivery.js:107`'s `'en' : 'bn'` coercion stays out of scope. **Q2 — declined:** "do not pursue O-2 or add
+infrastructure configuration". §114 costed the options; this section is the one that was built.
+
+**The contract.** `GET /api/v1/orgs/{org_id}/announcement-pack` now answers a fifth field beside the four resolved
+ones:
+
+```json
+{"language": "bn", "voice_packs": {...}, "sources": {...}, "warnings": [...],
+ "language_attestation": "<signed assertion of `language`>"}
+```
+
+`iss="organization"`, `aud="queuing.announcement"`, `org`, `lang`, `iat`, `exp = iat + 900`. `PACK_SELECTION_FIELDS`
+remains the four-field projection of `voice_pack_policy.resolve_config`; the assertion is added by the new
+`published_pack_selection()` wrapper, so the policy layer is still the single decision and the *screen* route does not
+carry the field. Minting writes nothing and emits no audit event.
+
+**The recording.** `POST /api/v1/queue/{entry_id}/announcement` accepts `language_attestation`, verifies it **in the
+order signature → `iss` → `aud` → `exp` → `lang ∈ LANGUAGES` → `org ==` the entry's organisation**, and records
+`language = <verified lang>` or `""`. The tenant comes from the stored queue entry, never from the body. The claim's
+own `language` is now *only* disclosed: `queue.announcement.requested` carries `language` (what was stored),
+`language_claim` (the raw client value) **only when the two disagree**, and `language_attestation`
+(`missing` | `expired` | `rejected` | `org_mismatch`) when nothing could be verified. Append-only; nothing rewritten;
+no claim-to-record coercion survives anywhere in the path.
+
+**The terminal.** `published-pack.js` gains `languageAttestation()` and reports `attestation` on every answer (`''`
+whenever nothing was read, and **kept** across the fallbacks taken after the server answered);
+`QueueAnnouncements.js` holds it beside the audible state; `pages/queue.js` maps it into `describe()`; `delivery.js`
+sends it as `language_attestation`. **`delivery.js:107` is byte-unchanged** (Q4). Nothing on the terminal verifies or
+mints anything — a structural test asserts that.
+
+**The column (Q3).** `queue_announcement_deliveries.language` means *"the facility's language, as resolved by the
+configuration owner, at claim time"*. **Pre-change rows are attestations and stay unchanged**; no backfill is approved
+and none is possible (nothing records which terminal sent which value). No DDL: the column was, and remains,
+`NOT NULL` text with `""` as "not known". The meaning change is recorded in the model docstring as brief §6 required.
+
+**The cost, stated rather than hidden.** A terminal that sends no assertion now records `""` with
+`language_attestation: "missing"` where it previously recorded its claim — including a queue page loaded from a cached
+bundle before the next deployment. That is the decision, not a defect; reloading the page ends it.
+
+**Executed evidence — real output observed in this session, not carried forward.**
+
+| Check | Result |
+|---|---|
+| `tests/test_announcement_attestation.py` (new, pure) | **32 passed**, 1 warning (the test's own short forged key) |
+| `tests/test_announcement_claim_language.py` (R-1 suite, §3 rewritten) | **11 passed** |
+| seven backend announcement / voice modules | **176 passed**, 2 warnings, 4.22 s |
+| `scripts/que-006-w3-voice-config/check_voice_config.py` | **50 tests, 50 pass, 0 fail** |
+| `cd frontend && npm test` (full) | **1014 tests, 1012 pass, 0 fail, 2 skipped**, 3.55 s |
+| `node --test tests/queue-announcement-delivery.test.mjs tests/queue-announcement-facility-language.test.mjs` | **38 passed, 0 failed** |
+| `pytest queuing/tests/test_queue.py --collect-only -q` | **103 collected** (collection is DB-free) |
+
+**Not executed — and therefore not claimed.** The PostgreSQL-backed `queuing/tests/test_queue.py`, including the **9
+new R-2 tests** (`TestAnnouncementLanguageAuthority`, `TestAnnouncementLanguageClaimVocabulary`), is **written and
+collected but never executed**: `_tools/amsdp_test_db_env.ps1` could not reach the host — `ssh` exited **255** reading
+`/home/shomonrobie/amsdp/.env` — so there was no credential, no `AMSDP_DATABASE_URL` and no `amsdp_test` session
+(§13.3, §13.6). The mandatory negative control (raw `language: "en"`, no assertion, `bn` facility must not store `en`)
+is executed in its pure form and unexecuted at route level. No live claim, no queue transition, no browser run.
+
+**Test supersessions, listed so they can be reviewed.** R-1's §3 pinned `announcement_language(claimed_language)` —
+"the claim is validated into the record". The owner's decision replaced that rule, so those three functions were
+replaced by four that pin the new one **and assert the old coercion is absent**; `APPROVED_FIELDS` in the pack-read
+suite became five fields while `PACK_SELECTION_FIELDS` stayed four; `test_claim_records_scope_and_voice_selection` now
+supplies a minted assertion; the frontend claim-body `deepEqual` gained the new key. No assertion was deleted without a
+replacement that fails if the decision is reverted.
+
+**Not done, deliberately.** No migration, schema, seed, reset, drop or volume work; no dependency, image, `.env`,
+credential, compose or host change (both images already copy `common/` and already require `pyjwt>=2.8.0`); the
+`transport` vocabulary untouched; no live announcement; **no deployment** — §15.4's safeguard **C** (a verified backup)
+needs the same SSH transport that failed, so §15 says *do not deploy*, and the host remains where it was; nothing
+marked **ACCEPTED**.
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED** · **TESTED** for the pure, structural and frontend surfaces ·
+**NOT VERIFIED** live · **NOT ACCEPTED**.
+
+**Documents.** The implementation report is
+`docs/implementation/AMSDP_R2_Authoritative_Facility_Language_Implementation_Report_V1.0.md` (new — `docs/implementation/`
+per §11; **created, not moved**, so no migration-manifest entry is due), with Docs Index **Revision 161**. The
+publication SHA is recorded by the documentation follow-up commit (§93 precedent), not asserted here.
+
+

@@ -1144,6 +1144,25 @@ class QueueAnnouncementDelivery(Base):
     and the history index (``qce:<entry id>:<index>``), and ``organization_id``
     stays NOT NULL, so a surviving row is never unscoped. The decision record is
     ``docs/decisions/AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md``.
+
+    What ``language`` means, and when that changed (R-2, 2026-12-08)
+    ---------------------------------------------------------------
+    Since R-2 (decision O-1) ``language`` records **the language the facility was
+    configured to announce in, as resolved by the configuration owner, at claim
+    time** — taken from the signed assertion the organisation service mints beside
+    ``GET /api/v1/orgs/{org_id}/announcement-pack`` and verified by the queue
+    service (``common.announcement_attestation``). ``""`` means *not known*: no
+    assertion, an expired one, one that was not ours, or one minted for another
+    organisation. It is absence, never a substituted language.
+
+    Rows written **before** R-2 hold something different: the *terminal's own
+    account* of what it spoke (narrowed to the declared vocabulary by the
+    O-P3A6-14 residual R-1). Those rows cannot be re-interpreted — nothing records
+    which terminal sent which value, and no backfill is approved — so a reader
+    must treat pre-R-2 rows as attestations and post-R-2 rows as resolutions. The
+    column type did not change (it was, and stays, ``NOT NULL`` text with ``""``
+    as its "not known" value), so no migration accompanies R-2. The decision
+    record is ``docs/decisions/AMSDP_R2_Authoritative_Facility_Language_Decision_Brief_V1.0.md``.
     """
 
     __tablename__ = "queue_announcement_deliveries"

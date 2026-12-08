@@ -42,6 +42,13 @@ export const MAX_EVENT_ID_LENGTH = 120;
 export const MAX_REASON_LENGTH = 120;
 
 /**
+ * Mirrors `common.announcement_attestation.MAX_ATTESTATION_LENGTH` (R-2). The
+ * server refuses anything longer before parsing it, so a longer value is dropped
+ * here rather than posted — it cannot be one of our assertions.
+ */
+export const MAX_ATTESTATION_LENGTH = 4096;
+
+/**
  * How old a call event may be for an *automatic* announcement.
  *
  * A tab that was hidden, offline or asleep may return to a list containing a
@@ -89,8 +96,17 @@ export function outcomePath(deliveryId) {
  * record answers "which pack announced this?" — the fact POD-4 asks for. Scope
  * is never sent: the server derives organisation, branch and actor.
  *
+ * R-2 (decision O-1): the body also carries `language_attestation`, the signed
+ * assertion of the *facility's* language that the pack read returned. It is
+ * relayed, not checked — the queue service verifies it and records the resolved
+ * language, so `language` below is a claim the server discloses and no longer
+ * stores. An empty string is sent when the page has no assertion (no selection
+ * was read); the server then records `""` and says why, rather than substituting
+ * the claim.
+ *
  * @param {{id?: unknown, call_event_id?: unknown}} entry
- * @param {{language?: string, voicePackId?: string, voicePackVersion?: number,
+ * @param {{language?: string, languageAttestation?: string,
+ *          voicePackId?: string, voicePackVersion?: number,
  *          transport?: string}} [descriptor] the controller's current state
  * @returns {{path: string, body: object}|null} null when there is no event id
  */
@@ -100,11 +116,17 @@ export function claimRequest(entry, descriptor = {}) {
   const entryId = entry && typeof entry.id === 'string' ? entry.id : '';
   if (!entryId) return null;
   const version = Number(descriptor.voicePackVersion);
+  const attestation = typeof descriptor.languageAttestation === 'string'
+    ? descriptor.languageAttestation.trim() : '';
   return {
     path: deliveryPath(entryId),
     body: {
       event_id: eventId,
       language: descriptor.language === 'en' ? 'en' : 'bn',
+      // R-2: clipped to the server's own limit and never repaired here — a value
+      // that is not a token is the server's to refuse, not ours to invent.
+      language_attestation: attestation.length > MAX_ATTESTATION_LENGTH
+        ? '' : attestation,
       voice_pack_id: typeof descriptor.voicePackId === 'string' ? descriptor.voicePackId : '',
       voice_pack_version: Number.isFinite(version) && version > 0 ? Math.trunc(version) : 0,
       transport: descriptor.transport === 'speech' ? 'speech' : 'prerecorded',

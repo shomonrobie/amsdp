@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 
 import {
   DELIVERY_OUTCOME,
+  MAX_ATTESTATION_LENGTH,
   MAX_EVENT_ID_LENGTH,
   MAX_REASON_LENGTH,
   OUTCOME_VALUES,
@@ -54,6 +55,9 @@ const STATE = {
   voicePackId: 'platform.bn.draft.v1',
   voicePackVersion: 1,
   transport: 'prerecorded',
+  // R-2: the server's signed assertion of the facility's language, relayed from
+  // the pack read. Opaque to this module — it is posted, never inspected.
+  languageAttestation: 'attestation.bn.signature',
 };
 
 /** A network double that records every request and answers by path. */
@@ -110,6 +114,9 @@ test('W2 the claim request carries the event and the voice that announced it', (
   assert.deepEqual(request.body, {
     event_id: 'qce:1:4',
     language: 'bn',
+    // R-2: relayed verbatim, so the queue service can record the facility's
+    // resolved language instead of this browser's claim.
+    language_attestation: 'attestation.bn.signature',
     voice_pack_id: 'platform.bn.draft.v1',
     voice_pack_version: 1,
     transport: 'prerecorded',
@@ -119,6 +126,48 @@ test('W2 the claim request carries the event and the voice that announced it', (
   for (const key of ['organization_id', 'branch_id', 'actor_id', 'user_id']) {
     assert.equal(key in request.body, false, `the claim must not send ${key}`);
   }
+});
+
+test('R2 the claim relays the assertion and never builds or repairs one', () => {
+  // Nothing to relay: an empty string, not a fabricated token.
+  const bare = claimRequest(calledEntry(), {});
+  assert.equal(bare.body.language_attestation, '');
+  assert.equal(bare.body.language, 'bn', 'the claim itself is unchanged');
+
+  // Surrounding whitespace is not part of a token.
+  const padded = claimRequest(calledEntry(), { languageAttestation: '  a.b.c  ' });
+  assert.equal(padded.body.language_attestation, 'a.b.c');
+
+  // Anything that is not a string, and anything longer than the server accepts,
+  // is dropped rather than truncated: a partial token could never verify.
+  for (const value of [null, 7, true, {}, []]) {
+    assert.equal(claimRequest(calledEntry(), { languageAttestation: value })
+      .body.language_attestation, '', JSON.stringify(value));
+  }
+  assert.equal(claimRequest(calledEntry(), {
+    languageAttestation: 'x'.repeat(MAX_ATTESTATION_LENGTH + 1),
+  }).body.language_attestation, '');
+  assert.equal(claimRequest(calledEntry(), {
+    languageAttestation: 'x'.repeat(MAX_ATTESTATION_LENGTH),
+  }).body.language_attestation.length, MAX_ATTESTATION_LENGTH);
+});
+
+test('R2 the announcer posts the assertion the page described', async () => {
+  // The wiring the queue page provides: `describe()` maps the panel's state onto
+  // the descriptor, so the assertion travels with the claim and not beside it.
+  const post = fakePost({});
+  const play = fakeAnnounce();
+  const announcer = createCallAnnouncer({
+    announce: play.announce, describe: () => STATE, post: post.post, now: () => NOW,
+  });
+  await announcer.announceCall(calledEntry(), { source: 'event' });
+
+  const claim = post.calls[0];
+  assert.equal(claim.path, '/api/v1/queue/qe-1/announcement');
+  assert.equal(claim.body.language_attestation, 'attestation.bn.signature');
+  // The claim's own language is still reported — the server discloses it when it
+  // disagrees — but it is no longer what the record holds.
+  assert.equal(claim.body.language, 'bn');
 });
 
 test('W2 the claim request answers a half-known controller honestly', () => {

@@ -1,5 +1,5 @@
 """O-P3A6-14 residual R-1 — an announcement delivery may only name a language
-the facility can actually be configured for.
+the facility can actually be configured for.  Superseded in part by R-2.
 
 The spoken language is decided by *facility* configuration (O-P3A6-14): the
 terminal reads the resolved value from ``GET /api/v1/orgs/{org_id}/announcement-pack``
@@ -10,14 +10,20 @@ string clipped to eight characters, so ``"fr"``, ``"english"`` or ``"EN"`` could
 reach the append-only trail even though ``voice_pack_policy.LANGUAGES`` can never
 produce them.
 
+R-1 narrowed that. **R-2 (decision O-1, Product Owner approval 2026-12-08)** goes
+further: the column now records the facility's *resolved* language, taken from a
+signed assertion minted by the organisation service, so the client's claim cannot
+set the record at all. Section 3 below was rewritten for this and says exactly what
+changed; sections 1, 2 and 4 are unchanged, because the vocabulary and the
+catalogue they pin are unchanged.
+
 These tests are **pure**: they execute the vocabulary decision and they read the
-two modules that must not drift from it. They need no database, no FastAPI and no
+modules that must not drift from it. They need no database, no FastAPI and no
 SQLAlchemy, in keeping with ``backend/organization/tests/test_voice_pack_policy.py``
 and the dependency-free runner in ``scripts/que-006-w3-voice-config/``.
 
 The database-backed delivery contract (the ``INSERT``, the audit row and the
-``ON CONFLICT`` claim) is covered by ``backend/queuing/tests/test_queue.py``, which
-needs a live stack and was **not** run for this package (``.clinerules`` §13.5).
+``ON CONFLICT`` claim) is covered by ``backend/queuing/tests/test_queue.py``.
 """
 
 import json
@@ -113,33 +119,59 @@ def test_the_vocabulary_is_declared_once_in_the_backend():
 
 
 # ---------------------------------------------------------------------------
-# 3. The claim records the validated value, and never hides a discarded one
+# 3. The claim never sets the record — R-2 (decision O-1)
 # ---------------------------------------------------------------------------
+#
+# Superseded pre-R-2, deliberately and on the Product Owner's decision: residual R-1
+# recorded `announcement_language(claimed_language)`, i.e. the *validated claim*. R-2
+# replaced that value with the facility's *resolved* language, verified from a signed
+# assertion (`common.announcement_attestation`). The guarantees these three tests
+# exist for are unchanged and are re-asserted in the new shape:
+#
+#   * the raw client string still never reaches the delivery row;
+#   * the vocabulary is still the gate (now inside the verifier, not inline here);
+#   * the claim and every rejection are still disclosed in the audit event;
+#   * there is still exactly one decision, used for both the row and the event.
 
-def test_the_claim_records_the_validated_language():
-    """The endpoint passes the validated value, not the raw clipped request field."""
+def test_the_claim_cannot_set_the_recorded_language():
+    """The row's language comes from the verified assertion, never the claim."""
     source = _read(os.path.join("backend", "queuing", "announcements.py"))
-    assert "from common.announcement_language import announcement_language" in source
-    assert "language = announcement_language(claimed_language)" in source
+    assert "from common.announcement_attestation import" in source
+    assert "language, attestation_state = verify_language_attestation(" in source
     assert '"language": language,' in source
     assert '"language": _clip(data.language' not in source, (
         "the raw client value must never reach the delivery row")
+    # The old coercion is gone: a claim is now disclosed, never converted. If it
+    # came back, a terminal could set the facility's language by sending one.
+    assert "announcement_language(claimed_language)" not in source, (
+        "R-2 records the facility's resolved language; the claim must not be "
+        "validated into the row")
 
 
-def test_a_discarded_claim_is_disclosed_in_the_audit_event():
-    """Append-only: the claim is added to the event, never silently dropped."""
+def test_the_vocabulary_is_still_the_gate_and_now_lives_in_the_verifier():
+    """One vocabulary, applied where the language is accepted."""
+    verifier = _read(os.path.join("backend", "common", "announcement_attestation.py"))
+    assert "from .announcement_language import announcement_language" in verifier
+    assert 'language = announcement_language(claims.get("lang"))' in verifier
+
+
+def test_a_discarded_claim_and_a_refused_assertion_are_both_disclosed():
+    """Append-only: what was claimed, and why nothing could be resolved, are named."""
     source = _read(os.path.join("backend", "queuing", "announcements.py"))
     assert 'audit_after["language_claim"] = claimed_language' in source
     assert "if claimed_language != delivery.language:" in source
+    assert 'audit_after["language_attestation"] = attestation_state' in source
     assert "after=audit_after," in source
     assert '"language": delivery.language,' in source, (
         "the audit event reports what was stored")
 
 
-def test_the_claim_is_decided_once_and_reused():
+def test_the_language_is_decided_once_and_reused():
     """One decision, used for the row and the event — not two code paths."""
     source = _read(os.path.join("backend", "queuing", "announcements.py"))
-    assert source.count("announcement_language(claimed_language)") == 1
+    assert source.count("language, attestation_state = verify_language_attestation(") == 1
+    assert source.count("verify_language_attestation(") == 1, (
+        "exactly one verification call: a second one would be a second decision")
 
 
 # ---------------------------------------------------------------------------

@@ -82,6 +82,37 @@ export function announcementLanguage(value) {
   return value === 'en' || value === 'bn' ? value : '';
 }
 
+/**
+ * Server limits for the language assertion (R-2). A real assertion is ~300
+ * characters; anything larger is not one, and is dropped rather than relayed.
+ */
+export const MAX_ATTESTATION_LENGTH = 4096;
+
+/**
+ * The signed assertion of the facility's language, or `''` when *value* is not
+ * one.
+ *
+ * R-2 (decision O-1). The narrow route answers `language_attestation` beside the
+ * resolved `language`: a short-lived signature, minted by the organisation
+ * service, of exactly that value. The terminal does not check it — it cannot, and
+ * must not be trusted to — it simply **relays** it on the delivery claim, where
+ * the queue service verifies it and records the language the facility resolved
+ * instead of the terminal's own claim.
+ *
+ * An unexpected value is dropped (`''`), never repaired or truncated: a partial
+ * token could not verify anyway, and relaying one would put a value into the
+ * request that no service minted.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function languageAttestation(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (!token || token.length > MAX_ATTESTATION_LENGTH) return '';
+  return token;
+}
+
 /** Ids the server generates: they are one path segment and nothing else. */
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
@@ -320,12 +351,16 @@ function chosenPackId(payload, language) {
  * @param {number} [options.maxClips]
  * @returns {Promise<{pack: object|null, urls: Map<string,string>, source: string,
  *                    reason: string, status: number, language: string,
- *                    revoke: (() => void)|null}>} `language` is the facility's
- *   resolved language whenever the server answered, so the caller can play and
- *   claim in the same language it announced in. On a `source: 'builtin'` answer
- *   the `pack` is the descriptor the caller supplied; the loader never relabels
- *   it, so the caller describes that catalogue for the returned `language`
- *   (the queue panel re-describes it through `builtinFor(language)`).
+ *                    attestation: string, revoke: (() => void)|null}>}
+ *   `language` is the facility's resolved language whenever the server answered,
+ *   so the caller can play and claim in the same language it announced in. On a
+ *   `source: 'builtin'` answer the `pack` is the descriptor the caller supplied;
+ *   the loader never relabels it, so the caller describes that catalogue for the
+ *   returned `language` (the queue panel re-describes it through
+ *   `builtinFor(language)`). `attestation` is the server's signed assertion of
+ *   that language (R-2), for the caller to relay on the delivery claim — empty
+ *   whenever the server did not answer, because a language nobody vouched for
+ *   must never be posted as if it were authoritative.
  */
 export async function loadPublishedPack(options = {}) {
   // O-P3A6-14. The caller's language is a *pre-read default*, never the decision:
@@ -337,6 +372,12 @@ export async function loadPublishedPack(options = {}) {
   const requested = announcementLanguage(options.language)
     || DEFAULT_ANNOUNCEMENT_LANGUAGE;
   let language = requested;
+  // R-2: the server's assertion of `language`, relayed as it arrived and never
+  // constructed here. It survives the fallbacks taken *after* the server has
+  // answered (an unreadable manifest, unusable audio), because the facility's
+  // language is still known in those cases; it is `''` whenever no selection was
+  // read.
+  let attestation = '';
   const builtin = options.builtin && typeof options.builtin === 'object'
     ? options.builtin : null;
   const requestJson = options.requestJson;
@@ -345,7 +386,7 @@ export async function loadPublishedPack(options = {}) {
   // fallbacks taken *after* the server has answered.
   const fallback = (reason, status = 0) => ({
     pack: builtin, urls: new Map(), source: 'builtin', reason, status, language,
-    revoke: null,
+    attestation, revoke: null,
   });
 
   const selectionPath = announcementPackPath(options.organizationId);
@@ -387,6 +428,11 @@ export async function loadPublishedPack(options = {}) {
   // unsupported value leaves the default in place rather than mapping one
   // language onto another.
   language = announcementLanguage(selection.language) || language;
+  // R-2: the assertion that travels beside the resolved language. It is read from
+  // the same answer, so it can only ever describe the value this loader adopts
+  // above; a server that answered without one leaves it `''` (never repaired
+  // client-side).
+  attestation = languageAttestation(selection.language_attestation);
   const chosen = chosenPackId(selection, language);
   if (!chosen.id || chosen.source === 'none') {
     return fallback(PACK_REASON.NO_PUBLISHED_PACK);
@@ -415,5 +461,5 @@ export async function loadPublishedPack(options = {}) {
   if (!assets.ok) return fallback(assets.reason);
 
   return { pack, urls: assets.urls, source, reason: PACK_REASON.READY,
-           status: 0, language, revoke: assets.revoke };
+           status: 0, language, attestation, revoke: assets.revoke };
 }
