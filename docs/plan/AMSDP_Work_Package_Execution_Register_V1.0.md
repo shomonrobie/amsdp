@@ -8694,3 +8694,110 @@ programme documents (`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.
 `docs/implementation/AMSDP_PUBLIC_WEBSITE_IMPLEMENTATION_REPORT.md`) are **not** part of this package and
 were left untouched.
 
+## §112 — 2026-12-08 — O-P3A6-15 (D-3 / P1-3): an organisation can create a voice pack from the screen
+
+**Task.** Close **D-3** — *"There is no operator path to create or upload a voice pack"*
+(`docs/implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` §5 line 205),
+scheduled there as **P1-3** (line 412) and carried by name as **O-P3A6-15** in
+`docs/deployment/AMSDP_O_P3A6_13_Voice_Pack_Storage_Assessment_and_Infrastructure_Approval_Request_V1.0.md`
+§15.3 (line 824). The finding's own evidence was blunt and is unchanged: `POST /api/v1/voice-packs` had **no
+caller anywhere in `frontend/`**, so creating an organisation pack required `curl` with base64 audio.
+
+**What shipped.** Three product files, one test module, one dictionary addition — **no backend change, no schema,
+no migration, no permission widened, no compose change, no configuration touched.**
+
+1. `frontend/lib/voice-pack-upload.js` (**new**, 623 lines) — every decision, pure and DOM-free: `UPLOAD_PATH` /
+   `UPLOAD_CAPABILITY`, the policy's own ceilings (`8 MiB` per asset, `64 MiB` per pack, `250` assets, read out of
+   `voice_pack_policy.py` by the tests), `EXTENSION_CONTAINER`, per-language `ROLE_STEMS` → the exact asset ids
+   `segments.js` `ROLES[language]` resolves, `assetForPath` / `requiredIds` / `roleMap` / `missingRoleKeys` /
+   `missingDigits`, `isSafePath` / `pathOfFile` / `buildManifest`, `packProblems` (17 predicted codes),
+   `uploadPayload`, `nextVersionOf` / `suggestPackId`, `mayUpload`, a hand-rolled `sha256Hex`, the
+   `PROBLEM_LABELS` table with `problemReason` / `problemSubject` / `problemLabel`, and the browser-only
+   `describeFile*` readers isolated at the foot so the pure checks import where `File`/`btoa` need not exist.
+2. `frontend/components/voice-packs/PackUploadForm.js` (**new**, 321 lines) — metadata, a suggest-id action, a
+   multi-file picker that hashes each clip **once** over the same buffer it base64-encodes, per-file
+   path/size/SHA-256/role/problem rows, a role-and-digit completeness panel, pack-level problems, one `POST`,
+   `onCreated()` on 201, and the server's 422 `problems` array rendered verbatim.
+3. `frontend/pages/voice-packs.js` (**+33 / −14**) — `mayCreate = mayUpload(user) && can(UPLOAD_CAPABILITY, user)`,
+   a `vp-tab-upload` button and panel behind it, `onCreated={loadPacks}`; the old two-way
+   `tab === 'library' ? … : <ConfigPanel>` ternary became two independent conditions so the upload tab cannot fall
+   through to the configuration panel.
+4. `frontend/lib/i18n.js` (**+155 / −0**) — 40 screen keys and 35 problem-code sentences, **in both languages**.
+5. `frontend/tests/voice-pack-upload.test.mjs` (**new**, 478 lines, 17 tests).
+
+**Two decisions worth the register's space.** (a) **The browser computes the digest itself.** The server verifies
+both the per-file and the manifest checksum *and* sniffs the real container, so a digest taken from a second read
+of the file — or from a different buffer — could describe a different clip from the one sent; hashing and encoding
+therefore happen in one pass over one `Uint8Array`. (b) **One vocabulary, two shapes.** `packProblems` emits
+`ui:<reason>:<subject>`; the server emits `<subject>:<reason>`. A single translation table serves both, and an
+unrecognised server code falls back to `vpuProblemOther` **with the raw code still shown** — a refusal that hides
+its own reason is not a report.
+
+**A defect found by the new test, fixed rather than tolerated.** `problemSubject` originally sliced the reason off
+the *last* colon in both shapes. For `ui:<reason>:<subject>` the reason is the **middle** field, so it returned
+`""` for every client code and the screen would have filed a file-level fault in the pack-level list — a silent
+mis-report. It now branches explicitly on the `ui:` prefix (`voice-pack-upload.js:513-530`), and test 13 pins both
+shapes. A second inconsistency was also closed: the form called `can('org.manage')` with one argument while the
+page called `can(UPLOAD_CAPABILITY, user)` with two — both worked (`can(perm, user)` falls back to the stored
+user), but they were **two questions**; both sides now pass the user and test 16 pins it.
+
+**The route contract was read, not assumed** (`backend/organization/voice_packs.py`): `:55` prefix, `:512`
+`@router.post("", status_code=201)`, `:514` `require_permission("org.manage")`, `:529` `_scope_of(auth, …)` from
+the token, `:536-537` `422 {"message", "problems"}`, `:544-552` family keyed on `(organization_id, language,
+voice_name)` with `policy.next_version`, `:562` `PACK_STATUS["DRAFT"]`, `:566` `available_to_organizations=False`,
+`:567-569` `validation_status` + `review_status="pending"`. **Because an upload is a draft, no lifecycle control
+sits behind the upload tab** — approve/publish remain `super_admin` and **D-5** stays an open PO decision rather
+than being pre-empted.
+
+
+**Tests — real output.** New `frontend/tests/voice-pack-upload.test.mjs`, **tests 17 · pass 17 · fail 0 ·
+skipped 0 · duration_ms 113.7**. The suite reads the **policy, the router and the shipped catalogue** rather than
+copies of them, so drift turns it red: `MAX_ASSET_BYTES` / `MAX_PACK_BYTES` / `MAX_PACK_ASSETS` /
+`SUPPORTED_CONTAINERS` / `VOICE_CONFIG_ROLES` parsed out of `voice_pack_policy.py`; `UPLOAD_PATH` and
+`UPLOAD_CAPABILITY` matched against `voice_packs.py:55,512-514`, with the create route asserted to contain
+`policy.PACK_STATUS["DRAFT"]` and `available_to_organizations=False` and **not** to contain `_transition(` or
+`AUDIT_ACTION[`; `ROLE_STEMS` → ids equal to `segments.js` `ROLES[language]` and `digitIds()`; and
+`sha256Hex` compared against `node:crypto` at nine lengths (0, 1, 55, 56, 63, 64, 65, 119, 120 B and 1 MiB — both
+padding boundaries and the 512-bit block edge).
+
+| Command | Result |
+|---|---|
+| `node --test tests/voice-pack-upload.test.mjs` | **tests 17 · pass 17 · fail 0 · skipped 0 · duration_ms 113.7** |
+| `npm test` (whole frontend suite) | **tests 1007 · pass 1005 · fail 0 · skipped 2** — the §111 baseline was 990 / 988 / 2, so **+17 tests, no regression**; the two skips are the pre-existing `next/dist/build/swc` JSX assertions |
+| `npm run build` | **exit 0** — `/voice-packs` at **12.6 kB / 158 kB** first load, no warning attributable to the new files |
+| Negative control | `UPLOAD_CAPABILITY` tampered `org.manage` → `org.read` → **17 · pass 16 · fail 1** (`actual: 'org.read', expected: 'org.manage'`); restored and confirmed byte-for-byte (`sha256 B83827EA…719B` identical), suite back to **17 / 17** |
+| PostgreSQL, deployment, configuration | **none** — no migration, seed, config change, container restart or deployment |
+
+**What is not claimed.** No POST has ever left this screen: doing so writes a `voice_packs` row and a pack
+directory, a live business-record write that §15.3 reserves and §13.5 forbids doing casually against `amsdp` — so
+the 201 path is proven by reading the route and asserting the body shape, **not** by executing it. No browser has
+rendered the form (this project has no DOM harness; the build is the only compile proof). The 422 rendering is
+asserted from source (`err.body.problems` ← `lib/auth.js:107-110` ← `voice_packs.py:536-537`), not observed.
+Audio-level refusals (`sample_rate_out_of_range`, `channel_count_unsupported`, `duration_out_of_range`,
+`unrecognised_container`) are **translated, not predicted** — the client cannot sniff a container. **D-4** and
+**D-6** are untouched (this form mitigates D-4 by naming missing roles and digits before the POST; the authority
+is still the server's validator, P0-2). **D-9 / F-5** (assets written before the row is committed) is untouched.
+Nothing was deployed, browser-verified or **ACCEPTED**.
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED · TESTED** (17/17 new; 1005/1007 suite; build exit 0; one negative
+control red then green) · **NOT VERIFIED** (no live POST, no browser, no independent artefact) · **NOT ACCEPTED**.
+`O-P3A6-15` / **D-3 is closed for code**; **P1-3 is half satisfied** — its UI test exists and its manual browser
+run does not. **D-5**, **D-8**, **D-10**, **D-11**, **D-12**, **F-5…F-10** and **O-P3A6-16…O-P3A6-21** are
+untouched.
+
+**Document and publication.** The evidence is recorded in
+`docs/implementation/AMSDP_P3A6_15_Voice_Pack_Upload_Draft_Creation_Implementation_Report_V1.0.md` (new,
+`docs/implementation/`, `.clinerules` §11 — no document moved, renamed or deleted, so **no migration-manifest
+entry is due**), with Docs Index **Revision 158** and its `implementation/` row in the same work package. Files
+staged **by explicit path** and reviewed with `git diff --cached`: the two new frontend files, the two edited
+frontend files, the new test, the new report, this section and the index. The owner's uncommitted
+**public-website** material in `frontend/` (`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`, `index.js`,
+`components/public/`, `lib/public/`, `pages/public/`, `pages/login.js`, `styles/public.css`,
+`tests/public-site.test.mjs`) and the untracked programme documents
+(`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md`,
+`docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md`,
+`docs/implementation/AMSDP_PUBLIC_WEBSITE_IMPLEMENTATION_REPORT.md`) are **not** part of this package and were
+left untouched. The commit SHA is recorded by the follow-up documentation commit (§93 precedent) and stated
+there, not invented here.
+
+

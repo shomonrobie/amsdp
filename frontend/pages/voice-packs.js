@@ -27,6 +27,7 @@ import Button from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
 import PackAudition from '../components/voice-packs/PackAudition';
+import PackUploadForm from '../components/voice-packs/PackUploadForm';
 import { getUser, apiFetch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import {
@@ -36,6 +37,7 @@ import {
   mayReadLibrary, packLabel, refusalKey, roleOf, rollbackBody, selectablePacks,
   statusLabelKey, versionRows,
 } from '../lib/voice-pack-admin';
+import { UPLOAD_CAPABILITY, mayUpload } from '../lib/voice-pack-upload';
 
 /** Turn a fetch failure into something an operator can act on. */
 function failure(e) {
@@ -83,6 +85,9 @@ export default function VoicePacks() {
   const user = getUser() || {};
   const mayRead = mayReadLibrary(user) && can('org.read');
   const isPlatformAdmin = PLATFORM_ROLES.indexOf(roleOf(user)) >= 0;
+  /* D-3/P1-3 — creating a pack version is `org.manage`; publishing it is not, so
+     this flag governs the upload tab only (no lifecycle control is behind it). */
+  const mayCreate = mayUpload(user) && can(UPLOAD_CAPABILITY, user);
 
   const [tab, setTab] = React.useState('library');
   const [packs, setPacks] = React.useState([]);
@@ -197,26 +202,40 @@ export default function VoicePacks() {
                     data-testid="vp-tab-config" onClick={() => setTab('config')}>
                     {t('vpConfig')}
                   </Button>
+                  {mayCreate ? (
+                    <Button variant={tab === 'upload' ? 'primary' : 'ghost'} size="sm"
+                      data-testid="vp-tab-upload" onClick={() => setTab('upload')}>
+                      {t('vpuTab')}
+                    </Button>
+                  ) : null}
                 </div>
               </div>
 
               {err ? <ErrorAlert>{err}</ErrorAlert> : null}
               {notice ? <SuccessAlert>{notice}</SuccessAlert> : null}
 
-              {tab === 'library'
-                ? (
-                  <div className="flex flex-col gap-3">
-                    <LibraryPanel packs={packs} loading={loading} busy={busy}
-                      language={language} status={status}
-                      setLanguage={setLanguage} setStatus={setStatus}
-                      user={user} onPreview={openPreview} />
-                    <PackDetail selected={selected} preview={preview} note={note}
-                      history={history} setNote={setNote} user={user} busy={busy}
-                      onRun={runAction} />
-                  </div>
-                )
-                : <ConfigPanel user={user} orgId={user.organization_id || ''}
-                    isPlatformAdmin={isPlatformAdmin} />}
+              {tab === 'library' ? (
+                <div className="flex flex-col gap-3">
+                  <LibraryPanel packs={packs} loading={loading} busy={busy}
+                    language={language} status={status}
+                    setLanguage={setLanguage} setStatus={setStatus}
+                    user={user} onPreview={openPreview} />
+                  <PackDetail selected={selected} preview={preview} note={note}
+                    history={history} setNote={setNote} user={user} busy={busy}
+                    onRun={runAction} />
+                </div>
+              ) : null}
+
+              {tab === 'config'
+                ? <ConfigPanel user={user} orgId={user.organization_id || ''}
+                    isPlatformAdmin={isPlatformAdmin} />
+                : null}
+
+              {/* A draft, not a publication: validate and submit live in the
+                  library panel above; approve/publish stay platform.admin. */}
+              {tab === 'upload' && mayCreate
+                ? <PackUploadForm user={user} packs={packs} onCreated={loadPacks} />
+                : null}
             </div>
           )}
       </RequireLogin>

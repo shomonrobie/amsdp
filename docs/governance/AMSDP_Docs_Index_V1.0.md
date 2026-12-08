@@ -1371,6 +1371,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_P3A6_10_Queue_Announcement_Evidence_Addendum_V1.0.md` | 14,363 B / 224 lines | **Before quoting O-P3A6-10 as still open, before saying a queue announcement has never been executed end-to-end, or before describing human audibility as unattested** — the executable resolution of the ambiguity §106 raised: exactly one authorised `waiting → called` transition on `qe-T-DR003-005-2026-12-03`, its single claim (`event qce:…:1`, `language en`, `platform.en.draft.v1` v1, `prerecorded`, **201**), its single delivery `e98084a6-a76b-4ff9-9980-509613e248c2` (`completed`, 3.95 s) and its one outcome; the **read-only re-verification a day later** (delivery row, entry `called` with history 2, three audit rows `queue.call` / `.requested` / `.completed` at `04:04:49–04:04:53` and nothing after, `+1` delivery, unchanged `alembic_version d1a4c7e92b38`, `voice_packs 0`); the Product Owner's statement **"I heard it - in english."** and its exact scope (English only, built-in pack); what `completed` does and does not mean; **eight disclosed deviations** (the inert pre-hydration login clicks, the `fetch` login workaround with the password kept in memory, the forced `en` locale, the earlier 03:26–03:49 activity on another entry, `.clinerules` having **no §4.5**, `E:\Temp` residue, deployed `203d368` ≠ the workstation tree, and the report having existed only in-session); and the grading plus **proposed closures** (O-P3A6-10 as demonstrated, O-P3A6-11 for English only, O-P3A6-1 untouched). **VERIFIED in part · human audibility VERIFIED by PO statement, English only · NOT ACCEPTED** | — |
 | `implementation/AMSDP_P3A6_12_Published_Organisation_Voice_Pack_Readiness_Assessment_V1.0.md` | 49,788 B / 552 lines | **Before touching the voice-pack store or its compose wiring, the terminal's language selection, the `/voice-packs` screen, or the delivery record's pack identity — and before claiming a published *organisation* pack has ever been resolved, streamed or heard** — O-P3A6-12's readiness assessment: the complete implemented workflow (registry, per-version rows, lifecycle and who may drive each step, the single server-side precedence rule, the three reads and their different capabilities, the `ON CONFLICT` claim, the two audit trails) mapped against the eight steps an organisation pack needs; a **twelve-item defect register** with file-and-line evidence and the finding that **three block the feature** — pack audio written into the container's writable layer with **no volume** (critical, `PACK_ROOT` → `/var/voice-packs`, `/var/voice-packs` absent in the live container), the terminal announcing in the operator's **UI locale** rather than the resolved facility language, and **no upload UI** for `POST /api/v1/voice-packs` anywhere in `frontend/`; the missing-coverage list (no E2E from publish to heard; `MAX_PACK_ASSETS` 250 vs `MAX_PACK_CLIPS` 60 unreconciled; client-attested pack identity); the **English/Bengali readiness** finding that one pack can never serve both languages and that Bengali audibility has never been tested; the **login root cause** (a Next.js 14 production server, not a static export; a pre-hydration native `GET` submit that also puts the password in the URL) with a two-line minimal fix left unapplied because the file is the owner's; the **host Git diagnosis** (stale `refs/remotes/origin/hackathon-mvp` at `ed7239f` from 2026-11-30, `[ahead 174]` is arithmetic, `HEAD` = `ls-remote` = `203d368`); a prioritised plan with dependencies; and a **six-act demo-data proposal** whose rollback is retirement, an audited `null` override and an irreversible queue call — with the explicit warning that the demonstration must not precede the storage fix. Executed evidence: backend **69 passed**, frontend **98/98**, policy runner **50/50**. **INVESTIGATED · ASSESSED · TESTED · VERIFIED in part · NOT ACCEPTED** | **assessment · nothing ACCEPTED** |
 | `implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Implementation_Report_V1.0.md` | 17,318 B / 220 lines | **Before changing the queue terminal's announcement language, the pack loader's `language` handling, or the built-in catalogue's fallback — and before claiming a facility's language now governs what a patient hears** — O-P3A6-14: the defect that made the operator's *UI locale* the announcement language while the server was already returning the authoritative one (a Bangla facility with a published Bangla pack fell to `NO_PUBLISHED_PACK` and spoke the built-in **English** catalogue, so the pack could be uploaded, approved, published, selected and never heard); the authoritative chain read in the code (`queue.view`-gated `GET …/announcement-pack`, `resolved_pack_selection` → `{language, voice_packs, sources, warnings}`, `voice_pack_policy.resolve_config` with `LANGUAGES = ("bn","en")` and `DEFAULT_LANGUAGE = "bn"`); the fix in two files and no API change (`announcementLanguage()` + `DEFAULT_ANNOUNCEMENT_LANGUAGE`, the caller's language demoted to a pre-read default, `language` reported on **every** answer, the language-neutral catalogue fetched once and re-described via `builtinFor(language)`, `controller.setLanguage()` before `refresh()`, so announced/played/claimed agree with no request carrying a language at all); what was deliberately not done (backend untouched, `queue.view` not widened, fallback policy unchanged, **no configuration change** — Bangla for a live facility is an approved business-data act); and the executed evidence (**13/13** new tests over all nine required cases, **300 pass / 0 fail / 1 skipped** across 25 announcement, voice-pack and doctor-scope modules, **988 pass / 0 fail / 2 skipped** across the whole frontend suite, Babel parse of both edited files OK) with the live Bangla demonstration, `npx next build` and the 25 PostgreSQL-backed API cases left **explicitly open**. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | — |
+| `implementation/AMSDP_P3A6_15_Voice_Pack_Upload_Draft_Creation_Implementation_Report_V1.0.md` | 26,922 B / 279 lines | **Before changing how a voice pack is created from a screen, how `/voice-packs` gates its upload tab, or how an upload refusal is worded** — O-P3A6-15 answered **D-3** *("there is no operator path to create or upload a voice pack")* and scheduled it as **P1-3**: `frontend/lib/voice-pack-upload.js` (**new**) holds every decision as pure, DOM-free functions — `UPLOAD_PATH = /api/v1/voice-packs`, `UPLOAD_CAPABILITY = org.manage`, the policy's own ceilings (`8 MiB` per asset, `64 MiB` per pack, `250` assets, `SUPPORTED_CONTAINERS`, `VOICE_CONFIG_ROLES`) with per-language `ROLE_STEMS` minting **exactly** the asset ids `segments.js` `ROLES[language]` resolves, `packProblems` (**17** predicted codes), `uploadPayload`, `nextVersionOf`/`suggestPackId` keyed on `(language, voice_name)`, `mayUpload`, a hand-rolled `sha256Hex` and the `PROBLEM_LABELS` table; `frontend/components/voice-packs/PackUploadForm.js` (**new**, 321 lines) hashes each clip **once** over the buffer it base64-encodes, names the missing roles and digits **before** the POST, posts once, and renders the server's 422 `problems` **verbatim**; `pages/voice-packs.js` (**+33 / −14**) adds `mayCreate = mayUpload(user) && can(UPLOAD_CAPABILITY, user)`, the `vp-tab-upload` tab and panel, and `onCreated={loadPacks}` — turning the old two-way `tab === 'library' ? … : <ConfigPanel>` ternary into two independent conditions so the upload tab cannot fall through to the configuration panel; the **one vocabulary, two shapes** contract (`ui:<reason>:<subject>` client-side, `<subject>:<reason>` server-side, unknown codes falling back to `vpuProblemOther` **with the raw code still shown**); the mis-reporting defect the new test found and the source now fixes (`problemSubject` slicing on the *middle* field of `ui:` codes — `voice-pack-upload.js:513-530`); the route contract **read rather than assumed** (`voice_packs.py:55, 512-514, 529, 536-537, 544-552, 562, 566-567` — an upload is a **draft**, so **no lifecycle control sits behind the tab** and **D-5** is not pre-empted); and the executed evidence (**17/17** new tests reading the policy, the router and the shipped catalogue, `npm test` **1007 / 1005 / 0 fail / 2 pre-existing skips**, `npm run build` **exit 0** with `/voice-packs` at 12.6 kB / 158 kB, one negative control **16/17 → 17/17** after a byte-identical restore), with the live 201 POST, the browser run and the deployment left **explicitly open**. **IMPLEMENTED · TESTED · NOT VERIFIED · NOT ACCEPTED** (register §112, Docs Index Revision 158) | — |
+
 
 
 
@@ -8406,5 +8408,76 @@ uncommitted **public-website** material in `frontend/` and the untracked program
 part of this package. No document was added to a new folder, moved, renamed or deleted, so **no
 migration-manifest entry is due** (§11). This revision's own commit SHA is carried by the small follow-up
 commit that records it (§93 precedent); it is not invented here.
+
+
+### Revision 158 — 2026-12-08 (O-P3A6-15 answered: `/voice-packs` creates a draft pack — the tab, the vocabulary and the draft-only boundary)
+
+**One document added; one row and one revision.** `implementation/AMSDP_P3A6_15_Voice_Pack_Upload_Draft_Creation_Implementation_Report_V1.0.md`
+is **new** — 26,922 B / 279 lines — and its `implementation/` row was added above. No document was moved,
+renamed, deleted or rewritten, so **no migration-manifest entry is due** (§11), and no owner-controlled document
+was touched.
+
+**What changed in the record.** **O-P3A6-15** — **D-3** in the P3A6-12 assessment (§5 line 205), scheduled there
+as **P1-3** (line 412) and carried by name in the O-P3A6-13 approval request §15.3 (line 824) — recorded that
+*"there is no operator path to create or upload a voice pack"*: `POST /api/v1/voice-packs` had **no caller
+anywhere in `frontend/`**, so creating an organisation pack required `curl` with base64 audio. It is now
+**closed for code**, and **P1-3 is half satisfied**, which is stated rather than rounded up: the UI test exists,
+the manual browser run does not.
+
+| File | Change |
+|---|---|
+| `frontend/lib/voice-pack-upload.js` | **new** — 26,366 B / 623 lines of pure decisions (§3.1 of the report) |
+| `frontend/components/voice-packs/PackUploadForm.js` | **new** — 13,651 B / 321 lines; one POST, 201 clears and reloads, 422 rendered verbatim |
+| `frontend/pages/voice-packs.js` | **+33 / −14** — `mayCreate`, `vp-tab-upload`, `onCreated`; two independent tab conditions |
+| `frontend/lib/i18n.js` | **+155 / −0** — 40 screen keys + 35 problem sentences, **both languages** |
+| `frontend/tests/voice-pack-upload.test.mjs` | **new** — 24,177 B / 478 lines, 17 tests |
+| `implementation/AMSDP_P3A6_15_Voice_Pack_Upload_Draft_Creation_Implementation_Report_V1.0.md` | **new** — row added to the `implementation/` table above |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§112** — the execution record, the evidence and the grade |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision and the row |
+
+**Three things this revision expects a future reader to check before "improving" it.**
+
+*The vocabulary is deliberately two-shaped.* Client-pre-flight codes are `ui:<reason>:<subject>`; the server's
+are `<subject>:<reason>`. `problemSubject` branches explicitly on the `ui:` prefix because the reason is the
+**middle** field of a client code — the first version sliced the last colon for both, returned `""` for every
+client problem, and would have filed file-level faults in the pack-level list. The new test caught it; the source
+fixes it; test 13 pins both shapes. An unrecognised server code falls back to `vpuProblemOther` **and the raw code
+is still shown** — a refusal that hides its own reason is not a report.
+
+*An upload is a draft, so no lifecycle control sits behind the tab.* The route stores
+`PACK_STATUS["DRAFT"]`, `available_to_organizations=False` and `review_status="pending"`
+(`voice_packs.py:562-569`). Approve/publish/reject/retire stay `super_admin`, which means **D-5** — *may a
+facility publish its own pack?* — is still an open PO decision and was **not** pre-empted by building a create
+form.
+
+*The capability is asked the same way in both places.* `can(perm, user)` falls back to the stored user when
+`user` is omitted, so `can('org.manage')` and `can(UPLOAD_CAPABILITY, user)` both "worked" — while being two
+different questions. The page and the form now both pass the user, and test 16 fails if that stops being true.
+
+**Executed evidence — real output.**
+
+| Check | Result |
+|---|---|
+| new suite | **tests 17 · pass 17 · fail 0 · skipped 0 · duration_ms 113.7** |
+| whole frontend suite (`tests/*.test.mjs`) | **tests 1007 · pass 1005 · fail 0 · skipped 2** — Revision 157 recorded 990 / 988 / 2, so **+17, no regression** |
+| `npm run build` | **exit 0** — `/voice-packs` at **12.6 kB / 158 kB** |
+| negative control | `UPLOAD_CAPABILITY` tampered → **17 · pass 16 · fail 1**; restored byte-for-byte (`sha256 B83827EA…719B`) and re-run at **17 / 17** |
+| policy/router/catalogue binding | the suite parses `voice_pack_policy.py` and `voice_packs.py` and imports `segments.js` at test time — drift turns it red rather than diverging silently (the D-6 failure mode) |
+| database, deployment, configuration | **none** — no migration, seed, config change, container restart or deployment |
+
+**The ceiling, stated.** No POST has ever left this screen — that is a live business-record write, which §15.3
+reserves and §13.5 forbids doing casually against `amsdp` — so the 201 path is proven by reading the route and
+asserting the body shape, not by executing it. No browser has rendered the form; the build is the only compile
+proof, because this project has no DOM harness. The 422 rendering is asserted from source
+(`err.body.problems` ← `lib/auth.js:107-110` ← `voice_packs.py:536-537`), not observed. Audio refusals
+(`sample_rate_out_of_range`, `channel_count_unsupported`, `duration_out_of_range`, `unrecognised_container`) are
+**translated, not predicted**. **D-4**, **D-6**, **D-9/F-5** and **O-P3A6-16…O-P3A6-21** are untouched. Nothing
+**VERIFIED**, nothing **DEPLOYED**, nothing **ACCEPTED**.
+
+**Publication.** Staged by explicit path — the two new frontend files, the two edited frontend files, the new
+test, the new report, register **§112** and this revision — and reviewed with `git diff --cached` before commit.
+The owner's uncommitted **public-website** material in `frontend/` and the three untracked programme documents are
+**not** part of this package and were left untouched (§12). This revision's own commit SHA is carried by the small
+follow-up commit that records it (§93 precedent); it is not invented here.
 
 
