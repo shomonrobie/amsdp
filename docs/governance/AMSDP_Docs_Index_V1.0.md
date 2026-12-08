@@ -8646,3 +8646,35 @@ this revision and register §115. No migration, schema, dependency, environment,
 deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation
 commit adds this sentence, because a commit cannot cite itself (Revision 122).
 
+### Revision 162 — 2026-12-08 (O-P3A6-16: the R-2 route tests executed at last, the SSH failure shown not to persist, and a deployment checklist that deploys nothing)
+
+**What this revision records.** Revision 161 left one open wound: the nine PostgreSQL-backed R-2 route tests were
+written, collected and **unexecuted** because `ssh` to the host exited **255**. This revision closes it with observed
+output, not a promise.
+
+| Finding | Evidence |
+|---|---|
+| The SSH failure **does not reproduce** — eleven `ssh` invocations today all exited 0 (ping 0 % loss, TCP 22 open, `id_ed25519` key auth, `bash -s` over stdin working, `.env` readable) | §2 of the new document; the 255 was never root-caused and no longer blocks anything |
+| The **nine route tests pass** against `amsdp_test` at revision `d1a4c7e92b38` | `9 passed, 94 deselected in 40.38s` |
+| The **negative control passes in isolation** — `en` claim, no assertion, Bangla facility → row `""`, `missing` | `1 passed, 102 deselected in 4.22s` |
+| The **announcement surface regresses clean** | `-k Announcement` → `23 passed, 80 deselected in 84.81s` |
+| Windows `HEAD` **=** published remote | `8cb90b5…` on both sides |
+| Host is a **clean fast-forward, 12 commits behind** — not one work package but **three** (R-1, O-P3A6-15, R-2) | `c251b6e` → `8cb90b5`; `merge-base --is-ancestor` true; no deletions; no alembic file in the range |
+| The signing/verification coupling **holds today** — both services carry the same secret | identical `printenv AMSDP_JWT_SECRET \| sha256sum` digests; the secret is never printed |
+| The affected image set is **nine**, not two — `common/` reaches all eight backends | `_tools/amsdp_rebuild.sh` header + every backend `Dockerfile`'s `COPY common/` |
+| The last dump is **readable** (`gzip -t` ok, 1,810,927 bytes) and an outside-tree backup dir exists | §6 |
+
+**Nothing was deployed, restarted, rebuilt, migrated, seeded or restored.** The package's product is a checklist with
+per-step stop conditions, and an honest statement of the boundary: a live R-2 claim writes demo business records and
+therefore needs its own approval under `.clinerules` §15.3.
+
+| Document | Size | Read when | Status |
+|---|---|---|---|
+| `deployment/AMSDP_O_P3A6_16_Deployment_Readiness_and_O1_Route_Verification_V1.0.md` | see file | **Before deploying the pending range to the Ubuntu host, before re-diagnosing SSH to it, and before claiming R-2 is or is not ready** — it holds the transport diagnosis, the three-revision comparison, the executed route evidence, the deployment dependency (nine images, shared secret, no migration), the backup requirement, and the A–F deployment checklist | **TESTED (executed) · readiness VERIFIED · NOT DEPLOYED · NOT ACCEPTED** |
+
+**Files in this work package:** the new document, this revision and register §116. No code, test, schema, dependency,
+environment, compose or host change — the nine route tests were already in the tree and executed unmodified.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **three files, nothing else**. The
+commit SHA is carried by this document's own text after the push; it is not invented here (Revision 122 precedent).
+

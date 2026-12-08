@@ -9098,3 +9098,93 @@ were **not** staged, and remain byte-identical in the working tree. The follow-u
 sentence, because a commit cannot cite itself.
 
 
+## §116 — 2026-12-08 — O-P3A6-16: deployment readiness and O-1 route verification (nine route tests executed; nothing deployed)
+
+**The wound this closes.** §115 ended with the nine PostgreSQL-backed R-2 route tests **written, collected and never
+executed**, because `_tools/amsdp_test_db_env.ps1` could not read the host's `.env` — `ssh` exited **255** — so there was
+no credential, no `AMSDP_DATABASE_URL` and no `amsdp_test` session. That sentence is now superseded by observed output.
+
+**1 — The SSH failure does not reproduce.** Eleven invocations today, all `BatchMode=yes -o ConnectTimeout=10`, all exit
+**0**: `ping` 2/2 (0 % loss, 13/56 ms), TCP 22 accepts, `ssh … true` → 0, `ssh -v` → `Connection established.` with
+`identity file …/id_ed25519 type 3`, `'echo stdin-ok' | ssh … 'bash -s'` → `stdin-ok` (the exact mechanism
+`amsdp_test_db_env.ps1:103` uses), `.env` present with **one** `POSTGRES_PASSWORD=` line, and the guard script itself
+dot-sourced three times. **The 255 is not root-caused** — no stderr survived that session, and this section will not
+invent one; it is recorded as a transient, non-persistent client-side exit, with the read-only diagnostic order
+(`ping` → port 22 → `ssh … true` → procedure) now written down so a single 255 is retried before it is believed.
+No key, credential, firewall rule or host configuration was read into a file, changed or repaired — the task forbade it
+and nothing needed repair.
+
+**2 — The route tests executed.** `amsdp_test` on `192.168.68.108:5433`, at alembic revision `d1a4c7e92b38`, reached
+through the **existing guard**: the script's name contract (`amsdp*_test`; `amsdp`/`amsdp_demo`/`postgres`/templates
+refused before a credential is fetched), the in-connection `current_database()` proof (`-Verify` printed
+`connected database = amsdp_test`), and `backend/conftest.py`'s three-key session refusal plus run lock. The password was
+read over SSH into a process variable and never printed, logged, passed as an argument or written to a file.
+
+| Run | Result |
+|---|---|
+| `pytest queuing/tests/test_queue.py -k AnnouncementLanguage -v` | **9 passed**, 94 deselected, 40.38 s |
+| `pytest … -k "test_a_claim_with_no_assertion_records_nothing" -v` (the negative control, isolated) | **1 passed**, 102 deselected, 4.22 s |
+| `pytest queuing/tests/test_queue.py -k Announcement -q` (R-1 + R-2 + audit) | **23 passed**, 80 deselected, 84.81 s |
+
+The negative control is the one that makes O-1 tested rather than asserted: a terminal posting `language: "en"` at a
+**Bangla** facility with **no** assertion gets `201`, the row records `""`, the audit records `language == ""` and
+`language_attestation == "missing"`, and the claim is disclosed only as `language_claim == "en"`. Pre-R-2 code would have
+written `"en"`. The 23-test run also shows **R-1's behaviour intact under R-2** at route level (completion only after
+final playback, each outcome distinguished, unknown outcomes rejected, idempotent repeats, tenant-scoped outcomes, an
+announcement failure cannot block the queue).
+
+**3 — The three revisions.** Windows `HEAD` **`8cb90b50fa4974b13b9ac5dc4871a6bc082a686c`** = `git ls-remote origin
+hackathon-mvp` (identical). Host `/home/shomonrobie/amsdp`: branch `hackathon-mvp`, HEAD
+**`c251b6ee10609b3e859bb772c771d61ae0ba76eb`** (O-P3A6-13), tracked tree clean, **empty** stash list, only the three known
+host-only **untracked** paths, and `merge-base --is-ancestor c251b6e 8cb90b5` → **true**. A clean fast-forward, **12
+commits / 30 files / +6,026 −61 behind**.
+
+**4 — The deployment is three work packages, not one.** Because the host has not been reconciled since before R-1, the
+pending range carries **O-P3A6-14 R-1** (`439eaf5`), **O-P3A6-15** (`399d706`, `5cb2a52`) and **R-2** (`f9b74fe`,
+`8cb90b5`) — so §115's "not deployed" was never the whole gap. `git diff --name-only c251b6e 8cb90b5 -- backend/alembic`
+is **empty** and no seed script appears in the file list: **no migration and no seed is pending**, and the host's
+`d1a4c7e92b38` is the revision the deployed code expects.
+
+**5 — The deployment dependency, inspected.** R-2's production change lands in `backend/common/`, which every backend
+image `COPY`s (`queuing/Dockerfile:6`, `organization/Dockerfile:6`, and the other six). `_tools/amsdp_rebuild.sh` says
+it plainly: *"backend/common/ is copied into ALL eight backend images, so a change there must rebuild all eight."* The
+affected set is therefore **nine images** — eight backends + `frontend` (whose `Dockerfile:6` runs `npm run build`, so a
+JS change is not live without a rebuild) — and `db` **never**. Naming only `organization queuing frontend` would ship
+seven stale images. `pyjwt>=2.8.0` is already pinned in both services, so **no dependency and no image dependency change**
+is needed; no commit in the range touches `docker-compose.yml`, `.env`, a Dockerfile or a requirements file.
+
+**6 — The coupling that could fail silently, proved to hold.** The organisation service signs the assertion; the queue
+service verifies it with the platform secret. A divergent secret would make **every** announcement record `""` with
+`language_attestation: "rejected"` while every health check stayed green. `docker-compose.yml:27`'s `&backend-env` anchor
+carries one `AMSDP_JWT_SECRET`, taken whole by `organization` (line 81) and `queuing` (153). Proved on the running host
+**without printing the secret** — `printenv AMSDP_JWT_SECRET | sha256sum | cut -c1-16` in both containers →
+`4d8a3c0136e3f50c` and `4d8a3c0136e3f50c`: identical.
+
+**7 — Backup requirement, inspected.** `_tools/pg_backup.sh` defaults to container **`amsdp-db-1`**, which *is* the
+host's container name, dumps `amsdp` with the `postgres:16-alpine` container's own `pg_dump`, and today's archive
+(`backups/amsdp_amsdp_20261208-111612.sql.gz`, **1,810,927 bytes**) passes `gzip -t`. `/home/shomonrobie/amsdp-backups`
+exists **outside** the working tree. The safeguard is not waived for "no DDL": R-2 changes what an existing column
+*receives*, which a redeployed old image cannot undo for rows already written.
+
+**8 — Nothing was deployed.** No build, rebuild, restart or recreate; no image tag; no host `git merge`; no migration,
+seed, reset, restore or drop; no `.env`, credential, key, firewall or host-configuration change. §15.4 C is now
+satisfiable in principle, but this package's mandate was the checklist, and the checklist is what it produced:
+`docs/deployment/AMSDP_O_P3A6_16_Deployment_Readiness_and_O1_Route_Verification_V1.0.md` §7, steps **A–F** with explicit
+stop conditions. It also states the boundary honestly: a **live** R-2 claim writes a queue entry, a delivery row and an
+audit event on the demo database, i.e. live business records under §15.3, so the deployment may be verified *read-only*
+(the fifth pack field, the token's `iss`/`aud`/900 s TTL) without separate approval, while the claim-side live proof
+needs one.
+
+**Not done, deliberately.** No deployment; no live claim; no browser run; no workstation `npm run build` (it would compile
+the owner's uncommitted public-site work into an irrelevant result); no live pack `GET` (the host does not yet run the
+code that emits the fifth field, so it would prove nothing today); no root cause invented for the 255. The owner's
+in-flight `frontend/` work and the stray root artefact stay **unstaged**.
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED** (§115, unchanged) · **TESTED** — nine route tests + the negative control +
+a 23-test regression, all executed on PostgreSQL · **readiness VERIFIED** by independent artefacts (commits, ancestry,
+container health, shared-secret digest, backup readability, untracked-file safety) · **NOT VERIFIED live** · **NOT
+DEPLOYED** · **NOT ACCEPTED**.
+
+**Documents.** The new deployment-readiness document is in `docs/deployment/` (§11, subject match; **created, not
+moved**, so no migration-manifest entry is due; a filename collision was checked first and none existed), with Docs Index
+**Revision 162**.
