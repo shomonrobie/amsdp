@@ -8680,3 +8680,47 @@ Published as **`158566b27f02cbb090e82696b4d829f16d3ad189`** (`8cb90b5..158566b`)
 `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation commit adds this sentence,
 because a commit cannot cite itself (Revision 122 precedent).
 
+---
+
+### Revision 163 — 2026-12-08 (O-P3A6-17 executed: the pending range deployed to the Ubuntu host, and the O-1 contract verified live, read-only — 17/17 API, 18/18 browser)
+
+**What this revision records.** Revision 162 ended with a checklist and a promise: nothing deployed. This revision
+closes it with a deployment that happened and evidence read from the host, not from a plan.
+
+| Finding | Evidence |
+|---|---|
+| Windows `HEAD` **=** published remote | `ab94dc46…` on both sides; the owner's uncommitted `frontend/` work was **not** deployed |
+| Host reconciled **fast-forward only** | `c251b6e` → `ab94dc4`, read **on the host**; 14 commits; no Alembic file in the range; three host-only untracked paths preserved |
+| Backup verified **before** anything changed | `amsdp_amsdp_20261208-180434.sql.gz`, 1,814,911 B, `gzip -t` OK, SHA-256 `4f9e054b…589e1fbe`, outside the tree |
+| **Nine** images, **nine** services, `db` **never** | builds 18:07:58–18:10:15; targeted `--no-deps` recreate; `amsdp-db-1` still the container started 2026-12-03 |
+| The O-1 contract behaves as published | **17/17** API checks: anon **401**, `queue.view` **200**, exactly five fields, `bn`, 239-char attestation, `sources none`, `no_voice_pack` warnings, config **403** for `receptionist`, **404** for a foreign org |
+| The voice-pack screen honours role gating | **18/18** browser checks; `receptionist` gets 0 tabs and no form; submit disabled; **`blocked: []`** — every non-`GET` aborted and counted |
+| The operator locale does **not** move the announcement language | `en` → `bn`, `bn` → `bn`, both reads attested |
+| The environment is **all-default** | 0 of 421 organizations carry a `language` override; 0 platform-config rows; 0 voice packs |
+| Alembic revision **unchanged** | `d1a4c7e92b38`, identical to the pre-deployment read |
+| Every audit change explained | 21 170 → 21 174: **four `request.denied`** rows from the probe's deliberate refusal checks, split at the deployment instant |
+| Ten containers healthy, **0 restarts** | `docker compose ps` after the recreate |
+
+**Deviations disclosed in the record, not edited out:** D-1 Git-bundle transport instead of a fetch; D-2 the **first
+browser run failed** (missing `amsdp_user` in the seeded session) and a second assertion was simply wrong; D-3
+`/settings/voice-packs` is **404** — the screen is `/voice-packs`; D-4 the working copy is not the deployed code, so the
+session contract was re-checked at `ab94dc4`; D-5 one zero-byte writability probe created and deleted in the pack
+root; D-6 the four denial audit rows; D-7 the **label collision** below.
+
+**Open items.** **O-1** — `O-P3A6-17` is already assigned, at register line 8506, to the **>60-clip disclosure gap**;
+this work uses the label it was given, states that the gap is untouched, and asks the Product Owner to ratify or
+renumber. **O-2** — the raw probe JSON sits in gitignored `var/op17/` (and `/tmp/op17/` on the host); the record quotes
+it, but the machine-readable copy is not in the repository. **O-3** — `/ready` is not a route on any backend; the
+honest status is "health endpoint only".
+
+| Document | Size | Read when | Status |
+|---|---|---|---|
+| `deployment/AMSDP_O_P3A6_17_Range_Deployment_and_Live_Verification_Record_V1.0.md` | see file | **Before claiming the pending range is or is not deployed, before re-verifying the O-1 contract, and before touching the host's images or volumes** — it holds the reconciliation, the backup, the nine-service recreate, the 17/17 API and 18/18 browser evidence, the database delta, and the grade of every claim | **DEPLOYED · VERIFIED · NOT ACCEPTED** |
+
+**Files in this work package:** the new deployment record, this revision and register §117. No code, test, schema,
+dependency, environment, compose or host-configuration change; the nine images were built from commits already
+published in the range.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` before commit; the owner's in-flight
+`frontend/` work, the stray root artefact and the three untracked owner documents stayed **unstaged**.
+

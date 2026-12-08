@@ -9194,3 +9194,93 @@ else**; the owner's in-flight `frontend/` work, the stray root artefact and thre
 unstaged. Published as **`158566b27f02cbb090e82696b4d829f16d3ad189`** (`8cb90b5..158566b`), confirmed with
 `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation commit adds this sentence,
 because a commit cannot cite itself.
+
+## §117 — 2026-12-08 — O-P3A6-17 (label collision recorded): the pending range deployed to the Ubuntu host, and the O-1 contract verified live read-only (17/17 API, 18/18 browser)
+
+**What this entry records.** §116 produced a checklist and deployed nothing. This entry executes it: the pending
+range `c251b6e..ab94dc4` — **R-1**, **O-P3A6-15 / D-3** and **R-2** plus their documentation — is now running on
+`192.168.68.108`, and the O-1 announcement contract and the voice-pack screen were verified against the live
+deployment **without writing a business record**.
+
+**0 — A label collision, stated not smoothed over.** The owner commissioned this work as **O-P3A6-17**, and this
+register's own risk table (line 8506) already assigns that label to the **>60-clip terminal disclosure gap**.
+This entry uses the label it was given, states that **the >60-clip gap is untouched** by any of this work, and
+raises the collision as open item **O-1** for the Product Owner to ratify or renumber. No finding below depends on
+the resolution.
+
+**1 — The source, and the tree it was not taken from.** Windows `HEAD` **`ab94dc46449c995fccb5416e46b3041e77a0e4d8`**
+= `git ls-remote origin hackathon-mvp`. The Windows working tree is **not clean** — it carries the owner's in-flight
+public-website work (`pages/login.js`, `pages/public/`, `components/public/`, `lib/public/`, `styles/public.css`,
+`tests/public-site.test.mjs`, modified `lib/auth.js`, `pages/index.js`, `components/AppShell.js`,
+`components/ui/Alert.js`, `pages/_app.js`) — and **none of it was staged, committed or deployed**. The host received
+the committed tree only, which is why the session contract was re-checked with `git grep … ab94dc4` rather than read
+from the working copy (deviation **D-4** in the new record).
+
+**2 — Host reconciliation, fast-forward only.** Host `c251b6ee…` → **`ab94dc46449c995fccb5416e46b3041e77a0e4d8`**,
+read **on the host**. Transport was a **Git bundle** over the existing SSH access with the bundle hash compared on
+both sides (deviation **D-1**; §15.4 B describes a fetch, the deployed object is identical). `git merge --ff-only`,
+14 commits, **no Alembic file in the range**, and the three host-only untracked paths
+(`AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`,
+`AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) **still present afterwards**.
+No `reset --hard`, no `clean`, no rebase, no force-push.
+
+**3 — Backup before anything changed.** `/home/shomonrobie/amsdp-backups/amsdp_amsdp_20261208-180434.sql.gz`,
+**1,814,911 bytes**, `gzip -t` **OK**, SHA-256 `4f9e054b…589e1fbe`, **outside** the working tree. Target identity
+confirmed as `amsdp` first. No secret, password or connection string was printed, copied into a file or committed.
+
+**4 — Nine images, nine services, and `db` never.** Builds 18:07:58–18:10:15 (`ce8b1ec17f3a`, `7ec25b217fc1`,
+`202d08fcd1a5`, `8391ec15fdf3`, `0b9308d3ff8e`, `d7d426d44018`, `749c951f765b`, `2fb3564d1576`, `984659ad8a0d`), then a
+**targeted Compose recreate with `--no-deps`** naming only those nine. `amsdp-db-1` was **not recreated** — it is
+still the container started **2026-12-03T09:01:15Z**. No migration, no seed, no cleanup, no `.env`, credential, key
+or firewall change, no volume operation. Ten containers healthy, **0 restarts**.
+
+
+**5 — The O-1 contract, live and read-only: 17/17.** Anonymous pack `GET` → **401**; `queue.view` caller → **200**;
+exactly the five O-1 fields (`language`, `language_attestation`, `sources`, `voice_packs`, `warnings`), no catalogue
+or history leak; resolved `bn` with a 3-segment 239-character attestation; `sources {"bn":"none","en":"none"}`;
+warnings `no_voice_pack` **per language** with `source: builtin`; config screen `200` for `org_admin`, **403** for
+`receptionist`, **404** non-disclosing for a foreign org. **The environment is provably all-default** — 0 of 421
+organizations carry a `language` override, 0 `announcement_platform_config` rows, 0 `voice_packs` — so the resolved
+`bn` is the built-in default reached through the real precedence chain, not a configuration written to make a test
+pass.
+
+**6 — The voice-pack screen in a real browser: 18/18, with writes aborted.** Playwright's route handler **aborts and
+counts** every non-`GET`/`HEAD`/`OPTIONS` request, so read-only was enforced rather than promised: `blocked: []` in
+every run. `org_admin` gets the upload tab, every documented form field, the role/digit completeness panel, a clip
+verdict, stable validation codes (`pack:invalid_id`, `pack:missing_voice_name`, …) and a **disabled** submit;
+`receptionist` gets **0** tabs, no form, no library. **The operator UI locale does not move the announcement
+language**: `en` → `bn`, `bn` → `bn`, both reads attested — the deployed proof of what R-2 exists to guarantee.
+
+**7 — Database: same revision, every change accounted for.** `alembic_version` **`d1a4c7e92b38`** (unchanged);
+`login_attempts` **0**; every business table identical. `audit_events` moved **21170 → 21174**, and the four rows are
+`request.denied` produced by the probe's own deliberate refusal checks across two runs — **21 170 before / 4 after**
+split at the deployment instant. Two of them target a foreign org whose id the denial record itself stores as
+`{redacted}`. `.clinerules` §3 requires denials to be recorded, so these rows are left in place; they are the
+append-only history of a fail-closed test, not a data change.
+
+**Deviations that were not smoothed over.** The **first browser run failed** (the probe seeded `amsdp_token` +
+`locale` but not `amsdp_user`, so the page guard saw no identity), and a second assertion was simply wrong — demanding
+the library heading for a role that is legitimately refused it. Both are in the record (D-2), because a probe that
+never failed is a probe nobody checked. **D-3**: `/settings/voice-packs` is **404** at this revision; the screen is
+`/voice-packs`. **D-5**: a zero-byte writability probe was created and deleted in the pack root (0 files, no pack, no
+owner file); it is the only write this package made to persistent storage.
+
+**Grade (`.clinerules` §7).** **DEPLOYED and VERIFIED** — deployed SHA read on the host, ten containers healthy with
+0 restarts, 17/17 API and 18/18 browser checks, unchanged alembic revision, unchanged business counts.
+**NOT VERIFIED**: a live announcement actually playing with the resolved voice, and a real voice-pack upload — both
+write business records and need their own approval under §15.3. **NOT ACCEPTED**.
+
+**Still needs its own approval (§15.3), untouched here:** any migration or seed; any business-record create/edit/
+delete; retiring the stray Uttara branch; the proposed D-PICK-1 status change; a real voice-pack upload; a live
+announcement; any `.env`, credential or SSH change; any volume operation.
+
+**Documents.** New record at
+`docs/deployment/AMSDP_O_P3A6_17_Range_Deployment_and_Live_Verification_Record_V1.0.md` (§11 subject match,
+**created not moved**, filename collision checked first — none existed, so no migration-manifest entry is due), with
+Docs Index **Revision 163**. Open items **O-1** (label collision), **O-2** (probe JSON lives in gitignored `var/op17/`,
+not in the repository), **O-3** (`/ready` is not a route; Compose healthchecks use `/health`).
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` before commit; the owner's in-flight
+`frontend/` work, the stray root artefact and the three untracked owner documents stayed **unstaged**. The SHA is
+recorded in Docs Index Revision 163 at publication.
+
