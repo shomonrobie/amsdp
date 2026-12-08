@@ -7003,6 +7003,10 @@ Revision 158 baseline, reproduced independently for the first time.
 `voice-pack-upload.test.mjs:131`), because moving the vocabulary out of `voice_pack_policy.py` removed the literal
 they parsed. They were **re-pointed, not weakened** — a `source` parameter defaulting to the policy file, and a
 `LANGUAGE_POLICY` constant reading `backend/common/announcement_language.py` — and the assertions compare exactly
+**Published as `5c3bc3c02d88f49e36d4dfba5655ebbeba8f0d9c`** (`5cb2a52..5c3bc3c`, 9 files, 864 insertions /
+19 deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. This follow-up
+documentation commit adds this sentence, because a commit cannot cite itself (Revision 122).
+
 what they compared before. The reason is structural, not cosmetic: `backend/queuing/Dockerfile` ships `queuing/` +
 `common/` only, so `common` is the sole place both services can see one declaration.
 

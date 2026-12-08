@@ -7224,6 +7224,11 @@ now closed for code too**; **R-2**, the live demonstration, the deployment and t
 (new, `docs/implementation/`, §11 — no document moved, renamed or deleted, so **no migration-manifest entry is due**),
 with Docs Index **Revision 159** and its `implementation/` row in the same work package. Files are staged **by explicit
 path** and reviewed with `git diff --cached`. The owner's uncommitted **public-website** material in `frontend/`
+**Published as `5c3bc3c02d88f49e36d4dfba5655ebbeba8f0d9c`** — `5cb2a52..5c3bc3c`, **9 files, 864 insertions /
+19 deletions**, on `hackathon-mvp`, confirmed on both sides with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The SHA line is carried by this small follow-up documentation commit, for the
+reason Revision 122 gives: a commit cannot cite itself.
+
 (`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`, `index.js`, `components/public/`, `lib/public/`, `pages/public/`,
 `pages/login.js`, `styles/public.css`, `tests/public-site.test.mjs`) and the three untracked programme documents
 (`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md`,
