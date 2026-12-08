@@ -79,6 +79,13 @@ services:
     restart: unless-stopped
     ports: ["8111:8001"]
     environment: *backend-env
+    volumes:
+      # O-P3A6-13: voice-pack audio must outlive the container.  The image's
+      # PACK_ROOT default is /var/voice-packs (voice_packs.py:59) and the
+      # database stores only relative asset paths, so mounting the existing
+      # default needs no environment variable and no migration.  A bind mount
+      # rather than a named volume: it survives `down -v` and `volume prune`.
+      - ../amsdp-voice-packs:/var/voice-packs
     depends_on: *db-gate
     healthcheck:
       <<: *healthcheck-defaults
