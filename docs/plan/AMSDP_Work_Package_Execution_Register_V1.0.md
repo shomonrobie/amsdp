@@ -9280,7 +9280,10 @@ announcement; any `.env`, credential or SSH change; any volume operation.
 Docs Index **Revision 163**. Open items **O-1** (label collision), **O-2** (probe JSON lives in gitignored `var/op17/`,
 not in the repository), **O-3** (`/ready` is not a route; Compose healthchecks use `/health`).
 
-**Publication.** Staged by explicit path and reviewed with `git diff --cached` before commit; the owner's in-flight
-`frontend/` work, the stray root artefact and the three untracked owner documents stayed **unstaged**. The SHA is
-recorded in Docs Index Revision 163 at publication.
+**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **three files, +570 / −0, nothing
+else** — the new record, Docs Index Revision 163 and this entry. Published as
+**`bdeda9c690f0312a7ef15b3ae9f341bdcecdcfa2`** (`ab94dc4..bdeda9c`), confirmed with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The owner's in-flight `frontend/` work, the stray root artefact and the three
+untracked owner documents stayed **unstaged**. This follow-up commit adds the SHA, because a commit cannot cite
+itself.
 

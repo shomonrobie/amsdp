@@ -8721,6 +8721,10 @@ honest status is "health endpoint only".
 dependency, environment, compose or host-configuration change; the nine images were built from commits already
 published in the range.
 
-**Publication.** Staged by explicit path and reviewed with `git diff --cached` before commit; the owner's in-flight
-`frontend/` work, the stray root artefact and the three untracked owner documents stayed **unstaged**.
+**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **three files, +570 / −0, nothing
+else** — the new record, this revision and register §117. Published as
+**`bdeda9c690f0312a7ef15b3ae9f341bdcecdcfa2`** (`ab94dc4..bdeda9c`), confirmed with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The owner's in-flight `frontend/` work, the stray root artefact and the three
+untracked owner documents stayed **unstaged**. This follow-up commit adds this sentence, because a commit cannot cite
+itself (Revision 122 precedent).
 
