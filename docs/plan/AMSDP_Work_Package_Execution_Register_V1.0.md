@@ -8528,3 +8528,84 @@ is due** (§11). **Nothing was staged, committed or pushed by this section**: it
 under `.clinerules` §14.1, with the commit SHA recorded by the follow-up commit that carries it (§93
 precedent) — no SHA is invented here.
 
+---
+
+## §110 — O-P3A6-13 executed: the pack store is bind-mounted and survives a container recreate (2026-12-08)
+
+**Scope and authority.** The Product Owner approved **P1–P5** on 2026-12-08. Execution ran in the order
+§15.1 of the O-P3A6-13 document fixes, under `.clinerules` **§14** (publication), **§15** (standing
+Ubuntu development deployment authority, §15.4 A–F) and **§13.5** (no destructive database act).
+**§109 is not rewritten**; its "nothing was published" paragraph was true when written and is corrected
+here with the real SHAs.
+
+**Acts, in order.**
+
+| # | Act | Item |
+|---|---|---|
+| 1 | `docker-compose.yml` + `_tools/voice_pack_backup.sh` published; remote SHA verified with `git ls-remote` | **P1, P3** |
+| 2 | Ubuntu preflight: bundle transfer, `git merge --ff-only`, HEAD verified, host-only paths preserved | — |
+| 3 | Database identity confirmed (`amsdp`); fresh dump taken and verified **before** any deploy act | A′ |
+| 4 | `mkdir -m 0750 ~/amsdp-voice-packs`, `stat` verified | **P2** |
+| 5 | `docker compose up -d --no-deps --force-recreate organization` | **P4** |
+| 6 | `_tools/voice_pack_backup.sh` run for real; archive and sidecar verified | **P3** |
+| 7 | §10 A–G run; results appended to the document as **§16** | **P5** |
+| 8 | This section | — |
+
+**Two commits, both pushed to `hackathon-mvp` and confirmed on the remote.**
+
+| Commit | Contents | Size |
+|---|---|---|
+| `ce98765` | the assessment document, `backend/organization/tests/test_voice_pack_storage.py`, Docs Index Revision 155, register §109 | 4 files / 1,274 insertions / 0 deletions |
+| `c251b6e` | `docker-compose.yml` (+7 lines, one `volumes:` block on `organization` only) and `_tools/voice_pack_backup.sh` (`create mode 100755`) | 2 files / 40 insertions / 0 deletions |
+
+`git ls-remote origin hackathon-mvp` → `c251b6ee10609b3e859bb772c771d61ae0ba76eb`, equal to local `HEAD`
+at publication. The host deployed exactly that revision.
+
+**Transport deviation.** The host cannot authenticate to GitHub (`git@github.com: Permission denied
+(publickey)`), and changing host SSH keys is a **§15.3** item, so the previously established **bundle
+transport** was used: `git bundle create … hackathon-mvp ^203d368` (73,607 B, SHA-256
+`2e4aaec27e820a6b1269f35114d971dbc403629965395b52a584504ba6d3cddb`), `scp`, host-side SHA-256 match,
+`git bundle verify` confirming the `203d368` prerequisite, then `git fetch <bundle>` + `git merge
+--ff-only FETCH_HEAD`. No reset, no clean, no rebase, no force, no credential change; the three host-only
+untracked paths were preserved byte-for-byte.
+
+**Executed evidence.**
+
+| Item | Result |
+|---|---|
+| store directory | `drwxr-x--- shomonrobie:shomonrobie /home/shomonrobie/amsdp-voice-packs`, mode `750`, empty, created **before** the service started so Docker could not own it as `root:root` |
+| mount | exactly one: `{"Type":"bind","Source":"/home/shomonrobie/amsdp-voice-packs","Destination":"/var/voice-packs","Mode":"rw","RW":true,"Propagation":"rprivate"}` |
+| container | `bd0fe70c…` (before) → `e97402ea…` (deploy) → `edfc53cb…` (after the §10 E recreate); `health=healthy`, `restartcount=0` |
+| `PACK_ROOT` in the container | `/var/voice-packs` — unchanged, so no environment drift |
+| health | `/health` **200**, `/health/ready` **200**; last 100 log lines carry no error pattern |
+| database before / after | `alembic_version` `d1a4c7e92b38` both times; organisations 421, branches 268, staff 1,748, patients 2,994, appointments 2,389, queue 54 (`waiting 8, called 9, in_consultation 5, completed 30, cancelled 1, skipped 1`), `voice_packs` 0, deliveries 7, audit 21,121, platform audit 0 — **identical** |
+| database backup | `amsdp_amsdp_20261208-111612.sql.gz`, 1,810,927 B, `gzip -t` OK, SHA-256 `9b72bf363723813dedc492dd6f7f7d5992e5564fef0d6a16e5316d566f01c0a5` — taken **before** the deploy, verified, spot check `organizations=421 patients=2994` |
+| asset backup | `_tools/voice_pack_backup.sh` validated **before** first use (`bash -n` OK; dry run in `/tmp` archived 2 files with a verifying sidecar; missing store → `rc=1`), then `voice_packs_20261208-112110.tar.gz` (130 B, directory entry only — correct for an empty store), sidecar `d27c445c…` verified, `0 file(s)` |
+| persistence (§10 E) | a probe written *by the previous container* and a marker written *by the host* were both still readable inside the **new** container after a forced recreate, contents unchanged; probes removed, store empty, mount intact, **no pack row and no business record created** |
+| regression (§10 F) | `63 passed, 1 skipped in 2.45s`; **89** collected across the three files; the 25 `test_voice_packs_api.py` cases stay **unexecuted** (no approved test database, §13.5) |
+| API (§10 G) | 29 seed accounts through the gateway: `admin`, `org_admin`, `hq_admin` → `200 {"packs":[]}`; the other 26 → `403` (RBAC unchanged, fail-closed) |
+| audit delta caused by G | 21,121 → 21,147 (**+26**), **all** `action=request.denied`, `service=organization`, `target_type=http_request` — 14 doctor, 4 assistant, 4 branch_admin, 4 receptionist, i.e. exactly the 26 refusals; **0** rows anywhere name a voice pack |
+
+**Deviations recorded.** (1) Bundle transport instead of `git fetch origin`, because the host has no
+GitHub publickey access and repairing that is a §15.3 credential act. (2) §10 E named its marker
+`~/.o-p3a6-13-marker`, outside the store; the markers were written *inside* the store, which proves the
+same property and additionally that a container-written file survives recreation. (3) `docs/qwaiting/`
+holds **3** files, not the 5 §3.1 of the document recorded — re-inspected, preserved, not touched.
+(4) `shellcheck` is not installed on the host or the workstation, so the script was syntax-checked and
+behaviourally dry-run instead; lint is **not claimed**.
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED · TESTED** (63 passed / 1 skipped; 25 cases unexecuted and
+reported as such) · **VERIFIED** — `docker inspect` on the host, live HTTP responses, database reads and
+the recreate-survival probes, four independent artefacts · **NOT ACCEPTED** (the Product Owner's
+signature is acceptance). **O-P3A6-13 is closed for persistence.** **F-5**, **F-6 / U-D3**, **F-7…F-10**
+and **O-P3A6-14…O-P3A6-21** remain open and are untouched by this deployment.
+
+**Document and publication.** The evidence is appended as **§16** of
+`docs/deployment/AMSDP_O_P3A6_13_Voice_Pack_Storage_Assessment_and_Infrastructure_Approval_Request_V1.0.md`
+(69,510 B / 848 lines → **82,637 B / 1,021 lines**), with Docs Index **Revision 156** and the row-size
+update in the same work package. No document was added, moved, renamed or deleted, so **no
+migration-manifest entry is due** (§11). This section, Revision 156 and §16 are staged by explicit path,
+reviewed with `git diff --cached`, committed and pushed under §14.1; the SHA is recorded by the
+follow-up commit that carries it (§93 precedent). The owner's uncommitted `frontend/` material is **not**
+part of this package.
+

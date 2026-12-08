@@ -780,6 +780,10 @@ Nothing in this document is promoted above the grade its evidence supports.
 
 **Status: `ASSESSMENT COMPLETE — APPROVAL REQUIRED`.**
 
+> **Superseded 2026-12-08.** P1–P5 were approved and executed; the outcome is recorded in **§16**, which
+> is the current status of this document. §15.1's "no audit row" guard held for §10 E; §10 G's 26 denied
+> requests were audited as §3 requires — see §16.10. Nothing above is rewritten.
+
 O-P3A6-13 is **assessed, not fixed**. The defect is real and the fix is small, but the fix is an
 infrastructure act: it creates a host directory, changes `docker-compose.yml`, and recreates a
 container. Under `.clinerules` §15.3 that is outside the standing deployment authority, so it waits
@@ -830,6 +834,175 @@ verified**, pushed to `hackathon-mvp`, and the remote SHA confirmed with `git ls
 `docs/governance/AMSDP_Docs_Index_V1.0.md` row and revision block, and register **§109**, are part of the
 same package (§12). Whether that commit has been pushed is stated in the work-package register, not
 asserted here.
+
+---
+
+## 16. Post-deployment verification record (2026-12-08)
+
+Appended after execution; §1–§15 are unaltered. **Status: `DEPLOYED AND VERIFIED`** for the mount and
+the persistence property, **`TESTED`** for the asset-backup tooling. F-5…F-10 and **U-D3** remain open
+(§15.3).
+
+### 16.1 The approval and the acts it authorised
+
+| Item | Granted | Executed |
+|---|---|---|
+| **P1** one `volumes:` line on `organization` only | 2026-12-08 | §16.3, §16.7 |
+| **P2** create `~/amsdp-voice-packs`, mode `0750` | 2026-12-08 | §16.4 |
+| **P3** `_tools/voice_pack_backup.sh` — inspect and validate **before** use | 2026-12-08 | §16.5 |
+| **P4** recreate `organization` only | 2026-12-08 | §16.3, §16.7 |
+| **P5** run §10 A–G and record the evidence as §16 | 2026-12-08 | this section |
+
+Executed in the §15.1 order, unaltered. **P2 preceded P4** (R1). No step was skipped.
+
+### 16.2 Publication (§15.1 step 1; `.clinerules` §14.1)
+
+| Item | Value |
+|---|---|
+| Assessment package commit | `ce98765` — this document, `backend/organization/tests/test_voice_pack_storage.py`, Docs Index Revision 155, register §109 |
+| Approved-change commit | `c251b6e` — `docker-compose.yml` (+7 lines), `_tools/voice_pack_backup.sh` (`create mode 100755`) |
+| Remote verification | `git ls-remote origin hackathon-mvp` → `c251b6ee10609b3e859bb772c771d61ae0ba76eb`, equal to local `HEAD` |
+| Scope of the change | one `volumes:` block. No Dockerfile, no `USER`, no port, no healthcheck, no environment block, no `.env`, no code, no migration, no seed (§9.1) |
+
+Files were staged by explicit path; `git diff --cached --stat` showed only the intended files
+(4 files / 1,274 insertions, then 2 files / 40 insertions).
+
+### 16.3 Transport deviation, and why it is not a credential change
+
+`git fetch origin` on the host fails with `git@github.com: Permission denied (publickey)`. Adding or
+changing host SSH keys is a **§15.3** item, so the previously established **bundle transport** was used
+instead — the same mechanism recorded for earlier deployments.
+
+| Step | Evidence |
+|---|---|
+| Bundle | `git bundle create … hackathon-mvp ^203d368` — 73,607 B, SHA-256 `2e4aaec27e820a6b1269f35114d971dbc403629965395b52a584504ba6d3cddb` |
+| Transfer | `scp`; the host recomputed the same SHA-256 |
+| Prerequisite | `git bundle verify` → *"The bundle requires this ref: 203d368…"*, which is the host's `HEAD` |
+| Integration | `git fetch <bundle> hackathon-mvp`, then `git merge --ff-only FETCH_HEAD` — **fast-forward only** |
+| Result | host `HEAD` = `c251b6ee10609b3e859bb772c771d61ae0ba76eb` |
+| Preservation | the three host-only untracked paths are intact after the merge (§16.11) |
+
+No `reset --hard`, no `clean`, no rebase, no force-push, no credential, key or `.env` change.
+
+### 16.4 P2 — the store directory
+
+| Check | Result |
+|---|---|
+| Before | `ls: cannot access '/home/shomonrobie/amsdp-voice-packs': No such file or directory` |
+| Create | `mkdir -m 0750 ~/amsdp-voice-packs` |
+| After | `drwxr-x--- shomonrobie:shomonrobie /home/shomonrobie/amsdp-voice-packs`, mode `750`, empty |
+
+Created before `up -d`, so Docker could not create it as `root:root` (§9.2). Nothing else was done to the
+filesystem: no copy, no move, no `chown -R`, no deletion.
+
+### 16.5 P3 — the backup script, validated **before** its first use
+
+| Check | Result |
+|---|---|
+| Existed beforehand? | **No** — `_tools/voice_pack_backup.sh` is introduced by this change (§9.4) |
+| Syntax | `bash -n` → `SYNTAX_OK` |
+| Lint | `shellcheck` is **not installed** on the host, and not available on the workstation → **not run, not claimed** |
+| Line endings / mode on the host | ASCII **LF** (no CR present — CRLF would break `bash`), `-rwxrwxr-x` |
+| Behavioural review | reads one directory, writes `tar.gz` + `.sha256`, verifies the archive before reporting, deletes and rotates nothing, handles no secret |
+| Positive dry run (throwaway tree) | `AMSDP_VOICE_PACK_STORE_DIR=/tmp/vp-val/store` → archive containing `store/pack-1/a.wav`, `store/pack-1/nested/b.txt`; printed `2 file(s)`; `sha256sum -c` → `OK` |
+| Negative dry run (missing store) | `asset store missing: /tmp/vp-val/nope`, **`rc=1`**, no archive written |
+| Cleanup | the validation tree was removed; `~/amsdp-voice-packs` was never touched by the dry runs |
+
+**First real run** (immediately after §16.7, §9.4): `voice_packs_20261208-112110.tar.gz`, **130 B**,
+contents `amsdp-voice-packs/` — the directory entry only, which is the correct artefact for an empty
+store — sidecar `d27c445c95c37908ecfdb2f9d82722867e892a9bc665cdf4b34a1636e9f5b5dc`, `sha256sum -c` → `OK`,
+printed `0 file(s)`. It sits beside the database dumps in `~/amsdp/backups`; nothing was deleted.
+
+### 16.6 §10 A / A′ — the state before the change
+
+| Step | Evidence |
+|---|---|
+| **A** | `docker inspect amsdp-organization-1 --format '{{json .Mounts}}'` → **`[]`**, container `bd0fe70c5074…` — the defect, captured before any edit |
+| **A′** | the newest dump was `20261204-222712` (4 days old, > 24 h), so a fresh one was taken **before** any deploy act: `amsdp_amsdp_20261208-111612.sql.gz`, **1,810,927 B**, `gzip -t` OK, SHA-256 `9b72bf363723813dedc492dd6f7f7d5992e5564fef0d6a16e5316d566f01c0a5`, spot check `organizations=421 patients=2994` |
+
+Backup verification passed before anything was recreated, as §15.4 C requires. `current_database()` was
+confirmed as `amsdp` in the same pass.
+
+### 16.7 §10 B–D — after the change
+
+| Step | Check | Result |
+|---|---|---|
+| deploy | `docker compose config -q` | `COMPOSE_OK`. The resolved config was deliberately **not** printed — it expands the environment block (§3) |
+| deploy | container identity | `bd0fe70c5074…` → **`e97402ea54ca31b7e73034ed7114b9ce21ce7844eedc035cac4314b9d595e33b`** (`created=2026-12-08T05:16:55Z`), `RestartCount 0` |
+| **B** | `Mounts` | exactly one entry: `{"Type":"bind","Source":"/home/shomonrobie/amsdp-voice-packs","Destination":"/var/voice-packs","Mode":"rw","RW":true,"Propagation":"rprivate"}` |
+| **B′** | `voice_packs.PACK_ROOT` in the container | `/var/voice-packs` — unchanged, no environment drift |
+| **C** | `GET /health` and `/health/ready` on `:8111` | `200` and `200` |
+| **C** | container state | `state=running health=healthy restartcount=0`; `docker compose ps organization` → `Up (healthy)` |
+| **C′** | last 100 log lines scanned for `traceback|permission ?error|oserror|critical|exception` | **no match** |
+| **D** | `alembic_version` | `d1a4c7e92b38` — unchanged |
+| **D** | organisations / branches / staff / patients / appointments / queue / packs / deliveries / audit / platform audit | **421 / 268 / 1,748 / 2,994 / 2,389 / 54 / 0 / 7 / 21,121 / 0** — identical to §3.5 |
+| **D** | queue status split | `waiting 8, called 9, in_consultation 5, completed 30, cancelled 1, skipped 1` — identical |
+| — | other services | `db`, `identity`, `patient`, `doctor`, `scheduling`, `appointment`, `queuing`, `audit`, `frontend` all unchanged (`Up 41 hours` / `4 days` / `18 hours`); **PostgreSQL was never recreated** (`--no-deps`) |
+
+### 16.8 §10 E — storage survives container recreation (the decisive check)
+
+| Step | Evidence |
+|---|---|
+| E1 container → store | the container wrote `/var/voice-packs/.probe-container-20261208-111946` (34 B, `root:root`) |
+| E2 store → host | the host sees `/home/shomonrobie/amsdp-voice-packs/.probe-container-20261208-111946` — the bind mount is live |
+| E3 host → store | the host wrote `.probe-host-20261208-111946` (`shomonrobie:shomonrobie`, 29 B) |
+| E4 store → container | the container read back `host-written-20261208-111946` |
+| E5 → E6 | container `e97402ea…` recreated → **`edfc53cb8716ddcdf8d9803f8769966f9a7cf11f937e64a8811f3587f7aa204b`**, `health=healthy`, `restartcount=0` |
+| **E7 persistence** | inside the **new** container both probes are still present with unchanged contents (`container-written-20261208-111946`, `host-written-20261208-111946`) — data written by the *previous* container survived its replacement |
+| E8 cleanup | both probes removed; `~/amsdp-voice-packs` empty; the bind mount still present; **no pack row, no business record and no audit row** created by E |
+
+**Procedure deviation, recorded.** §10 E named the marker `~/.o-p3a6-13-marker`, which sits *outside* the
+store and therefore could never appear at `/var/voice-packs`. The markers were written *inside* the store
+instead, which tests the same property and more of it: mount liveness in both directions **and**
+survival of a container-written file across recreation. No other deviation from §10.
+
+### 16.9 §10 F — regression (Windows workstation, post-change tree)
+
+```
+python -m pytest organization/tests/test_voice_pack_storage.py -q                    → refused, no tests ran (D-PICK-2)
+python -m pytest organization/tests/test_voice_pack_storage.py \
+                 organization/tests/test_voice_pack_policy.py -q                     → 63 passed, 1 skipped in 2.45s
+python -m pytest ... test_voice_packs_api.py --collect-only -q                       → 89 tests collected
+```
+
+The bare run is refused exactly as §12 documents — *"refusing a test session against 'amsdp': it is a
+reserved database … no tests ran in 0.64s"* — so the green figures were produced with
+`AMSDP_DATABASE_URL` pointed at a **non-reserved** `amsdp_test` target. Neither module opens a
+connection (both write into `tmp_path`), so no database was read or written. The single skip is the
+NTFS read-only-directory test. `test_voice_packs_api.py` (**25 cases**) remains **unexecuted** — no
+approved test database exists (§13.5) — and is not reported as passing. Grade: **TESTED**.
+
+### 16.10 §10 G — authenticated API spot check, and the audit delta it caused
+
+| Observation | Result |
+|---|---|
+| Accounts exercised through the gateway `:3100` (list taken from the seed) | 29 |
+| `admin` (super_admin), `org_admin`, `hq_admin` | login `200`; `GET /api/v1/voice-packs` → **`200`, body `{"packs":[]}`** — unchanged by the mount |
+| the other 26 accounts (branch_admin, receptionist, assistant, doctor) | **`403`** — RBAC unchanged and fail-closed |
+| `audit_events` | 21,121 → **21,147 (+26)** |
+| the +26 rows | **all** `action=request.denied`, `service=organization`, `target_type=http_request` — 14 `doctor`, 4 `assistant`, 4 `branch_admin`, 4 `receptionist`: exactly the 26 `403`s above, recorded as §3 requires |
+| rows matching `%voice%` or `%pack%` anywhere in the table | **0** |
+| `voice_packs` / `deliveries` / `organizations` / `staff_users` after G | 0 / 7 / 421 / 1,748 — unchanged |
+
+The delta is fully explained by check G itself and contains **no business write**. Denials being audited
+is the intended behaviour, not a side effect of this change.
+
+### 16.11 Final state, and what remains open
+
+| Item | State |
+|---|---|
+| Host deployed revision | `c251b6ee10609b3e859bb772c771d61ae0ba76eb` (this evidence commit follows it and is documentation-only, deliberately not deployed) |
+| Host working tree | only the three known host-only untracked paths — `AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/` (**3 files**, re-inspected — §3.1 said 5, the tree is the truth) |
+| Store | `~/amsdp-voice-packs`, `0750`, empty, bind-mounted read-write at `/var/voice-packs` |
+| Backups | database dump `20261208-111612` (1,810,927 B, verified) **and** asset archive `20261208-112110` (130 B, verified) — the asset half of a recovery now exists, which is what **F-3** recorded as missing |
+| O-P3A6-13 | **closed for persistence**; reopens only if a future `up -d` without the mount is observed |
+| F-5, F-6 (**U-D3**), F-7, F-8, F-9, F-10 | **open**, unchanged by this deployment |
+| Not claimed | retention/rotation (F-6); non-root ownership (F-7 — assets written by the container are root-owned; the probe written through `docker compose exec sh` was world-writable, a hardening note for F-7); a real-pack upload end-to-end (a business write, §15.3); restore execution (§9.5 is documented, not run) |
+| Rollback, if needed | §9.6 — `git revert` the compose commit and recreate `organization`; **the store survives**, because a bind mount's source is an ordinary directory |
+
+Grade: **VERIFIED** — §7 requires a second, independent artefact, and there are four: `docker inspect`
+on the host, live HTTP responses from the running service, database reads, and the recreate-survival
+probes. Not **ACCEPTED**: acceptance is the Product Owner's signature, not an agent's report.
 
 
 
