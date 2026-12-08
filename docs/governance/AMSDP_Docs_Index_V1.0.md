@@ -1462,6 +1462,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_F5a_Public_Tracking_Base_URL_Preparation_V1.0.md` | 99,672 B / 1,345 lines — **§20** records the 2026-11-30 **owner's phone scan**: V5 and V6's rendering half **VERIFIED** from an owner-supplied screenshot (host `192.168.68.108`, token `T-DEMO-D-001`, Dr. Rezaul Karim, Main Branch, 2026-11-30 10:30, `Waiting (কিউতে)`, 0 ahead, `≈ 0 minutes`), `now serving` and the no-identity rule **not reported**, the **physical thermal print NOT VERIFIED**, **F-5 OPEN — narrowed to the print half**, the redaction rule (only a redacted copy may be committed; the raw tracking token is never transcribed) and new open item **O-F5-1** (the binary is not in this workspace); **§19** records the 2026-11-30 **remediation and A-6b re-run**: the two revisions applied (`b8e4c1a7d930` = head), `queuing` rebuilt on the fixed slip import, check-in **201**, preview **200**, print **200** with `queue.slip_printed`, QR and tracking **200** through the deployed base URL, physical print and phone scan still the owner's act; **§18** records the 2026-11-30 **A-6b attempt**: the approved check-in was refused by the deployment (unapplied migrations, no `/slip` route in the stale queuing image) with **zero writes**; **§17** records the 2026-11-30 **A-6 attempt**: the slip-QR journey has no eligible candidate, **zero writes**, and the three minimum approvals (A-6b/A-6c/A-6d) that would unblock it | **Before setting, changing or doubting what a printed slip's QR encodes** — every reference to `AMSDP_PUBLIC_BASE_URL` (the module is `backend/common/tracking_tokens.py`, **not** `backend/appointment/tracking_tokens.py`, which does not exist), why a `.env` line alone reaches no container (`x-backend-env` forwards two keys), the exact 3-file change with the Compose block quoted, proof the merge lands on `appointment` only (host Compose 2.40.3 `config --no-interpolate` + PyYAML: 10 services, one match, inherited keys intact, demo overlay clean), recreate-not-rebuild (`up -d --no-deps appointment`; `restart` keeps the old environment), the V1–V8 verification ladder including the `already_issued` reprint trap, the 5 new database-free regression tests with their mutation proof, and approvals **A-1…A-8**. **§14 records the application** (PO approval A-1…A-5, 2026-11-30): the exact 1-hunk diff (`+6/−1`, `b1675b23…` → `d0b13741…`), the `.env` append proved to be the only change (`head -n -1` hashes to the pre-change file), `up -d --no-deps appointment` with the **image ID unchanged** (`sha256:9638b121…`), V1/V2/V3 with real results (`http://192.168.68.108:3100`; `…/track/XXX…`; `/`=200, `/track/`=308, `/track/<synth>`=json 404 `server: uvicorn`), the **§9-V2 correction** (the deployed code path is `backend/appointment/tracking.py::_tracking_url`; `public_base_url()`/`tracking_url()` are uncommitted), rollback artefacts, and **O-F5a-5…O-F5a-9**. Config **VERIFIED**; phone journey and F-5 **still open**. **§15 resolves O-F5a-9's code half** (2026-11-30): root cause (the W3.2 extraction was uncommitted, so the image ran `HEAD`'s inline rule while the tests covered the shared builder), the authority decision with five verified reasons (`common/tracking_tokens`, **not** chosen for its name — `common` has 0 service imports, and reversing the edge would make one service import another), the state-by-state equivalence table (only whitespace-only disagreed), the **one-expression** source change (`.strip().rstrip("/")`), four new parity tests (`§1c`: single-reader scan, no-second-rule, 8-state seam equality, base+path+token — 37 passed, and 35 in `test_queue_slip`), the discrimination + mutation proofs, the **11-file coherent commit set** (3 of them absent at `HEAD`, so a two-file commit cannot import), the read-only post-deploy probes, and **O-F5a-5…8 recorded, not implemented**. Deployment convergence stayed **OPEN** here and was **CLOSED by Revision 95** (§16) | — |
 | `AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_PostgreSQL_Review_V1.0.md` | 38,756 B / 631 lines | **Before applying migration `d1a4c7e92b38` to `amsdp`, before describing that migration as unexercised, or when asked whether the duplicate rule and the reviewer lock are enforced by the database rather than only by the service** — the PostgreSQL review of DR-WORK-04's migration, run against **`amsdp_test`** and reverted to `c9a2f4b8d1e7`: the **idempotent** upgrade (a second `upgrade head` produced no migration line and no seventh index), the table as PostgreSQL actually built it (21 columns, 6 indexes including the **partial, coalescing** duplicate index, 2 check constraints, 5 foreign keys), **sixteen** constraint probes quoted with their SQLSTATEs (`23505` ×2, `23514` ×3, `23502`, `23503` ×2) and rolled back to `0` rows, the **two-session duplicate race** leaving exactly one `pending` row, `SELECT … FOR UPDATE` contention refused with `55P03` under `NOWAIT` and under `lock_timeout` while a neighbouring request stayed lockable, the **downgrade refusal** with a committed row (`RuntimeError`, `alembic current` unchanged) and a clean drop on the emptied table; the two new database-level gaps **O-M1** (no `CHECK` on `status` — `banana` accepted, and a stray status also escapes the partial duplicate index) and **O-M2** (no composite tenant key — another organization's branch accepted), both carried to the Product Owner; the ordered **restore proof** (`c9a2f4b8d1e7`, `to_regclass` `NULL`, 0 indexes, 209/11/0/103) and the read-only proof that `amsdp` was untouched; the nine gated steps that would apply it to `amsdp`; and the limitation it does **not** close — no API call, no browser run, nothing VERIFIED live, **nothing ACCEPTED** | — |
 | `AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md` | 38,167 B / 544 lines | **Before assuming `d1a4c7e92b38` is applied, before re-deploying DR-WORK-04, or when asked whether the leave/schedule-request workflow really works on the live stack** — the 2026-12-04 owner-authorised deployment of migration `d1a4c7e92b38` to **`amsdp`**: a host found at `061d07f` **7 commits behind** with the migration file absent (delivered by **git bundle**, `sha256 f11a5f3c…`, fast-forward only, blob identity `50a4b3d0…` proved on both sides); the verified backup (`backups/amsdp_amsdp_20261204-222712.sql.gz`, 1,789,552 B, `sha256 961d82b0…`, `gzip -t` OK, 34 tables, completion marker present, **no** `schedule_change_requests` inside, second copy off-host); one `Running upgrade c9a2f4b8d1e7 -> d1a4c7e92b38` (exit 0) and a second `upgrade head` that logged nothing; the live catalogue (21 columns / 6 indexes / 2 checks / 5 FKs, every index, check and FK named); the **two-image** rebuild (`scheduling`, `frontend`) with the deviation from the script's nine-image rule stated and evidenced; **eleven** live API checks through the `:3100` proxy (201 create, 409 duplicate, 403 self-approve, 409 `impact_mismatch`, 200 reject, 409 `already_decided`); the count-by-count proof that nothing but the new table changed (appointments 2384, blocks 0, audit 20890 → 20893 from the workflow's own events and one recorded denial); 10/10 containers healthy, 0 error lines, `/schedule-requests` `200`; the independent live probe (**PASSED**, 75 routes, 26/26 pages, head match, 0 failures); the rollback position (**no `downgrade`** — forward-fix or dump restore, with the image rollback tags); and the carried **O-M1 / O-M2** | — |
+| `AMSDP_O_P3A6_13_Voice_Pack_Storage_Assessment_and_Infrastructure_Approval_Request_V1.0.md` | 69,510 B / 848 lines | **Before approving, deploying, rolling back or re-diagnosing voice-pack asset storage, before recreating the `organization` container with a pack present, and before re-running the voice-pack storage suite** — the assessment of **O-P3A6-13** and the infrastructure approval it needs: the live proof (`Mounts: []` on `amsdp-organization-1`; `PACK_ROOT` resolving to `/var/voice-packs` by `dirname(dirname(__file__))` under `WORKDIR /app`), the ten-question lifecycle trace with file/line citations, the security review (tenant 404 fail-closed, two path-traversal gates, audio never static-served), the **zero-asset inventory** that makes the change destructive to nothing, defects **F-1…F-10**, the **bind mount versus named volume** decision (`down -v` and `volume prune` survive a bind mount; a named volume does not), the **one-line** compose diff on `organization` only — no code, no `.env`, no migration — `mkdir -m 0750 ~/amsdp-voice-packs`, a new `_tools/voice_pack_backup.sh`, restore order, application-only rollback, the A–G verification plan whose **E** step proves persistence across a container recreate **without writing a business record**, approvals **P1–P5** with a signature block, §10/A–G numbered tests, risks **R1–R9**, a 14-case dependency-free storage test module, §14 governance compliance and §15 the exact on-approval order. **Status `ASSESSMENT COMPLETE — APPROVAL REQUIRED`; nothing changed on the host** — read-only reads behind it: `alembic_version` `d1a4c7e92b38` (unchanged), `voice_packs` **0**, deliveries **7**, `audit_events` **21,121**, `/var/voice-packs` **absent** in the container; nothing created, restarted, deployed, migrated, seeded or committed, and **nothing ACCEPTED** | — |
+
 
 
 
@@ -8198,5 +8200,75 @@ this revision, staged by explicit path — never `git add -A` — and reviewed w
 **Published as `12ef4ba2c87062aa50acef50717bff4be1b0cbb9`** (`203d368..12ef4ba`), 4 files / 952 insertions / 0
 deletions, verified on the remote with `git ls-remote origin hackathon-mvp` after the push. This sentence, which
 carries the SHA, arrives by the follow-up commit that adds it (§93 precedent).
+
+
+### Revision 155 — 2026-12-08 (O-P3A6-13 assessed: pack audio lives in a container layer; the storage fix is one compose line and needs an approval)
+
+**Authority.** The O-P3A6-13 task instruction, read with `.clinerules` **§3** (non-negotiables), **§7**
+(evidence standard), **§9** (execution boundaries), **§11** (documentation output), **§12** (reading and
+retrieval), **§13** (environment and database access) and **§15** — specifically **§15.3**, under which a
+persistent host storage location is *not* routine application deployment. **It accepts nothing.** One
+document was created; nothing was moved, renamed or deleted, so **no migration-manifest entry is due**
+(§11).
+
+**What changed in the record.** **O-P3A6-13** (opened by Revision 154) is now **assessed**, and an
+**infrastructure approval is requested** rather than assumed. The finding is what the running stack
+shows, not what the previous report asserted: `docker inspect amsdp-organization-1` reports
+**`Mounts: []`**, `voice_packs.PACK_ROOT` resolves to **`/var/voice-packs`** inside the image (the default
+is `dirname(dirname(__file__)) + var/voice-packs`, and `organization/` is copied into `/app`), and
+`/var/voice-packs` **does not exist** in the container — so every uploaded asset is written into the
+container's writable layer, while the `voice_packs` row survives a recreate and keeps pointing at it.
+The inventory that matters most: **no voice-pack asset exists anywhere today** (`voice_packs` **0**,
+seven deliveries none of which reference an asset, three owner **sample** directories enumerated and
+explicitly excluded), so the change is destructive to nothing and needs **no** migration. The proposed
+fix is **one line** — `../amsdp-voice-packs:/var/voice-packs` on the `organization` service only — because
+manifests store **relative** paths and the default root already is `/var/voice-packs`; no code, no
+`.env`, no `AMSDP_VOICE_PACK_ROOT` override. A **bind mount** was chosen over the named volume that
+O-P3A6-12's **P0-1** proposed, because a named volume does not survive `docker compose down -v` or
+`docker volume prune` — the supersession is recorded as deviation **DV-2** in the new document and
+P3A6-12 is **not** rewritten.
+
+**Files.**
+
+| File | Change |
+|---|---|
+| `deployment/AMSDP_O_P3A6_13_Voice_Pack_Storage_Assessment_and_Infrastructure_Approval_Request_V1.0.md` | **new** — 69,510 B / 848 lines; row added to the `deployment/` table above |
+| `backend/organization/tests/test_voice_pack_storage.py` | **new** — 14 dependency-free cases; the regression net for the property the approval depends on |
+| `plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§109** — the work package: the finding, the one-line fix, the bind-mount decision and its supersession of P0-1, approvals **P1–P5** pending, the executed test counts, and an explicit statement that nothing was published |
+| `governance/AMSDP_Docs_Index_V1.0.md` | this revision, plus the one `deployment/` row |
+
+**Executed evidence.** `pytest organization/tests/test_voice_pack_storage.py organization/tests/test_voice_pack_policy.py -q`
+→ **63 passed, 1 skipped** on the Windows workstation (`tmp_path` only, no database, no Docker); the skip
+is the POSIX-only read-only-directory case. The session is permitted only under a **non-reserved**
+target (`AMSDP_DATABASE_URL` naming `amsdp_test`): the D-PICK-2 hook in `backend/conftest.py` refuses a
+run whose ambient target resolves to `amsdp`, which is what a bare invocation does — re-confirmed
+today and recorded as a precondition in the document, not worked around. `--collect-only` measured per file: storage **14**, policy
+**50**, API **25** — **89** cases, of which the **25** in `test_voice_packs_api.py` are **unexecuted**
+(they need an approved test database, §13.5) and are reported as unrun. Read-only host reads: `Mounts: []`;
+`/var/voice-packs` absent; `alembic_version` `d1a4c7e92b38`; `voice_packs` 0; deliveries 7; `audit_events`
+21,121.
+
+**What it does not do.** It creates no directory, edits no `docker-compose.yml`, rebuilds, recreates or
+restarts no service, runs no migration, seed, reset or restore, changes no `.env`, credential, SSH or
+firewall setting, writes no business or audit row, and deletes none of the three owner sample
+directories. **Persistence across a recreate is NOT CLAIMED** — the decisive check (§10 E, a probe/marker
+test that writes no business record) can only run after the approval. `test_voice_packs_api.py` stays
+unexecuted; **F-5…F-10**, **U-D3** (retention/quota/GC) and **O-P3A6-14…O-P3A6-21** remain open and are
+explicitly outside the approval.
+
+**Grade.** **INVESTIGATED · ASSESSED · TESTED (two dependency-free modules) · VERIFIED for the current
+state of the host · NOT VERIFIED for the fix · NOT ACCEPTED.** Approvals **P1–P5** await the Product
+Owner's signature; until then the status is `ASSESSMENT COMPLETE — APPROVAL REQUIRED`.
+
+**Counts.** `docs/` `.md` (filesystem) **278 → 279**; `deployment/` **31 → 32**; Git-tracked `.md` under
+`docs/` **275 → 276** on publication, leaving the same three untracked owner `.md` documents beside this
+one.
+
+**Publication.** **Nothing was staged, committed or pushed by this revision.** The document, the test
+module, register §109 and this block sit in the working tree as one documentation/test work package, to be published
+under `.clinerules` §14.1 — staged by explicit path, `git diff --cached` reviewed, pushed to
+`hackathon-mvp`, remote SHA confirmed by `git ls-remote` — with the commit SHA recorded by the follow-up
+commit that carries it (§93 precedent). The owner's uncommitted `frontend/` material is **not** part of
+this package and stays untouched.
 
 

@@ -8466,3 +8466,65 @@ English announcement, built-in pack). **O-P3A6-11 — recommend CLOSED for Engli
 the follow-up commit that adds its SHA (§93 precedent); no SHA is invented here.
 
 
+## §109 — 2026-12-08 — O-P3A6-13: pack audio lives in a container layer, the fix is one compose line, and the infrastructure approval is requested rather than assumed
+
+**Task and authority.** **O-P3A6-13**, raised as *Critical* in §108. The instruction was to assess it and raise
+the infrastructure approval it needs, with **no live change until the Product Owner decides**.
+`.clinerules` §§3, 7, 9, 11, 12, 13 and **§15** applied — specifically **§15.3**, under which a persistent
+host storage location, a new host directory and a compose change are *not* routine application deployment.
+Nothing governed by §13.5 or §15.3 was performed.
+
+**What was found, re-established on the live stack rather than inherited from §108.**
+`docker inspect amsdp-organization-1` reports **`Mounts: []`**; `voice_packs.PACK_ROOT` resolves to
+**`/var/voice-packs`** inside the image because the default is
+`dirname(dirname(__file__)) + var/voice-packs` and `organization/` is copied into `/app` with
+`WORKDIR /app`; `/var/voice-packs` **does not exist** in the container. Every uploaded asset therefore
+lives in the container's writable layer, while the `voice_packs` row survives a recreate and keeps
+referencing it. The inventory that decides the risk: **no pack asset exists anywhere today**
+(`voice_packs` **0**; the seven deliveries reference no asset; three owner **sample** directories are
+enumerated and explicitly out of scope), so the change destroys nothing and needs **no migration**.
+
+**The proposal, in one line.** Add `../amsdp-voice-packs:/var/voice-packs` to the **`organization`
+service only**. No code change, no `.env` change, no `AMSDP_VOICE_PACK_ROOT` override — manifests store
+**relative** paths and the default root is already `/var/voice-packs`. A **bind mount** is chosen over
+the named volume proposed by §108's **P0-1**, because a named volume does not survive
+`docker compose down -v` or `docker volume prune`. The supersession is recorded as deviation **DV-2** in
+the new document; §108's report is not rewritten. The package is completed by `mkdir -m 0750
+~/amsdp-voice-packs`, a new `_tools/voice_pack_backup.sh` (the asset counterpart of `pg_backup.sh`), a
+documented restore order, an application-only rollback, and an A–G verification plan whose decisive step
+**E** proves persistence across a container recreate using probe/marker files only — **no business
+record, no pack row, no audit row**.
+
+**Approvals requested, and still pending.** **P1** the compose line, **P2** the host directory, **P3** the
+backup script, **P4** recreating only `organization`, **P5** the §10 A–G verification appended as §16.
+Each is independently reversible and may be granted separately. **Nothing has been approved.**
+
+**What was executed.** One new dependency-free test module,
+`backend/organization/tests/test_voice_pack_storage.py` (14 cases): `pytest … test_voice_pack_storage.py
+test_voice_pack_policy.py -q` → **63 passed, 1 skipped** on the Windows workstation, `tmp_path` only, no
+database, no Docker; the skip is the POSIX-only read-only-directory case. The run is permitted only
+under a **non-reserved** target (`AMSDP_DATABASE_URL` naming `amsdp_test`): the D-PICK-2 session hook
+in `backend/conftest.py` refuses the whole session when the ambient target resolves to `amsdp`, which
+happened on re-run today, so the precondition is recorded in the document rather than worked around.
+`--collect-only` measured
+storage **14**, policy **50**, API **25** — **89** cases, of which the 25 in `test_voice_packs_api.py`
+stay **unexecuted** (no approved test database, §13.5) and are reported as unrun. Read-only host reads:
+`Mounts: []`, `/var/voice-packs` absent, `alembic_version d1a4c7e92b38`, `voice_packs 0`, deliveries 7,
+`audit_events 21,121`.
+
+**What was not done.** No host directory created; no `docker-compose.yml` edit; no rebuild, recreate or
+restart; no migration, seed, reset or restore; no `.env`, credential, SSH or firewall change; no business
+or audit write; none of the three owner sample directories touched; nothing committed or pushed.
+
+**Grading (`.clinerules` §7).** **INVESTIGATED · ASSESSED · TESTED** (two dependency-free modules) ·
+**VERIFIED** for the *current state* of the host and the mechanism · **NOT CLAIMED** for the fix, because
+§10 E has not run · **NOT ACCEPTED**. Status: `ASSESSMENT COMPLETE — APPROVAL REQUIRED`.
+
+**Document and publication.** The assessment and approval request is
+`docs/deployment/AMSDP_O_P3A6_13_Voice_Pack_Storage_Assessment_and_Infrastructure_Approval_Request_V1.0.md`
+(new, 69,510 B / 848 lines). No document was moved, renamed or deleted, so **no migration-manifest entry
+is due** (§11). **Nothing was staged, committed or pushed by this section**: it and Docs Index Revision
+155 sit in the working tree with the new document and test module as one work package, to be published
+under `.clinerules` §14.1, with the commit SHA recorded by the follow-up commit that carries it (§93
+precedent) — no SHA is invented here.
+
