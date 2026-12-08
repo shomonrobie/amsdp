@@ -9089,7 +9089,12 @@ marked **ACCEPTED**.
 
 **Documents.** The implementation report is
 `docs/implementation/AMSDP_R2_Authoritative_Facility_Language_Implementation_Report_V1.0.md` (new — `docs/implementation/`
-per §11; **created, not moved**, so no migration-manifest entry is due), with Docs Index **Revision 161**. The
-publication SHA is recorded by the documentation follow-up commit (§93 precedent), not asserted here.
+per §11; **created, not moved**, so no migration-manifest entry is due), with Docs Index **Revision 161**.
+
+**Published as `f9b74fe1c4fe44207e020f5ae19e58ba309489ab`** — `9a4eba2..f9b74fe`, **18 files, 1,469 insertions /
+61 deletions**, on `hackathon-mvp`, confirmed on both sides with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The owner's in-flight public-website work and the stray repository-root artefact
+were **not** staged, and remain byte-identical in the working tree. The follow-up documentation commit adds this
+sentence, because a commit cannot cite itself.
 
 

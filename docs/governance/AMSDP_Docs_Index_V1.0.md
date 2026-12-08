@@ -8642,3 +8642,7 @@ configuration screen does not carry the assertion.
 `frontend/tests/queue-announcement-delivery.test.mjs`, `frontend/tests/queue-announcement-facility-language.test.mjs`,
 this revision and register §115. No migration, schema, dependency, environment, compose, credential or deployment change.
 
+**Published as `f9b74fe1c4fe44207e020f5ae19e58ba309489ab`** (`9a4eba2..f9b74fe`, 18 files, 1,469 insertions / 61
+deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation
+commit adds this sentence, because a commit cannot cite itself (Revision 122).
+
