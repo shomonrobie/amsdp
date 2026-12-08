@@ -8915,3 +8915,93 @@ reason Revision 122 gives: a commit cannot cite itself.
 
 
 
+
+## §114 — 2026-12-08 — R-2 (authoritative facility language): stopped at the service boundary, with six costed options and one decision asked
+
+**Task.** The Product Owner's decision that `queue_announcement_deliveries.language` must record the
+**server-resolved facility language** rather than a client-supplied claim — the residual **R-2** left by §113,
+which validated the claim's *vocabulary* but still stored the client's value as the authoritative one.
+
+**This package ships no code.** It was stopped by the task's own escape clause, and the reason is evidence,
+not preference.
+
+**What stops it — three findings, each read in this session.**
+
+1. **The platform tier is load-bearing.** `voice_pack_policy.py:354-357` resolves *facility → platform →
+   default*. The seeded demo organisation has **no `announcement` block at all** (`seed_demo.py:92-95`, and
+   `DEMO_ORG["config"]` at `:115` contains only `token_numbering`), so every demo facility resolves at tier 2
+   or 3. A resolution that can see only the facility tier would write `""` for the whole demo — a regression
+   in recorded truth, offered as a fix.
+2. **The resolver cannot be imported.** `organization/voice_pack_policy.py` lives in the organisation image;
+   `queuing/Dockerfile` copies only `queuing/` and `common/`. `backend/app/main.py:1-13` is a documented stub
+   (SEQ4-DEPLOY-D1) — there is no aggregate app to import through. An import would pass in this checkout and
+   crash `queuing` at container start-up, which is the exact lesson §113 recorded.
+3. **No trusted channel exists.** No HTTP client in any route module (stdlib `urllib` appears only in compose
+   healthchecks), no service-address variable in `docker-compose.yml`, and nothing in `common/` mints an
+   assertion for another service to verify (`tracking_tokens.py` is opaque-random + database hash;
+   `queue_tokens.py` is token numbering; `qr.py` only encodes). The platform row itself is
+   **service-private** — `AnnouncementPlatformConfig` is declared in `organization/announcement_config.py:69-85`,
+   not in `common/models.py`.
+
+Every route to a trustworthy value therefore needs one of: a cross-service database read (forbidden by the
+task and by §3's audit-integrity rule), a new dependency plus a compose/environment change (infrastructure,
+outside this package), or a new signed-token type on the authentication surface (a security decision).
+
+**Options put to the owner**, with cost and risk in the brief §5:
+
+| | Option | Verdict |
+|---|---|---|
+| O-1 | Server-minted short-lived attestation (`aud=queuing.announcement`, `org`, `lang`, 15-min `exp`) signed with the **existing** `AMSDP_JWT_SECRET`, verified by the queue service | **Recommended** — no new credential, dependency, schema or infrastructure |
+| O-2 | Queue service calls `GET /api/v1/orgs/{id}/announcement-pack` forwarding the caller's own token | Viable; needs a service-address variable + compose entry, and couples the claim path to another service's availability |
+| O-3 | Read `organizations.config` / `announcement_platform_config` inside the claim | **Rejected** — the forbidden shortcut |
+| O-4 | Move `AnnouncementPlatformConfig` into `common/models.py` | **Rejected** — boundary laundering; ownership does not change |
+| O-5 | Queuing-owned snapshot written by the organisation service | **Rejected** — needs a migration, adds a second writer and a staleness story |
+| O-6 | Facility-only resolution, `""` whenever the platform tier is needed | **Rejected** — Finding 1: breaks precedence, empties the demo's record |
+
+**The decision asked (brief §10).** Q1 approve O-1? · Q2 if not, approve O-2's infrastructure change? ·
+Q3 confirm the column's meaning change (pre-change rows are attestations, no backfill) · Q4 confirm the
+`delivery.js:107` client-side coercion (`'en' : 'bn'`) is out of scope, noting a negative control must post a
+raw body to bypass it.
+
+**Executed evidence — real output, captured to files and read back.**
+
+| Check | Result |
+|---|---|
+| `tests/test_announcement_claim_language.py` (R-1, pure) | **10 passed in 0.05s** |
+| `scripts/que-006-w3-voice-config/check_voice_config.py` | **50 tests, 50 pass, 0 fail** |
+| four backend announcement suites (contract, doctor-name policy, pack-read, queue doctor-name) | **88 passed, 3 warnings in 14.07s** — run through `_tools/amsdp_test_db_env.ps1` against `amsdp_test` |
+| five frontend announcement / voice-pack suites | **79 tests, 79 pass, 0 fail, 0 skipped** |
+| total | **227 executed, 227 passed** |
+| revisions | `git rev-parse HEAD` = `19cd2e05f7d78d1c81ebced6a0015b4061830331`, ancestors `5c3bc3c`, `5cb2a52` |
+| deployed revision, read-only SSH | host `/home/shomonrobie/amsdp` = `c251b6ee10609b3e859bb772c771d61ae0ba76eb`; `origin/hackathon-mvp` = `19cd2e0` — **7 commits behind** |
+
+**Two environment facts corrected by this package.** *(a)* The test-database gate is now **operative**: a bare
+`pytest` is refused with "reserved database" and names `_tools/amsdp_test_db_env.ps1`, so the DB-backed
+announcement suites **executed** here — §113's report of them as unexecuted behind D-2 is superseded for these
+suites. No database was created, migrated, seeded or dropped, and no credential was printed.
+*(b)* The working tree is **not clean**: `frontend/` carries the owner's in-flight **public-website** work
+(+12 / −48 across `AppShell.js`, `ui/Alert.js`, `lib/auth.js`, `pages/_app.js`, `pages/index.js`, plus untracked
+`components/public/`, `lib/public/`, `pages/public/`, `pages/login.js`, `styles/public.css`,
+`tests/public-site.test.mjs` and three untracked programme documents). It was left byte-identical and unstaged
+(§9, §14.2). *(c)* **The deployment is behind publication**: the Ubuntu host `~/amsdp` is at **`c251b6e`**
+(O-P3A6-13) while `origin/hackathon-mvp` is **`19cd2e0`** — **7 commits behind**, so O-P3A6-14, O-P3A6-15 and
+R-1 are published but **not deployed**. This package deployed nothing; deploying them is a §15 act and is
+reported, not performed.
+
+**Not done, deliberately.** No production code, schema, migration, seed, dependency, environment variable,
+compose entry, credential, deployment, restart, container or volume change; no live announcement POST; no queue
+transition or business-record write; the `transport` vocabulary untouched; nothing marked **ACCEPTED**.
+
+**Grade (`.clinerules` §7).** Decision brief **complete**. Requirement **NOT IMPLEMENTED** · **NOT VERIFIED**
+live · **NOT ACCEPTED**. 227 announcement tests green is a statement about the *existing* tree, not about R-2.
+
+**Document and publication.** The analysis is recorded in
+`docs/decisions/AMSDP_R2_Authoritative_Facility_Language_Decision_Brief_V1.0.md` (new, 372 lines / 26,844 bytes,
+`docs/decisions/` per §11 — the established folder for owner-facing decision briefs; **created, not moved**, so
+**no migration-manifest entry is due**), with Docs Index **Revision 160** and its `decisions/` row in the same
+work package. Three files only, staged by explicit path and reviewed with `git diff --cached`: the new brief,
+this section and that revision. The owner's public-website material and the stray repository-root artefact
+`s -ExecutionPolicy RemoteSigned) ; …` are **not** part of this package. The commit SHA is recorded by the
+follow-up documentation commit (§93 precedent), not invented here.
+
+

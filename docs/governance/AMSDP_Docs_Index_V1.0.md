@@ -8538,3 +8538,74 @@ follow-up commit that records it (§93 precedent); it is not invented here.
 documentation commit adds this sentence, because a commit cannot cite itself (Revision 122).
 
 
+
+### Revision 160 — 2026-12-08 (R-2 stopped at the service boundary: the facility language cannot be resolved inside the queue service, and the shortcut is refused)
+
+**Authority.** The Product Owner's decision that `queue_announcement_deliveries.language` must record the
+**server-resolved facility language**, not a client claim — residual **R-2** from Revision 159 / register §113,
+which closed the *vocabulary* but left the client's value as the authoritative one. This revision registers a
+**document only**: it implements nothing, answers nothing and authorises nothing. Under `.clinerules` §1 a
+mechanism that changes a security surface or a deployment configuration is the owner's to choose; writing the
+options down with their real costs is the agent's correct act.
+
+**One new document registered**, none moved, renamed or deleted — so **no migration-manifest entry is required**
+(§11). Filename checked against `docs/decisions/` before writing; **no collision**. Disk count in this session:
+`docs/**/*.md` = **283** (282 before this document). This brief does not claim the index is exhaustive.
+
+| File | Bytes | Read when | Flags |
+|---|---:|---|---|
+| `decisions/AMSDP_R2_Authoritative_Facility_Language_Decision_Brief_V1.0.md` | 26,844 | **Before implementing R-2, before reading or writing `queue_announcement_deliveries.language`, before adding any inter-service call, service-URL variable or signed-token type, and before touching `announcement_platform_config` from any service other than `organization`** — it traces the resolution chain (`voice_pack_policy.py:354-357`, facility → platform → default), shows that the **platform tier is load-bearing** (the seeded demo organisation has no `announcement` block, so every demo facility resolves at tier 2 or 3), records that the resolver cannot be imported across the per-service images (§113's lesson) and that no trusted channel exists, then costs **six options** | **372 lines** · proposal only · **nothing IMPLEMENTED** · **nothing ACCEPTED** · **R-2 still open, awaiting Q1** |
+
+**Files updated by this revision.** This index and the new brief. The execution register **is** amended —
+**§114**, because this package is a work package that ran tests, not a bare question; it records the same
+evidence and the same stop.
+
+**What the brief records as fact, with paths.** The language rule is one pure function,
+`organization/voice_pack_policy.py:354-357`, whose two inputs are `organizations.config["announcement"]`
+(`common/models.py:31-33`, readable — `queuing/priority.py:420-421` already reads `Organization`) and
+`announcement_platform_config` (declared at `organization/announcement_config.py:69-85`, **service-private**,
+nothing outside `organization` references it). The narrow read that publishes the resolved value is
+`GET /api/v1/orgs/{org_id}/announcement-pack` under `PACK_SELECTION_CAPABILITY = "queue.view"`
+(`announcement_config.py:396`, `:406-464`), and the terminal relays it back on the claim
+(`frontend/lib/announcements/published-pack.js`, `frontend/lib/announcements/delivery.js:106-110`), which is
+what makes the field an attestation. `backend/app/main.py:1-13` is a documented stub (SEQ4-DEPLOY-D1): there is
+no aggregate app to import through, and `queuing/Dockerfile` copies only `queuing/` and `common/`. No HTTP
+client exists in any route module, `docker-compose.yml` carries no service-address variable, and nothing in
+`common/` mints an assertion for another service to verify. The demo organisation has no `announcement`
+configuration (`backend/seed/seed_demo.py:92-95`, `:115`).
+
+**What it settles and what it does not.** It settles the *shape* of the choice — O-1 a server-minted
+attestation signed with the **existing** shared `AMSDP_JWT_SECRET` (**recommended**, no new credential,
+dependency, schema or infrastructure); O-2 a delegated read that needs a service-address variable and couples
+the claim path to another service's availability; O-3 the forbidden cross-service read; O-4/O-5 boundary
+laundering and a migration; O-6 a facility-only resolution that would empty the demo's record. It settles
+nothing about the answer, and it changes no code, no schema, no `.env`, no credential, no business record and no
+deployment. The `transport` vocabulary is untouched. **Q1–Q4 stand open**; **nothing is ACCEPTED**.
+
+**Executed evidence — real output.**
+
+| Check | Result |
+|---|---|
+| `tests/test_announcement_claim_language.py` (Revision 159's suite) | **10 passed in 0.05s** |
+| `scripts/que-006-w3-voice-config/check_voice_config.py` | **50 tests · 50 pass · 0 fail** |
+| four backend announcement suites | **88 passed, 3 warnings in 14.07s** — via `_tools/amsdp_test_db_env.ps1` against `amsdp_test` |
+| five frontend announcement / voice-pack suites | **tests 79 · pass 79 · fail 0 · skipped 0** |
+| total | **227 executed · 227 passed** |
+| database, deployment, configuration | **none** — no migration, seed, config change, restart or deployment |
+| working tree | **not clean**: the owner's in-flight public-website work in `frontend/` is present and was left **untouched and unstaged** (§9, §14.2) |
+
+**The ceiling, stated.** The 227 green tests describe the **existing** tree, not R-2: the requirement is
+**NOT IMPLEMENTED**. No live announcement POST was made and no browser was driven, so nothing about the
+delivery path was **VERIFIED** in this package. The brief's reasoning rests on code read in this session.
+
+**A deployment gap this revision reports, not performs.** A read-only SSH check of `/home/shomonrobie/amsdp`
+gives HEAD **`c251b6ee10609b3e859bb772c771d61ae0ba76eb`** — the O-P3A6-13 bind-mount fix — against
+`origin/hackathon-mvp` **`19cd2e05f7d78d1c81ebced6a0015b4061830331`**: the host is **7 commits behind**.
+O-P3A6-14, O-P3A6-15 and **R-1** are therefore published but **not deployed**, and the demo host is not running
+the facility-language behaviour Revision 157–159 record as verified. Nothing was deployed here: §15 authorises
+it, this package's mandate excluded it, and the owner should decide the window.
+
+**Publication.** Staged by explicit path — the new brief, register §114 and this revision — and reviewed with
+`git diff --cached`: **three files, nothing else**. This revision's commit SHA is carried by the small follow-up
+documentation commit (§93 precedent); it is not invented here.
+
