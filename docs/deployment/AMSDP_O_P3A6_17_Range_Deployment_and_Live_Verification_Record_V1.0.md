@@ -88,6 +88,13 @@ artefact already recorded in register ¶115–¶116. **None of it was staged, co
 received the committed `ab94dc4` tree, which is why §6.4 verifies the session contract against `ab94dc4` and
 not against the working copy.
 
+**Publication note (appended after publication, so the record stays runnable by a reader).** This report was
+published as **`bdeda9c`**, with a documentation-only follow-up **`6f46c4a`** that cites it (a commit cannot cite
+itself), plus the note you are reading. Both follow-ups touch **`docs/` only** — no application file, image,
+service or database. Consequently `origin/hackathon-mvp` now sits **ahead of `ab94dc4`**, while the host
+deliberately stays at **`ab94dc4`**, the revision whose nine images are running. That is not drift: moving the host
+forward would re-label code that nothing rebuilt, so the host is left where the running artefacts were built from.
+
 ---
 
 ## 3. The backup, taken before anything on the host changed
