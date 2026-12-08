@@ -50,6 +50,10 @@ import hashlib
 import re
 from typing import Any, Iterable, Mapping, Sequence
 
+from common.announcement_language import (
+    DEFAULT_LANGUAGE as DEFAULT_LANGUAGE,
+    LANGUAGES as LANGUAGES,
+)
 from common.permissions import check as permission_check
 
 # ---------------------------------------------------------------------------
@@ -79,8 +83,13 @@ ACTION_CAPABILITY: dict[str, str] = {
     "control_availability": CAPABILITY_PLATFORM,
 }
 
-LANGUAGES: tuple[str, ...] = ("bn", "en")
-DEFAULT_LANGUAGE = "bn"
+#: ``LANGUAGES`` and ``DEFAULT_LANGUAGE`` are declared once, in
+#: :mod:`common.announcement_language`, and re-exported above under the names every
+#: caller already uses (``policy.LANGUAGES``, ``policy.DEFAULT_LANGUAGE``).  The
+#: queuing service records the language an announcement delivery claimed to speak,
+#: so two copies of this vocabulary could disagree and the delivery record would
+#: then name a language this layer can never resolve (O-P3A6-14 residual R-1).
+#: Declaring it in ``common`` keeps one definition without moving the decision.
 
 # ---------------------------------------------------------------------------
 # Lifecycle (assignment §3.2, §3.3, §3.5)

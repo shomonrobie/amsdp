@@ -41,6 +41,17 @@ What this module deliberately does not do
   ``queue_entry_id`` therefore means "the entry was deleted afterwards", and it
   is reported as ``null`` rather than normalised to ``""``: an empty string would
   spell two different stories the same way.
+* It does not decide, and does not consult, the facility's announcement language
+  (O-P3A6-14). What a terminal *speaks* is resolved from facility configuration by
+  the organisation service and read by the terminal through
+  ``GET /api/v1/orgs/{org_id}/announcement-pack``; the ``language`` on a claim is
+  the terminal's account of what it spoke, and is recorded as an attestation.
+  Only a declared announcement language (:mod:`common.announcement_language`) may
+  reach the row, so an unrecognised value is stored as ``""`` and the discarded
+  claim is disclosed in the audit event rather than rewritten. The facility
+  language lives in another service's store, and reading that table from inside
+  the queue transaction would be the wrong way to make it authoritative — see the
+  O-P3A6-14 report, residual R-1.
 """
 
 import logging
@@ -55,6 +66,7 @@ from common.database import SessionFactory
 from common.models import QueueAnnouncementDelivery, QueueEntry
 from common.auth import AuthContext, get_current_user, branch_accessible
 from common.permissions import check_granted
+from common.announcement_language import announcement_language
 from common.audit import record_audit
 
 try:                    # service runs both as a package and with its dir on path
@@ -275,13 +287,23 @@ def claim_announcement(entry_id: str, data: AnnouncementClaim, response: Respons
             raise HTTPException(409, "announcement event is not the current call")
 
         row_id = str(uuid.uuid4())
+        # O-P3A6-14 (residual R-1): the language is a *claim* by the terminal, not
+        # an instruction, and only a declared announcement language may reach the
+        # append-only record. `voice_pack_policy.LANGUAGES` is the same vocabulary
+        # the facility's language is resolved from, so a delivery can no longer
+        # name a language the configuration layer could never produce. An
+        # unrecognised claim is recorded as "" — the column's existing meaning for
+        # "not known" — and disclosed in the audit event below instead of being
+        # silently rewritten.
+        claimed_language = _clip(data.language, 8)
+        language = announcement_language(claimed_language)
         inserted = session.execute(_CLAIM_SQL, {
             "id": row_id,
             "organization_id": entry.organization_id,
             "branch_id": entry.branch_id,
             "queue_entry_id": entry.id,
             "call_event_id": event_id,
-            "language": _clip(data.language, 8),
+            "language": language,
             "voice_pack_id": _clip(data.voice_pack_id, 80),
             "voice_pack_version": max(0, int(data.voice_pack_version or 0)),
             "transport": _clip(data.transport, 20),
@@ -306,17 +328,24 @@ def claim_announcement(entry_id: str, data: AnnouncementClaim, response: Respons
 
         delivery = session.query(QueueAnnouncementDelivery).filter(
             QueueAnnouncementDelivery.id == row_id).first()
+        audit_after = {"status": REQUESTED,
+                       "queue_entry_id": entry.id,
+                       "language": delivery.language,
+                       "voice_pack_id": delivery.voice_pack_id,
+                       "voice_pack_version": delivery.voice_pack_version,
+                       "transport": delivery.transport}
+        if claimed_language != delivery.language:
+            # O-P3A6-14: the terminal claimed a language that is not one the
+            # facility can be configured for, so the claim was not recorded. It is
+            # *added* to the audit event rather than dropped, so the trail can
+            # never be read as if the two agreed (append-only: nothing is rewritten).
+            audit_after["language_claim"] = claimed_language
         record_audit(session, service="queuing", org_id=entry.organization_id,
                      branch_id=entry.branch_id or "",
                      action="queue.announcement.requested",
                      target_type="queue_call_event", target_id=event_id,
                      actor_id=auth.user_id, actor_role=auth.role,
-                     after={"status": REQUESTED,
-                            "queue_entry_id": entry.id,
-                            "language": delivery.language,
-                            "voice_pack_id": delivery.voice_pack_id,
-                            "voice_pack_version": delivery.voice_pack_version,
-                            "transport": delivery.transport},
+                     after=audit_after,
                      reason="")
         session.commit()
         response.status_code = 201

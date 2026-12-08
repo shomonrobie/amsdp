@@ -46,6 +46,11 @@ const REPO = path.resolve(FE, '..');
 
 const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 const POLICY = read(REPO, 'backend', 'organization', 'voice_pack_policy.py');
+/* O-P3A6-14 residual R-1: `LANGUAGES` is declared once, in the shared module the
+   queuing image also carries, and the policy layer re-exports it. Only the
+   declaration's location moved; this assertion still compares the form's
+   languages with the backend's. */
+const LANGUAGE_POLICY = read(REPO, 'backend', 'common', 'announcement_language.py');
 const ROUTER = read(REPO, 'backend', 'organization', 'voice_packs.py');
 const PAGE = read(FE, 'pages', 'voice-packs.js');
 const FORM = read(FE, 'components', 'voice-packs', 'PackUploadForm.js');
@@ -71,12 +76,12 @@ function policyRegex(name) {
 }
 
 /** A quoted tuple such as `LANGUAGES: tuple[str, ...] = ("bn", "en")`. */
-function policyTuple(name) {
-  const at = POLICY.indexOf(name + ': tuple');
+function policyTuple(name, source = POLICY) {
+  const at = source.indexOf(name + ': tuple');
   assert.ok(at >= 0, name + ' is not declared in the policy');
-  const open = POLICY.indexOf('=', at);
-  const close = POLICY.indexOf(')', open);
-  return [...POLICY.slice(open, close).matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
+  const open = source.indexOf('=', at);
+  const close = source.indexOf(')', open);
+  return [...source.slice(open, close).matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
 }
 
 /** `EXTENSION_CONTAINER` as a name -> container map, read from the source. */
@@ -128,7 +133,7 @@ test('every mirrored constant is the policy constant, read from the policy file'
   assert.equal(MAX_PACK_BYTES, policyInt('MAX_PACK_BYTES'));
   assert.equal(MAX_PACK_ASSETS, policyInt('MAX_PACK_ASSETS'));
   assert.deepEqual(Object.assign({}, EXTENSION_CONTAINER), policyExtensionContainers());
-  assert.deepEqual([...UPLOAD_LANGUAGES], policyTuple('LANGUAGES'));
+  assert.deepEqual([...UPLOAD_LANGUAGES], policyTuple('LANGUAGES', LANGUAGE_POLICY));
   assert.deepEqual([...REQUIRED_TEXT_FIELDS], ['voice_name', 'description', 'personality']);
 });
 

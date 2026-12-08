@@ -33,6 +33,13 @@ const REPO = path.resolve(FE, '..');
 const PAGE = fs.readFileSync(path.join(FE, 'pages', 'voice-packs.js'), 'utf8');
 const POLICY = fs.readFileSync(
   path.join(REPO, 'backend', 'organization', 'voice_pack_policy.py'), 'utf8');
+/* O-P3A6-14 residual R-1: the announcement-language vocabulary is declared once,
+   in `backend/common/announcement_language.py`, and re-exported by the policy
+   layer — the queuing service's image carries `common/` but not `organization/`,
+   so the shared module is where the single declaration has to live. This guard
+   reads the declaration; the assertion itself is unchanged. */
+const LANGUAGE_POLICY = fs.readFileSync(
+  path.join(REPO, 'backend', 'common', 'announcement_language.py'), 'utf8');
 const ROUTES = fs.readFileSync(
   path.join(REPO, 'backend', 'organization', 'voice_packs.py'), 'utf8');
 const CONFIG = fs.readFileSync(
@@ -84,10 +91,10 @@ function policyTransitionRoles() {
 }
 
 /** A quoted tuple such as `VOICE_CONFIG_ROLES: tuple[str, ...] = ("a", "b")`. */
-function policyTuple(name) {
-  const at = POLICY.indexOf(name);
+function policyTuple(name, source = POLICY) {
+  const at = source.indexOf(name);
   assert.ok(at >= 0, name + ' is not declared in the policy');
-  const line = POLICY.slice(at, POLICY.indexOf('\n', at) + 1);
+  const line = source.slice(at, source.indexOf('\n', at) + 1);
   return [...line.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
 }
 
@@ -175,7 +182,7 @@ test('status, role and bucket vocabulary matches the policy exactly', () => {
     }
   }
   assert.deepEqual([...FILTER_STATUSES], [''].concat(STATUSES));
-  assert.deepEqual([...PACK_LANGUAGES], policyTuple('LANGUAGES: tuple'));
+  assert.deepEqual([...PACK_LANGUAGES], policyTuple('LANGUAGES: tuple', LANGUAGE_POLICY));
 });
 
 

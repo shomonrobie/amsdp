@@ -7136,6 +7136,109 @@ its own copy plus the database and cannot inherit a stale decision from `identit
 images therefore cannot observe the difference. What remains is a **traceability** gap — host
 `git rev-parse HEAD` says `47e7a55` while eight images were built from `656db8e` — recorded, with the
 image→revision mapping stated explicitly, not repaired by rebuilding. Options A/B/C are put to the
+## §113 — 2026-12-08 — O-P3A6-14 re-verified, and its delivery record closed against languages the facility cannot speak (residual R-1)
+
+**Task.** The assignment carried by name as **O-P3A6-14** — *"queue announcements use the facility's resolved
+language, not the operator's UI locale"*. Inspection established that this was **already fixed, tested, documented
+and published**: `439eaf5cc63b41c4e5c42a507fcb1cd04a36e3f8` with its documentation commit
+`7c386d032fbcff75da91df7d84dce55188024831` (register §111, Docs Index Revision 157), both confirmed this session as
+ancestors of `origin/hackathon-mvp` = local `HEAD` = `5cb2a520f6dff151e836edcf3ec2f7a5d0a0da98`. The package
+therefore did **not** re-fix it. It re-verified it with output observed in this session, and it closed the one
+residual defect in the same language path that the original package's Phase F review did not reach.
+
+**The residual defect (R-1).** The terminal now *speaks* the facility's resolved language, but the **record** of what
+it spoke was still client-supplied and unvalidated: `announcements.py:284` wrote
+`"language": _clip(data.language, 8)` into `queue_announcement_deliveries.language` (append-only, `String(8)`,
+`nullable=False`) and into the `queue.announcement.requested` audit payload. `_clip` trims and truncates; it does not
+validate, so `"fr"`, `"EN"`, `"en-US"`, `"english"` and any other short string reached the trail — values
+`voice_pack_policy.LANGUAGES` can never produce. O-P3A6-14 decided *what is spoken*; R-1 decides *what is written
+down*, and the latter was still open (`.clinerules` §3: audit integrity; no client-supplied authority).
+
+**What shipped.** No schema change, no migration, no permission, no configuration, no frontend product change.
+
+1. `backend/common/announcement_language.py` (**new**, 63 lines) — the vocabulary declared **once**
+   (`LANGUAGES`, `DEFAULT_LANGUAGE`) plus `announcement_language(value)` → the value when declared, else `""`.
+   Dependency-free, so `voice_pack_policy` stays executable without FastAPI, SQLAlchemy or a database.
+2. `backend/organization/voice_pack_policy.py` (**+13 / −2**) — imports and **re-exports** the two names, so
+   `policy.LANGUAGES` / `policy.DEFAULT_LANGUAGE` are unchanged for every caller and the literal no longer exists
+   twice. **`resolve_config` and its precedence rule are untouched.**
+3. `backend/queuing/announcements.py` (**+43 / −9**) — `claimed_language = _clip(...)`;
+   `language = announcement_language(claimed_language)`; the `INSERT` stores `language`; the audit event reports the
+   stored value and, only when the claim was **discarded**, adds `language_claim`. Docstring states the attestation
+   boundary.
+4. `backend/tests/test_announcement_claim_language.py` (**new**, 160 lines, **10 tests**) — the vocabulary decision,
+   the one-declaration guard, the claim wiring, the disclosure of a discarded claim, and a negative control.
+5. `frontend/tests/voice-pack-admin.test.mjs` / `voice-pack-upload.test.mjs` (**+15 / −3**, **+17 / −5**) — see the
+   deviation below.
+
+**Why the vocabulary moved into `common` — read from the images, not assumed.** `backend/queuing/Dockerfile` copies
+`queuing/` and `common/`; `backend/organization/Dockerfile` copies `organization/` and `common/`. Neither carries the
+other's package, so `queuing` importing `organization.voice_pack_policy` would pass in this checkout and fail in the
+container — the failure mode `announcement_config.py:51-61` records having already made once. `common` is the only
+location both services can see, and it follows the existing `common/doctor_directory.py` precedent.
+
+**Tests — real output, this session.**
+
+| Command | Result |
+|---|---|
+| `pytest tests/test_announcement_claim_language.py --collect-only -q` | **10 tests collected** |
+| the same suite via the project's dependency-free runner (pytest refuses the reserved target — §13.5, D-PICK-2, correctly) | **10 tests, 10 pass, 0 fail** |
+| Negative control: defect reintroduced by hand into `announcements.py` | **10 · pass 8 · fail 2** (`test_the_claim_records_the_validated_language`, `test_the_claim_is_decided_once_and_reused`); restored, `SHA-256 7317D246…7F8C31` **identical** before and after |
+| `python scripts/que-006-w3-voice-config/check_voice_config.py` | **50 tests, 50 pass, 0 fail** — precedence, role matrix, lifecycle, upload checks, after the re-export |
+| `python scripts/que-006-w2-reliability/check_call_event_identity.py` | **16 tests, 16 pass, 0 fail** |
+| `python scripts/que-006-w3-voice-config/check_migration_graph.py` | **23 revisions, single head `d1a4c7e92b38`** |
+| `pytest . --collect-only -q` (whole backend) | **2319 tests collected in 1.93 s**, no collection error |
+| `node --test tests/queue-announcement-facility-language.test.mjs` | **tests 13 · pass 13 · fail 0 · skipped 0** |
+| `node --test tests/queue-announcement-*.test.mjs tests/queue-announcements-boundary.test.mjs tests/voice-pack-*.test.mjs` | **tests 281 · pass 280 · fail 0 · skipped 1** |
+| `npm test` (whole frontend) | **tests 1007 · pass 1005 · fail 0 · skipped 2 · todo 0**, exit 0 — identical to the §112 / Revision 158 baseline |
+| `py_compile` on the four touched Python files | **OK** |
+
+The skips are the pre-existing `next/dist/build/swc` JSX assertions, stated rather than hidden. The **1007 / 1005 / 2**
+figure recorded by §112 is observed independently here for the first time, and reproduces exactly.
+
+**Deviation — two published test files were edited, and it is disclosed rather than folded in.** The first regression
+sweep returned **281 · pass 278 · fail 2**: `voice-pack-admin.test.mjs:178` and `voice-pack-upload.test.mjs:131` parse
+`voice_pack_policy.py` for `LANGUAGES: tuple[str, ...] = ("bn", "en")`, and moving the declaration removed the literal
+they read. They failed **for the right reason** — they were guarding the old location. They were **re-pointed, not
+weakened**: `policyTuple(name, source = POLICY)` gained a source parameter (default unchanged, so `PLATFORM_ROLES`,
+`STATUSES`, `TRANSITIONS`, `VOICE_CONFIG_ROLES` still read the policy file), a `LANGUAGE_POLICY` constant reads
+`backend/common/announcement_language.py`, and the two assertions **compare exactly what they compared before**. After
+the change: **281 · pass 280 · fail 0 · skipped 1** and `npm test` back at 1007 / 1005 / 2. This is a defect this
+package introduced and then repaired; it is not a pre-existing failure and is not reported as one.
+
+**What is not claimed.** No live announcement, no Bangla aural demonstration (changing a facility's language is a
+business-data act, §13.5), no deployment, no browser run. The 25 PostgreSQL-backed voice-pack API cases and the
+DB-backed delivery tests (`backend/queuing/tests/test_queue.py:1586, 1827`) are **unexecuted** — **D-2** is still the
+approval gate — so the `INSERT`, the audit row and the `ON CONFLICT` claim are proven by their unchanged contract and
+by pure tests, not by execution. `transport` is still clipped free-text (same shape, out of scope, recorded). **R-2**
+is a proposal, not an implementation. **D-5** and the O-P3A6-15 lifecycle remain untouched, and no pack exists or was
+created.
+
+**Grade (`.clinerules` §7).** **IMPLEMENTED · TESTED** (10/10 new with a red-then-restored negative control; 50/50 and
+16/16 pure backends; 13/13 the original suite; 1005/1007 the whole frontend; 2319 collected) · **NOT VERIFIED** (no
+live claim, no deployment, no stored row read back) · **NOT ACCEPTED**. **O-P3A6-14 remains closed for code**; **R-1 is
+now closed for code too**; **R-2**, the live demonstration, the deployment and the PostgreSQL-backed suites are open.
+
+**Document and publication.** The evidence is recorded in
+`docs/implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Verification_and_Delivery_Record_Addendum_V1.0.md`
+(new, `docs/implementation/`, §11 — no document moved, renamed or deleted, so **no migration-manifest entry is due**),
+with Docs Index **Revision 159** and its `implementation/` row in the same work package. Files are staged **by explicit
+path** and reviewed with `git diff --cached`. The owner's uncommitted **public-website** material in `frontend/`
+(`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`, `index.js`, `components/public/`, `lib/public/`, `pages/public/`,
+`pages/login.js`, `styles/public.css`, `tests/public-site.test.mjs`) and the three untracked programme documents
+(`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md`,
+`docs/plan/AMSDP_Remaining_Work_Implementation_Plan_V1.0.md`,
+`docs/implementation/AMSDP_PUBLIC_WEBSITE_IMPLEMENTATION_REPORT.md`) are **not** part of this package and were left
+untouched. The commit SHA is recorded by the follow-up documentation commit (§93 precedent) and stated there, not
+invented here.
+
+
+**Why the facility language is *not* resolved inside the claim.** Doing so would mean reading
+`announcement_platform_config` and `Organization.config` — declared in the organisation service — from inside the
+queue transaction. That is a cross-service data-boundary decision, not a bug fix. It is raised as **R-2** with two
+shapes (resolve-and-record; or mark the row as attested) and **left to the Product Owner**. This package stops at the
+vocabulary boundary, deliberately.
+
 owner in `deployment/AMSDP_Backend_Image_Alignment_and_Frontend_Rebuild_Plan_V1.0.md` §8.
 
 **O-D1-2 — corrected in place and re-verified.** The owner-controlled
