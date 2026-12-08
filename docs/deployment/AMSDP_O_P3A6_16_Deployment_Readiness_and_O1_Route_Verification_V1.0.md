@@ -462,3 +462,9 @@ decision.
 **Placement (§11):** written to `docs/deployment/`, an existing subfolder matching the subject. No document was moved,
 renamed or overwritten; no migration-manifest entry is required. A filename collision was checked first — this name did
 not exist.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` — **three files, +586 / −0, nothing
+else**; the owner's uncommitted `frontend/` work, the stray root artefact and three untracked owner documents were left
+alone. Published as **`158566b27f02cbb090e82696b4d829f16d3ad189`** (`8cb90b5..158566b`), confirmed on both sides with
+`git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation commit adds this sentence,
+because a commit cannot cite itself (Docs Index Revision 122 precedent).

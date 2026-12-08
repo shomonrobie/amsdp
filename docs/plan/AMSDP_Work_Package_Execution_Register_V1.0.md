@@ -9188,3 +9188,9 @@ DEPLOYED** · **NOT ACCEPTED**.
 **Documents.** The new deployment-readiness document is in `docs/deployment/` (§11, subject match; **created, not
 moved**, so no migration-manifest entry is due; a filename collision was checked first and none existed), with Docs Index
 **Revision 162**.
+
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` - **three files, +586 / -0, nothing
+else**; the owner's in-flight `frontend/` work, the stray root artefact and three untracked owner documents stayed
+unstaged. Published as **`158566b27f02cbb090e82696b4d829f16d3ad189`** (`8cb90b5..158566b`), confirmed with
+`git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation commit adds this sentence,
+because a commit cannot cite itself.

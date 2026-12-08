@@ -8675,6 +8675,8 @@ therefore needs its own approval under `.clinerules` §15.3.
 **Files in this work package:** the new document, this revision and register §116. No code, test, schema, dependency,
 environment, compose or host change — the nine route tests were already in the tree and executed unmodified.
 
-**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **three files, nothing else**. The
-commit SHA is carried by this document's own text after the push; it is not invented here (Revision 122 precedent).
+**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **three files, +586 / −0, nothing else**.
+Published as **`158566b27f02cbb090e82696b4d829f16d3ad189`** (`8cb90b5..158566b`), confirmed on both sides with
+`git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up documentation commit adds this sentence,
+because a commit cannot cite itself (Revision 122 precedent).
 
