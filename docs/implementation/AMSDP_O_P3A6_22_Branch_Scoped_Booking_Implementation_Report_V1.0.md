@@ -266,6 +266,9 @@ keeps compiling; `lib/voice-pack-upload.js` is unmodified at HEAD and already ex
 §118 and Docs Index Revision 164.** Published as **`338572c900f636e44f8980370879fcbdba384ea4`**
 (`1a62a2e..338572c`, **15 files, +1252 / −31**), confirmed by `git rev-parse HEAD` and
 `git ls-remote origin hackathon-mvp` returning the same SHA. A commit cannot cite its own SHA (D-6), so it is
-recorded here by a second, documentation-only commit, following the Revision 122 and 117 precedent.
+recorded here by a second, documentation-only commit, following the Revision 122 and 117 precedent. The trail:
+`338572c` (this work package) → `afde73c` (the SHA recorded here, in register §118 and in Docs Index Revision
+164) → `cfe6b41` (six blank lines trimmed from this report). This paragraph is added by the last
+documentation-only commit of the package; its own SHA is `git log -1`.
 **Deployment state: not deployed.** The Ubuntu host still runs `ab94dc4` (register §117), so the fix is in the
 branch, not in front of a user.

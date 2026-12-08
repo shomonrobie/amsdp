@@ -8785,6 +8785,9 @@ else** — 12 code and test files plus this revision, register §118 and the new
 as **`338572c900f636e44f8980370879fcbdba384ea4`** (`1a62a2e..338572c`), confirmed with `git rev-parse HEAD`
 and `git ls-remote origin hackathon-mvp` (identical). The owner's in-flight public-site work — see the list in
 the register — stayed **unstaged**, and the scratch files were deleted rather than committed. This follow-up
-commit adds the SHA, because a commit cannot cite itself (Revision 122 precedent).
+commit adds the SHA, because a commit cannot cite itself (Revision 122 precedent). The trail: `338572c` (the
+work package) → `afde73c` (the SHA recorded here and in register §118) → `cfe6b41` (six blank lines trimmed
+from the report). This closing paragraph is added by the last documentation-only commit of the package; its
+own SHA is `git log -1`.
 
 

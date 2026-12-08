@@ -9365,5 +9365,10 @@ return the same SHA. The owner's in-flight public-site work stayed **unstaged**:
 and their scratch output deleted rather than committed. This follow-up documentation-only commit adds the SHA,
 because a commit cannot cite itself.
 
+**Publication trail.** `338572c` — the work package itself, 15 files, +1252 / −31 → `afde73c` — the SHA and
+push evidence recorded here and in Docs Index Revision 164 → `cfe6b41` — six blank lines trimmed from the
+report, cosmetic only. This closing paragraph is added by the last documentation-only commit of the package,
+whose own SHA is `git log -1`; commits after it are housekeeping and are not enumerated here.
+
 
 
