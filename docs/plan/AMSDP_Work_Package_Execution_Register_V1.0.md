@@ -8683,7 +8683,9 @@ report) · **NOT VERIFIED** (no live read, no build, no listener) · **NOT ACCEP
 `docs/implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Implementation_Report_V1.0.md`
 (new, `docs/implementation/`, `.clinerules` §11 — no document was moved, renamed or deleted, so **no
 migration-manifest entry is due**), with Docs Index **Revision 157** and its `implementation/` row in the
-same work package. Staged **by explicit path**: the two edited frontend files, the new test, the new
+same work package. **Published as commit `439eaf5cc63b41c4e5c42a507fcb1cd04a36e3f8`** (`ee316df..439eaf5`,
+6 files, 756 insertions / 23 deletions), verified with `git rev-parse HEAD` = `git ls-remote origin
+hackathon-mvp`. Staged **by explicit path**: the two edited frontend files, the new test, the new
 report, this section and the index. The owner's uncommitted **public-website** material in `frontend/`
 (`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`, `index.js`, `components/public/`, `lib/public/`,
 `pages/public/`, `pages/login.js`, `styles/public.css`, `tests/public-site.test.mjs`) and the untracked

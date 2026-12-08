@@ -8398,10 +8398,13 @@ client could choose or override. No backend change, no permission widened, no co
 | database, deployment, configuration | **none** — no migration, seed, config change or deployment was performed |
 
 **Publication.** Staged by explicit path — the two edited frontend files, the new test, the new report,
-register **§111** and this revision — and reviewed with `git diff --cached` before commit. The owner's
+register **§111** and this revision — and reviewed with `git diff --cached` before commit. **Published as
+`439eaf5cc63b41c4e5c42a507fcb1cd04a36e3f8`** on `hackathon-mvp` (`ee316df..439eaf5`, 6 files, 756
+insertions / 23 deletions), confirmed on both sides with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. The owner's
 uncommitted **public-website** material in `frontend/` and the untracked programme documents are **not**
 part of this package. No document was added to a new folder, moved, renamed or deleted, so **no
-migration-manifest entry is due** (§11). The commit SHA is recorded by the follow-up commit that carries it
-(§93 precedent) and in register §111; no SHA is invented here.
+migration-manifest entry is due** (§11). This revision's own commit SHA is carried by the small follow-up
+commit that records it (§93 precedent); it is not invented here.
 
 
