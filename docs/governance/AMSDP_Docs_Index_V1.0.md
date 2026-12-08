@@ -8780,11 +8780,11 @@ new frontend test modules and `frontend/tests/appointment-booking-feedback.test.
 register §118 and the new implementation report. No schema, dependency, `package.json`, `.env`, compose or
 host-configuration change; nothing deployed.
 
-**Publication.** Staged by explicit path and reviewed with `git diff --cached` (§14.1 steps 4–6). The owner's
-in-flight public-site work — `frontend/components/AppShell.js`, `frontend/components/ui/Alert.js`,
-`frontend/lib/auth.js`, `frontend/pages/_app.js`, `frontend/pages/index.js`, `frontend/pages/login.js`,
-`frontend/pages/public/`, `frontend/lib/public/`, `frontend/components/public/`, `frontend/styles/public.css`,
-`frontend/tests/public-site.test.mjs` — and the three untracked owner documents stayed **unstaged**. The SHA is
-added by a following documentation-only commit, because a commit cannot cite itself (Revision 122 precedent).
+**Publication.** Staged by explicit path and reviewed with `git diff --cached`: **15 files, +1252 / −31, nothing
+else** — 12 code and test files plus this revision, register §118 and the new implementation report. Published
+as **`338572c900f636e44f8980370879fcbdba384ea4`** (`1a62a2e..338572c`), confirmed with `git rev-parse HEAD`
+and `git ls-remote origin hackathon-mvp` (identical). The owner's in-flight public-site work — see the list in
+the register — stayed **unstaged**, and the scratch files were deleted rather than committed. This follow-up
+commit adds the SHA, because a commit cannot cite itself (Revision 122 precedent).
 
 

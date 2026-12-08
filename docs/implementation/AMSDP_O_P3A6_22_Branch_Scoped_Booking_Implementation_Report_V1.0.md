@@ -265,8 +265,12 @@ new and included; `lib/i18n.js` still exports `getLocale`/`setLocale`/`t`/`tIn`,
 keeps compiling; `lib/voice-pack-upload.js` is unmodified at HEAD and already exports `problemLabel`.
 
 **Commit SHA, the pushed remote reference and the host's state at deployment time are recorded in register
-§118 and Docs Index Revision 164** — a commit cannot cite its own SHA (D-6), so they are added by a second,
-documentation-only commit, following the Revision 122 and 117 precedent.
+§118 and Docs Index Revision 164.** Published as **`338572c900f636e44f8980370879fcbdba384ea4`**
+(`1a62a2e..338572c`, **15 files, +1252 / −31**), confirmed by `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp` returning the same SHA. A commit cannot cite its own SHA (D-6), so it is
+recorded here by a second, documentation-only commit, following the Revision 122 and 117 precedent.
+**Deployment state: not deployed.** The Ubuntu host still runs `ab94dc4` (register §117), so the fix is in the
+branch, not in front of a user.
 
 
 

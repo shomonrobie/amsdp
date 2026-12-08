@@ -9353,12 +9353,16 @@ browser run proves the dev behaviour.
 **created not moved**; the filename was checked for collision first — none existed, so no migration-manifest
 entry is due), with Docs Index **Revision 164** and one new `implementation/` row.
 
-**Publication.** Staged by explicit path and reviewed with `git diff --cached` (§14.1 steps 4–6). The owner's
-in-flight public-site work stayed **unstaged**: `frontend/components/AppShell.js`,
-`frontend/components/ui/Alert.js`, `frontend/lib/auth.js`, `frontend/pages/_app.js`, `frontend/pages/index.js`,
-`frontend/pages/login.js`, `frontend/pages/public/`, `frontend/lib/public/`, `frontend/components/public/`,
-`frontend/styles/public.css`, `frontend/tests/public-site.test.mjs`, and the three untracked owner documents
-under `docs/`. The SHA and the pushed remote reference are added by a following documentation-only commit,
+**Publication.** Staged by explicit path and reviewed with `git diff --cached` (§14.1 steps 4–6): **15 files,
++1252 / −31, nothing else**. Published as **`338572c900f636e44f8980370879fcbdba384ea4`**
+(`1a62a2e..338572c`), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`, which
+return the same SHA. The owner's in-flight public-site work stayed **unstaged**:
+`frontend/components/AppShell.js`, `frontend/components/ui/Alert.js`, `frontend/lib/auth.js`,
+`frontend/pages/_app.js`, `frontend/pages/index.js`, `frontend/pages/login.js`, `frontend/pages/public/`,
+`frontend/lib/public/`, `frontend/components/public/`, `frontend/styles/public.css`,
+`frontend/tests/public-site.test.mjs`, and the three untracked owner documents under `docs/`. Two abandoned
+`npx eslint` processes — started before it was established that the repository has no lint gate — were stopped
+and their scratch output deleted rather than committed. This follow-up documentation-only commit adds the SHA,
 because a commit cannot cite itself.
 
 
