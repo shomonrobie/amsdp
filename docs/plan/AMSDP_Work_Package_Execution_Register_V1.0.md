@@ -9004,4 +9004,8 @@ this section and that revision. The owner's public-website material and the stra
 `s -ExecutionPolicy RemoteSigned) ; …` are **not** part of this package. The commit SHA is recorded by the
 follow-up documentation commit (§93 precedent), not invented here.
 
+**Published as `aa64df74fd2c87d458070150fb23a1a1f1f02cba`** — `19cd2e0..aa64df7`, **3 files, 551 insertions /
+0 deletions**, on `hackathon-mvp`, confirmed on both sides with `git rev-parse HEAD` and
+`git ls-remote origin hackathon-mvp`. No code, schema, seed, credential or deployment accompanied it.
+
 

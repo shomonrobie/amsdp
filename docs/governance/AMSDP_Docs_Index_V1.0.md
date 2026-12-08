@@ -8609,3 +8609,7 @@ it, this package's mandate excluded it, and the owner should decide the window.
 `git diff --cached`: **three files, nothing else**. This revision's commit SHA is carried by the small follow-up
 documentation commit (§93 precedent); it is not invented here.
 
+**Published as `aa64df74fd2c87d458070150fb23a1a1f1f02cba`** (`19cd2e0..aa64df7`, 3 files, 551 insertions /
+0 deletions), confirmed with `git rev-parse HEAD` and `git ls-remote origin hackathon-mvp`. The follow-up
+documentation commit adds this sentence, because a commit cannot cite itself (Revision 122).
+
