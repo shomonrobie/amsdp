@@ -9028,7 +9028,9 @@ test organisations, so running it would have been a data-safety violation — re
 rather than worked around. Every remaining data-dependent claim is marked `UNVERIFIED`.
 
 **Files in this work package:** this revision; register §122; the new document. No file in `backend/` or
-`frontend/`, no migration, no seed, no database act, no deployment. **Status:
+`frontend/`, no migration, no seed, no database act, no deployment. **Published as `ca115ae`**
+(`2bb188a..ca115ae`), three files, 1731 insertions, 0 deletions, verified with `git ls-remote origin
+hackathon-mvp`. **Status:
 `ASSESSED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items: **`D-1`…`D-8`**;
 `MT-01`…`MT-12`; the predecessor's record-recovery diagnostics; a test database; a verification channel.
 

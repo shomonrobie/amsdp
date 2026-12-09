@@ -9773,8 +9773,10 @@ database, the deployed `alembic_version`) remain `UNVERIFIED`.
 `docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` (filename
 collision-checked before creation — free). Modified: this register, and
 `docs/governance/AMSDP_Docs_Index_V1.0.md` (one `architecture/` row, Revision 168). No migration manifest entry
-(nothing moved or renamed); no owner-controlled document touched; no secret quoted. Open items: **`D-1`…`D-8`**;
-`MT-01`…`MT-12`; the predecessor's §J.2 record-recovery diagnostics; a test database; a verification channel;
-explicit approval for any `frontend/components/AppShell.js` change in `WPA-10`.
+(nothing moved or renamed); no owner-controlled document touched; no secret quoted. **Published as
+`ca115ae`** (`2bb188a..ca115ae`), three files, 1731 insertions, 0 deletions, verified with
+`git ls-remote origin hackathon-mvp` returning `ca115aebc46bf3a044eeb8712c6b523d786eaa69`. Open items:
+**`D-1`…`D-8`**; `MT-01`…`MT-12`; the predecessor's §J.2 record-recovery diagnostics; a test database; a
+verification channel; explicit approval for any `frontend/components/AppShell.js` change in `WPA-10`.
 
 
