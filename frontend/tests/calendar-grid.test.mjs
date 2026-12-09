@@ -14,12 +14,12 @@ import assert from 'node:assert/strict';
 
 import {
   isoOf, parseIso, addDays, addMonths, jsDay, pythonWeekday, startOfWeek, weekDates,
-  minutesOf, timeOf, compareTime, slotOf,
+  minutesOf, timeOf, compareTime, slotOf, slotWindowOf, slotKeyOf,
   expandTemplate, templatesForDate, slotsForDate, capacityFor, scheduleCovers,
-  bucketAppointments, appointmentsOn, countActive, gridTimes, cellState,
+  bucketAppointments, appointmentsOn, countActive, gridTimes, cellState, focusTime,
   rangeFor, shiftAnchor, rangeTotal,
   dayLabel, formatDayLong, formatRange, weekdayName, todayIso,
-  DEFAULT_SLOT_DURATION, MAX_SLOTS_PER_TEMPLATE,
+  DEFAULT_OPEN, DEFAULT_SLOT_DURATION, MAX_SLOTS_PER_TEMPLATE,
 } from '../lib/calendar/grid.js';
 
 /* A Monday clinic 09:00–13:00 with 15-minute slots — the demo shape
@@ -66,14 +66,20 @@ test('addDays crosses month and year boundaries', () => {
   assert.equal(addMonths('2026-01-31', 1), '2026-02-28'); // clamped, not 03-03
 });
 
-test('the display week starts on Saturday, the working week in Bangladesh', () => {
-  assert.equal(startOfWeek(SUN), '2026-11-14');       // Sat 14 … Fri 20
-  assert.equal(jsDay('2026-11-14'), 6);
+test('the display week starts on Sunday, the day after the Fri/Sat weekend', () => {
+  /* O-P3A6-23: this was a Saturday start (`6`), which split the weekend the grid
+     paints as closed (Friday + Saturday) across two different weeks and put a
+     closed day in the first column. Sunday start shows Sun–Thu, then Fri–Sat. */
+  assert.equal(startOfWeek(SUN), SUN);                 // Sun 15 … Sat 21
+  assert.equal(jsDay(SUN), 0);
   const dates = weekDates(SUN);
   assert.equal(dates.length, 7);
-  assert.equal(dates[0], '2026-11-14');
-  assert.equal(dates[6], '2026-11-20');
-  assert.deepEqual(weekDates('2026-11-14'), dates, 'any day of the week resolves alike');
+  assert.equal(dates[0], SUN);
+  assert.equal(dates[6], '2026-11-21');
+  assert.deepEqual(weekDates('2026-11-18'), dates, 'any day of the week resolves alike');
+  // The two weekend days are inside one week, not one on each side of a boundary.
+  const weekend = dates.filter((d) => [5, 6].includes(jsDay(d)));
+  assert.deepEqual(weekend, ['2026-11-20', '2026-11-21']);
 });
 
 test('slot_templates are indexed 0=Monday, as the seed writes them', () => {
@@ -246,10 +252,92 @@ test('cellState reports open, full, closed and past cells correctly', () => {
   assert.equal(past.bookable, false);
 });
 
+/* ---------------------------------------------------------------------------
+ * O-P3A6-23 — the read and the capacity guard must count the same rows
+ * ------------------------------------------------------------------------- */
+
+test('a booking off the slot boundary is charged to the window that holds it', () => {
+  const slots = slotsForDate([MONDAY_CLINIC], MON);
+  // The window, exactly as `backend/common/slots.py::slot_for` resolves it.
+  assert.equal(slotWindowOf([MONDAY_CLINIC], MON, '09:00').start, '09:00');
+  assert.equal(slotWindowOf([MONDAY_CLINIC], MON, '09:07').start, '09:00');
+  assert.equal(slotWindowOf([MONDAY_CLINIC], MON, '09:15').start, '09:15');
+  assert.equal(slotWindowOf([MONDAY_CLINIC], MON, '08:59'), null, 'before the clinic');
+  assert.equal(slotWindowOf([MONDAY_CLINIC], SUN, '09:00'), null, 'no Monday hours on Sunday');
+  assert.equal(slotWindowOf([MONDAY_CLINIC], MON, 'nonsense'), null);
+
+  // The minute is kept for display…
+  assert.equal(slotOf(appt({ start_time: '09:07' })), '09:07');
+  // …but the seat is charged to the window, which is what `_guard_slot` counts.
+  assert.equal(slotKeyOf(appt({ start_time: '09:07' }), slots), '09:00');
+  assert.equal(slotKeyOf(appt({ start_time: '09:14' }), slots), '09:00');
+  // A genuinely outside-session row keeps its own time — and so does a row read
+  // by a caller with no schedule to hand.
+  assert.equal(slotKeyOf(appt({ start_time: '02:45' }), slots), '02:45');
+  assert.equal(slotKeyOf(appt({ start_time: '09:07' }), []), '09:07');
+  assert.equal(slotKeyOf(appt({ start_time: '' }), slots), '');
+});
+
+test('the grid counts an off-grid booking against its window, not a phantom row', () => {
+  const schedules = [MONDAY_CLINIC];            // capacity 4 per 15-minute window
+  const rows = ['09:00', '09:07', '09:11', '09:14']
+    .map((start, i) => appt({ id: 'r' + i, start_time: start }));
+  const byDate = bucketAppointments(rows, { schedules });
+  assert.equal(byDate[MON]['09:00'].length, 4, 'all four seat-holders sit in 09:00');
+  assert.equal(byDate[MON]['09:07'], undefined, 'no cell of their own');
+
+  const state = cellState({ iso: MON, time: '09:00', schedules, byDate, today: SUN });
+  assert.equal(state.booked, 4);
+  assert.equal(state.full, true);
+  assert.equal(state.bookable, false, 'the server would refuse a fifth seat');
+
+  // Without schedules the old exact-minute behaviour is unchanged, so a caller
+  // that has no model to hand keeps working.
+  assert.equal(bucketAppointments(rows)[MON]['09:07'].length, 1);
+});
+
+test('an appointment inside a published window does not add a second row', () => {
+  const dates = weekDates(SUN);
+  const times = gridTimes({ schedules: [MONDAY_CLINIC], dates,
+    appointments: [appt({ start_time: '09:07' })] });
+  assert.ok(times.includes('09:00'));
+  assert.ok(!times.includes('09:07'), 'the 09:00 window row already holds it');
+
+  // A time no template covers still gets a row, so nothing is ever hidden.
+  const off = gridTimes({ schedules: [MONDAY_CLINIC], dates,
+    appointments: [appt({ start_time: '02:45' })] });
+  assert.ok(off.includes('02:45'));
+});
+
+test('the grid opens on the clinic hour, not on the earliest row', () => {
+  const dates = weekDates(SUN);
+  const times = gridTimes({ schedules: [MONDAY_CLINIC], dates,
+    appointments: [appt({ start_time: '02:45' })] });
+  assert.equal(focusTime({ times, dates, schedules: [MONDAY_CLINIC], today: SUN }), '09:00',
+    'a week with no "now" on screen opens on the first published hour');
+
+  // Now wins when today is visible and the clock is inside a row.
+  const now = new Date(2026, 10, 16, 10, 7);    // Monday 10:07 → the 10:00 row
+  assert.equal(
+    focusTime({ times, dates, schedules: [MONDAY_CLINIC], today: MON, now }), '10:00');
+
+  // No schedules at all → the 09:00 ladder default.
+  const ladder = gridTimes({ schedules: [], dates: [MON], appointments: [] });
+  assert.equal(focusTime({ times: ladder, dates: [MON], schedules: [], today: '' }),
+    DEFAULT_OPEN);
+
+  // Nothing to position → no answer, and the caller leaves the scroll alone.
+  assert.equal(focusTime({ times: [], dates, schedules: [MONDAY_CLINIC] }), '');
+  // A row set without 09:00 still resolves to a row that exists.
+  assert.equal(focusTime({ times: ['02:45', '21:37'], dates: [MON], schedules: [] }), '02:45');
+  // The answer is always one of the rows offered.
+  assert.ok(times.includes(focusTime({ times, dates, schedules: [MONDAY_CLINIC] })));
+});
+
 test('ranges and navigation cover exactly what the grid draws', () => {
   const week = rangeFor('week', SUN);
-  assert.equal(week.from, '2026-11-14');
-  assert.equal(week.to, '2026-11-20');
+  assert.equal(week.from, SUN);          // Sunday … Saturday (O-P3A6-23)
+  assert.equal(week.to, '2026-11-21');
   assert.equal(week.dates.length, 7);
   const day = rangeFor('day', SUN);
   assert.deepEqual(day, { from: SUN, to: SUN, dates: [SUN] });

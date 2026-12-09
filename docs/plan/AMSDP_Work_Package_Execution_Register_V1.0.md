@@ -9402,3 +9402,94 @@ or record the bundle as the normal path) rather than something to re-discover ea
 
 
 
+
+---
+
+## §119 — 2026-12-09 — O-P3A6-23: duplicate appointments, the Week view, the voice-pack default and the workflow document
+
+**Task and authority.** Four workstreams were commissioned: (A) prevent unintended duplicate
+appointments for the same doctor/branch/date/slot, (B) fix the calendar Week view's date range and
+default time positioning, (C) make the PO-approved voice pack the resolver default, (D) author an
+appointment→consultation Mermaid workflow document. The work was commissioned under the label
+`O-P3A6-19`, which is **already assigned** (line 8523 of this register, the unapplied public-CSS
+fix), and `O-P3A6-1…O-P3A6-22` are in use, so the package is published as **`O-P3A6-23`** and the
+collision is disclosed (**D-1**) rather than smoothed over. Constraints carried in: code, tests and
+docs only — no deploy, no rebuild, no migration, no seed, no database write, no voice-pack lifecycle
+action, no live configuration change, no acceptance claim.
+
+**What was found.** Workstream A's premise needed correcting before any code: the capacity rule is
+already implemented in **two** layers — `_guard_slot` charges a booking to the slot **window**,
+`_lock_doctor` serialises count-then-insert, and `slot_allocations` holds
+`UNIQUE (doctor, date, slot_key, seat_number)` — and Option A ("one appointment per slot") was
+explicitly **rejected** by owner decision **Q2**
+(`AMSDP_Appointment_Types_Capacity_and_Capability_Spec_V1.0.md` §3.2). So no capacity rule was
+invented. The real defect was on the **client**: `grid.js::slotOf` keys an appointment by the minute
+it was typed at, so `slotsForBooking` counted a 09:07 booking against a `'09:07'` key that no slot
+button has, while the 09:00 button and the server both charge the 09:00 window. A full slot could
+therefore be offered as free, and on a capacity-N slot (the seed has one: doctor `demo-dr-006`,
+19:00–23:00, `max_patients: 2`) the same window could be booked more times than the operator believed
+it held. Workstream B found two real defects: the grid had **no default scroll position at all** (it
+opened on the earliest row — 02:45 in the demo data), and `WEEK_START = 6` (**Saturday**) contradicted
+the same component's `WEEKEND_DAYS = [5, 6]`, so a closed day sat in the first column and the Fri/Sat
+weekend was split across two different weeks. Workstream C found that the resolver's third step is a
+deliberate **`no_voice_pack`**, that the platform default is one configuration row with no seeded
+pack, and that making an approved pack the default is therefore a **business-data change** requiring
+§15.3 approval — **not implemented**.
+
+**What was changed.** `frontend/lib/calendar/grid.js` (+136 −11): `WEEK_START` 6 → 0 (Sunday); new
+`slotWindowOf` (the read-side twin of `common/slots.py::slot_for`) and `slotKeyOf` (the window an
+appointment is charged to, falling back to its own time outside published hours); `capacityFor` now
+delegates to `slotWindowOf`; `bucketAppointments` takes an optional `{ schedules }` and is unchanged
+without it; `gridTimes` stops adding a row for a minute a published window already holds; new
+`focusTime` (now → first published hour → `DEFAULT_OPEN` → first row).
+`frontend/components/AppointmentCalendar.js` (+30 −3): window-aware bucketing, a `wrapRef` effect
+keyed on the visible range that scrolls to `focusTime`'s row, and `data-time` on every gutter cell.
+`frontend/pages/appointments.js` (+29 −7): `slotsForBooking` and `preferredDoctor` count by
+`slotKeyOf`. Tests: `calendar-grid.test.mjs` (+99 −11, four new tests, the week-start test rewritten),
+`calendar-render.test.mjs` (+4 −1, the row helper reads `data-time` instead of scraping a style
+declaration), `appointments-calendar-integration.test.mjs` (+4 −1, `slotKeyOf` replaces `slotOf` in
+the required-import list). **No backend file, schema, migration, dependency or configuration
+changed.** New documents:
+`docs/architecture/AMSDP_Appointment_to_Consultation_Workflow_V1.0.md` (14,388 B / 266 lines,
+workstream D) and
+`docs/implementation/AMSDP_O_P3A6_23_Appointment_Duplicates_Calendar_and_Workflow_Implementation_Report_V1.0.md`
+(21,313 B / 256 lines).
+
+| Evidence | Result |
+|---|---|
+| Calendar model, the module that holds every decision | `node --test tests/calendar-grid.test.mjs` → **22 tests · 22 pass · 0 fail**, 408 ms |
+| Calendar render + integration + booking feedback + branch scope | **39 tests · 39 pass · 0 fail** |
+| Whole frontend suite | **1033 tests · 1031 pass · 0 fail · 2 skipped**, 5 375 ms, **exit 0** (log `var/uiprobe/fe-suite.log`) — §118 recorded **1029 / 1027 / 0 / 2**, so the delta is **+4**, the four new grid tests |
+| Production build | `npm run build` → **compiled, full route table, exit 0** (log `var/uiprobe/fe-build.log`) |
+| Schema | **no** migration, DDL, seed or reset; no database connection was opened; `alembic_version` untouched |
+| Backend suite | **UNRUN** — no backend file changed; reported as unexecuted, not as passing |
+
+**Deviations.** **D-1** — the label collision above. **D-2** — three test files were edited, not only
+source: two assertions encoded the Saturday-start week and one required `slotOf` to be imported by
+the page; the test count rose by four and no assertion was deleted to turn a red green. **D-3** —
+`calendar-render.test.mjs`'s row helper had been scraping `font-variant-numeric` out of an inline
+style and broke immediately when `data-time` was added (three reds); it now reads the attribute the
+component deliberately publishes. **D-4** — **workstream C was not implemented** (report §5): the act
+required is a write to the platform announcement-configuration row, which §15.3 reserves for explicit
+approval, and the approved pack's identity could not be read without the Ubuntu database. A
+resolver-side "newest published pack" fallback was considered and **rejected** — it would contradict
+the documented `no_voice_pack` rule. **D-5** — no browser run and no backend run; the suite and the
+build are the whole executed evidence, so the scroll offset, the Sun…Sat band and the "full" badge are
+**NOT VERIFIED**. **D-6** — `WEEK_START` is a behaviour change (it changes what "this week" means); the
+evidence is the internal contradiction with `WEEKEND_DAYS` and the absence of any owner rule naming a
+week start, so it is raised for ratification rather than presented as a closed defect. **D-7** — the
+suite total describes the working tree, which also carries the owner's in-flight public-site work and
+its untracked `public-site.test.mjs`; the package-specific figures are the 22 and the 39.
+
+**Open items.** **O-1** — the same patient may hold two seats in one capacity-N window; the existing
+capacity tests book the same patient into one slot deliberately, so refusing it is a **rule** the
+owner must state (report §2.1 A-9). **O-1a** — ratify `O-P3A6-23` or renumber. **O-2** — browser run
+(open the calendar, confirm it lands on the clinic hour, page a week, confirm Sun…Sat, confirm a 09:07
+booking makes 09:00 read "full"). **O-3** — ratify the Sunday week start. **O-4** — workstream C:
+supply the approved pack (id, version, language, status, approval reference) and authorise the
+platform-default write. **O-5** — should the demo seed keep `max_patients: 2` on the 15-minute evening
+window? It is legitimate under Q2, but it is what makes a "duplicate" appear in the demo. **O-6** —
+`IN_QUEUE` is reachable (`CHECKED_IN → IN_QUEUE`) but no reviewed path writes it;
+`check_in_appointment` leaves the appointment at `CHECKED_IN` while creating the queue entry. **O-7** —
+publish, and deploy per §15; no migration is required.
+

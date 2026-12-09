@@ -28,8 +28,11 @@ test('the page renders the reusable calendar component, not an inline grid', () 
 
 test('calendar arithmetic is imported from the tested pure model', () => {
   assert.match(page, /from '\.\.\/lib\/calendar\/grid'/);
+  /* O-P3A6-23 — the page counts bookings against the published *window*
+     (`slotKeyOf`) rather than the minute they were typed at (`slotOf`), so that
+     its "free/full" answer and the server's capacity guard count the same rows. */
   for (const fn of ['rangeFor', 'shiftAnchor', 'formatRange', 'formatDayLong', 'todayIso',
-    'slotsForDate', 'slotOf', 'ACTIVE_STATUSES']) {
+    'slotsForDate', 'slotKeyOf', 'ACTIVE_STATUSES']) {
     assert.ok(page.includes(fn), `page must use ${fn} from the model`);
   }
   assert.match(component, /from '\.\.\/lib\/calendar\/grid'/);

@@ -22,6 +22,7 @@
 import React from 'react';
 import {
   bucketAppointments, cellState, chipLayout, gridTimes, dayLabel, moreLabel, todayIso,
+  focusTime,
 } from '../lib/calendar/grid';
 import { highlightSegments } from '../lib/calendar/highlight';
 import { statusLabel } from '../lib/status';
@@ -208,15 +209,41 @@ export default function AppointmentCalendar({
   showCapacity = true, chipLimit = 3, highlightTerm = '',
 }) {
   const todayDate = today || todayIso();
-  const byDate = React.useMemo(() => bucketAppointments(appointments), [appointments]);
+  /* O-P3A6-23 — bucket each appointment under the published window it is charged
+     to, so the cell that shows its card is the cell whose `booked` badge counts
+     it (a 09:07 row belongs to the 09:00 window). */
+  const byDate = React.useMemo(
+    () => bucketAppointments(appointments, { schedules }), [appointments, schedules]);
   const times = React.useMemo(
     () => gridTimes({ schedules, dates, appointments }), [schedules, dates, appointments],
   );
   const resolvePatient = patientName || ((a) => (a.patient_name || a.patient_id || '').slice(0, 12));
   const resolveDoctor = doctorName || ((a) => a.doctor_id || '');
 
+  /* Open on the clinic's day, not on whatever row happens to be earliest.
+     `focusTime` decides *which* row (now → first published hour → 09:00 → first
+     row); this effect only moves the scroll box, once per visible range, so it
+     never fights a receptionist who has scrolled somewhere else. */
+  const wrapRef = React.useRef(null);
+  const positionKey = dates.join(',') + '|' + times.join(',');
+  React.useEffect(() => {
+    const box = wrapRef.current;
+    if (!box || typeof box.querySelector !== 'function') return;
+    const target = focusTime({
+      times, dates, schedules, today: todayDate, now: new Date(),
+    });
+    if (!target) return;
+    const row = box.querySelector(`[data-time="${target}"]`);
+    if (!row || typeof row.getBoundingClientRect !== 'function') return;
+    const offset = row.getBoundingClientRect().top
+      - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = Math.max(offset - 2, 0);
+    // Deliberately keyed on the range and the row set, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [positionKey]);
+
   return (
-    <div style={S.wrap} className="appt-cal-wrap">
+    <div style={S.wrap} className="appt-cal-wrap" ref={wrapRef}>
       <div role="grid" aria-label={labels.grid || labels.title || 'calendar'}
         style={{ ...S.grid, gridTemplateColumns: `88px repeat(${dates.length}, minmax(150px, 1fr))` }}>
         <div style={S.corner}>{labels.time}</div>
@@ -238,7 +265,7 @@ export default function AppointmentCalendar({
 
         {times.map((time) => (
           <React.Fragment key={time}>
-            <div style={S.timeCell}>{time}</div>
+            <div data-time={time} style={S.timeCell}>{time}</div>
             {dates.map((iso) => {
               const state = cellState({ iso, time, schedules, byDate, today: todayDate });
               const caption = state.booked + '/' + state.capacity;

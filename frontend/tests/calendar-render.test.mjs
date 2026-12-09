@@ -102,8 +102,11 @@ const render = (Cal, overrides = {}) => renderToStaticMarkup(React.createElement
   ...overrides,
 }));
 
+/* O-P3A6-23 — the gutter cell now carries `data-time`, which is the row's
+   identity (the component scrolls to it on open). Reading that attribute is more
+   honest than scraping the tabular-nums declaration out of the inline style. */
 const rowsOf = (html) =>
-  [...html.matchAll(/font-variant-numeric:tabular-nums">([^<]+)</g)].map((m) => m[1]);
+  [...html.matchAll(/data-time="([^"]+)"/g)].map((m) => m[1]);
 
 test('the component renders a real grid, not just a wrapper', async (t) => {
   if (!swc) return t.skip('next/dist/build/swc unavailable in this install');

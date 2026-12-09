@@ -20,8 +20,19 @@
  * they never shift with a timezone, and they are what the API speaks.
  */
 
-/** Saturday — the working week starts on শনিবার in Bangladesh (jsDay value). */
-export const WEEK_START = 6;
+/**
+ * Sunday — the first day of the week in Bangladesh, and the first day after the
+ * Fri/Sat weekend the chamber is actually closed on.
+ *
+ * O-P3A6-23: this was `6` (Saturday), which contradicted the weekend the grid
+ * itself declares (`AppointmentCalendar.js: WEEKEND_DAYS = [5, 6]` — Friday and
+ * Saturday). A Saturday-start week put a **closed** day in the first column and
+ * split the two weekend days into different weeks: Friday always ended one week
+ * and Saturday always began the next, so the chamber's own weekend was never
+ * visible as a pair. Sunday start shows Sun–Thu (the working week) followed by
+ * Fri–Sat (the weekend).
+ */
+export const WEEK_START = 0;
 /** Used only when a doctor has no published schedule for any visible day. */
 export const DEFAULT_OPEN = '09:00';
 export const DEFAULT_CLOSE = '17:00';
@@ -229,29 +240,77 @@ export function slotsForDate(schedules, iso) {
 }
 
 /**
+ * The published slot **window** that contains `time` on `iso`, or `null`.
+ *
+ * O-P3A6-23. This is the read-side twin of the server's `common/slots.py:slot_for`:
+ * `_guard_slot` charges a booking to the window it falls in
+ * (`start_time >= slot.start && start_time < slot.end`), so anything that counts
+ * patients against a slot must resolve the time the same way or the two
+ * disagree. `capacityFor` below and `slotKeyOf` both go through here.
+ */
+export function slotWindowOf(schedules, iso, time) {
+  const at = minutesOf(time);
+  if (at === null) return null;
+  return slotsForDate(schedules, iso).find(
+    (s) => minutesOf(s.start) <= at && at < minutesOf(s.end),
+  ) || null;
+}
+
+/**
+ * The `HH:MM` an appointment is **charged to**, given the day's published slots.
+ *
+ * Not `slotOf`: an appointment's stored `start_time` is the minute the
+ * receptionist typed, while the capacity guard (and `slot_allocations`) charge it
+ * to the whole window. A 09:07 booking consumes the 09:00–09:15 seat, so keying
+ * it under `'09:07'` made the booking dialog count it against a slot button that
+ * does not exist — the 09:00 button looked free while the server considered it
+ * full. With capacity N that is how a slot got booked more often than the
+ * operator intended.
+ *
+ * Falls back to `slotOf(appt)` when no window contains it (`unscheduled` /
+ * outside-session rows, and every day with no published hours), which is what the
+ * grid did before this helper existed.
+ */
+export function slotKeyOf(appt, slots) {
+  const own = slotOf(appt);
+  if (!own || !slots || !slots.length) return own;
+  const window = slots.find(
+    (s) => compareTime(s.start, own) <= 0 && compareTime(own, s.end) < 0,
+  );
+  return window ? window.start : own;
+}
+
+/**
  * Patients allowed in `time` on `iso`.
  *
  * Falls back to 1 when no schedule covers that time — exactly what
  * `create_appointment` does when no template matches (`max_capacity = 1`).
  */
 export function capacityFor(schedules, iso, time) {
-  const at = minutesOf(time);
-  if (at === null) return 1;
-  const slot = slotsForDate(schedules, iso).find(
-    (s) => minutesOf(s.start) <= at && at < minutesOf(s.end),
-  );
+  if (minutesOf(time) === null) return 1;
+  const slot = slotWindowOf(schedules, iso, time);
   return slot ? slot.capacity : 1;
 }
 
 /* ------------------------------------------------------------ appointments */
 
-/** `{ '2026-11-15': { '09:00': [appointment, …], '': [no-time appointments] } }` */
-export function bucketAppointments(appointments) {
+/**
+ * `{ '2026-11-15': { '09:00': [appointment, …], '': [no-time appointments] } }`
+ *
+ * `options.schedules` (O-P3A6-23) keys each appointment under the published
+ * **window** it is charged to, via `slotKeyOf`, so the cell that shows a card is
+ * the cell whose `booked`/`remaining` badge counts it. Without `schedules` the
+ * behaviour is unchanged: the key is the appointment's own `HH:MM`, which is what
+ * every caller that has no schedule to hand still gets.
+ */
+export function bucketAppointments(appointments, { schedules = [] } = {}) {
   const byDate = {};
   (appointments || []).forEach((appt) => {
     const date = (appt && appt.appointment_date) || '';
     if (!isIsoDate(date)) return;
-    const slot = slotOf(appt);
+    const slot = schedules && schedules.length
+      ? slotKeyOf(appt, slotsForDate(schedules, date))
+      : slotOf(appt);
     if (!byDate[date]) byDate[date] = {};
     if (!byDate[date][slot]) byDate[date][slot] = [];
     byDate[date][slot].push(appt);
@@ -284,6 +343,11 @@ export function countActive(appointments) {
  *
  * Slot starts come from the schedules; appointment times are added on top so an
  * off-grid booking (the demo data contains 02:45 and 21:37) is never hidden.
+ * O-P3A6-23: a minute that falls **inside** a published window is not an extra
+ * row — its card belongs to the window start, because that is the slot the
+ * server charges the seat to. Adding `'09:07'` as its own row produced a blank,
+ * apparently bookable cell next to the 09:00 window that the appointment had
+ * actually consumed.
  * With no schedules and no bookings the row set falls back to a plain
  * 09:00–17:00 ladder, which is what an unpublished clinic should look like.
  */
@@ -295,7 +359,10 @@ export function gridTimes({ schedules = [], dates = [], appointments = [], step 
   (appointments || []).forEach((appt) => {
     if (!appt || !(dates || []).includes(appt.appointment_date)) return;
     const slot = slotOf(appt);
-    if (slot) times.add(slot);
+    if (!slot) return;
+    // Covered by a published window → the window's own row already holds it.
+    if (slotWindowOf(schedules, appt.appointment_date, slot)) return;
+    times.add(slot);
   });
   if (times.size === 0) {
     for (let m = minutesOf(DEFAULT_OPEN); m < minutesOf(DEFAULT_CLOSE); m += step) {
@@ -364,6 +431,64 @@ export function moreLabel(template, hidden) {
   const text = String(template == null ? '' : template).trim();
   if (!text) return '+' + n;
   return text.includes('{n}') ? text.split('{n}').join(String(n)) : text + ' ' + n;
+}
+
+/* ------------------------------------------------------------ grid position */
+
+/**
+ * The row the grid should be **scrolled to** when it opens (O-P3A6-23), or `''`.
+ *
+ * Before this, the scroll container opened at `scrollTop = 0`, i.e. at the
+ * earliest row it happened to have: with demo data containing a 02:45 booking the
+ * receptionist's calendar opened in the small hours, and the clinic's 09:00
+ * morning was several screens down.
+ *
+ * Priority, in the order a front desk needs it:
+ *
+ * 1. **now** — when today is on screen and the current minute is a row, the grid
+ *    lands on the time the clinic is living in;
+ * 2. the first **published** slot start among the visible days — so a week that
+ *    has not started yet opens on the first clinic hour, not on midnight;
+ * 3. `DEFAULT_OPEN` (09:00) when no visible day publishes anything and the ladder
+ *    fallback is in use;
+ * 4. the earliest row there is, when even that is absent.
+ *
+ * It only ever returns a value that is present in `times`, so the caller can scroll
+ * to it without a second guess.
+ */
+export function focusTime({ times = [], dates = [], schedules = [], today = '',
+                            now = null } = {}) {
+  const rows = Array.isArray(times) ? times : [];
+  if (!rows.length) return '';
+  const has = (value) => value && rows.includes(value);
+  const days = Array.isArray(dates) ? dates : [];
+
+  // 1. Now, if today is visible and its minute is one of the rows.
+  if (now && today && days.includes(today)) {
+    const date = now instanceof Date ? now : parseIso(String(now).slice(0, 10));
+    if (!Number.isNaN(date.getTime())) {
+      const minute = timeOf(date.getHours() * 60 + date.getMinutes());
+      // The row *holding* the current minute, not the exact minute: a 09:07
+      // clock still belongs to the 09:00 row.
+      if (has(minute)) return minute;
+      const holding = rows.filter((t) => compareTime(t, minute) <= 0).pop();
+      if (has(holding)) return holding;
+    }
+  }
+
+  // 2. The first hour any visible day actually publishes.
+  const published = [];
+  days.forEach((iso) => {
+    slotsForDate(schedules, iso).forEach((slot) => published.push(slot.start));
+  });
+  if (published.length) {
+    published.sort(compareTime);
+    if (has(published[0])) return published[0];
+  }
+
+  // 3./4. The ladder default, then whatever the first row is.
+  if (has(DEFAULT_OPEN)) return DEFAULT_OPEN;
+  return rows[0];
 }
 
 /* ------------------------------------------------------------------- views */

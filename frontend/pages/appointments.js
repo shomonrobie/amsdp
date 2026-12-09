@@ -32,7 +32,7 @@ import { getUser, apiFetch } from '../lib/auth';
 import { statusLabel } from '../lib/status';
 import {
   rangeFor, shiftAnchor, formatRange, formatDayLong, todayIso, slotsForDate,
-  slotOf, ACTIVE_STATUSES,
+  slotKeyOf, ACTIVE_STATUSES,
 } from '../lib/calendar/grid';
 import {
   LIST_PAGE_SIZES, emptyQuery, isFiltered, clearFilters, setFilter, setPage, setLimit,
@@ -198,17 +198,28 @@ function PatientSearch({ selected, onPick, onClear }) {
   );
 }
 
-/** Slot buttons for the chosen doctor + date, with the live booked count. */
+/**
+ * Slot buttons for the chosen doctor + date, with the live booked count.
+ *
+ * O-P3A6-23 — the count is keyed by the published **window** the booking is
+ * charged to (`slotKeyOf`), not by the minute it was typed at. `_guard_slot` on
+ * the server counts `start_time >= slot.start AND start_time < slot.end`, so a
+ * 09:07 booking occupies the 09:00 seat. Keying it under `'09:07'` here made the
+ * 09:00 button report itself free while the server refused the next booking — and
+ * on a capacity-N slot it let the operator book the same window more times than
+ * they believed it held. The badge and the guard must count the same rows.
+ */
 function slotsForBooking({ schedules, doctorId, date, dayRows }) {
   if (!date) return [];
   const doctorSchedules = (schedules || []).filter((s) => s.doctor_id === doctorId);
+  const slots = slotsForDate(doctorSchedules, date);
   const counts = {};
   (dayRows || []).forEach((a) => {
     if (!ACTIVE_STATUSES.includes(a.status)) return;
-    const key = slotOf(a);
+    const key = slotKeyOf(a, slots);
     counts[key] = (counts[key] || 0) + 1;
   });
-  return slotsForDate(doctorSchedules, date).map((slot) => {
+  return slots.map((slot) => {
     const booked = counts[slot.start] || 0;
     return { ...slot, booked, full: booked >= slot.capacity };
   });
@@ -635,14 +646,25 @@ export default function Appointments() {
     if (doctorId) return doctorId;
     const ids = [...new Set(branchSchedules.map((s) => s.doctor_id).filter(Boolean))];
     if (!date || !time || !ids.length) return ids[0] || (doctors[0] && doctors[0].id) || '';
+    /* O-P3A6-23 — each doctor's bookings are charged to the window that doctor
+       publishes, so the "who still has room at 09:00" answer counts a 09:07 row
+       against the 09:00 window exactly as `_guard_slot` will. */
+    const slotCache = {};
+    const slotsOf = (id) => {
+      if (!slotCache[id]) {
+        slotCache[id] = slotsForDate(
+          branchSchedules.filter((s) => s.doctor_id === id), date);
+      }
+      return slotCache[id];
+    };
     const counts = {};
     appointments.forEach((a) => {
       if (!ACTIVE_STATUSES.includes(a.status)) return;
-      if (a.appointment_date !== date || slotOf(a) !== time) return;
+      if (a.appointment_date !== date) return;
+      if (slotKeyOf(a, slotsOf(a.doctor_id)) !== time) return;
       counts[a.doctor_id] = (counts[a.doctor_id] || 0) + 1;
     });
-    const slotOfDoctor = (id) => slotsForDate(branchSchedules.filter((s) => s.doctor_id === id), date)
-      .find((s) => s.start === time);
+    const slotOfDoctor = (id) => slotsOf(id).find((s) => s.start === time);
     const withRoom = ids.find((id) => {
       const slot = slotOfDoctor(id);
       return slot && (counts[id] || 0) < slot.capacity;
