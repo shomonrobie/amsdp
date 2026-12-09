@@ -360,12 +360,17 @@ SHA):**
 
 | Item | Result |
 |---|---|
-| Pre-deployment host HEAD | `1c2941b` (ancestor — fast-forward possible) |
-| Database backup | created, `gzip -t` verified, size + SHA-256 recorded in the follow-up commit |
-| Services rebuilt/recreated | `frontend` only |
-| `db` container | **not** restarted; uptime unchanged; `alembic_version` unchanged (`d1a4c7e92b38`) |
-| Migration / seed run | **none** — none was needed |
-| Business records | counts unchanged (appointments, queue entries, patients, branches) |
+| Published SHA | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` (`c43f4c8..90a081f`), remote verified equal |
+| Pre-deployment host HEAD | `1c2941b` — an ancestor, so the reconcile was a **fast-forward**, not a merge |
+| Transport | the host **cannot** reach GitHub (`fatal: Could not read from remote repository` — the known missing deploy credential), so the recorded **bundle** procedure was used: `git bundle create … 1c2941b..hackathon-mvp`, `scp` to `/home/shomonrobie/p3a624.bundle`, `git bundle verify` (prerequisite `1c2941b` satisfied), `git fetch <bundle> hackathon-mvp`, `git merge --ff-only FETCH_HEAD` |
+| Host working tree before the merge | **no tracked modifications**; the three host-only untracked paths (`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/qmatic_onboarding/`) preserved and re-verified present afterwards |
+| Database backup | `/home/shomonrobie/amsdp-backups/p3a624/amsdp_amsdp_20261209-175726.sql.gz` — **1,827,462 B**, `gzip -t` **OK**, SHA-256 **`ab91f0e0704d97ab8ff22621787c1b8d77a56316bde50b4f232283665afaeb83`**, outside the Git tree |
+| Services rebuilt/recreated | **`frontend` only** — `docker compose build frontend`, then `up -d --no-deps frontend`. Pre-deployment image `sha256:79aa4aa3…` / container `02cd3e9c…` recorded for rollback |
+| `db` container | **not** recreated or restarted: id `6b480ac0…` **unchanged**, `RestartCount 0` **unchanged**, `StartedAt 2026-12-03T09:01:15Z` **unchanged** (6-day uptime preserved) |
+| Every other service | untouched — `appointment` up 7 h, `audit`/`doctor`/`identity`/`organization`/`patient`/`queuing`/`scheduling` up 24 h |
+| Migration / seed / reset | **none** — none was needed, and `alembic_version` stayed `d1a4c7e92b38` |
+| Business records | **identical before and after**: appointments 2397, audit_events 21293, branches 268, organizations 422, patients 2994, queue_entries 58 |
+| Rollback required | **no** |
 
 ## 10. Backup and data-integrity evidence
 
@@ -383,10 +388,11 @@ rather than repaired — an automatic restore is explicitly not part of any roll
 
 | Check | Class | Result |
 |---|---|---|
-| Ten containers healthy, no new restarts | live read-only | recorded in the follow-up commit |
-| Deployed revision on the host | live read-only | recorded in the follow-up commit |
-| Health / readiness endpoints respond | live read-only | recorded in the follow-up commit |
-| `/queue-settings` loads through the app shell | browser, GET only | recorded in the follow-up commit |
+| Ten containers healthy, no new restarts | live read-only | **PASS** — all ten `(healthy)`; only `frontend` recreated, `db` `RestartCount 0` unchanged |
+| Deployed revision on the host | live read-only | **PASS** — `git rev-parse HEAD` = `90a081fb…`, equal to the published SHA |
+| Health / readiness endpoints respond | live read-only | **PASS** — `GET /` → **200**, `GET /queue-settings` → **200** |
+| `/queue-settings` loads through the app shell | browser, GET only | **PARTIAL** — HTTP 200 from the server; the rendered page was **not** inspected in a browser |
+| Database untouched | live read-only | **PASS** — revision, counts and container identity all unchanged (§9) |
 | Radio/checkbox render at intrinsic size | browser visual | **UNVERIFIED — for the Product Owner** |
 | Cancel raises no JavaScript error | browser, non-persistent | **UNVERIFIED — needs a click; reported, not performed** |
 | Save feedback visible beside the card | browser, needs a save | **UNVERIFIED — a save is a business write; not performed on the demo host** |

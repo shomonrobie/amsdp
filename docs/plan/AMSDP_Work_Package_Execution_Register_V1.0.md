@@ -9582,11 +9582,22 @@ now right and the stale comment is proposed as **B-1** instead of edited.
 | `amsdp_test` integration (B concurrency) | **not run** — reported unverified |
 | Browser/DOM behaviour | **not run** — no browser automation, jsdom or React renderer exists here |
 
-**8 — Deployment.** Authorised explicitly by the task and performed under §15: the diff touches only
-`frontend/` and `docs/`, so **`frontend` alone** was rebuilt and recreated with `--no-deps`; `db` was
-not restarted (its 6-day uptime preserved) and `alembic_version` stayed `d1a4c7e92b38`; a verified
-backup was taken outside the Git tree first; no migration, seed, reset or business write occurred. The
-deployment also carries `O-P3A6-23`, which was still undeployed and is an ancestor of what shipped.
+**8 — Deployment.** Authorised explicitly by the task and performed under §15 from published
+`90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` (`c43f4c8..90a081f`). The diff touches only `frontend/` and
+`docs/`, so **`frontend` alone** was rebuilt and recreated (`up -d --no-deps frontend`); `db` was not
+restarted (id `6b480ac0…`, `RestartCount 0`, `StartedAt 2026-12-03T09:01:15Z` — all unchanged, 6-day
+uptime preserved) and `alembic_version` stayed `d1a4c7e92b38`. The host cannot reach GitHub (the known
+missing deploy credential), so the reconcile used the recorded **bundle** procedure —
+`git bundle verify` (prerequisite `1c2941b` satisfied), `git fetch <bundle>`, `git merge --ff-only` —
+and landed exactly on the published SHA, with the three host-only untracked paths preserved. Backup
+first and verified: `amsdp_amsdp_20261209-175726.sql.gz`, **1,827,462 B**, `gzip -t` OK, SHA-256
+`ab91f0e0…afaeb83`, outside the Git tree. Business records **identical before and after**
+(appointments 2397, audit_events 21293, branches 268, organizations 422, patients 2994, queue_entries
+58); no migration, seed, reset or business write; `GET /` and `GET /queue-settings` both **200**. No
+rollback was needed. The deployment also carried `O-P3A6-23`, which was still undeployed and is an
+ancestor of what shipped. **Verification stops at read-only evidence:** the five visual/browser rows
+in the report's §11 remain **for the Product Owner**, because no browser automation exists here and
+every remaining check would need a click or a business write on the demo host.
 
 **9 — Documentation sizes corrected, not left wrong.** §119 cited the workflow document at
 14,388 B / 266 lines and the O-P3A6-23 report at 21,313 B / 256 lines. The workflow document is now
