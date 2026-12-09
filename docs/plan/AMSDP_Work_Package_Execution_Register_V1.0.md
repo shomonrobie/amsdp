@@ -9705,4 +9705,76 @@ sections A–O). Audited revision `0cbfa3974f4ddc2a8c0bcb870304e46ca6d0a986`, br
 Revision 167 registers it. Published as **`997d1a7`** (`0cbfa39..997d1a7`), verified with `git ls-remote origin hackathon-mvp` returning `997d1a75afd0b7475025a7325d3d8dee1fc9f23b`; three files, 770 insertions, 0 deletions, documentation only. **Status: `STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items:
 **D-1**, **D-2**, **D-3** (product decisions); **MT-01…MT-12**; the record-recovery choice in §J.3.
 
+---
+
+## §122 — WPA-0: RBAC, multi-tenancy and public self-service onboarding — assessment and scope, stopped at Gate 0
+
+**Date:** 2026-12-09. **Assessed revision:** `2bb188ad37898e644f16d690061f11862ccb957c`, branch
+`hackathon-mvp`. **Status: `ASSESSED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.**
+
+**1 — What was asked.** A complete architecture and implementation-scope assessment for RBAC, multi-tenancy,
+organisation administration and public self-service organisation creation, delivered as `WP-0` and then
+**stopped** for Product Owner review. No application code, no schema, no migration, no data act, no deployment.
+
+**2 — What was delivered.** One new document,
+`docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` (115,527 bytes,
+sections §A–§Z). Docs Index **Revision 168** registers it; this section registers the package.
+
+**3 — Findings verified, not repeated.** All twelve inherited findings (`MT-01`…`MT-12`) were re-derived from
+the code; **none** was `NOT REPRODUCED`; **two** needed factual correction:
+
+- **`MT-01`** — the tenant of a `super_admin`'s clinical write is its own staff row's organisation
+  (`common/auth.py:346, 373–375`; `doctor/main.py:111`, `patient/main.py:194`, `scheduling/main.py:294–297`,
+  `appointment/main.py:2163`). The seed has **one** organisation, `demo-org-001` "Uposhak Hospital"
+  (`seed_demo.py:92–94`), and the `super_admin` is staff of it (`:381–383`), so there is **no separate platform
+  organisation** and the record lands inside the demo hospital. The predecessor's "platform organisation"
+  framing was wrong on that point; the technical finding stands.
+- **`MT-08`** — cross-tenant support still requires impersonation, but `platform_audit_events` is **not**
+  unused: `record_platform_audit` writes it from three organisation-configuration modules
+  (`announcement_config.py:285`, `doctor_name_announcement.py:547`, `voice_packs.py:207`).
+
+**4 — Severity re-ranked.** `MT-04` (`org_admin` holds `org.create`; `POST /api/v1/orgs` enforces nothing else;
+`permissions.py:54`, `organization/main.py:232–253`, `pages/orgs.js:14`) is the highest operational risk, because
+it produces **ownerless tenants**. `MT-02`/`MT-03` were **lowered**: the discarded tenant id is a dishonest
+contract, not a leak — the doctor and branch are resolved inside the caller's own tenant
+(`scheduling/main.py:233–242`).
+
+**5 — The surface, measured rather than estimated.** 168 route decorators across nine services (**90 writes**,
+78 reads); **32 tables**, 23 carrying `organization_id`, four inheriting it through a parent (`MT-11`); 23
+Alembic revisions; 25 authenticated frontend pages; eight backend containers plus frontend and database. The
+handler-level endpoint table covers the **24 handlers read in this session**; the remaining routes are
+enumerated by module and explicitly assigned to `WPA-1` — an inventory asserted from memory would have been the
+exact failure this programme is meant to remove.
+
+**6 — Designed, not built.** A three-plane RBAC model inside the existing `PERMISSIONS` vocabulary;
+`organization_memberships` as a join carrying the per-tenant role (`organization_id` remains the only tenant
+key, per `O-SaaS-7`); migrations `M-1`…`M-7` with the ordering that makes the nullable
+`staff_users.organization_id` step safe; organisation switching modelled on the existing branch switch;
+`GET /auth/me`; an atomic self-service provisioning transaction that cannot leave an organisation without its
+first administrator; and a registration workflow whose e-mail/SMS verification channel is declared **absent**,
+with **no** silent production "verified" path.
+
+**7 — Eight decisions requested.** `D-1` tenant `org.create`; `D-2` the meaning of a platform administrator's
+clinical create; `D-3` the platform identity plane; `D-4` whether an identity may exist without a membership;
+`D-5` the login identifier; `D-6` session-freshness strength; `D-7` the `super_admin` rename; `D-8` self-service
+policy. **No code may be written before `D-2` and `D-4` are answered.**
+
+**8 — Identifier collision, disclosed.** The brief's `WP-0`…`WP-10` collide with the predecessor's registered
+`WP-1`…`WP-9` (this register, §121). This package therefore uses **`WPA-0`…`WPA-11`** and publishes the full
+mapping in the document's §U.1.
+
+**9 — What this entry does not claim.** No database was queried, no record inspected, no HTTP request issued, no
+test run, no container read, and the host's deployed revision was not compared with the assessed one. No test
+database exists and the backend suite purges fixed test organisations, so no suite was run — recorded, not
+worked around. Data-dependent claims (organisation counts, the stray record, seeded roles in the running
+database, the deployed `alembic_version`) remain `UNVERIFIED`.
+
+**10 — Document and status.** New:
+`docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` (filename
+collision-checked before creation — free). Modified: this register, and
+`docs/governance/AMSDP_Docs_Index_V1.0.md` (one `architecture/` row, Revision 168). No migration manifest entry
+(nothing moved or renamed); no owner-controlled document touched; no secret quoted. Open items: **`D-1`…`D-8`**;
+`MT-01`…`MT-12`; the predecessor's §J.2 record-recovery diagnostics; a test database; a verification channel;
+explicit approval for any `frontend/components/AppShell.js` change in `WPA-10`.
+
 

@@ -1231,6 +1231,7 @@ side.
 | `AMSDP_Appointment_Types_Capacity_and_Capability_Spec_V1.0.md` | 28,085 | **Before changing appointment types, walk-ins, the outside-session override, slot capacity/seat allocation, the check-in capability, staff capability grants, or the cross-branch booking rule** — the behavioural specification of owner decisions Q1–Q5: the three persisted types and their refusal vocabulary, the `slot_allocations` guarantee and its stated limits, the capability catalogue with the closed delegable list, the check-in matrix, the grant endpoints, the audited schedule/session/policy events, the API surface and the statement→test map | — |
 | `AMSDP_Appointment_to_Consultation_Workflow_V1.0.md` | 14,388 | **Before changing an appointment status transition, the check-in path or a queue action — and before describing how a patient gets from a booked slot to a finished consultation** — O-P3A6-23 workstream D: the Mermaid diagrams (end-to-end flow, appointment state machine, queue-entry state machine), the structural fact that the two services keep **separate** status machines joined only by `queue_entries.appointment_id`, the capability table per queue action, and the two things the diagrams deliberately do not claim — `IN_CONSULTATION` has exactly one exit, and no queue `completed` is mapped onto the appointment's `COMPLETED` | R |
 | `AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` | 62,864 | **Before changing how any clinical resource is created, who may name a tenant, or why a `super_admin`-created record is invisible to the intended clinic** — the read-only audit that traces the tenant of every write to the JWT `org` claim, the three shapes of tenant handling per endpoint (inbound-and-checked / derived / inbound-and-discarded), findings **MT-01…MT-12**, what is correct and must be preserved, the test-coverage gap, the record-recovery options, and decisions **D-1/D-2/D-3** with work packages WP-1…WP-9 (**none started**) | — |
+| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` | 115,527 | **Before writing any RBAC, membership, registration or provisioning code** — WPA-0 (Gate 0): the verified `MT-01`…`MT-12` table with two factual corrections, the 168-route/90-write inventory and its declared gap, the 32-table tenant map, the three tenant-decision shapes, the target three-plane RBAC matrix, the `organization_memberships` model and migration plan `M-1`…`M-7`, the atomic self-service provisioning transaction, the registration/verification design and its honest channel constraint, the threat table, the test strategy and its missing test-database prerequisite, and decisions **`D-1`…`D-8`** with work packages **`WPA-0`…`WPA-11`** (**none started**) | — |
 
 
 ### `architecture/saas/` — the Hybrid SaaS architecture set (six coordinated documents)
@@ -8966,5 +8967,69 @@ compared with the audited one.** The findings are `static`, at IMPLEMENTED level
 (`0cbfa39..997d1a7`), three files, 770 insertions, 0 deletions, verified on the remote with
 `git ls-remote origin hackathon-mvp`. No file in `backend/` or
 `frontend/`, no migration, no seed, no database act, no deployment.
+
+---
+
+## Revision 168 — 2026-12-09 — WPA-0: the RBAC, multi-tenancy and public self-service onboarding architecture, assessed and stopped at Gate 0
+
+**One new document, one index row, one register section, no code.** The programme brief asked for a complete
+assessment before any implementation: verify the inherited findings, design the target RBAC and membership
+model, specify public registration and free organisation creation, and sequence the work — then stop.
+`docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` (115,527 bytes,
+sections §A–§Z) is that report; register **§122** records it.
+
+**All twelve inherited findings verified, none `NOT REPRODUCED`, two corrected.** `MT-01` is confirmed at
+`common/auth.py:346, 373–375` — but the destination of a `super_admin`'s clinical write is **not** a "platform
+organisation": the seed creates exactly one organisation, `demo-org-001` "Uposhak Hospital"
+(`seed_demo.py:92–94`), and the `super_admin` account is a staff member of it (`:381–383`), so the record lands
+**inside the demo hospital**. `MT-08` is confirmed with a correction: `platform_audit_events` is *not* unused —
+`record_platform_audit` writes it from three organisation-configuration modules
+(`announcement_config.py:285`, `doctor_name_announcement.py:547`, `voice_packs.py:207`); what is missing is a
+platform-*access* trail and any legitimate cross-tenant **write**.
+
+**The most serious defect is `MT-04`, not `MT-01`.** `org_admin` holds `org.create` (`permissions.py:54`) and
+`POST /api/v1/orgs` requires nothing else (`organization/main.py:232–253`); the UI offers the form
+(`pages/orgs.js:14`); and no owner, membership or first administrator is created. A tenant administrator can
+therefore mint an **ownerless tenant**. Severity raised from the predecessor's High to the programme's highest
+operational risk, and it cannot be fixed without a Product Owner ruling on `D-1` because it changes an approved
+matrix entry.
+
+**Size and shape of the surface, measured.** 168 route decorators across nine backend services (**90 writes**),
+**32 tables** of which 23 carry `organization_id` and four inherit their tenant through a parent (the `MT-11`
+surface), 23 Alembic revisions, and 25 authenticated frontend pages. The handler-level inventory is
+**incomplete by design** and says so: 24 handlers were read and are tabulated; the rest are enumerated by
+module and assigned to `WPA-1` rather than asserted from memory.
+
+**What is designed.** A three-plane RBAC model in the existing `PERMISSIONS` vocabulary (platform / tenant /
+branch) with the platform roles that already exist as unreachable stubs; `organization_memberships` as a join
+carrying the per-tenant role, with `organization_id` still the only tenant key; migration plan `M-1`…`M-7` and
+the ordering that makes `M-6` (nullable `staff_users.organization_id`) safe; an organisation-switch endpoint
+modelled on the existing **branch** switch; `GET /auth/me`; an atomic self-service provisioning transaction; and
+a registration workflow whose verification channel is honestly declared **absent** — with no silent
+"verified" path in production.
+
+**What is not designed, deliberately.** Payment, plans, entitlements, module gating, MFA, the `super_admin`
+rename, and act-as-tenant. Each is named as deferred with the decision that would unlock it.
+
+**Eight decisions are requested (`D-1`…`D-8`), and six of the eleven packages depend on them.** Three repeat
+the predecessor's unanswered questions (`D-1` `org.create`, `D-2` the meaning of a platform clinical create,
+`D-3` the platform plane); five are new and were forced by the onboarding requirement (`D-4` identity without a
+membership, `D-5` login identifier, `D-6` session freshness, `D-7` the rename, `D-8` self-service policy).
+**No code may be written before `D-2` and `D-4` are answered.**
+
+**Work-package identifiers avoid a collision.** The brief labels packages `WP-0`…`WP-10`; the predecessor
+already registered `WP-1`…`WP-9` with different meanings. This programme therefore uses `WPA-0`…`WPA-11` and
+publishes the full mapping, because an ambiguous register is worse than a longer name.
+
+**What this revision does not say.** It does not claim verification. **No database was queried, no record
+inspected, no HTTP request issued, no browser opened, no test run, no container read, and the host's deployed
+revision was not compared with the assessed one.** No test database exists and the backend suite purges fixed
+test organisations, so running it would have been a data-safety violation — recorded in the document's §Q.1
+rather than worked around. Every remaining data-dependent claim is marked `UNVERIFIED`.
+
+**Files in this work package:** this revision; register §122; the new document. No file in `backend/` or
+`frontend/`, no migration, no seed, no database act, no deployment. **Status:
+`ASSESSED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items: **`D-1`…`D-8`**;
+`MT-01`…`MT-12`; the predecessor's record-recovery diagnostics; a test database; a verification channel.
 
 
