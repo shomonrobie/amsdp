@@ -9493,3 +9493,12 @@ window? It is legitimate under Q2, but it is what makes a "duplicate" appear in 
 `check_in_appointment` leaves the appointment at `CHECKED_IN` while creating the queue entry. **O-7** —
 publish, and deploy per §15; no migration is required.
 
+**Published.** Commit **`4f5ec7b7635b280b1e3202b7b904381fb15dd15f`** on `hackathon-mvp`
+(`5c2cbc1..4f5ec7b`), verified on the remote with `git ls-remote origin hackathon-mvp` returning the
+same SHA. Ten files: six under `frontend/`, two new documents, this section and Docs Index
+Revision 165. The owner's in-flight public-site work (`AppShell.js`, `Alert.js`, `auth.js`, `_app.js`,
+`index.js`, `login.js`, `components/public/`, `lib/public/`, `styles/public.css`,
+`tests/public-site.test.mjs`) and the three untracked owner documents were **not** staged. **Not
+deployed** — §15 authorises deployment but none was performed, and nothing here requires a
+migration.
+
