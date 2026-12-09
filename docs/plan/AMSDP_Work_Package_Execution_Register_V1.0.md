@@ -9617,3 +9617,92 @@ revision is the one wanted.
 Acceptance is the Product Owner's decision.
 
 
+
+---
+
+## §121 — 2026-12-09 — Read-only multi-tenancy and access-control audit: why a `super_admin`-created doctor lands in the platform organisation
+
+**0 — Authority and boundaries.** The Product Owner asked for the cause of a reported behaviour — a doctor
+created by the platform administrator appearing in the platform organisation instead of the intended tenant —
+explained from the code, with the organisation/role/membership isolation model described as it actually is.
+Documentation only, under `.clinerules` §11 (placement) and §12 (reading). **No code change, no schema change,
+no migration, no seed, no database read or write, no API call, no test execution, no deployment, no `.env` or
+credential change.** Nothing was corrected, and **nothing is ACCEPTED**.
+
+**1 — The answer, in one sentence.** Every clinical create takes its tenant from the **login token**, not from
+the request, and a `super_admin`'s token carries its own `organization_id` — the platform organisation — and
+no route exists to obtain a token for another organisation, so the write lands in the platform organisation and
+the read paths (correctly) hide it from the tenant it was meant for.
+
+**2 — The three facts that compose it, each traceable to a line.** (a) `staff_users.organization_id` is a single
+NOT NULL foreign key (`backend/common/models.py:201`) and **no membership table exists** in the Alembic chain.
+(b) `get_current_user` reads `payload.get("org")` (`backend/common/auth.py:346`) and returns it unchanged as
+`AuthContext.organization_id` (`:373–375`), never re-resolving the tenant per request. (c) The clinical create
+schemas and routes: `DoctorCreate` has **no** `organization_id` field (`doctor/main.py:55–65`, write at `:111`),
+`AppointmentCreate` has none (`appointment/main.py:236–262`), and `PatientCreate` (`patient/main.py:82`, default
+`""`) and `ScheduleCreate` (`scheduling/main.py:120`) **accept or require the field and then discard it**, writing
+`auth.organization_id` (`patient/main.py:194`, `scheduling/main.py:295`).
+
+**3 — Twelve findings, minted with MT- ids.** MT-01 **Critical** the derived-tenant write itself; MT-02 **High**
+`ScheduleCreate.organization_id` required-then-ignored; MT-03 Medium `PatientCreate` accepts-then-ignores; MT-04
+**High — product decision** `org_admin` holds `org.create` (`permissions.py:54`) and `create_org`
+(`organization/main.py:233`) applies no cross-org guard; MT-05 Medium org/role claims never re-validated against
+the row for up to `_TOKEN_HOURS = 12` (`identity/models.py:25`) while capability grants revoke immediately; MT-06
+Medium no membership table, so the `OWNER-APPROVED` ADR-SAAS-014 multi-membership model is unimplemented; MT-07
+Medium `staff_users.username` is **globally** unique (`models.py:204`) unlike every comparable code in the same
+file; MT-08 **High** cross-tenant support is possible only by impersonating a tenant user, so the acting person is
+absent from the audit trail; MT-09 Low six models declared twice in `identity/models.py` (`:27–64` shadowed by
+`:70–127`); MT-10 Low the comment at `staff.js:154–155` teaches an invariant three routes break; MT-11 Low
+`DoctorSpecialty`/`DoctorBranch` inherit the tenant through the doctor — correct, and to be preserved; MT-12 Low
+`AppShell.js:263` conflates the home organisation with the tenant being acted on.
+
+**4 — What is correct, and was recorded so a fix does not break it.** One tenant key, NOT NULL and indexed on
+every tenant table; **404 not 403** for a foreign tenant or branch (`auth.py:555–559`, `:579–582`); cross-org
+access written into the **target** tenant's audit trail (`auth.py:504–544`); grants and doctor assignments
+reloaded per request; doctor scope fails closed on an empty assignment; unknown capabilities denied for every
+role including `super_admin`; platform capabilities reserved by declaration (`permissions.py:30–35`). Branch
+creation already does it right — `organization_id` from the body, checked through `require_org_access`
+(`organization/main.py:331`) — which is the pattern the clinical routes should copy.
+
+**5 — Why no test caught it.** `test_platform_admin.py` holds 18 tests covering the matrix, 404-on-foreign-tenant,
+cross-org read and cross-org staff update audited — and eleven further isolation modules. **Every one exercises an
+inbound organisation the server checks, or a read path.** Not one performs a clinical create as `super_admin` and
+asserts where the row landed. A single such test would have failed on the day it was written.
+
+**6 — Three decisions the audit cannot make for the owner.** **D-1** should a tenant administrator hold
+`org.create` at all — platform-reserved provisioning, or intentional self-service (MT-04)? **D-2** what should a
+platform administrator's *clinical* create **mean**: refuse it (`403`), require an explicit target organisation
+checked through `require_org_access`, or introduce a real act-as-tenant scope? The audit recommends the explicit
+target for the MVP and act-as-tenant long-term. **D-3** should support actions be attributable to the person who
+performed them, rather than only to the impersonated tenant user (MT-08)? No code should be written for D-1 or
+D-2 before the owner answers, because either answer is defensible and the current behaviour is neither.
+
+**7 — Nine proposed work packages, none started.** WP-1 decide D-1/D-2/D-3; WP-2 **failing isolation tests first**
+(`test_platform_admin_clinical_writes.py`), which is the cheapest insurance against silent regression; WP-3 make
+clinical creates tenant-explicit via `require_org_access`; WP-4 provisioning scope per D-1; WP-5 client support for
+acting on a tenant; WP-6 per-request org/role re-validation; WP-7 `(organization_id, username)` uniqueness
+(migration — approval required); WP-8 membership table per ADR-SAAS-014; WP-9 hygiene (shadowed models, misleading
+comment). WP-3 depends on WP-2 and WP-2 on WP-1, so **nothing is publishable before the owner decides D-2.**
+
+**8 — The reported record: proposal only, nothing executed.** The code *predicts* the symptom exactly, but the
+prediction is not an observation. Six read-only diagnostics are specified (`docs/architecture/…:J.2`) — the
+administrator's organisation, the doctor's organisation, comparison against the platform tenant, **a count of every
+other clinical row in the same state**, the audit event, and the tenant's own ids — because the fourth is the one
+that decides whether this is a one-record repair or a systematic clean-up. Three correction options are set out
+with the recommended one being fix-forward: land WP-2/WP-3, re-create the records under a tenant-scoped session,
+retire the originals through the application. Manual `UPDATE`, deletion, re-seed or impersonation as a workaround
+are named as prohibited.
+
+**9 — What this entry does not claim.** No database was queried, no record inspected, no HTTP request issued, no
+test run, no container read, and the host's deployed SHA was not checked against the audited revision. The audit is
+**static analysis at IMPLEMENTED level**: implemented, not tested, not verified, not accepted. Its own §M states
+each unestablished item individually, and §N records that **no skill was available or used** (`.clinerules` §5:
+no skill directories exist) and that the governance documents in the routing table were used instead.
+
+**10 — Document and status.** New:
+`docs/architecture/AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` (filename collision-checked — none;
+sections A–O). Audited revision `0cbfa3974f4ddc2a8c0bcb870304e46ca6d0a986`, branch `hackathon-mvp`. Docs Index
+Revision 167 registers it. **Status: `STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items:
+**D-1**, **D-2**, **D-3** (product decisions); **MT-01…MT-12**; the record-recovery choice in §J.3.
+
+

@@ -1230,6 +1230,7 @@ side.
 | `AMSDP_AI_Factory_Implementation_Prompt_V1.0.md` | 44,288 | Prompt/behaviour changes inside the AI Factory | R |
 | `AMSDP_Appointment_Types_Capacity_and_Capability_Spec_V1.0.md` | 28,085 | **Before changing appointment types, walk-ins, the outside-session override, slot capacity/seat allocation, the check-in capability, staff capability grants, or the cross-branch booking rule** — the behavioural specification of owner decisions Q1–Q5: the three persisted types and their refusal vocabulary, the `slot_allocations` guarantee and its stated limits, the capability catalogue with the closed delegable list, the check-in matrix, the grant endpoints, the audited schedule/session/policy events, the API surface and the statement→test map | — |
 | `AMSDP_Appointment_to_Consultation_Workflow_V1.0.md` | 14,388 | **Before changing an appointment status transition, the check-in path or a queue action — and before describing how a patient gets from a booked slot to a finished consultation** — O-P3A6-23 workstream D: the Mermaid diagrams (end-to-end flow, appointment state machine, queue-entry state machine), the structural fact that the two services keep **separate** status machines joined only by `queue_entries.appointment_id`, the capability table per queue action, and the two things the diagrams deliberately do not claim — `IN_CONSULTATION` has exactly one exit, and no queue `completed` is mapped onto the appointment's `COMPLETED` | R |
+| `AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` | 62,864 | **Before changing how any clinical resource is created, who may name a tenant, or why a `super_admin`-created record is invisible to the intended clinic** — the read-only audit that traces the tenant of every write to the JWT `org` claim, the three shapes of tenant handling per endpoint (inbound-and-checked / derived / inbound-and-discarded), findings **MT-01…MT-12**, what is correct and must be preserved, the test-coverage gap, the record-recovery options, and decisions **D-1/D-2/D-3** with work packages WP-1…WP-9 (**none started**) | — |
 
 
 ### `architecture/saas/` — the Hybrid SaaS architecture set (six coordinated documents)
@@ -8901,5 +8902,67 @@ with failures kept in a separate `role="alert"` region). Suite **1052 / 1050 / 0
 anything in this repository — the only references to one are this project's own prose — and the act
 would be a §15.3 business-data change plus a lifecycle act, both explicitly prohibited by the task.
 The rejected "newest published pack wins" fallback is written down so it is not re-proposed (**D-1**).
+
+
+
+## Revision 167 — 2026-12-09 — Read-only multi-tenancy and access-control audit: why a `super_admin`-created doctor lands in the platform organisation (register §121)
+
+**One row, one document, no migration.** The new row is
+`architecture/AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` (new, 62,864 B / 618 lines,
+sections A–O). Nothing was moved, renamed or replaced, so no manifest entry applies. This revision adds
+no code, no test, no schema and no configuration.
+
+**The question and the answer.** The Product Owner reported that clinical resources created by the platform
+administrator appear in the AMSDP **platform** organisation instead of the intended tenant. The audit answers it
+from the code, not from memory: the tenant of every clinical write is taken from the **login token**, not from the
+request. `get_current_user` reads `payload.get("org")` (`backend/common/auth.py:346`) and returns it unchanged as
+`AuthContext.organization_id` (`:373–375`); `staff_users.organization_id` is one NOT NULL foreign key
+(`backend/common/models.py:201`) with **no membership table anywhere in the Alembic chain**; and no tenant-switch
+route exists. A `super_admin`'s token therefore carries the platform organisation, the write lands there, and the
+read paths — correctly — hide the result from the tenant it was meant for.
+
+**The sharpest finding is an untruthful contract, not a leak.** §F traces every write and finds three shapes of
+tenant handling: **(a)** inbound and checked — correct, and the only pattern that expresses intent
+(`organization/main.py:331` passes the body's `organization_id` through `require_org_access`); **(b)** derived from
+the token — the clinical routes; **(c)** **inbound and discarded** — `ScheduleCreate.organization_id` is *required*
+at `scheduling/main.py:120` (the request 422s without it) and then ignored at `:295`, and `PatientCreate` defaults it
+to `""` (`patient/main.py:82`) and ignores it at `:194`. Shape (c) is why the defect is invisible in ordinary use:
+identical clients send the caller's own organisation, the server writes the caller's organisation, and nothing
+looks wrong.
+
+**Twelve findings, `MT-01…MT-12`**, with `MT-01` (**Critical**) the derived-tenant write itself and `MT-02`
+(**High**) the required-then-ignored schedule field. `MT-04` (tenant administrators hold `org.create`,
+`permissions.py:54`, with no cross-org guard in `create_org`) is flagged as a **product decision**, not a bug to be
+patched. §H.1 separately records what is **correct and must not be lost in any fix**: one NOT NULL tenant key;
+**404 not 403** for a foreign tenant or branch; cross-org access written into the **target** tenant's audit trail
+(`auth.py:504–544`); grants and doctor assignments reloaded per request; doctor scope fail-closed on an empty
+assignment; `"*"` never honoured; platform capabilities reserved by declaration (`permissions.py:30–35`).
+
+**Why no test caught it.** `test_platform_admin.py` holds 18 tests over the capability matrix, 404-on-foreign-tenant,
+cross-org read and cross-org staff update, plus eleven further isolation modules — and **every one exercises an
+inbound organisation the server checks, or a read path.** None performs a clinical create as `super_admin` and
+asserts where the row landed. One such test would have failed on the day it was written.
+
+**Three decisions, deliberately left to the owner, and nine work packages, none started.** **D-1** whether a tenant
+administrator should hold `org.create` at all; **D-2** what a platform administrator's *clinical* create should
+**mean** (refuse it, require an explicit target checked through `require_org_access`, or add a real act-as-tenant
+scope — the audit recommends the explicit target for the MVP and act-as-tenant long-term); **D-3** whether support
+actions should be attributable to the person who performed them rather than only to the impersonated tenant user.
+**WP-1 (the decisions) gates WP-2 (the failing tests), which gates WP-3 (the fix): nothing is publishable
+before D-2 is answered**; WP-1…WP-9 are proposals, and the dependency table in §L.1 is explicit about that order.
+
+**The reported record is a prediction, and is labelled as one.** §J.1 states what the code predicts; §J.2 specifies
+six **read-only** diagnostics that must precede any correction — including a count of every other clinical row in the
+same state, which is the one that decides whether this is a single-record repair or a systematic clean-up; §J.3 sets
+out three correction options with fix-forward recommended; §J.4 names manual `UPDATE`, deletion, re-seed and
+impersonation as prohibited.
+
+**What this revision does not say.** It does not claim verification. **No database was queried, no record inspected,
+no HTTP request issued, no browser opened, no test run, no container read, and the host's deployed revision was not
+compared with the audited one.** The findings are `static`, at IMPLEMENTED level; the audit's status is
+**`STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`**, and its own §M enumerates each unestablished item.
+
+**Files in this work package:** this revision; register §121; the new document. No file in `backend/` or
+`frontend/`, no migration, no seed, no database act, no deployment.
 
 
