@@ -9702,7 +9702,7 @@ no skill directories exist) and that the governance documents in the routing tab
 **10 — Document and status.** New:
 `docs/architecture/AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` (filename collision-checked — none;
 sections A–O). Audited revision `0cbfa3974f4ddc2a8c0bcb870304e46ca6d0a986`, branch `hackathon-mvp`. Docs Index
-Revision 167 registers it. **Status: `STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items:
+Revision 167 registers it. Published as **`997d1a7`** (`0cbfa39..997d1a7`), verified with `git ls-remote origin hackathon-mvp` returning `997d1a75afd0b7475025a7325d3d8dee1fc9f23b`; three files, 770 insertions, 0 deletions, documentation only. **Status: `STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items:
 **D-1**, **D-2**, **D-3** (product decisions); **MT-01…MT-12**; the record-recovery choice in §J.3.
 
 

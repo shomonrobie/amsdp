@@ -8962,7 +8962,9 @@ no HTTP request issued, no browser opened, no test run, no container read, and t
 compared with the audited one.** The findings are `static`, at IMPLEMENTED level; the audit's status is
 **`STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`**, and its own §M enumerates each unestablished item.
 
-**Files in this work package:** this revision; register §121; the new document. No file in `backend/` or
+**Files in this work package:** this revision; register §121; the new document. Published as **`997d1a7`**
+(`0cbfa39..997d1a7`), three files, 770 insertions, 0 deletions, verified on the remote with
+`git ls-remote origin hackathon-mvp`. No file in `backend/` or
 `frontend/`, no migration, no seed, no database act, no deployment.
 
 
