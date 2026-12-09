@@ -8771,7 +8771,7 @@ browser run proves the dev behaviour.
 
 | Document | Size | Read when | Status |
 |---|---|---|---|
-| `implementation/AMSDP_O_P3A6_22_Branch_Scoped_Booking_Implementation_Report_V1.0.md` | see file | **Before changing appointment booking, branch scoping, the calendar grid, or the locale store** — it holds the ordering constraint (tenant gate before authority check), the strictness rule (`bool(requested_branch)`), the Q4 preservation argument, the test classes, and the grade of every claim | **IMPLEMENTED · TESTED · NOT VERIFIED · NOT DEPLOYED · NOT ACCEPTED** |
+| `implementation/AMSDP_O_P3A6_22_Branch_Scoped_Booking_Implementation_Report_V1.0.md` | see file | **Before changing appointment booking, branch scoping, the calendar grid, or the locale store** — it holds the ordering constraint (tenant gate before authority check), the strictness rule (`bool(requested_branch)`), the Q4 preservation argument, the test classes, and the grade of every claim | **IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · PARTIALLY VERIFIED · NOT ACCEPTED** (status raised in Revision 165; the package was published and deployed after this row was written) |
 
 **Files in this work package:** 12 code and test files — `backend/appointment/main.py`, the two new backend
 test modules, `frontend/lib/calendar/grid.js`, `frontend/lib/calendar/booking.js`, `frontend/lib/i18n.js`, the
@@ -8789,5 +8789,39 @@ commit adds the SHA, because a commit cannot cite itself (Revision 122 precedent
 work package) → `afde73c` (the SHA recorded here and in register §118) → `cfe6b41` (six blank lines trimmed
 from the report). This closing paragraph is added by the last documentation-only commit of the package; its
 own SHA is `git log -1`.
+### Revision 165 — 2026-12-09 (O-P3A6-22 deployed: `ab94dc4` → `1c2941b`, two services rebuilt, no data written)
+
+**What this revision records.** The routine development deployment that Revision 164's package was waiting for,
+executed under `.clinerules` §15 and runbook Amendment A-2 §14. No document was created, moved or renamed: this is
+deployment evidence plus a status correction, and the full table lives in register §118 and report §12.
+
+| Finding | Evidence |
+|---|---|
+| Windows `HEAD` **=** published remote | `1c2941b` on both sides; the owner's 14 working-tree entries (public-site work + 3 untracked owner documents) were **not** deployed |
+| Host reconciled **fast-forward only** | `ab94dc4` → `1c2941b`, read **on the host**; `git stash list` empty; the three host-only untracked paths still untracked and untouched |
+| The host **still** has no GitHub credential | `git@github.com: Permission denied (publickey)` while DNS resolves, `https://github.com` answers **200** and TCP 22 is reachable — a missing deploy key, not an outage; the recorded bundle transport carried the commits (57 287 B, verified both ends) |
+| Backup verified **before** anything changed | `amsdp_amsdp_20261209-105154.sql.gz`, 1 818 029 B, `gzip -t` OK, SHA-256 `e5ed8b2b…eea3069`, mode-700 directory outside the tree |
+| **Two** images, **two** services, `db` **never** | `appointment` + `frontend` chosen from the published diff; `pre-1c2941b` tags kept first; both recreated `2026-12-09T04:55:59Z`; `amsdp-db-1` still the container started 2026-12-03 |
+| The new code is **in the images**, not just in Git | `doctor_not_at_branch` × 2 in the running `/app/main.py`; the new refusal caption inside `/app/.next/static/chunks/pages/_app-f9284d83770d7277.js` (built 04:54) |
+| Nothing moved that must not have | 8110–8117 and 3100 all **200**, booking route **401** without a token, 0 tracebacks / 0 errors, Alembic `d1a4c7e92b38` unchanged, and **421 / 268 / 2 994 / 2 390 / 21 200 / 15** identical before and after |
+
+**Status raised in place.** Revision 164's row above now reads `IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED ·
+PARTIALLY VERIFIED · NOT ACCEPTED`. **O-4** (deploy) is closed. The grade is deliberately **not** `VERIFIED`: **O-3**
+(the rendered click→POST→refusal path) and **O-2** (the full backend suite) are unrun.
+
+**Open item for the owner — O-7.** The host has no GitHub credential, so the bundle transport was required on this
+deployment as on the ones before it. Either the host gets a read-only deploy key or the runbook adopts the bundle as
+the *normal* path; until one is chosen, every deployment re-diagnoses the same gap.
+
+**A measurement trap worth remembering.** A probe printed `HEAD=1c2941b` as the host's revision; it was Windows'.
+The sample sat inside a PowerShell double-quoted string, so `$(git rev-parse HEAD)` ran locally — the `wc` error
+beside it was the tell. Host values are only trustworthy when the command contains no `$( )`, `$`, or backtick.
+
+**Files in this work package:** this revision, register §118's deployment block and report §12. No code, test,
+schema, dependency, environment, compose or host-configuration change; the two images were built from commits already
+published in `1c2941b`. Scratch (the bundle on both ends) deleted; the build log stays at `/tmp/p3a622_rebuild.log`
+on the host, outside the repository.
+
+
 
 

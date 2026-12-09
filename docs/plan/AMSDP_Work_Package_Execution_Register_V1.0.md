@@ -9369,6 +9369,36 @@ because a commit cannot cite itself.
 push evidence recorded here and in Docs Index Revision 164 → `cfe6b41` — six blank lines trimmed from the
 report, cosmetic only. This closing paragraph is added by the last documentation-only commit of the package,
 whose own SHA is `git log -1`; commits after it are housekeeping and are not enumerated here.
+**Deployment — 2026-12-09 (`.clinerules` §15, runbook Amendment A-2 §14).** Routine application deployment under
+standing authority: **no migration, no seed, no reset, no `.env` or credential change, no volume or network
+operation**, and `db` was neither rebuilt nor restarted.
+
+| Safeguard | Evidence |
+|---|---|
+| **A — source** | Windows `hackathon-mvp`, `HEAD = 1c2941b` = `git ls-remote origin hackathon-mvp`; 14 working-tree entries, all the owner's public-site work, **not deployed** |
+| **B — host reconciled fast-forward only** | host `ab94dc4` → **`1c2941b`**; `git stash list` empty; the three host-only untracked paths (`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) still untracked and untouched |
+| **Transport** | the host **cannot fetch from GitHub** — `git@github.com: Permission denied (publickey)` while DNS resolves, `https://github.com` answers **200** and TCP 22 is reachable, so this is a **missing deploy key, not an outage**. The recorded bundle procedure was used: `git bundle create … ab94dc4..hackathon-mvp` → **57 287 B**, `git bundle verify` clean on both ends, `scp` to `/tmp/p3a622.bundle`, `git fetch /tmp/p3a622.bundle hackathon-mvp:refs/remotes/origin/hackathon-mvp` → `ab94dc4..1c2941b`, then `git merge --ff-only` |
+| **C — backup** | identity `current_database() = amsdp`; `/home/shomonrobie/amsdp-backups/amsdp_amsdp_20261209-105154.sql.gz`, **1 818 029 B** (10 031 649 raw, 81.9 %), `gzip -t` **OK**, SHA-256 **`e5ed8b2bf0718a01f538bbf405979f54f95a3d840994537ac92c3b3e9eea3069`**, directory mode `700`, **outside** the working tree |
+| **D — deploy** | affected set taken from the published diff: **`appointment` + `frontend` only**; images tagged `amsdp-appointment:pre-1c2941b` and `amsdp-frontend:pre-1c2941b` **first**; `_tools/amsdp_rebuild.sh appointment frontend` → build + `up -d --no-deps` → "every service is ready" |
+| **E — verify** | host `git rev-parse HEAD = 1c2941b`; all **ten** services `running/healthy`, **0 restarts**; `amsdp-appointment-1` and `amsdp-frontend-1` started `2026-12-09T04:55:59Z` while `amsdp-db-1` still dates from `2026-12-03T09:01:15Z`; **code present in the images** — `doctor_not_at_branch` × **2** in `/app/main.py`, and the new caption inside `/app/.next/static/chunks/pages/_app-f9284d83770d7277.js` (built `04:54`); ports 8110–8117 and 3100 all **200**; `api/v1/appointments/list` without a token **401**; logs **0** tracebacks (appointment) and **0** errors (frontend); Alembic **`d1a4c7e92b38`**, unchanged |
+| **No data written** | organizations **421**, branches **268**, patients **2 994**, appointments **2 390**, audit_events **21 200**, doctor_branches **15** — identical before and after; the rebuild script runs no seed and no API call was made that could write |
+| **F — rollback** | not needed; the `pre-1c2941b` image tags are kept as the rollback target |
+
+**A measurement trap, disclosed.** An early probe printed `HEAD=1c2941b` as the *host's* revision; it was not. The
+sample sat inside a PowerShell double-quoted string, so `$(git rev-parse HEAD)` ran **on Windows** — the `wc` failure
+printing beside it was the tell. The host was established at `ab94dc4` by `git reflog` and by re-reading it with no
+substitution in the command. Every host read in the table above was taken that way.
+
+**Scratch.** The local bundle and `/tmp/p3a622.bundle` were deleted on both ends; the build log remains at
+`/tmp/p3a622_rebuild.log` on the host, outside the repository.
+
+**Grade after this deployment: IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · PARTIALLY VERIFIED · NOT ACCEPTED.**
+The deployed artefact is confirmed by independent reads; the **rendered** click→POST behaviour is not, so **O-3**
+remains the only gap between this and a browser `VERIFIED`. **O-4** (deploy) is **closed**. New **O-7** — the host has
+no GitHub credential, so every deployment needs the bundle transport; that is an owner decision (read-only deploy key,
+or record the bundle as the normal path) rather than something to re-discover each time.
+
+
 
 
 

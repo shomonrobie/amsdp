@@ -270,5 +270,39 @@ recorded here by a second, documentation-only commit, following the Revision 122
 `338572c` (this work package) → `afde73c` (the SHA recorded here, in register §118 and in Docs Index Revision
 164) → `cfe6b41` (six blank lines trimmed from this report). This paragraph is added by the last
 documentation-only commit of the package; its own SHA is `git log -1`.
-**Deployment state: not deployed.** The Ubuntu host still runs `ab94dc4` (register §117), so the fix is in the
-branch, not in front of a user.
+**Deployment state at publication: not deployed** — the Ubuntu host still ran `ab94dc4` (register §117), so at that
+moment the fix was in the branch, not in front of a user. **Superseded on 2026-12-09: the package is deployed.**
+See §12.
+
+---
+
+## §12 Deployment record (2026-12-09)
+
+Executed under `.clinerules` §15 and runbook Amendment A-2 §14 — routine application deployment only: **no
+migration, no seed, no reset, no `.env` or credential change, no volume or network operation**, and `db` was
+neither rebuilt nor restarted. Full table in register §118; this section is the package-level record.
+
+| Safeguard | Evidence |
+|---|---|
+| **A — source** | Windows `hackathon-mvp`, `HEAD = 1c2941b` = `git ls-remote origin hackathon-mvp`; the owner's 14 working-tree entries were **not** deployed |
+| **B — host** | `ab94dc4` → **`1c2941b`**, fast-forward only, `git stash list` empty, the three host-only untracked paths untouched |
+| **Transport** | the host has **no GitHub credential** (`Permission denied (publickey)`; DNS, `https` → 200 and TCP 22 fine), so `git fetch origin` cannot run there and the recorded bundle transport was used — 57 287 B, verified on both ends, fetched into `refs/remotes/origin/hackathon-mvp`, then `--ff-only` |
+| **C — backup** | `amsdp_amsdp_20261209-105154.sql.gz`, **1 818 029 B**, `gzip -t` OK, SHA-256 `e5ed8b2b…eea3069`, mode-700 directory outside the tree |
+| **D — deploy** | **`appointment` + `frontend` only**, decided from the published diff; `pre-1c2941b` images tagged first; `_tools/amsdp_rebuild.sh appointment frontend` |
+| **E — verify** | 10/10 healthy, **0 restarts**; the two rebuilt containers started `2026-12-09T04:55:59Z`, `db` still `2026-12-03T09:01:15Z`; `doctor_not_at_branch` × 2 in the running `/app/main.py`; the new caption inside `_app-f9284d83770d7277.js`; 8110–8117 + 3100 → 200; booking route → 401; 0 tracebacks / 0 errors; Alembic `d1a4c7e92b38` unchanged |
+| **No data written** | 421 / 268 / 2 994 / 2 390 / 21 200 / 15 — identical before and after |
+
+**What this changes about the grade.** The deployed artefact is now confirmed by independent host-side reads, so
+`NOT DEPLOYED` is retired and **O-4** is closed. It does **not** make the package `VERIFIED` in the browser sense:
+**O-3** — the rendered switch-branch → click-cell → POST → refusal path — has still not been run, and neither has
+**O-2**'s full backend suite. Status: **IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · PARTIALLY VERIFIED · NOT
+ACCEPTED**.
+
+**New open item O-7.** The host cannot fetch from GitHub, so the bundle transport was needed on this deployment as
+on the previous ones. Either the host gets a read-only deploy key or the runbook records the bundle as the normal
+path; both are owner decisions, and until one is taken every deployment re-diagnoses the same gap.
+
+**One measurement correction, disclosed.** An early probe reported `HEAD=1c2941b` as the host's revision. It was
+not: the sample sat inside a PowerShell double-quoted string, so `$(git rev-parse HEAD)` executed on **Windows**
+(the accompanying `wc` failure was the tell). The host's true state, `ab94dc4`, was re-established from
+`git reflog` and re-read with no substitution. Every host value in this section was obtained that way.
