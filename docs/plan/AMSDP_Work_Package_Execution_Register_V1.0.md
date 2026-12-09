@@ -9451,9 +9451,12 @@ declaration), `appointments-calendar-integration.test.mjs` (+4 −1, `slotKeyOf`
 the required-import list). **No backend file, schema, migration, dependency or configuration
 changed.** New documents:
 `docs/architecture/AMSDP_Appointment_to_Consultation_Workflow_V1.0.md` (14,388 B / 266 lines,
-workstream D) and
+workstream D — **now 18,600 B / 353 lines** after O-P3A6-24 added the technical sequence diagram
+and corrected the `IN_QUEUE` claim; see §120) and
 `docs/implementation/AMSDP_O_P3A6_23_Appointment_Duplicates_Calendar_and_Workflow_Implementation_Report_V1.0.md`
-(21,313 B / 256 lines).
+(21,313 B / 256 lines — **measured 21,776 B / 260 lines** at the time of §120; the four extra
+lines are the §119 publish-note and SHA-record insertions, so the two figures above are
+preserved as the size at publication and not rewritten).
 
 | Evidence | Result |
 |---|---|
@@ -9501,4 +9504,105 @@ Revision 165. The owner's in-flight public-site work (`AppShell.js`, `Alert.js`,
 `tests/public-site.test.mjs`) and the three untracked owner documents were **not** staged. **Not
 deployed** — §15 authorises deployment but none was performed, and nothing here requires a
 migration.
+
+## §120 — 2026-12-09 — O-P3A6-24 (label collision recorded): the queue-settings screen corrected, appointment exclusivity re-established as capacity-N, the calendar's timezone gap reported, and the workflow document given its sequence diagram
+
+**0 — A label collision, stated not smoothed over.** The owner commissioned this work as
+**`O-P3A6-19`**, and that label was **already assigned** (line 8523 of this register — the unapplied
+public-CSS fix). `O-P3A6-20`, `-21`, `-22` and `-23` are also in use, so the package publishes as
+**`O-P3A6-24`**. This is the third collision in four packages; the identifier space, not the
+discipline, needs the owner's attention (**O-1** in the report).
+
+**1 — What the task asked for, and what each workstream became.**
+
+| Task workstream | Outcome |
+|---|---|
+| A — Queue Settings UX (8 findings) | **IMPLEMENTED AND TESTED** — five frontend files, 19 new tests |
+| B — appointment slot exclusivity | **INVESTIGATED — no change required**: the rule is capacity-N and already enforced in two layers; the client half shipped in `O-P3A6-23` |
+| C — calendar Week defaults | **IMPLEMENTED in `O-P3A6-23` · NEW GAP IDENTIFIED** (browser timezone vs organization timezone) |
+| D — approved voice pack as resolver default | **INVESTIGATED — BLOCKED**: the approved pack cannot be named from the repository, and the act is prohibited by the task |
+| E — Mermaid end-to-end workflow | **DOCUMENTED** — a fifth diagram (sequence) added, and a wrong claim in the document corrected |
+| F — controlled Ubuntu deployment | **DEPLOYED** — `frontend` only, backup verified first, no migration, no data change |
+
+**2 — Workstream A. Two real bugs, one non-bug.** `DoctorNameAnnouncement.js` called
+`doctorNameDraft(view)` — imported nowhere, defined nowhere — so Cancel threw a `ReferenceError` and
+the draft stayed changed; corrected to `draftFrom(view)`, the function `adopt()` already uses. One
+`error` state served both a failed load and a failed save, and both rendered **above the cards**, so a
+save at the bottom confirmed itself off-screen; split into `loadError` (page top) and `saveError`
+(in-card), with a persistently mounted `role="status" aria-live="polite"` success region beside the
+buttons and failures left in `ErrorAlert`'s separate `role="alert"` region. The **two "Uttara Branch"
+rows are not a duplicate-record defect**: read-only against the host, they are `demo-br-003` /
+`BR-UPH-003` (**active**) and `907face5-2ae0-4e26-9830-81773292ecfb` / `BR_UPH-003` (**inactive**) —
+distinct primary keys whose codes differ by one character. Nothing is joined or rendered twice; the UI
+printed only `branchName`. The fix is therefore display identity (code printed in `.branch-code`),
+**no record renamed, merged or written**, and the stray row stays exactly as **D-PICK-1** left it —
+unapproved. The styling root cause was `global.css:6` (`width:100%`) plus `min-height:44px` landing on
+native controls; the correction is an attribute-selector block that outranks both regardless of file
+order. Group semantics moved to `fieldset`/`legend` (five groups), each branch select names its own
+branch, and the two new i18n keys (`wcReserveModeLabel`, `wcReserveAmount`) are deliberately distinct
+from `wcReserveMode`, which is an error sentence.
+
+**3 — Workstream B, and what was *not* claimed.** The rule is **Option B** (multiple appointments per
+window, bounded by configured capacity) and it is not inferred: `_guard_slot` charges the window,
+`_lock_doctor` (line 598) serialises the doctor, and `SlotAllocation`'s unique seat is the database's
+last word. Option A was already rejected under owner decision Q2, so **no backend file changed and no
+rule was invented**. **Concurrency was not exercised** — that needs `amsdp_test` and its guard, which
+this task did not run — so it is reported **unverified**, not as passing.
+
+**4 — Workstream C, and the trap the task warned about.** The Week-start and scroll defects were
+already fixed (§119). New here: the view derives "today" from the **browser's** timezone
+(`grid.js:585`) while the organization's authoritative `timezone` (`models.py:38`, exposed at
+`organization/main.py:132/146`) never reaches the session. The demo is right only because both ends
+are `Asia/Dhaka` — correctness by coincidence. Reported as **C-1**, not half-fixed.
+
+**5 — Workstream D, blocked with the reason.** No approved voice pack can be identified from the
+repository: the only mentions of one are this project's own prose. The act — writing the
+`AnnouncementPlatformConfig` platform row — is a §15.3 business-data change, and the task additionally
+forbids changing live voice-pack configuration and lifecycle state. A resolver-side "newest published
+pack" fallback was **rejected** (it would contradict the documented `no_voice_pack` rule). **D-1**.
+
+
+**6 — Workstream E, and a correction the document needed.** The workflow document gained a
+`sequenceDiagram` — the technical request path across browser, identity, appointment, scheduling,
+PostgreSQL, queuing and the terminal — so it now holds five Mermaid blocks with **even fence parity
+(10 markers)** re-checked against the file, the check that was issued but never read back after §119.
+Writing it forced a correction: the document (and I) had taken `main.py:1893`'s heading
+"Check-in → IN_QUEUE" at face value, but `main.py:1929-1930` sets **`CHECKED_IN`**. The document is
+now right and the stale comment is proposed as **B-1** instead of edited.
+
+**7 — Evidence.**
+
+| Check | Result |
+|---|---|
+| Whole frontend suite | **1052 collected · 1050 passed · 0 failed · 2 skipped**, exit 0 |
+| `queue-settings-ux.test.mjs` (new) | **19 / 19** |
+| `queue-settings.test.mjs` + `doctor-name-announcement-settings.test.mjs` | **34 / 34** |
+| `npm run build` | exit 0, `/queue-settings` 5.39 kB |
+| Backend suite | **not run** — no backend file changed |
+| `amsdp_test` integration (B concurrency) | **not run** — reported unverified |
+| Browser/DOM behaviour | **not run** — no browser automation, jsdom or React renderer exists here |
+
+**8 — Deployment.** Authorised explicitly by the task and performed under §15: the diff touches only
+`frontend/` and `docs/`, so **`frontend` alone** was rebuilt and recreated with `--no-deps`; `db` was
+not restarted (its 6-day uptime preserved) and `alembic_version` stayed `d1a4c7e92b38`; a verified
+backup was taken outside the Git tree first; no migration, seed, reset or business write occurred. The
+deployment also carries `O-P3A6-23`, which was still undeployed and is an ancestor of what shipped.
+
+**9 — Documentation sizes corrected, not left wrong.** §119 cited the workflow document at
+14,388 B / 266 lines and the O-P3A6-23 report at 21,313 B / 256 lines. The workflow document is now
+**18,600 B / 353 lines** after §5b, and the O-P3A6-23 report measures **21,776 B / 260 lines**. The
+citations are annotated in place rather than rewritten, so the size at publication stays recoverable.
+
+**10 — Open items.** **O-1** ratify `O-P3A6-24` or renumber. **D-1** the approved pack's identity and
+authorisation to write the platform default. **C-1** calendar timezone, and the API addition it needs.
+**B-1** authorisation to fix the stale backend comment. **A-1** the `AppShell.js` display-label
+proposal. **A-2** the stray `Uttara Branch`. **A-3** `legacy-org-org` residue — 21 duplicate branch
+names per record, left by past test runs against the development database; reported, not cleaned.
+**A-4** same patient, two seats in one capacity-N window (a rule decision, carried from §119).
+**V-1** the browser check of five rows the tests cannot reach. **P-1** confirmation that the deployed
+revision is the one wanted.
+
+**11 — Status.** `IMPLEMENTED · TESTED · PUBLISHED · DEPLOYED · PARTIALLY VERIFIED · NOT ACCEPTED`.
+Acceptance is the Product Owner's decision.
+
 

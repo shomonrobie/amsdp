@@ -230,7 +230,94 @@ as one merged diagram.
 
 ---
 
+## 5b. Technical sequence — the request path
+
+**Status: PARTIALLY IMPLEMENTED.** Every call below exists in the tree and the arrows follow
+the routes declared in the named modules. What is *not* asserted here is a single end-to-end
+transaction executed against a live database: this task performed no business writes, no
+check-in, no call and no announcement (O-P3A6-24 §2.2/§2.3). The diagram is a map of the code,
+not evidence that a patient was seen.
+
+Participants are the real service boundaries in `docker-compose.yml` (identity, appointment,
+queuing, scheduling, organization) and the browser. Arrows are HTTP unless marked *(SQL)*.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor R as Receptionist
+  participant B as Browser (Next.js)
+  participant I as identity
+  participant A as appointment service
+  participant S as scheduling
+  participant P as PostgreSQL
+  participant Q as queuing service
+  participant T as Queue terminal
+
+  Note over R,B: Appointment creation
+  R->>B: appointments.js → AppointmentCalendar
+  B->>B: grid.js slotWindowOf / bucketAppointments<br/>(client availability is advisory)
+  B->>I: authenticated request (bearer token)
+  I-->>B: principal (org + branch resolved from the token)
+  B->>A: GET availability (branch, doctor, date)
+  A->>S: published schedule + slot templates
+  S-->>A: session windows, capacity
+  A-->>B: free seats per slot window
+  R->>B: select slot, submit
+  B->>A: POST appointment (branch, doctor, slot)
+  A->>A: _lock_doctor(doctor_id) — serialises this doctor's bookings
+  A->>A: _guard_slot — the slot *window* is charged, not the typed minute
+  A->>P: INSERT appointment (SQL)
+  A->>P: claim_seat → slot_allocations UNIQUE(seat) (SQL)
+  alt seat taken
+    P-->>A: unique violation
+    A-->>B: 409 slot full (stable refusal)
+  else seat claimed
+    A-->>B: 201 appointment PENDING/CONFIRMED
+  end
+
+  Note over R,A: Arrival and check-in
+  R->>B: check in
+  B->>A: POST /api/v1/appointments/{id}/check-in
+  Note right of B: capability appointment.check_in
+  A->>P: INSERT queue_entries(appointment_id) + status CHECKED_IN<br/>+ token + audit, one transaction (SQL)
+  Note right of A: the only path where both machines<br/>change inside one transaction
+  A-->>B: queue entry + position
+
+  Note over T,Q: Call and announcement
+  T->>Q: call / recall (queue.action capability)
+  Q->>Q: validate transition (_TRANSITIONS) — refused actions are 422
+  Q->>Q: resolve announcement (language, doctor-name policy)
+  Q->>Q: resolver picks voice pack (facility → organization → platform → default)
+  Q->>T: announcement payload + server-resolved pack identity
+  T->>T: signed language attestation
+  T-->>Q: delivery row (attested pack id/version)
+  Q->>P: INSERT delivery record (SQL)
+  Note right of Q: the delivery row is client-attested and is<br/>NOT compared with the server's resolution (O-P3A6-18, open)
+
+  Note over Q,T: Consultation
+  Q->>Q: start_consultation (waiting|called|skipped)
+  Q->>P: queue status → in_consultation (SQL)
+  Q->>Q: complete_consultation — the only exit, to completed
+  Q->>P: queue status → completed (SQL)
+  Q->>A: appointment status COMPLETED
+  Q-->>B: refreshed queue + dashboard counts
+```
+
+Two asymmetries the diagram is meant to make obvious:
+
+* **the queue service never writes `Appointment.status`.** The one place both machines change
+  inside one transaction is `check_in_appointment`, and it lives in the **appointment** service
+  (`POST /api/v1/appointments/{id}/check-in`, `appointment.check_in`), not in queuing;
+* **`IN_QUEUE` is declared but not written by any path reviewed here.** `VALID_TRANSITIONS`
+  allows `CHECKED_IN → IN_QUEUE` (`main.py:188`), and the *section heading* above
+  `check_in_appointment` says "Check-in → IN_QUEUE" (`main.py:1893`) — but the code it
+  introduces sets **`CHECKED_IN`** (`main.py:1929-1930`). The heading is a stale comment that
+  contradicts its own function, which is how a document written from comments instead of code
+  gets this state wrong. The open item stands (§7) and the comment is reported, not edited:
+  this task changed no backend file.
+
 ## 6. Evidence — where each claim comes from
+
 
 | # | Claim | Read from |
 |---|---|---|

@@ -513,6 +513,10 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     wcModePercent: 'শতাংশ', wcModeCount: 'সংখ্যা',
     wcReserveMax: 'সর্বোচ্চ',
     wcReserveHint: 'শতাংশ হিসেবে দিলে ডাক্তারের প্রকাশিত সিটের ওপর হিসাব হবে।',
+    /* O-P3A6-24 — নামবিহীন কন্ট্রোল নয়: প্রতিটি ইনপুটের নিজের নাম থাকবে।
+       (wcReserveMode ইতিমধ্যেই একটি ত্রুটি-বার্তা, তাই আলাদা কী।) */
+    wcReserveModeLabel: 'গণনার ধরন',
+    wcReserveAmount: 'সংরক্ষিত পরিমাণ',
     wcProspective: 'পরিবর্তন শুধু নতুন রোগীর জন্য প্রযোজ্য — অপেক্ষমাণ কারও অবস্থান বদলাবে না।',
     wcNoChanges: 'কোনো পরিবর্তন নেই',
     wcPolicyNotAllowed: 'এই নীতি আপনার প্রতিষ্ঠানের জন্য অনুমোদিত নয়',
@@ -1397,6 +1401,10 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     wcModePercent: 'Percent', wcModeCount: 'Count',
     wcReserveMax: 'maximum',
     wcReserveHint: 'A percentage is taken from the doctor’s published seats.',
+    /* O-P3A6-24 — no unnamed control: each input gets its own accessible name.
+       (`wcReserveMode` is already an error sentence, hence the separate keys.) */
+    wcReserveModeLabel: 'Reserve mode',
+    wcReserveAmount: 'Reserved amount',
     wcProspective: 'A change applies to new patients only — nobody already waiting is moved.',
     wcNoChanges: 'There is nothing to change',
     wcPolicyNotAllowed: 'That policy is not available to this organization',

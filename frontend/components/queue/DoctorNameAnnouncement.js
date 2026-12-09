@@ -48,7 +48,13 @@ export default function DoctorNameAnnouncement({ orgId }) {
   const [draft, setDraft] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState('');
+  /* Two errors, not one. A *load* failure leaves nothing to show and belongs at the
+     top of the page; a *save* failure has to appear where the operator already is —
+     beside the controls that failed. Collapsing them into a single `error` put every
+     save message above the cards, off-screen after a save at the bottom of a long
+     page. (O-P3A6-24) */
+  const [loadError, setLoadError] = React.useState('');
+  const [saveError, setSaveError] = React.useState('');
   const [notice, setNotice] = React.useState('');
 
   const adopt = (payload) => {
@@ -62,12 +68,12 @@ export default function DoctorNameAnnouncement({ orgId }) {
     if (!orgId) { setLoading(false); return undefined; }
     let live = true;
     setLoading(true);
-    setError('');
+    setLoadError('');
     apiFetch(organizationPath(orgId))
       .then((payload) => { if (live) { adopt(payload); setLoading(false); } })
       .catch((e) => {
         if (!live) return;
-        setError((e && e.message) || String(e));
+        setLoadError((e && e.message) || String(e));
         setLoading(false);
       });
     return () => { live = false; };
@@ -76,8 +82,8 @@ export default function DoctorNameAnnouncement({ orgId }) {
   const save = async () => {
     if (!view || !draft || saving || !mayWrite) return;
     const plan = savePlan(view, draft, { mayManagePlatform: mayPlatform });
-    if (!plan.ok) { setError(t(plan.error)); setNotice(''); return; }
-    setSaving(true); setError(''); setNotice('');
+    if (!plan.ok) { setSaveError(t(plan.error)); setNotice(''); return; }
+    setSaving(true); setSaveError(''); setNotice('');
     try {
       for (const request of plan.requests) {
         await apiFetch(request.path, {
@@ -94,7 +100,7 @@ export default function DoctorNameAnnouncement({ orgId }) {
       // card re-reads before it reports — and keeps the server's own message.
       const message = (e && e.message) || String(e);
       try { adopt(await apiFetch(organizationPath(orgId))); } catch (ignored) { /* keep the first error */ }
-      setError(t('dnaSaveFailed') + ': ' + message);
+      setSaveError(t('dnaSaveFailed') + ': ' + message);
     } finally {
       setSaving(false);
     }
@@ -116,129 +122,168 @@ export default function DoctorNameAnnouncement({ orgId }) {
 
   return (
     <div className="card" data-testid="dna-panel">
-      <h2 className="page-title">{t('dnaTitle')}</h2>
-      <p className="org-ctx">{t('dnaIntro')}</p>
+      <h2 className="card-title" data-testid="dna-title">{t('dnaTitle')}</h2>
+      <p className="help-text">{t('dnaIntro')}</p>
 
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-      {notice && <SuccessAlert>{notice}</SuccessAlert>}
-      {!mayWrite && <p className="org-ctx" data-testid="dna-read-only">{t('dnaReadOnly')}</p>}
+      {loadError && <ErrorAlert>{loadError}</ErrorAlert>}
+      {!mayWrite && <p className="help-text" data-testid="dna-read-only">{t('dnaReadOnly')}</p>}
 
       {/* The Organization Admin's organization-wide value. `follow` is the
           absence of a decision, not "disabled": the two differ, and the radio
-          group keeps them apart. */}
-      <div className="form-group" data-testid="dna-organization">
-        <label>{t('dnaOrganizationTitle')}</label>
+          group keeps them apart. A `<fieldset>`/`<legend>` gives the group an
+          accessible name; a bare `<label>` beside the radios named nothing and
+          left a screen reader announcing three unlabelled radio buttons. */}
+      <fieldset className="form-group" data-testid="dna-organization">
+        <legend>{t('dnaOrganizationTitle')}</legend>
         {ORGANIZATION_VALUES.map((value) => (
-          <label key={value} className="flex items-center gap-2"
+          <label key={value} className="choice-row"
             data-testid={'dna-organization-' + value}>
             <input type="radio" name="organization_include_doctor_name" value={value}
               checked={draft.organization === value} disabled={!mayWrite}
               onChange={() => setOrganization(value)} />
-            <span>{t(organizationChoiceLabelKey(value))}</span>
+            <span className="choice-hint">{t(organizationChoiceLabelKey(value))}</span>
             <span className="org-ctx">{t(organizationChoiceHintKey(value))}</span>
           </label>
         ))}
-        <p className="org-ctx" data-testid="dna-organization-effective">
+        <p className="help-text" data-testid="dna-organization-effective">
           {t('dnaEffective')}: {t(stateLabelKey(view.includeDoctorName))}
           {' · '}{t(sourceLabelKey(view.source))}
         </p>
         {view.organization.updatedBy && (
-          <p className="org-ctx" data-testid="dna-organization-updated">
+          <p className="help-text" data-testid="dna-organization-updated">
             {t('dnaUpdatedBy')}: {view.organization.updatedBy}
           </p>
         )}
-        <p className="org-ctx">{t('dnaOrganizationHint')}</p>
-      </div>
+        <p className="help-text">{t('dnaOrganizationHint')}</p>
+      </fieldset>
 
       {/* The AMSDP Admin slot. Shown to a platform administrator only, and shown
           even when the Organization Admin has decided — the point is that both
           decisions are visible and neither erases the other. */}
       {mayPlatform && (
-        <div className="form-group" data-testid="dna-platform">
-          <label>{t('dnaPlatformTitle')}</label>
+        <fieldset className="form-group" data-testid="dna-platform">
+          <legend>{t('dnaPlatformTitle')}</legend>
           {PLATFORM_VALUES.map((value) => (
-            <label key={value} className="flex items-center gap-2"
+            <label key={value} className="choice-row"
               data-testid={'dna-platform-' + value}>
               <input type="radio" name="platform_include_doctor_name" value={value}
                 checked={draft.platform === value}
                 onChange={() => setPlatform(value)} />
-              <span>{t(platformChoiceLabelKey(value))}</span>
+              <span className="choice-hint">{t(platformChoiceLabelKey(value))}</span>
             </label>
           ))}
-          <p className="org-ctx">{t('dnaPlatformHint')}</p>
+          <p className="help-text">{t('dnaPlatformHint')}</p>
           {organizationOverridesPlatform(view) && (
-            <p className="org-ctx" data-testid="dna-platform-overridden">
+            <p className="help-text" data-testid="dna-platform-overridden">
               {t('dnaPlatformOverridden')}
             </p>
           )}
-        </div>
+        </fieldset>
       )}
 
       {/* Per-branch overrides. Absence is `inherit`; an override is named as an
           override, and the resolved value beside it is the server's own. */}
       {rows.length > 0 && (
-        <div className="form-group" data-testid="dna-branches">
-          <label>{t('dnaBranchesTitle')}</label>
-          <p className="org-ctx" data-testid="dna-branch-summary">
+        <fieldset className="form-group" data-testid="dna-branches">
+          <legend>{t('dnaBranchesTitle')}</legend>
+          <p className="help-text" data-testid="dna-branch-summary">
             {view.summary.effectiveEnabled}{' / '}{view.summary.total}
             {' '}{t('dnaAnnouncing')}
             {' · '}{view.summary.inheriting}{' '}{t('dnaBranchInherit')}
           </p>
-          <table>
-            <thead>
-              <tr>
-                <th>{t('dnaBranch')}</th>
-                <th>{t('dnaBranchSetting')}</th>
-                <th>{t('dnaEffective')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.branchId} data-testid={'dna-branch-' + row.branchId}>
-                  <td>{row.branchName || row.branchCode || row.branchId}</td>
-                  <td>
-                    <select value={draft.branches[row.branchId] || INHERIT}
-                      disabled={!mayWrite}
-                      aria-label={t('dnaBranchSetting')}
-                      data-testid={'dna-branch-setting-' + row.branchId}
-                      onChange={(e) => setBranch(row.branchId, e.target.value)}>
-                      {BRANCH_VALUES.map((value) => (
-                        <option key={value} value={value}>{t(branchChoiceLabelKey(value))}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    {t(stateLabelKey(row.includeDoctorName))}
-                    {' · '}{t(sourceLabelKey(row.source))}
-                    {row.branchOverridesOrganization && (
-                      <span className="org-ctx"> {t('dnaOverridesOrganization')}</span>
-                    )}
-                  </td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('dnaBranch')}</th>
+                  <th>{t('dnaBranchSetting')}</th>
+                  <th>{t('dnaEffective')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="org-ctx">{t('dnaBranchesHint')}</p>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.branchId} data-testid={'dna-branch-' + row.branchId}>
+                    {/* The name is not an identity: two branches in the demo
+                        organization are both called "Uttara Branch". The code is
+                        what tells them apart, so it is printed, not hidden — no
+                        record is renamed, merged or removed. (O-P3A6-24) */}
+                    <td>
+                      <span data-testid={'dna-branch-name-' + row.branchId}>
+                        {row.branchName || row.branchCode || row.branchId}
+                      </span>
+                      {row.branchCode && row.branchName && (
+                        <span className="branch-code">
+                          {' '}<span data-testid={'dna-branch-code-' + row.branchId}>{row.branchCode}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <select value={draft.branches[row.branchId] || INHERIT}
+                        disabled={!mayWrite}
+                        aria-label={t('dnaBranchSetting') + ': '
+                          + (row.branchName || row.branchCode || row.branchId)}
+                        data-testid={'dna-branch-setting-' + row.branchId}
+                        onChange={(e) => setBranch(row.branchId, e.target.value)}>
+                        {BRANCH_VALUES.map((value) => (
+                          <option key={value} value={value}>{t(branchChoiceLabelKey(value))}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      {t(stateLabelKey(row.includeDoctorName))}
+                      {' · '}{t(sourceLabelKey(row.source))}
+                      {row.branchOverridesOrganization && (
+                        <span className="org-ctx"> {t('dnaOverridesOrganization')}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="help-text">{t('dnaBranchesHint')}</p>
+        </fieldset>
       )}
 
       {/* Two limits stated, because both surprise operators: a recorded voice
           pack cannot say an arbitrary name, and an unspeakable name must never
           silence an announcement. Neither is a bug, so neither is hidden. */}
-      <p className="org-ctx" data-testid="dna-voice-note">{t('dnaVoiceNote')}</p>
-      <p className="org-ctx">{t('dnaUnspeakable')}</p>
+      <p className="help-text" data-testid="dna-voice-note">{t('dnaVoiceNote')}</p>
+      <p className="help-text">{t('dnaUnspeakable')}</p>
 
       {mayWrite && (
-        <div className="flex items-center gap-2">
-          <button className="btn" data-testid="dna-save"
-            disabled={saving || !dirty} onClick={save}>
-            {saving ? t('pleaseWait') : t('save')}
-          </button>
-          <button className="btn-outline" data-testid="dna-reset"
-            disabled={saving || !dirty}
-            onClick={() => { setDraft(doctorNameDraft(view)); setError(''); setNotice(''); }}>
-            {t('cancel')}
-          </button>
+        <div className="card-section">
+          {/* Feedback sits *here*, beside the button that produced it, and the
+              region is in the DOM before the text arrives — a `role="status"`
+              added at the same moment as its content is often not announced.
+              Success is `status` (polite); a failure keeps `alert` (assertive)
+              from the shared ErrorAlert, and is never mixed into the same
+              region, so a refusal cannot be read out as a success. */}
+          <div className="card-feedback" role="status" aria-live="polite"
+            data-testid="dna-feedback">
+            {notice && <SuccessAlert>{notice}</SuccessAlert>}
+          </div>
+          <div className="card-feedback" data-testid="dna-feedback-error">
+            {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
+          </div>
+          <div className="flex items-center gap-2">
+            <button className="btn" data-testid="dna-save"
+              aria-label={t('save') + ' — ' + t('dnaTitle')}
+              disabled={saving || !dirty} onClick={save}>
+              {saving ? t('pleaseWait') : t('save')}
+            </button>
+            {/* The identifier used to be `doctorNameDraft`, which is defined
+                nowhere and not imported: pressing Cancel threw a ReferenceError
+                and the draft stayed changed. The function that restores the
+                persisted values is `draftFrom`, the same one `adopt` uses.
+                (O-P3A6-24) */}
+            <button className="btn-outline" data-testid="dna-reset"
+              aria-label={t('cancel') + ' — ' + t('dnaTitle')}
+              disabled={saving || !dirty}
+              onClick={() => { setDraft(draftFrom(view)); setSaveError(''); setNotice(''); }}>
+              {t('cancel')}
+            </button>
+          </div>
         </div>
       )}
     </div>

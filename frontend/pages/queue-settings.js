@@ -40,14 +40,19 @@ export default function QueueSettings() {
   const [draft, setDraft] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState('');
+  /* A load failure and a save failure belong in different places: the first at the
+     top of the page (there is no card to put it in), the second beside the button
+     that failed. One shared `error` put both above the cards, where a save at the
+     bottom of the page scrolled it out of sight. (O-P3A6-24) */
+  const [loadError, setLoadError] = React.useState('');
+  const [saveError, setSaveError] = React.useState('');
   const [notice, setNotice] = React.useState('');
 
   React.useEffect(() => {
     if (!orgId) { setLoading(false); return undefined; }
     let live = true;
     setLoading(true);
-    setError('');
+    setLoadError('');
     apiFetch(configPath(orgId))
       .then((payload) => {
         if (!live) return;
@@ -58,7 +63,7 @@ export default function QueueSettings() {
       })
       .catch((e) => {
         if (!live) return;
-        setError((e && e.message) || String(e));
+        setLoadError((e && e.message) || String(e));
         setLoading(false);
       });
     return () => { live = false; };
@@ -67,8 +72,8 @@ export default function QueueSettings() {
   const save = async () => {
     if (!view || !draft || saving || !mayManage) return;
     const built = buildUpdate(view, draft);
-    if (!built.ok) { setError(t(built.error)); setNotice(''); return; }
-    setSaving(true); setError(''); setNotice('');
+    if (!built.ok) { setSaveError(t(built.error)); setNotice(''); return; }
+    setSaving(true); setSaveError(''); setNotice('');
     try {
       const payload = await apiFetch(configPath(orgId), {
         method: 'PUT', body: JSON.stringify(built.body),
@@ -76,10 +81,11 @@ export default function QueueSettings() {
       const next = readView(payload);
       setView(next);
       setDraft(draftFrom(next));
+      // Set only after the server answered: a notice is a confirmation, not a hope.
       setNotice(t('wcSaved'));
     } catch (e) {
       // The server's refusal is shown verbatim: it names the rule that failed.
-      setError(t('wcSaveFailed') + ': ' + ((e && e.message) || e));
+      setSaveError(t('wcSaveFailed') + ': ' + ((e && e.message) || e));
     } finally {
       setSaving(false);
     }
@@ -101,85 +107,130 @@ export default function QueueSettings() {
       <AppShell active="/queue-settings"
         breadcrumbs={[{ label: t('dash'), href: '/dashboard' }, { label: t('queueSettings') }]}>
         <h1 className="page-title">{t('queueSettings')}</h1>
-        <p className="org-ctx">{t('wcIntro')}</p>
+        <p className="help-text">{t('wcIntro')}</p>
 
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-        {notice && <SuccessAlert>{notice}</SuccessAlert>}
-        {!mayManage && <p className="org-ctx" data-testid="wc-read-only">{t('wcReadOnly')}</p>}
+        {loadError && <ErrorAlert>{loadError}</ErrorAlert>}
+        {!mayManage && <p className="help-text" data-testid="wc-read-only">{t('wcReadOnly')}</p>}
 
         {loading ? <LoadingState /> : !view || !draft ? (
           <EmptyState msg={t('wcUnavailable')} />
         ) : (
           <div className="card" data-testid="wc-form">
-            <div className="form-group">
-              <label>{t('placementPolicy')}</label>
+            {/* `<fieldset>`/`<legend>`, not a bare `<label>` above a stack of
+                radios: the legend is what gives the group an accessible name, and
+                it also makes the browser treat the radios as one group. The
+                precedents are `doctor-directory-settings.js` and
+                `queue-displays.js`. (O-P3A6-24) */}
+            <fieldset className="form-group" data-testid="wc-policy-group">
+              <legend>{t('placementPolicy')}</legend>
               {policyChoices(view).map((choice) => (
-                <label key={choice.value} className="flex items-center gap-2"
+                <label key={choice.value} className="choice-row"
                   data-testid={'wc-policy-' + choice.value}>
                   <input type="radio" name="walk_in_policy" value={choice.value}
                     checked={draft.policy === choice.value} disabled={!mayManage}
                     onChange={() => setPolicy(choice.value)} />
-                  <span>{t(choice.labelKey)}</span>
+                  <span className="choice-hint">{t(choice.labelKey)}</span>
                   <span className="org-ctx">{t(policyHintKey(choice.value))}</span>
                 </label>
               ))}
-            </div>
 
-            {needsReserve(draft.policy) && (
-              <div className="form-group" data-testid="wc-reserve">
-                <label>{t('wcReserve')}</label>
-                <div className="flex items-center gap-2">
-                  <select value={draft.reserveMode} disabled={!mayManage}
-                    onChange={(e) => setMode(e.target.value)}>
-                    {RESERVE_MODES.map((mode) => (
-                      <option key={mode} value={mode}>
-                        {t(mode === 'count' ? 'wcModeCount' : 'wcModePercent')}
-                      </option>
-                    ))}
-                  </select>
-                  <input type="number" min="0" max={reserveLimit(view, draft.reserveMode)}
-                    value={draft.reserveValue} disabled={!mayManage}
-                    onChange={(e) => setValue(e.target.value)} style={{ width: 100 }} />
-                  <span className="org-ctx">
-                    {t('wcReserveMax')} {reserveLimit(view, draft.reserveMode)}
-                  </span>
+              {needsReserve(draft.policy) && (
+                <div className="form-group" data-testid="wc-reserve" role="group"
+                  aria-label={t('wcReserve')}>
+                  <label htmlFor="wc-reserve-mode">{t('wcReserve')}</label>
+                  <div className="flex items-center gap-2">
+                    <select id="wc-reserve-mode" value={draft.reserveMode}
+                      disabled={!mayManage}
+                      aria-label={t('wcReserveModeLabel')}
+                      onChange={(e) => setMode(e.target.value)}>
+                      {RESERVE_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {t(mode === 'count' ? 'wcModeCount' : 'wcModePercent')}
+                        </option>
+                      ))}
+                    </select>
+                    <input type="number" min="0" max={reserveLimit(view, draft.reserveMode)}
+                      value={draft.reserveValue} disabled={!mayManage}
+                      aria-label={t('wcReserveAmount')}
+                      onChange={(e) => setValue(e.target.value)} style={{ width: 100 }} />
+                    <span className="org-ctx">
+                      {t('wcReserveMax')} {reserveLimit(view, draft.reserveMode)}
+                    </span>
+                  </div>
+                  <p className="help-text">{t('wcReserveHint')}</p>
                 </div>
-                <p className="org-ctx">{t('wcReserveHint')}</p>
-              </div>
-            )}
+              )}
 
-            <p className="org-ctx" data-testid="wc-prospective">{t('wcProspective')}</p>
+              {/* Inside the group it explains, immediately after the control it is
+                  about — it used to sit between the two policy groups, where it
+                  read as a heading for the priority setting instead. */}
+              <p className="help-text" data-testid="wc-prospective">{t('wcProspective')}</p>
+            </fieldset>
 
             {/* MP-09 / BR §28.6 — priority ordering is the facility's decision.
                 The server validates the value against the platform set and
-                audits the change with the rest of `queue_config`. */}
-            <div className="form-group" data-testid="wc-priority-policy">
-              <label>{t('priorityPolicy')}</label>
-              {priorityPolicyChoices().map((choice) => (
-                <label key={choice.value} className="flex items-center gap-2"
-                  data-testid={'wc-priority-' + choice.value}>
-                  <input type="radio" name="priority_policy" value={choice.value}
-                    checked={draft.priorityPolicy === choice.value}
-                    disabled={!mayManage}
-                    onChange={() => setPriorityPolicy(choice.value)} />
-                  <span>{t(choice.labelKey)}</span>
-                  <span className="org-ctx">{t(choice.hintKey)}</span>
-                </label>
-              ))}
-              <p className="org-ctx">{t('priorityHint')}</p>
+                audits the change with the rest of `queue_config`. It is an
+                independent setting, so it gets its own group and its own divider;
+                the walk-in policy above neither implies nor changes it. */}
+            <div className="card-section">
+              <fieldset className="form-group" data-testid="wc-priority-policy">
+                <legend>{t('priorityPolicy')}</legend>
+                {priorityPolicyChoices().map((choice) => (
+                  <label key={choice.value} className="choice-row"
+                    data-testid={'wc-priority-' + choice.value}>
+                    <input type="radio" name="priority_policy" value={choice.value}
+                      checked={draft.priorityPolicy === choice.value}
+                      disabled={!mayManage}
+                      onChange={() => setPriorityPolicy(choice.value)} />
+                    <span className="choice-hint">{t(choice.labelKey)}</span>
+                    <span className="org-ctx">{t(choice.hintKey)}</span>
+                  </label>
+                ))}
+                <p className="help-text">{t('priorityHint')}</p>
+              </fieldset>
             </div>
 
             {mayManage && (
-              <div className="flex items-center gap-2">
-                <button className="btn" data-testid="wc-save"
-                  disabled={saving || !isDirty(view, draft)} onClick={save}>
-                  {saving ? t('pleaseWait') : t('save')}
-                </button>
-                <button className="btn-outline" data-testid="wc-reset"
-                  disabled={saving || !isDirty(view, draft)}
-                  onClick={() => { setDraft(draftFrom(view)); setError(''); setNotice(''); }}>
-                  {t('cancel')}
-                </button>
+              <div className="card-section">
+                {/* The feedback lives beside the buttons that produced it. The
+                    success region is always mounted, because a live region that
+                    appears together with its text is frequently not announced.
+                    Failures keep `role="alert"` from ErrorAlert in a separate
+                    region, so a refusal can never be read out as a save. */}
+                <div className="card-feedback" role="status" aria-live="polite"
+                  data-testid="wc-feedback">
+                  {notice && <SuccessAlert>{notice}</SuccessAlert>}
+                </div>
+                <div className="card-feedback" data-testid="wc-feedback-error">
+                  {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {/* Both cards on this page have a button labelled "Save". The
+                      visible label stays — the design does not change — and the
+                      accessible name says which setting it saves, so a
+                      screen-reader user is not offered two identical buttons. */}
+                  <button className="btn" data-testid="wc-save"
+                    aria-label={t('save') + ' — ' + t('placementPolicy')}
+                    disabled={saving || !isDirty(view, draft)} onClick={save}>
+                    {saving ? t('pleaseWait') : t('save')}
+                  </button>
+                  <button className="btn-outline" data-testid="wc-reset"
+                    aria-label={t('cancel') + ' — ' + t('placementPolicy')}
+                    disabled={saving || !isDirty(view, draft)}
+                    onClick={() => { setDraft(draftFrom(view)); setSaveError(''); setNotice(''); }}>
+                    {t('cancel')}
+                  </button>
+                  {/* `wcNoChanges` was unreachable: the Save button is disabled
+                      until something differs, so the sentence could never appear.
+                      The button stays disabled — enabling a no-op action just to
+                      show a message would be worse — and the sentence explains the
+                      disabled state instead. */}
+                  {!isDirty(view, draft) && (
+                    <span className="help-text" data-testid="wc-no-changes">
+                      {t('wcNoChanges')}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </div>

@@ -149,7 +149,9 @@ test('every refusal the screen can show has a sentence in both languages', () =>
     assert.ok(key in DICT.bn && key in DICT.en, key);
   }
   // ...and the screen uses those keys rather than printing an error code.
-  assert.match(PAGE, /setError\(t\(built\.error\)\)/);
+  // (O-P3A6-24 split the single `error` state: a save refusal now sets
+  // `saveError`, so it can be shown beside the button instead of above the cards.)
+  assert.match(PAGE, /setSaveError\(t\(built\.error\)\)/);
 });
 
 /* ------------------------------------------------------------------------- */

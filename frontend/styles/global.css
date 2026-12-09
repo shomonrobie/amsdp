@@ -4,7 +4,55 @@ body { font-family:var(--font-sans, Helvetica, Arial, sans-serif); background:#f
 a { color:#1a5c7a; text-decoration:none; }
 button { cursor:pointer; }
 input,select,textarea { width:100%; padding:0.5rem; border:1px solid #ccc; border-radius:4px; font-size:0.9rem; }
+/* O-P3A6-24 — the rule above is written for *text* fields, and it was landing on
+   radios and checkboxes too. `width:100%` made a radio fill the row it sat in
+   (so its label appeared far from it and a click on empty space toggled it), and
+   the inherited `padding`/`border`/`border-radius` drew a text-field box around a
+   13px control. `min-height:44px` from the touch-target rule below did the same
+   vertically. Radios and checkboxes are intrinsic-size controls: they size to
+   themselves, and the tap target is the wrapping `<label>`, not the glyph. The
+   attribute selector outranks the bare `input` rules that follow, so this holds
+   wherever the later rules appear in the file. */
+input[type="radio"],
+input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  flex: 0 0 auto;
+  accent-color: #1a5c7a;
+}
 label { display:block; margin-bottom:0.25rem; font-weight:600; font-size:0.85rem; }
+/* One radio/checkbox and its text, on one line, sized to its content. Used
+   instead of the `.flex items-center` utilities so the row does not depend on the
+   Tailwind content glob having seen the class name. */
+.choice-row { display:flex; align-items:flex-start; gap:0.5rem; font-weight:normal;
+  font-size:0.85rem; margin:0.35rem 0; cursor:pointer; }
+.choice-row input { margin-top:0.15rem; }
+/* A short hint that sits beside a choice, as opposed to a paragraph of help. */
+.choice-hint { flex:1 1 auto; min-width:0; }
+/* Paragraph-length explanation. `.org-ctx` is an inline pill — right for a clause,
+   wrong for several sentences, which is why long help text was unreadable at
+   normal zoom. 0.85rem with a real line-height and a readable measure. */
+.help-text { font-size:0.85rem; color:#4a5a66; line-height:1.55; margin:0.5rem 0; max-width:72ch; }
+/* The branch name alone is not an identity: the demo organization really does hold
+   two branches called "Uttara Branch" (BR-UPH-003 active, BR_UPH-003 inactive), so
+   the row prints the code beside the name rather than merging or renaming them. */
+.branch-code { color:#5b6b77; font-size:0.78rem; font-variant-numeric:tabular-nums; }
+/* A card heading, and a divider between two independent settings in one card. */
+.card-title { color:#1a5c7a; font-size:1.02rem; margin-bottom:0.5rem; }
+.card-section { border-top:1px solid #e6ecf0; margin-top:1rem; padding-top:1rem; }
+/* `fieldset` is the accessible equivalent of a bare heading for a control group;
+   browsers draw a border and padding around it that this design does not want. */
+.card fieldset { border:0; margin:0 0 0.75rem; padding:0; min-width:0; }
+.card legend { font-weight:600; font-size:0.85rem; margin-bottom:0.25rem; padding:0; }
+/* A notice that has to be somewhere other than the top of the page: reserve the
+   space only when it holds something, so an empty page gains no gap. */
+.card-feedback:empty { display:none; }
+.card-feedback { margin:0.5rem 0; }
 table { width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.08); }
 th { background:#1a5c7a; color:#fff; padding:0.6rem; text-align:left; font-size:0.85rem; }
 td { padding:0.5rem 0.6rem; border-bottom:1px solid #eee; font-size:0.85rem; }
