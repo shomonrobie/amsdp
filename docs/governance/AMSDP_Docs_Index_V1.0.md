@@ -1231,7 +1231,8 @@ side.
 | `AMSDP_Appointment_Types_Capacity_and_Capability_Spec_V1.0.md` | 28,085 | **Before changing appointment types, walk-ins, the outside-session override, slot capacity/seat allocation, the check-in capability, staff capability grants, or the cross-branch booking rule** — the behavioural specification of owner decisions Q1–Q5: the three persisted types and their refusal vocabulary, the `slot_allocations` guarantee and its stated limits, the capability catalogue with the closed delegable list, the check-in matrix, the grant endpoints, the audited schedule/session/policy events, the API surface and the statement→test map | — |
 | `AMSDP_Appointment_to_Consultation_Workflow_V1.0.md` | 14,388 | **Before changing an appointment status transition, the check-in path or a queue action — and before describing how a patient gets from a booked slot to a finished consultation** — O-P3A6-23 workstream D: the Mermaid diagrams (end-to-end flow, appointment state machine, queue-entry state machine), the structural fact that the two services keep **separate** status machines joined only by `queue_entries.appointment_id`, the capability table per queue action, and the two things the diagrams deliberately do not claim — `IN_CONSULTATION` has exactly one exit, and no queue `completed` is mapped onto the appointment's `COMPLETED` | R |
 | `AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` | 62,864 | **Before changing how any clinical resource is created, who may name a tenant, or why a `super_admin`-created record is invisible to the intended clinic** — the read-only audit that traces the tenant of every write to the JWT `org` claim, the three shapes of tenant handling per endpoint (inbound-and-checked / derived / inbound-and-discarded), findings **MT-01…MT-12**, what is correct and must be preserved, the test-coverage gap, the record-recovery options, and decisions **D-1/D-2/D-3** with work packages WP-1…WP-9 (**none started**) | — |
-| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` | 115,527 | **Before writing any RBAC, membership, registration or provisioning code** — WPA-0 (Gate 0): the verified `MT-01`…`MT-12` table with two factual corrections, the 168-route/90-write inventory and its declared gap, the 32-table tenant map, the three tenant-decision shapes, the target three-plane RBAC matrix, the `organization_memberships` model and migration plan `M-1`…`M-7`, the atomic self-service provisioning transaction, the registration/verification design and its honest channel constraint, the threat table, the test strategy and its missing test-database prerequisite, and decisions **`D-1`…`D-8`** with work packages **`WPA-0`…`WPA-11`** (**none started**) | — |
+| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` | 115,527 | **Historical — `SUPERSEDED` by V1.1 below (Revision 169).** Revision 1 of WPA-0 (Gate 0): the verified `MT-01`…`MT-12` table with two factual corrections, the 168-route/90-write inventory and its declared gap, the 32-table tenant map, the three tenant-decision shapes, the target three-plane RBAC matrix, the `organization_memberships` model and migration plan `M-1`…`M-7`, the atomic self-service provisioning transaction, the registration/verification design and its honest channel constraint, the threat table, the test strategy and its missing test-database prerequisite, and decisions **`D-1`…`D-8`** with work packages **`WPA-0`…`WPA-11`** (**none started**). Read it to see what the first pass concluded; read V1.1 for the rulings and the current design | — |
+| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.1.md` | 178,727 | **Before writing any RBAC, membership, registration, provisioning or test-harness code, and before touching the `super_admin` role** — Revision 2 of WPA-0: the eight decisions **`D-1`…`D-8` recorded as `APPROVED` rulings** with §B.4 stating exactly what each changed; the **one-managed-organisation** rule as the partial unique index `M-9` with invariants `G-M1`…`G-M5`; concurrency control (`SELECT … FOR UPDATE`, `409 POLICY_ONE_MANAGED_ORG`, and the four mechanisms it deliberately does not use); the `ver`+`jti` session lifecycle with `staff_sessions` (`M-8`); the verification-provider behaviour matrix for the missing channel (`B-2`); verified-identifier login with its deterministic resolution and ambiguity report; the `super_admin` → **AMSDP Admin** inventory (~175 occurrences, five classes) and the three-stage rename with `M-9a`; the test-database provisioning design and its **three-way guard** (`B-1`); **ADR-SAAS-014 / O-SaaS-7 reconciled without being rewritten**, with one proposed amendment awaiting the owner; the blocker register **`B-1`…`B-8`**; and thirteen packages **`WPA-0`…`WPA-13`** — **nothing started, nothing implemented, nothing `ACCEPTED`** | — |
 
 
 ### `architecture/saas/` — the Hybrid SaaS architecture set (six coordinated documents)
@@ -9034,4 +9035,74 @@ hackathon-mvp`. **Status:
 `ASSESSED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`.** Open items: **`D-1`…`D-8`**;
 `MT-01`…`MT-12`; the predecessor's record-recovery diagnostics; a test database; a verification channel.
 
+
+
+---
+
+## Revision 169 — 2026-12-09 — WPA-0 Revision 2: the eight rulings recorded as `APPROVED`, ADR-SAAS-014 reconciled without a rewrite, and eight blockers registered
+
+**One new document version, two index rows changed, one register section, no code.** The Product Owner approved
+the eight decisions `D-1`…`D-8`; this revision records them as **rulings**, revises every section they touch, and
+stops. `docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.1.md`
+(**178,727 bytes**, sections §A–§Z) is Revision 2; **V1.0 is not modified, moved or deleted** — its row above is
+marked `SUPERSEDED` and it remains the record of what Revision 1 concluded. Register **§123** records this work
+package and marks **§122** `SUPERSEDED` for the parts the rulings changed.
+
+**What the rulings changed.** §B.4 of the document states this ruling by ruling. `D-1` removes `org.create` from
+`org_admin` (closing `MT-04`'s ownerless tenant); `D-2` refuses platform clinical creation and keeps cross-tenant
+access only as a tenant-consented, time-boxed **support grant** (`MT-01` closed structurally); `D-3` builds a
+separate platform identity plane; `D-4` makes `staff_users.organization_id` nullable, relaxed last; `D-5` adds
+verified e-mail/mobile as login identifiers while the global username keeps working; `D-6` adopts `ver` + `jti`
+with explicit session rows; `D-7` renames `super_admin` → **AMSDP Admin** in three reversible stages; `D-8` makes
+"one managed organisation per verified person, many work memberships" a **database** rule.
+
+**Five designs that did not exist at Revision 1.** The one-managed-organisation rule as the partial unique index
+`M-9` (predicate `status='active' AND role IN ('org_admin','amsdp_admin')`) with invariants `G-M1`…`G-M5` and a
+lifecycle that cannot be satisfied by a frontend check; concurrency control inside the provisioning transaction
+(`SELECT … FOR UPDATE`, `409 POLICY_ONE_MANAGED_ORG`) with the four mechanisms it deliberately **does not** use
+stated as such; the `ver`+`jti` session lifecycle (`M-8`) with a seven-step validation order and per-session
+revocation; the verification-provider behaviour matrix that makes a missing channel a **loud `503`** rather than a
+silent success, plus verified-identifier login with deterministic resolution and a migration ambiguity report; and
+the **test-database provisioning design with a three-way guard** (configuration, runtime preflight, database
+privilege) so that a mistake cannot reach `amsdp` or `amsdp_demo`.
+
+**The rename is inventoried, not estimated.** A static search for `super_admin` across `.py/.js/.mjs/.json/.yml/
+.yaml/.sh` found backend non-test **66 hits in 25 files**, backend tests **52 in 12**, frontend **56 in 32**,
+`alembic/` **0**, `_tools/` **0**, `backend/seed/` **3 in 2** — about **175 occurrences in five classes**, of
+which the third (role **values** in rows and seeds) is a **data** migration, which is why `D-7` is staged `R-1`
+(alias) → `R-2` (data move, its own approval) → `R-3` (alias out, gated on a tested replacement), with `M-9a`
+replacing the index predicate and `frontend/tests/permissions-mirror.test.mjs` preventing matrix drift.
+
+**ADR-SAAS-014 is reconciled, not rewritten.** §W.2 checks the approved rulings against eight points of
+`ADR-SAAS-014` / `O-SaaS-7` (IAM §8.1). Six are consistent; one is **narrower** than the ADR's intent
+(`staff_users.organization_id` is retained, nullable and non-authoritative, with removal deferred); one **adds** a
+constraint the ADR does not state (at most one *managed* membership, work memberships unlimited); and one changes
+an as-built state on purpose (`platform.*` leaves the tenant matrix), which is why the rename and the capability
+move must land in **one** package. A dated amendment is **proposed** for IAM §8.1 — the IAM document was not
+edited, and the proposal awaits the owner.
+
+**Eight blockers registered.** `B-1` no isolated test database (design + three-way guard in place, execution
+blocked); `B-2` no e-mail/SMS channel (behaviour matrix in place); `B-3` `AppShell.js` is owner work in flight;
+`B-4` `pages/login.js` is owner-authored and untracked; `B-5` the membership backfill has no approval; `B-6` the
+`R-2` role-value move is a data act; `B-7` `MT-01`'s record-recovery question needs a read-only query; `B-8` eight
+sub-decisions remain open (`D-5.1`, `D-5.2`, `D-6.1`, `D-7.1`, `D-7.2`, `D-8.1`, `D-8.2`, `I-2`) with
+recommendations stated and nothing assumed.
+
+**Thirteen packages, two of them new.** `WPA-0`…`WPA-13`: **`WPA-12`** (test-database harness and guard) sits
+between the route inventory and the failing tests, because a test that cannot be executed is a document, and
+**`WPA-13`** (verification channel adapter) runs beside `WPA-7`. The sequencing rule is now explicit: **nothing
+begins before the Product Owner approves this revised architecture**, and the next gate is that approval — not a
+decision.
+
+**What this revision does not claim.** No test was run, no database was queried, no container read, no HTTP
+request issued, no browser opened, no migration written, no deployment performed, and **no `.py` or `.js` file was
+touched**. `B-1` and `B-2` make `TESTED` and `VERIFIED` unavailable for the affected packages, and the document
+says so in §Q.1, §I.5 and §Z.3 rather than implying progress.
+
+**Files in this work package:** this revision (one new row + the `SUPERSEDED` change to the V1.0 row); register
+§123 (plus the `SUPERSEDED` marker on §122); the new V1.1 document. No file in `backend/` or `frontend/`, no
+migration, no seed, no database act, no deployment. **Status:
+`REVISED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`** — implementation `BLOCKED`
+pending owner approval of the architecture and `B-1`. Open items: the eight blockers; the eight sub-decisions;
+`MT-12`'s remaining handlers in the route inventory (`WPA-1`).
 
