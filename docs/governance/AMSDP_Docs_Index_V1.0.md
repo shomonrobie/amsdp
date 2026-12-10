@@ -9101,7 +9101,8 @@ says so in §Q.1, §I.5 and §Z.3 rather than implying progress.
 
 **Files in this work package:** this revision (one new row + the `SUPERSEDED` change to the V1.0 row); register
 §123 (plus the `SUPERSEDED` marker on §122); the new V1.1 document. No file in `backend/` or `frontend/`, no
-migration, no seed, no database act, no deployment. **Status:
+migration, no seed, no database act, no deployment. **Published as `700b506`** (`f11cf3e..700b506`), three files,
+2394 insertions, 1 deletion, verified with `git ls-remote origin hackathon-mvp`. **Status:
 `REVISED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`** — implementation `BLOCKED`
 pending owner approval of the architecture and `B-1`. Open items: the eight blockers; the eight sub-decisions;
 `MT-12`'s remaining handlers in the route inventory (`WPA-1`).

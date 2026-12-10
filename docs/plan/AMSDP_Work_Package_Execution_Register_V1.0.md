@@ -9793,7 +9793,8 @@ verification channel; explicit approval for any `frontend/components/AppShell.js
 
 ## §123 — WPA-0 **Revision 2**: the eight rulings recorded, ADR-SAAS-014 reconciled without a rewrite, eight blockers registered — documentation only, stopped before implementation
 
-**Date:** 2026-12-09. **Base revision:** the published `ca115ae` (`2bb188a..ca115ae`), branch `hackathon-mvp`.
+**Date:** 2026-12-09. **Base revision:** `f11cf3e` on branch `hackathon-mvp` — the published record of the
+Revision-1 assessment (`ca115ae`).
 **Status: `REVISED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`**; implementation
 `BLOCKED` pending Product Owner approval of the revised architecture and `B-1`.
 
@@ -9883,4 +9884,14 @@ its text unaltered) and `docs/governance/AMSDP_Docs_Index_V1.0.md` (V1.1 row add
 `SUPERSEDED`, Revision 169). No file in `backend/` or `frontend/`; no migration, seed, database act or deployment.
 **Nothing is `ACCEPTED`.** Open items: `B-1`…`B-8`; `D-5.1`, `D-5.2`, `D-6.1`, `D-7.1`, `D-7.2`, `D-8.1`,
 `D-8.2`, `I-2`; the proposed IAM §8.1 amendment; `WPA-1`'s remaining route-inventory handlers.
+
+**11 — Publication.** Committed as **`700b506`** on `hackathon-mvp` (`f11cf3e..700b506`): three files, **2394
+insertions, 1 deletion** — the deletion being the single V1.0 Docs Index row line that the supersession marker
+replaces. `git ls-remote origin hackathon-mvp` returned
+`700b506908efa53fcb095109523db580f017a8a6`. Nothing outside `docs/` was staged: the owner's in-flight frontend work
+(`frontend/components/AppShell.js`, `frontend/components/ui/Alert.js`, `frontend/lib/auth.js`,
+`frontend/pages/_app.js`, `frontend/pages/index.js`) and the untracked public-site and report files were left
+exactly as found. The one line changed in the Docs Index is the V1.0 row, rewritten to `SUPERSEDED`; the V1.0
+**document** is byte-for-byte unchanged (`git status --porcelain -- docs/architecture` showed V1.1 untracked and
+V1.0 unmodified before this commit).
 
