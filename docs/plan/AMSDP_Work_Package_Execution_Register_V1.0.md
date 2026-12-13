@@ -10055,9 +10055,12 @@ clean (no DSN with an embedded password, no private key, no secret value):
 | SHA | Subject |
 |---|---|
 | `c3632d2` | `feat(vs-02)` — the type vocabulary, the validated write paths, the 409 conflicts, the branch-scope check, the `VS-02` test module and the frontend mirror, pages and tests (one import-closed layer: `organization/main.py` is written by `T1`–`T6`, so a partial commit would not import) |
-| *(this entry's commit)* | `docs(vs-02)` — the VS-02 completion report, Docs Index Revision 184 (including its `implementation/` table row) and this entry |
+| `a3398aa` | `docs(vs-02)` — the VS-02 completion report, Docs Index Revision 184 (including its `implementation/` table row) and this entry (the SHA was filled in by the follow-up commit below, because a commit cannot contain its own hash) |
 
 No deployment followed the push, and publishing authorised nothing about the host: no migration, seed, reset, volume or
 credential act was performed there, and the Ubuntu working tree was not touched in this cycle.
+
+A final one-line `docs(register)` commit fills `a3398aa` into the table above; a commit cannot contain its own hash, so
+that last commit is identified by its subject in `git log` rather than by a SHA written into itself.
 
 
