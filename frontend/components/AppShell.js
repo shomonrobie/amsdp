@@ -2,7 +2,9 @@
    Role-aware nav; responsive drawer on mobile; branch-context selector. */
 import { useState, useEffect } from 'react';
 import { getUser, signOut, getActiveBranch, setActiveBranch, apiFetch, can } from '../lib/auth';
-import { tIn, getLocale, setLocale } from '../lib/i18n';
+import { tIn, setLocale } from '../lib/i18n';
+import { useLocale } from '../lib/use-locale';
+import { publicT } from '../lib/public/content';
 import {
   BRANCH_SWITCH_PATH, PERMITTED_BRANCHES_PATH,
   activeBranchId, branchIsOperating, branchLabel, branchState, defaultBranchId,
@@ -23,7 +25,13 @@ const NAV = [
   { href: '/patients', perms: ['patient.read', 'patient.create'], key: 'patients' },
   { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors' },
   { href: '/staff', perms: ['staff.manage'], key: 'staff' },
-  { href: '/schedules', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'schedules' },
+  // WPA-1 F-2.3 (VS-01 criterion 1) — the timetable pages follow the capability
+  // their reads now declare.  `queue.view` used to be an entry point here, which
+  // is how a page listing every doctor's timetable (and every leave block's
+  // reason) appeared in an assistant's menu: a queue read is not a schedule read,
+  // and the API refuses one without `schedule.read`.  The front desk keeps both
+  // pages through `schedule.read`; a doctor keeps them directly.
+  { href: '/schedules', perms: ['schedule.*', 'schedule.read'], key: 'schedules' },
   // AMSDP-SCHED-MULTI-DIM-01 — the *authoring* workspace, beside the occupancy
   // view rather than inside it (owner decision D-7).  Entry follows the two
   // capabilities the page's requests need: `schedule.manage` for the
@@ -33,11 +41,15 @@ const NAV = [
   // MP-16 / W4.2 — a schedule's blocked periods. Readable by anyone who can read
   // the schedule; creating and cancelling need `schedule.manage`, which the screen
   // states and the API enforces.
-  { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read', 'queue.view'], key: 'blockedPeriods' },
+  { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read'], key: 'blockedPeriods' },
   // DR-WORK-04 — leave and schedule-change requests. A doctor files their own;
-  // an administrator decides. The menu entry follows the same two capabilities
-  // the routes enforce, and the screen states which one the viewer is missing.
-  { href: '/schedule-requests', perms: ['schedule.*', 'schedule.read'], key: 'scheduleRequests' },
+  // an administrator decides. Entry follows the two *acts* the page performs:
+  // filing (`schedule.request`, held by a doctor) and deciding (`schedule.*`,
+  // held by the administrative roles). It deliberately no longer follows the bare
+  // `schedule.read` the front desk now holds for booking — reading a schedule to
+  // book into it is not reviewing colleagues' leave requests, so the review queue
+  // stays administrative (WPA-1 F-2.3).
+  { href: '/schedule-requests', perms: ['schedule.*', 'schedule.request'], key: 'scheduleRequests' },
   { href: '/appointments', perms: ['appointment.read', 'appointment.create'], key: 'appointments' },
   { href: '/queue', perms: ['queue.view'], key: 'queue' },
   // MP-24 / W3.1 — queue history had a page but no way in. Same capability as the
@@ -79,10 +91,14 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   // The session and the preferred locale live in sessionStorage, which the server
   // cannot see.  Reading them during render made the first client pass disagree
   // with the server HTML, so React threw the server tree away (error #418 →
-  // #423) and the shell flashed empty.  They are read once after mount instead:
+  // #423) and the shell flashed empty.  The session is read once after mount instead:
   // server HTML and the first client render now agree, and the shell fills in.
   const [user, setUser] = useState({});
-  const [locale, setL] = useState('bn');
+  /* O-P3A6-22 — the locale is a subscription, not a copy.  The shell kept its own
+     state, so a switch re-rendered the navigation and left the page below it in the
+     old language until the operator navigated.  `useLocale()` reads the one store
+     every screen renders from, so one switch updates all of them. */
+  const locale = useLocale();
   const [drawer, setDrawer] = useState(false);
   const [branches, setBranches] = useState([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
@@ -94,7 +110,6 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   useEffect(() => {
     const session = getUser();
     setUser(session);
-    setL(getLocale());
     if (session.id) setAB(getActiveBranch());
   }, []);
 
@@ -184,7 +199,7 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
 
   const switchBranch = (e) => { switchToBranch(e.target.value, false); };
 
-  const toggleLocale = () => { const n = locale === 'bn' ? 'en' : 'bn'; setLocale(n); setL(n); };
+  const toggleLocale = () => { setLocale(locale === 'bn' ? 'en' : 'bn'); };
   const nav = NAV.filter((n) => visible(user, n));
   const chosen = branches.find((b) => b.id === activeBranch) || {};
   const activeBranchName = chosen.name || '';
@@ -256,8 +271,9 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
             )}
             {branchErr && <span className="org-ctx" data-testid="branch-error">{branchErr}</span>}
             {user.organization_id && <span className="org-ctx">{user.organization_id}</span>}
-            <a href="#" onClick={(e) => { e.preventDefault(); toggleLocale(); }}>
+            <a href="/" onClick={(e) => { e.preventDefault(); toggleLocale(); }}>
               {locale === 'bn' ? 'English' : 'বাংলা'}</a>
+            <a href={'/public?lang=' + locale} className="org-ctx">{publicT(locale, 'pubHome')}</a>
             <a href="#" className="btn btn-sm btn-danger" onClick={(e) => { e.preventDefault(); signOut(); }}>
               {tIn(locale, 'logout')}</a>
           </div>

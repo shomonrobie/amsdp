@@ -40,7 +40,18 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'patient.*', 'doctor.*', 'schedule.*', 'appointment.*', 'queue.*',
   ]),
   org_admin: Object.freeze([
-    'org.create', 'org.read', 'org.manage', 'branch.manage',
+    // POB-29 (2026-12-11) — WPA-1 finding F-1: provisioning a tenant is a
+    // **platform-level** act.  `org.create` is no longer a grant of `org_admin`
+    // and `organization/main.py::create_org` decides on `platform.admin`, so the
+    // mirror must withhold it here too or the menu lies. Kept identical to
+    // `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
+    // enforces in both directions.
+    // POB-30 / WPA-1 F-2.4 (VS-01 criterion 1) — the branch directory now
+    // declares `branch.read` on the server, and the tenant administrator must
+    // hold it or it loses a branch list it can read today. Kept identical to
+    // `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
+    // enforces in both directions.
+    'org.read', 'org.manage', 'branch.read', 'branch.manage',
     'facility.read', 'facility.manage',
     'symptom.read', 'symptom.manage',
     'staff.read', 'staff.manage',
@@ -56,6 +67,10 @@ export const ROLE_PERMISSIONS = Object.freeze({
   receptionist: Object.freeze([
     'patient.create', 'patient.read', 'patient.search',
     'facility.read', 'symptom.read',
+    // POB-30 / WPA-1 F-2.4 — every operating picker lists the organization's
+    // branches, so the front desk holds the read. No `branch.manage`: nothing
+    // here lets it create, edit or retire a branch.
+    'branch.read',
     'appointment.create', 'appointment.read', 'appointment.modify',
     'appointment.check_in', 'appointment.create_unscheduled',
     'queue.view', 'queue.reorder', 'queue.checkin', 'queue.manage',
@@ -66,9 +81,34 @@ export const ROLE_PERMISSIONS = Object.freeze({
     // to `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
     // enforces in both directions.
     'schedule.session.create',
+    // WPA-1 F-2.3 (VS-01 criterion 1) — the ten scheduling **reads** now declare
+    // `schedule.read`, and the front desk holds it: the booking form reads a
+    // doctor's schedule and its available slots before it writes an appointment.
+    // Least privilege is preserved in the direction that matters — the grant
+    // carries no `schedule.manage` (no edit, no retire, no hours, no leave, no
+    // branch assignment) and no `schedule.approve`, so the front desk reads
+    // schedules and decides nothing about them. Kept identical to
+    // `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
+    // enforces in both directions.
+    'schedule.read',
+    // WPA-1 F-5 (VS-01 criterion 1) — the five doctor directory reads now declare
+    // `doctor.read`, and the front desk holds it: the booking form loads the
+    // doctor it is booking into. The grant is a read and carries no
+    // `doctor.manage`, so the front desk sees the directory and curates nothing.
+    // Kept identical to `backend/common/permissions.py`, which
+    // `permissions-mirror.test.mjs` enforces in both directions.
+    'doctor.read',
   ]),
   doctor: Object.freeze([
     'patient.read', 'patient.search', 'facility.read', 'symptom.read',
+    // POB-30 / WPA-1 F-2.4 — a doctor works in one or more branches; the
+    // directory read that offers them is confined to the token's organization
+    // by the server's `require_org_access`.
+    'branch.read',
+    // WPA-1 F-5: a doctor reaches their own record through the same five reads;
+    // `doctor/directory.py` confines it to `own_profile_only` by default, so this
+    // is a profile read, not a directory.
+    'doctor.read',
     'schedule.read', 'appointment.read', 'queue.view', 'queue.consult',
     // DR-WORK-04: filing a leave/availability request is its own capability, so
     // a doctor gains it without gaining `schedule.manage`. Reviewing
@@ -79,6 +119,13 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ]),
   assistant: Object.freeze([
     'patient.read', 'patient.search', 'facility.read', 'symptom.read',
+    // POB-30 / WPA-1 F-2.4 — the worklist and day view open on a branch, so an
+    // assistant reads the branch directory for its own organization. The
+    // `assigned_doctor_ids` scope that confines the worklist is server-side.
+    'branch.read',
+    // WPA-1 F-5: the worklist resolves the assigned doctor's record through the
+    // same reads; the scope stays `assigned_doctor_ids`, which the server applies.
+    'doctor.read',
     'appointment.read', 'queue.view', 'appointment.check_in',
   ]),
 });
@@ -167,5 +214,5 @@ export function setSchedulingBranch(userId, branchId) {
 
 export function signOut() {
   sessionStorage.clear();
-  if (typeof window !== 'undefined') window.location.href = '/';
+  if (typeof window !== 'undefined') window.location.href = '/login';
 }

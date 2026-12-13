@@ -309,8 +309,10 @@ test('create and cancel are gated on schedule.manage in the UI as well', () => {
   // The API is the boundary, not the screen: two writes, two capability checks.
   const guarded = API.match(/require_permission\("schedule\.manage"\)/g) || [];
   assert.equal(guarded.length, 2);
-  // The read needs only an authenticated, branch-scoped staff member.
-  assert.match(API, /def list_blocks\([\s\S]*?Depends\(get_current_user\)/);
+  // WPA-1 F-2.3 (VS-01 criterion 1): the read now declares `schedule.read` — a
+  // block carries its leave reason, so reading one is reading scheduling data.
+  assert.match(API,
+    /def list_blocks\([\s\S]*?Depends\(require_permission\("schedule\.read"\)\)/);
   // Tenant scope: the organization comes from the token on every lookup.
   assert.match(API, /Schedule\.organization_id == auth\.organization_id/);
   assert.match(API, /ScheduleBlock\.organization_id == auth\.organization_id/);

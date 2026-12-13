@@ -319,7 +319,11 @@ test('the receptionist holds session create and nothing wider', () => {
   // server matrix either (`permissions-mirror.test.mjs` enforces the parity).
   assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.session.create'), true);
   assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.manage'), false);
-  assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.read'), false);
+  // WPA-1 F-2.3 (VS-01 criterion 1, 2026-12-11): the front desk reads schedules —
+  // booking resolves a schedule and its availability before it writes — and the
+  // namespace wildcard is still refused, so the read brings no write with it.
+  assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.read'), true);
+  assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.approve'), false);
   assert.equal(hasPermission({ role: 'receptionist' }, 'schedule.*'), false);
   // A doctor still authors nothing: DR-WORK-04 is their route to ask.
   assert.equal(hasPermission({ role: 'doctor' }, 'schedule.session.create'), false);

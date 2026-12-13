@@ -446,7 +446,14 @@ export default function Facilities() {
       const suffix = includeRetired ? '?include_inactive=true' : '';
       const [facility, rows] = await Promise.all([
         apiFetch('/api/v1/branches/' + id + '/facility' + suffix),
-        apiFetch('/api/v1/branches/' + id + '/sessions'),
+        // WPA-1 F-2.3 (VS-01 criterion 1): the chamber-occupancy half of this page
+        // reads *scheduling* data, which now declares `schedule.read`. The facility
+        // tree is what this screen is for and it stays readable to every role with
+        // `facility.read`, so a refusal on the sessions half empties the occupancy
+        // panel instead of failing the whole load. The refusal is still the
+        // server's: nothing here decides access, it only decides what a refusal
+        // looks like on a secondary panel.
+        apiFetch('/api/v1/branches/' + id + '/sessions').catch(() => []),
       ]);
       setTree({
         floors: facility.floors || [],
