@@ -10111,7 +10111,7 @@ and **not `ACCEPTED`**.
 | `docs/decisions/AMSDP_POB-30_Branch_Read_Capability_Decision_Record_V1.0.md` | **13,697 B / 151 lines / `29D4CECF86F5C2513D40493A3374D23D067DE475548361EE4BEEC14D509F6E84`** | **new**, registered in the `decisions/` table above |
 | `docs/decisions/AMSDP_POB-31_Dashboard_Scope_Decided_Reads_Decision_Record_V1.0.md` | **11,642 B / 133 lines / `F3E3AE0E3407605EE12B03F8513B205CA932B039FE68BA6FDD137B0CBFA665E8`** | **new**, registered in the `decisions/` table above |
 | `docs/implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | **24,103 B / 248 lines / `14E06180994ADCCF0C2EF4C2F8D017794377CA4B91E705C079CB81EE88E57ACD`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW`. Re-measured after the publication record (§8) was completed with commit `1d9eb4d` |
-| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **64,791 B / 625 lines / `6269E4556E826ACD0E513252B431188C50057099F579CCC84212B9297F4F99DA`** | new §1C amendment, §3.3 runs, §7.4 regression, §8.3 files, §10.2 compliance; §5 criteria and §6 open items rewritten |
+| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **64,754 B / 623 lines / `17647EC2489E180ECCCC5DA94ACCB65D311F9604921BA1939F522E1408D9F5F7`** | new §1C amendment, §3.3 runs, §7.4 regression, §8.3 files, §10.2 compliance; §5 criteria and §6 open items rewritten. Re-measured after a duplicated `## 8.` heading was removed (see Revision 183) |
 | `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **112,977 B / 1,280 lines / `34799F05DB3DB4959C1AA17D39CAB2BB99925A480039D58D488459DC735D1004`** | §F.9 rows for `F-2.4`/`F-2.2`, the `A!` effect paragraph, §F.8's closing note, §H.3 items 3 and 6, §H.4 |
 
 **The index gap Revision 181 flagged is now closed.** That revision recorded that this index had **no current-document row**
@@ -10136,4 +10136,35 @@ dashboard route: `/dashboard/audit` stays gated. `V1-OPEN-1` open (role claim, u
 `AMSDP_WPA-1_…Report_V1.0.md` §E.4, §F.2.2, §F.2.4, §F.8, §F.9, §H.3, §H.4;
 `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §6 (`VS-01`); `AMSDP_POB-29_…Record_V1.0.md` (as the record format);
 `AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` §5–§7; and the code named in that report's §10.2.
+
+
+## Revision 183 — 2026-12-13 — correction: a duplicated heading removed from the VS-01 evidence report, and Revision 182's measurement brought back into agreement
+
+**Why this revision exists.** Revision 182 recorded a SHA-256 for
+`docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md`. A verification pass run immediately
+after publication found that the file carried **`## 8. Files changed in this cycle` twice** — an artefact of inserting
+§7.4 with the following section's heading included — and that its measurement therefore described a file with a defect in
+it. Both are corrected here rather than left, because an index that records the hash of a file nobody should rely on is
+worse than one that records the hash of the corrected file.
+
+**What changed.** One duplicate heading and its trailing blank line removed from the evidence report; **no content
+changed** — every subsection (§7.1–§7.4, §8.1–§8.3, §10.1–§10.2) is present exactly once and in order, checked by
+extracting every `##`/`###` heading and comparing the sequence. Revision 182's §C row for that document now reads
+**64,754 B / 623 lines / `17647EC2489E180ECCCC5DA94ACCB65D311F9604921BA1939F522E1408D9F5F7`**, replacing the
+pre-correction figure.
+
+**What this revision does not change.** Nothing in the slice's status: `VS-01` remains at 7 of 7 criteria,
+`READY FOR PO REVIEW`, not `VERIFIED` and not `ACCEPTED`. No code, test, decision, evidence figure or commit was altered;
+the corrected document is published as a new commit, and no history was rewritten to hide the defect.
+
+**Documents read this revision.** The VS-01 evidence report in full (heading extraction and the §7/§8 boundary), this
+index's Revision 182, and the completion report's §8.
+
+**Self-entry.** This index measured **1,038,959 bytes / 10,139 lines** immediately before this revision's entry (measured
+as the UTF-8 byte count of everything preceding the entry heading, not estimated).
+
+**Process note for the next cycle.** Two of this cycle's edits showed the same failure mode — inserting a block that
+carried the following section's heading, producing a duplicate `##` — in the evidence report (§2) and again at §8. Both
+were caught by extracting and listing headings rather than by reading the rendered text. Heading extraction after every
+structural insert is the cheap check that catches it, and it is worth making routine.
 

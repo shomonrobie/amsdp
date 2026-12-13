@@ -441,8 +441,6 @@ per-service suites, and **C4**'s organisation *switching* has no model to switch
 
 ## 8. Files changed in this cycle
 
-## 8. Files changed in this cycle
-
 | Path | Change |
 |---|---|
 | `backend/tests/test_vs01_tenant_authorization.py` | **New** — 7 tests |
