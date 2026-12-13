@@ -9982,3 +9982,82 @@ similarly-numbered item in §123 and briefly reordered §124's items 6–10; the
 version containing items 1–10 exactly as published), and the entry was then appended at the end of the section. The
 restored content is byte-identical to the published commit, so no published text was altered by the mistake.
 
+---
+
+## §125 — 2026-12-13 — `VS-02` implemented, tested and published: the organisation-type vocabulary, the validated write paths, the optional hierarchy proved, and the slice at `READY FOR PO REVIEW`
+
+**1 — The slice and what it had to prove.** `VS-02` (`docs/plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+§`VS-02`, `P1`–`P13`) asks for an organisation that carries a type and an **optional** facility hierarchy, with five
+acceptance criteria (`P7`): every approved type creatable and visibly distinct; a chamber working with zero floors and
+zero rooms; cross-tenant **and** cross-branch writes refused with `404` and audited; deactivation removing a branch from
+the operating selectors while every other record survives with counts verified unchanged; and a duplicate branch code
+answered as a deterministic conflict rather than a `500`. `VS-01` was `ACCEPTED` before the cycle began.
+
+**2 — What changed in code (nine files, no schema).** `backend/common/config.py` gains the approved vocabulary
+(`ORG_TYPES`, `ORG_TYPE_DEFAULT`, `ORG_TYPE_LABELS`, `ORG_TYPE_ALIASES`, `normalise_org_type()`,
+`is_supported_org_type()`). `backend/organization/main.py` gains type/status validation answered as a 422 naming the
+approved set, a refusal of a `config` blob at provisioning, case-insensitive duplicate-code detection answered as a
+**409** from a pre-check **and** from an `IntegrityError` handler (on both `/api/v1/branches`, which is `P7.5`, and
+`/api/v1/orgs`, whose platform-wide unique code had the identical `500`), `facility_type` in the audited snapshot, and
+`require_branch_access` on `PATCH /api/v1/branches/{branch_id}`. `backend/organization/tests/test_org_update_audit.py`
+learns `facility_type`. Frontend: `frontend/lib/organization.js` (**new**, the pinned mirror), `pages/orgs.js` (type
+select on create, profile edit on `PATCH`, type column, `platform.admin`/`org.manage` gating instead of a role-name
+guess), `pages/branches.js` (retire **and** restore gated on `branch.manage`), `lib/i18n.js` (four new bilingual keys),
+`frontend/tests/organization.test.mjs` (**new**, 16 tests).
+
+**3 — The three decisions a reviewer should read first.** (a) **Four types, not five:** `POB-01` is the authority and the
+task list's "independent doctor, chamber" is one type with `chamber` as an input alias; `hospital`/`clinic` stay as
+slugs because they already hold stored data, so validating the column never rewrites a row (`P10`). (b) **The type is
+not a privilege:** `DOCTOR_ONLY_FACILITY_TYPES` stays empty, and a newly provisioned organisation is proved to have
+doctor queue-calling **off**. (c) **The branch-scope check is defence in depth, stated as such:** no role today both
+holds `branch.manage` and carries a branch-stamped token (`branch_admin` does not hold `branch.manage`), so nothing
+reachable was closed — the **live** cross-branch refusal is proved on the facility write path, where a branch
+administrator does hold the capability.
+
+**4 — Evidence, with the environment named.** `amsdp_test` on the Ubuntu host as the least-privilege
+`amsdp_test_runner`, prepared by `_tools/amsdp_test_db_env.ps1`, whose `-Verify` probe printed
+`connected database = amsdp_test; role = amsdp_test_runner; alembic revision = d1a4c7e92b38` and the least-privilege
+check; never `amsdp` or `amsdp_demo` (§13.5, D-PICK-2). New module **32 passed** (twice: 74.30 s, 70.08 s); slice plus
+organisation/branch audit regression **78 passed, 0 failed** (153.77 s); denials/facility/branch-read/doctor-scope
+regression **133 passed, 0 failed** (46.29 s); frontend **1068 tests: 1066 passed, 2 skipped, 0 failed**; new frontend
+module **16 passed**; `npm run build` **compiled successfully** with `/orgs` and `/branches` in the route table.
+
+**5 — Five runs failed, and each changed the work.** Two tests wrongly assumed a `branch_admin` could edit a branch and
+expected a `404`; the server answers `403` because the role holds no `branch.manage`, and the replacement asserts the
+*stronger* property (existing, own and non-existent branches indistinguishable, one denial row) plus a live
+facility-path `404` with its own-branch `201` as the contrast, plus a direct test of `require_branch_access`'s contract.
+One 422 assertion was corrected to the exact sentence the implementation returns. One run failed on a floor left behind
+by the previous run (`purge_org` keeps reference rows, so the test now uses a unique name — and the module was then run
+twice back-to-back to prove re-runnability). One neighbouring module failed because the audit drift-catcher did its job:
+`facility_type` joined the snapshot but the test never changed it. One frontend whole-suite run failed because the
+dictionary already carried `saveFailed`; the duplicate was removed rather than a second Bangla wording introduced. **No
+expectation was weakened.**
+
+**6 — What this entry does not claim.** No deployment (`.clinerules` §15 permits one; it was not made), so **not
+`VERIFIED`** — no deployed revision was read and no browser was driven; **not `ACCEPTED`**. No migration, seed, reset or
+data change; `GATE-MIG` and `GATE-BIZDATA` are not engaged; the stray Uttara branch was **not** touched (`P5`). Not a
+full-suite sweep: 211 backend tests across the eight reachable modules. `alembic_version` was read once, read-only and
+unchanged.
+
+**7 — Two open items carried forward.** **`VT-OPEN-1`**: whether a branch administrator should hold `branch.manage` for
+its own branch is a Product Owner permissions decision, not a defect in this slice. **`VT-OPEN-2`**:
+`backend/alembic/versions/` reports **two heads** — `d1a4c7e92b38` (the revision both databases hold) and
+`f8a2b3c4d5e6` (an unmerged side branch pointing off `e6c1a9b3d5f8`) — pre-existing, untouched here, and to be resolved
+by an explicit merge revision before the next schema change; never by deleting a revision and never as a side effect of
+an unrelated task.
+
+**8 — Position.** `VS-02` is **`READY FOR PO REVIEW`** at 5 of 5 criteria and stops there. `VS-03` is **not started** and
+must not start before this slice is accepted. Skills: **none installed**, none claimed.
+
+**9 — Publication.** On `hackathon-mvp`, staged by path, complete diff inspected, credential scan over the staged content
+clean (no DSN with an embedded password, no private key, no secret value):
+
+| SHA | Subject |
+|---|---|
+| `c3632d2` | `feat(vs-02)` — the type vocabulary, the validated write paths, the 409 conflicts, the branch-scope check, the `VS-02` test module and the frontend mirror, pages and tests (one import-closed layer: `organization/main.py` is written by `T1`–`T6`, so a partial commit would not import) |
+| *(this entry's commit)* | `docs(vs-02)` — the VS-02 completion report, Docs Index Revision 184 (including its `implementation/` table row) and this entry |
+
+No deployment followed the push, and publishing authorised nothing about the host: no migration, seed, reset, volume or
+credential act was performed there, and the Ubuntu working tree was not touched in this cycle.
+
+

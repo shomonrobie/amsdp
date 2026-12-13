@@ -1399,6 +1399,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | 112,977 B / 1,280 lines (was 110,323 B / 1,265 at Revision 181; +2,654 B / +15 lines — `F-2.4` and `F-2.2` closed in §F.9) | **Before writing, reviewing or approving any authorization change, and before telling anyone which routes or screens are protected** — the read-only inventory `POB-28` §C.1 authorised: all **171** route definitions with method, mounted path, source line, read/write class, deciding capability, tenant-context source and coverage class; the totals reconciled against the live `openapi.json` (**168** = identity 12, organization 63, patient 4, doctor 20, scheduling 22, appointment 28, queuing 17, audit 2, plus the 3 named differences and one `api_route` shim named rather than counted); the class split **124 `C` · 9 `C*` · 4 `S` · 7 `P` · 7 `A-DOC` · 20 `A!` = 171**, i.e. **133 capability-decided / 27 undecided / 20 deficient**; the distribution that carries the argument (**90 writes, 88 decided, the 2 exceptions public-by-necessity or token-narrowing — every undecided route is a read**); the capability matrix measured against real usage (**32 names decide the 133 rows; 11 of the 40 tokens in `permissions.py` decide nothing, and two of them — `branch.read` and `schedule.read` — are the one-line fixes for two findings**); the role-by-role matrix with its asymmetries; **twelve findings** (`F-1` and `F-2.3` High; `F-1.2`, `F-2.1`, `F-2.4`, `F-3`, `F-4` Medium; `F-2.2`, `F-2.5`, `F-2.6`, `F-5` Low; `F-6` Informational) with remediation costs, the enumerated `A!` set (`F-7`) and a severity summary (`F-8`); and a limits section that separates what is `VERIFIED` (the totals) from what is only `IMPLEMENTED`-level (every classification). Read-only throughout: **no code, schema, migration, seed, data, credential or deployment change**. **IMPLEMENTED · read-only · NOT TESTED · NOT VERIFIED · NOT ACCEPTED**. **§F.1 status update, 2026-12-11: `F-1` is REMEDIATED under `POB-29`** — the route re-gated on the `platform.admin` capability and `org.create` removed from `org_admin`, with 18 database-free authorization assertions executed and passing and three further assertions written but unexecuted under `GATE-TESTDB`; `F-1.2` and the other eleven findings are untouched, and the inventory itself remains read-only; **§F.9 status update, 2026-12-13 (Revision 180): `F-2.3`, `F-2.5` and `F-2.6` are REMEDIATED** — ten scheduling reads gated on `schedule.read` with the paired `receptionist` grant, and five reads given explicit declarations, taking the `A!` count from 20 to 5; `F-2.4` and `F-2.2` escalate to the Product Owner and `F-2.1`, `F-5`, `F-3`, `F-4`, `F-6`, `F-1.2` are open; **§F.9 status update, 2026-12-13 (Revision 181): `F-2.1` and `F-5` are closed too** — the staff record read became *self, or* `staff.read` (with the frontend answer recorded first), and the seven `A-DOC` rows became five `doctor.read` declarations plus two recorded opens in `common.permissions.OPEN_BY_DECISION`, taking the `A!` count to **4** and emptying the `A-DOC` class; the four remaining rows — 27, 28, 135, 136 — all await the Product Owner | — |
 | `implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | 64,791 B / 625 lines (was 50,874 B / 478 at Revision 181; +13,917 B / +147 lines — §1C, §3.3, §7.4, §8.3, §9, §10.2) | **Before believing any claim that `VS-01` is finished, and before re-running any of its evidence** — the criterion-by-criterion evidence record for the slice: §1/§1A/§1B/§1C are additive amendments, so the history of what was believed when is preserved; the gate ledger (§2); every executed run with its command, its duration and its real result (§3.1–§3.3, including the runs that failed and what each failure changed); what each new module proves test by test (§4); the seven criteria with their status and residuals (§5 — now **7 of 7**, with `A!` at zero); the open items `V1-OPEN-1`…`V1-OPEN-5` (§6, `V1-OPEN-2`/`4`/`5` closed); regression and safety evidence (§7, including what the database was and was not); files changed per amendment (§8); and the governance compliance statement with the level reached (`IMPLEMENTED` · `TESTED` · **not `VERIFIED`** · **not `ACCEPTED`**) (§10). Revision 181 recorded that this document had **no** row here — that gap is closed by this row rather than left for the owner | — |
 | `implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | 24,120 B / 248 lines | **Before accepting `VS-01`, and before starting `VS-02`** — the acceptance-facing completion report: the slice in one page (§2), the seven criteria against the artefact and the run that satisfies each (§3, with the two residuals stated — criterion 3 asserts the property on reads, criterion 4's *capability* half needs `VS-04`), the twelve `WPA-1` findings and their disposition with the deciding authority (§4), the evidence ledger with every figure and its environment (§5 — final backend combination **484 passed / 0 failed**), the nine things **not** claimed (§6), the four defects the slice found in its own record-keeping (§7), the git publication record with commit SHAs (§8), what accepting the slice would mean (§9), and the governance and skill compliance statement (§10). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+| `implementation/AMSDP_VS-02_Completion_Report_V1.0.md` | 29,758 B / 345 lines / `4BBAA52F03609A761B26397099F13C2A6B46DC28E5CD77DE88C6F06495DB6AE4` | **Before accepting `VS-02`, and before starting `VS-03`** — the acceptance-facing completion report: the slice in one page with the seven work units mapped to the task list's own paragraphs (§2); the five acceptance criteria, each against the artefact **and** the run that satisfies it (§3); what changed in code and why, including the three vocabulary decisions and the plain statement that `require_branch_access` on `update_branch` is **defence in depth**, not a fixed live hole (§4); the evidence ledger with every figure and its environment (§5 — final backend combination **211 passed / 0 failed**, frontend **1066 passed / 2 pre-existing skips / 0 failed**, `npm run build` compiled); every failure the work produced and what each one changed (§6 — five failing runs, including the two tests whose *assumption* was wrong); the eight things **not** claimed (§7); the **two Alembic heads** observed, pre-existing and left untouched (`VT-OPEN-2`, §8); the governance and skill compliance statement (§9); and the git record with commit `c3632d2` (§10). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+
 
 
 
@@ -10167,4 +10169,84 @@ as the UTF-8 byte count of everything preceding the entry heading, not estimated
 carried the following section's heading, producing a duplicate `##` — in the evidence report (§2) and again at §8. Both
 were caught by extracting and listing headings rather than by reading the rendered text. Heading extraction after every
 structural insert is the cheap check that catches it, and it is worth making routine.
+
+## Revision 184 — 2026-12-13 — `VS-02` implemented, tested and published: the organisation-type vocabulary, the validated write paths, the optional hierarchy proved, and the slice at `READY FOR PO REVIEW`
+
+**Scope of this revision.** Code, tests, documentation **and publication**. `VS-01` was accepted by the Product Owner
+before this slice began, so `VS-02` was the authorised work. The cycle ends with the work committed and pushed to
+`origin/hackathon-mvp`. **No deployment was made** (`.clinerules` §15 permits a routine one; it was not needed for the
+slice to be reviewable); **no migration, seed, reset or data change**; no credential change. Every database act was a
+`pytest` run against `amsdp_test` as `amsdp_test_runner`.
+
+### A — What changed in the system
+
+1. **The organisation type became data with one vocabulary** (`POB-01`). `common/config.py` now carries `ORG_TYPES`,
+   `ORG_TYPE_DEFAULT`, `ORG_TYPE_LABELS`, `ORG_TYPE_ALIASES` and `normalise_org_type()`. Four slugs — `hospital`,
+   `clinic`, `diagnostic_center`, `independent_doctor`. `hospital` and `clinic` are kept as slugs precisely because they
+   already hold stored data, so validating the column never requires rewriting a row (`P10`). `"Chamber"`,
+   `"Diagnostic Centre"` and `"Independent Doctor / Chamber"` are accepted as **input aliases** only.
+2. **The type is a validation vocabulary, not a privilege.** `DOCTOR_ONLY_FACILITY_TYPES` stays empty, so choosing
+   `independent_doctor` switches nothing on; the queue-calling default remains off and is asserted off.
+3. **The write paths refuse what no reader understands.** An unapproved type is a 422 naming the four; a status outside
+   `active`/`inactive` is a 422 naming the two (a typo used to be stored verbatim and became invisible to every
+   `status == "active"` filter); a duplicate code is a **409** — from a case-insensitive pre-check **and** from an
+   `IntegrityError` handler — on `/api/v1/branches` (P7.5) and on `/api/v1/orgs`, whose platform-wide unique code had the
+   identical `500`.
+4. **Provisioning is not a second settings path.** A non-empty `config` on `POST /api/v1/orgs` is refused (422): every
+   setting has its own audited endpoint, and `P4` says settings are stored here and activated later.
+5. **`facility_type` entered the organisation audit snapshot**, and the comment that used to justify its absence was
+   rewritten rather than deleted.
+6. **The branch write path gained a branch-scope check**, stated honestly as **defence in depth**: no role today both
+   holds `branch.manage` and carries a branch-stamped token, so the gap was one future grant away rather than reachable.
+   The **live** cross-branch refusal is proved on the facility write path, where a branch administrator does hold the
+   capability.
+7. **The interface offers the type and the retire/restore acts**, with a pinned client mirror
+   (`frontend/lib/organization.js`) and five new bilingual keys; `tests/organization.test.mjs` fails on any divergence
+   from the Python constants, in either direction.
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `organization/tests/test_vs02_organization_profile_and_facility.py` (**new**, 32 tests) — first execution | **27 passed, 3 failed** (two corrected assumptions and one wording; §6.1 of the report) |
+| Same, after the corrections | **31 passed, 1 failed** (a floor left by the previous run's reference row) |
+| Same, final | **32 passed** (74.30 s), then **32 passed** again (70.08 s) — re-runnability demonstrated |
+| Slice module + organisation/branch audit regression | **78 passed, 0 failed** (153.77 s) |
+| Denials, facility, branch-read and doctor-scope regression | **133 passed, 0 failed** (46.29 s) |
+| `frontend && npm test` | **1068 tests: 1066 passed, 2 skipped, 0 failed** (the two skips are pre-existing) |
+| `frontend && node --test tests/organization.test.mjs` | **16 passed** |
+| `frontend && npm run build` | **Compiled successfully**; `/orgs` and `/branches` in the route table |
+
+**Five runs failed before the slice was green, and each failure changed the work or the assertion** — two because a test
+assumed a `branch_admin` could edit a branch (it holds no `branch.manage`, so the server answers 403, not the 404 the
+test wanted, and the replacement asserts the *stronger* indistinguishability plus the live facility-path 404); one
+because a reference row survived `purge_org` between runs; one because the audit drift-catcher did its job; and one
+because the dictionary's duplicate-key guard caught a second `saveFailed`. **No expectation was weakened.**
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (nothing deployed, no browser driven) and **not
+`ACCEPTED`**.
+
+### C — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-02_Completion_Report_V1.0.md` | **29,758 B / 345 lines / `4BBAA52F03609A761B26397099F13C2A6B46DC28E5CD77DE88C6F06495DB6AE4`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW` |
+
+### D — Position carried forward
+
+`VS-02` is **`READY FOR PO REVIEW`** at 5 of 5 criteria and stops there; `VS-03` is **not started** and must not start
+before acceptance. Two open items are carried: **`VT-OPEN-1`** (whether a branch administrator should hold
+`branch.manage` for its own branch — a Product Owner permissions decision, not a code defect) and **`VT-OPEN-2`**
+(`backend/alembic/versions/` reports **two heads**, `d1a4c7e92b38` and `f8a2b3c4d5e6`; pre-existing, untouched by this
+slice, and to be resolved by an explicit merge revision before the next schema change). **Skills: none installed**; none
+claimed. Publication: `feat(vs-02)` `c3632d2` on `hackathon-mvp`, with this documentation commit recorded in the register.
+
+**Documents read this revision (`.clinerules` §12).** This index (the `implementation/` table and Revisions 182–183);
+`AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §`VS-02` in full (`P1`–`P13`); `backend/common/permissions.py`,
+`backend/common/auth.py`, `backend/common/test_safety.py`, `backend/conftest.py`, `backend/organization/main.py`,
+`backend/organization/facility.py`, `backend/common/denial_audit.py`, `backend/tests/amsdp_test_support.py`;
+`frontend/lib/i18n.js`, `frontend/lib/auth.js`, `frontend/pages/orgs.js`, `frontend/pages/branches.js`,
+`frontend/tests/branch-retirement.test.mjs` and `frontend/tests/permissions-mirror.test.mjs` as the pattern for a mirror
+test; and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §124 as the entry format.
+
 
