@@ -12,7 +12,7 @@ from sqlalchemy import func
 from common.database import SessionFactory
 from common.models import Schedule, Branch, Doctor, DoctorBranch, ScheduleBlock
 from common.auth import (AuthContext, require_any_permission, require_permission,
-                         get_current_user, branch_accessible)
+                         branch_accessible)
 from common.audit import record_audit
 from common.branch_scope import is_operating_status
 from common.health import install_health
@@ -309,9 +309,17 @@ def create_schedule(
     finally:
         session.close()
 
+# WPA-1 F-2.3 / VS-01 criterion 1: the ten scheduling reads used to require
+# nothing but a valid token, so every role in the tenant — the assistant
+# included — could enumerate every doctor's timetable, every leave block with
+# its reason, and the organization's whole schedule-change queue.  They now
+# declare ``schedule.read``, the capability the matrix already carried for them.
+# The handler's tenant, branch and doctor scope checks are unchanged and still
+# run in every handler: this asks *may you read schedules at all*, it does not
+# replace the narrower questions that follow.
 @app.get("/api/v1/schedules")
 def search_schedules(doctor_id: str = Query(None), branch_id: str = Query(None),
-                     auth=Depends(get_current_user)):
+                     auth=Depends(require_permission("schedule.read"))):
     """Schedules the caller may read — branch scope *and* doctor scope.
 
     DR-SCOPE-02: before this, a doctor holding ``schedule.read`` could list every
@@ -340,7 +348,8 @@ def search_schedules(doctor_id: str = Query(None), branch_id: str = Query(None),
         session.close()
 
 @app.get("/api/v1/schedules/{schedule_id}")
-def get_schedule(schedule_id: str, auth=Depends(get_current_user)):
+def get_schedule(schedule_id: str,
+                 auth=Depends(require_permission("schedule.read"))):
     session = SessionFactory()
     try:
         s = session.query(Schedule).filter(Schedule.id == schedule_id,
@@ -445,7 +454,7 @@ def update_schedule(schedule_id: str, data: ScheduleUpdate,
         session.close()
 @app.get("/api/v1/schedules/{schedule_id}/available-slots")
 def get_available_slots(schedule_id: str, date_str: str = Query(...),
-                         auth=Depends(get_current_user)):
+                         auth=Depends(require_permission("schedule.read"))):
     """Available slots for one day, counted per slot window (F-15).
 
     Three defects lived here.  Every template was published on every weekday

@@ -51,7 +51,22 @@ PERMISSIONS: dict[str, list[str]] = {
         "patient.*", "doctor.*", "schedule.*", "appointment.*", "queue.*",
     ],
     "org_admin": [
-        "org.create", "org.read",
+        # PO decision POB-29 (2026-12-11): organization *creation* is a
+        # platform-level responsibility and is **not** a tenant administrator's
+        # to perform.  ``org.create`` used to sit here, next to ``org.read``,
+        # which let any Organization Admin provision a new tenant (WPA-1 F-1).
+        # The endpoint no longer decides on ``org.create`` at all — it requires
+        # ``platform.admin`` (``organization/main.py``) — so this removal is the
+        # matrix agreeing with the route rather than the route's only defence.
+        # What stays: everything an administrator needs *inside* its own tenant.
+        "org.read",
+        # PO decision POB-30 (2026-12-13) — WPA-1 finding F-2.4.  ``branch.read``
+        # existed for exactly this read and was held by ``super_admin`` and
+        # ``branch_admin`` alone, so gating the branch directory on it would have
+        # taken branch reads away from the one administrator inside the tenant that
+        # has them today (``WPA-1`` §E.4).  The grant and the gate ship together:
+        # rows 27-28 now declare ``branch.read`` and every tenant role holds it.
+        "branch.read",
         "org.manage", "branch.manage",
         # AMSDP-FACILITY-DOCTOR-01: floors / departments / rooms / specialities
         # are organization configuration, so they get their own capability.
@@ -88,6 +103,24 @@ PERMISSIONS: dict[str, list[str]] = {
         # AMSDP-SYMPTOM-01: reading the catalogue is part of taking a booking;
         # nothing here grants the receptionist the ability to change it.
         "symptom.read",
+        # PO decision POB-30 (2026-12-13) — WPA-1 finding F-2.4.  Every operating
+        # picker and the branch switcher list the organization's branches, and the
+        # front desk books into one: a receptionist that could not read the branch
+        # directory could not open the booking form.  ``branch.read`` is the read
+        # half of a capability whose write half (``branch.manage``) this role does
+        # not hold — retiring or editing a branch stays administrative.
+        "branch.read",
+        # WPA-1 finding F-5 (VS-01 criterion 1): the doctor directory reads —
+        # the list, one record, its photograph, its specialities and its branch
+        # list — used to need nothing but a valid token, on the argument that
+        # "the booking screen needs it".  A screen needing a read is not an
+        # authorization decision, so the five reads now declare ``doctor.read``
+        # and this is the grant that keeps the booking screen working
+        # (``frontend/pages/appointments.js`` loads the directory before it
+        # writes an appointment).  It is a *read*: creating, editing, verifying,
+        # photographing and branch-assigning a doctor stay on ``doctor.manage``,
+        # which this role does not hold.
+        "doctor.read",
         "appointment.create", "appointment.read", "appointment.modify",
         # AMSDP-APPT-OWNER-DECISIONS-01 (Q3): check-in is its own capability, not
         # a side effect of appointment.modify.  The front desk holds it; a doctor
@@ -117,12 +150,45 @@ PERMISSIONS: dict[str, list[str]] = {
         # It is deliberately **not** in the closed grant list: the role is the
         # grant, and a per-staff grant cannot widen it further.
         "schedule.session.create",
+        # WPA-1 finding F-2.3 (VS-01 criterion 1): ten scheduling **reads** — the
+        # schedule list and one schedule, available slots, a schedule's sessions,
+        # a branch's or a doctor's sessions, a schedule's blocks, and the three
+        # change-request reads — used to need nothing but a valid token.
+        # ``schedule.read`` existed for exactly those routes and was held only by
+        # ``doctor``, so the gate could not be added on its own: the front desk's
+        # booking form reads a schedule and its availability *before* it writes an
+        # appointment (``frontend/pages/appointments.js``), and gating without
+        # this grant stops the clinic taking bookings.  The two changes therefore
+        # ship together, and this is the *minimum* that keeps booking working:
+        # ``schedule.manage`` (edit, retire, hours, blocks, branch assignment) and
+        # ``schedule.approve`` (reviewing a change) stay withheld — pinned by
+        # ``tests/test_role_coverage.py``.
+        #
+        # ``assistant`` is deliberately **not** granted.  An assistant holds no
+        # ``appointment.create`` and never authors a session, so no approved
+        # assistant journey reads a schedule; F-2.3 left the decision open and
+        # this is it, with the boundary pinned by
+        # ``tests/test_schedule_read_authorization.py``.
+        "schedule.read",
     ],
     "doctor": [
         "patient.read", "patient.search",
         "facility.read",
+        # PO decision POB-30 (2026-12-13) — WPA-1 finding F-2.4.  A doctor works in
+        # one or more branches of the organization and the switch/picker that offers
+        # them is populated from the branch directory; the read is confined to the
+        # caller's own organization by ``require_org_access``, which is what makes
+        # this a directory read rather than a cross-tenant one.
+        "branch.read",
         # AMSDP-SYMPTOM-01: a doctor reads what the receptionist recorded.
         "symptom.read",
+        # WPA-1 finding F-5: a doctor's own record is reached through the same
+        # five directory reads (``frontend/pages/doctors.js`` fetches
+        # ``/doctors/{id}/photo``), and the route was open to them before the
+        # capability was declared.  The *scope* is unchanged and is what confines
+        # it: ``doctor/directory.py`` answers ``own_profile_only`` by default
+        # (P-DRS-3), so this grants a doctor their own profile, not a directory.
+        "doctor.read",
         "schedule.read", "appointment.read", "queue.view", "queue.consult",
         # DR-WORK-04: a doctor may *ask* for leave or for a change to their
         # availability.  This capability files a **pending request** and nothing
@@ -148,14 +214,87 @@ PERMISSIONS: dict[str, list[str]] = {
     "assistant": [
         "patient.read", "patient.search",
         "facility.read",
+        # PO decision POB-30 (2026-12-13) — WPA-1 finding F-2.4.  The worklist and
+        # the day view open on a branch, so an assistant reads the branch directory
+        # for its own organization.  Nothing here reaches ``branch.manage``, and the
+        # doctor assignment that confines the worklist is unchanged.
+        "branch.read",
         # AMSDP-SYMPTOM-01: read-only, like the rest of the assistant matrix.
         "symptom.read",
+        # WPA-1 finding F-5: the worklist and the booking screen resolve the
+        # assigned doctor's record through the same five directory reads the
+        # front desk uses, so an assistant needs the read as much as a
+        # receptionist does.  It grants nothing over a doctor's schedule,
+        # appointments or queue — those stay scoped by ``assigned_doctor_ids``.
+        "doctor.read",
         "appointment.read", "queue.view",
         # AMSDP-APPT-OWNER-DECISIONS-01 (Q3): an assistant may check in patients
         # for the doctor(s) they are assigned to, and for nobody else.  The
         # assignment check is enforced by the check-in routes, not by this list.
         "appointment.check_in",
     ],
+}
+
+#: Reads that are deliberately **open to every authenticated principal**, and why
+#: (``WPA-1`` finding `F-5`, ``VS-01`` criterion 1).
+#:
+#: `F-5` recorded two kinds of route whose missing capability was "documented
+#: intent" — a documentation fallback, it argued, is not an authorization
+#: decision.  The doctor directory reads became a capability (``doctor.read``);
+#: these two are the ones that are **deliberately** capability-free, so the next
+#: reader does not have to reconstruct the reasoning from a docstring:
+#:
+#: * the effective announcement configuration for a doctor name, at organization
+#:   scope (``WPA-1`` row 46) and at branch scope (row 49), in
+#:   ``organization/doctor_name_announcement.py``.
+#:
+#: Why open: the payload is *display configuration* — whether a doctor's name is
+#: announced — and when the tenant has set nothing it resolves to a documented
+#: platform default, which is the point of the endpoint.  It carries no patient,
+#: clinical or staff-contact data.  The read is scoped to the path organization
+#: (and branch), so a foreign one is a non-disclosing 404 (``.clinerules`` §3),
+#: and the value is written only under ``org.manage``: the read is the display
+#: half of an administrative setting, not an administrative act.  No page in this
+#: frontend calls either route today (checked against ``frontend/``), so there is
+#: nothing to keep working and nothing to break — the honest encoding of "open on
+#: purpose" is the absence of a capability plus this note.  Declaring nothing
+#: *is* the decision; this constant is where it is written down, and
+#: ``tests/test_doctor_read_authorization.py`` pins that these are the only two.
+OPEN_BY_DECISION: dict[str, str] = {
+    "/api/v1/orgs/{org_id}/doctor-name-announcement-config":
+        "effective announcement policy at organization scope; display "
+        "configuration with a documented platform default (WPA-1 row 46)",
+    ("/api/v1/orgs/{org_id}/branches/{branch_id}"
+     "/doctor-name-announcement-config"):
+        "the same policy resolved for one branch (WPA-1 row 49)",
+}
+
+#: Reads that are **deliberately decided by scope, not by capability** - class
+#: ``S`` in the ``WPA-1`` inventory, confirmed by the Product Owner (``POB-31``,
+#: 2026-12-13, ``WPA-1`` finding ``F-2.2``).
+#:
+#: ``F-2.2`` recorded that the two dashboard aggregates (``WPA-1`` rows 135 and
+#: 136) carried no capability and rested on a docstring plus BR 7.4-7.5.  The
+#: Product Owner confirmed the design rather than gating it: *"every role sees
+#: its own scoped dashboard"* **is** the decision, and the mechanism is the
+#: token-derived scope in ``appointment/dashboard.py``.  ``_scoped_branch``
+#: narrows a branch-scoped caller to its own branch even when the query names
+#: none, and ``_doctor_ids`` confines a doctor to their own day and an assistant
+#: to the day of the doctor(s) they are assigned to.
+#:
+#: Why not a capability: a capability says *who may ask*, and here that is every
+#: role; the boundary that matters is *what the answer may contain*, which no
+#: role matrix can express.  A ``dashboard.read`` granted to all six roles would
+#: add a check that can never refuse anyone - the shape ``F-5`` argued against.
+#: Recording the classification here means the next reader does not reconstruct
+#: it from a docstring, and ``tests/test_dashboard_scope_classification.py``
+#: pins that these are the only two routes classified this way.
+SCOPE_DECIDED_READS: dict[str, str] = {
+    "/api/v1/dashboard/today":
+        "day figures, confined by the token's branch and doctor scope "
+        "(WPA-1 row 135; BR 7.4-7.5, POB-31)",
+    "/api/v1/dashboard/period":
+        "the same confinement for a date range (WPA-1 row 136; POB-31)",
 }
 
 #: Capabilities an administrator may grant to an individual staff member, over

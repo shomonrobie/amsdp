@@ -29,6 +29,8 @@ Database safety: uses ``purge_org`` and is therefore classed destructive by
 (``.clinerules`` §13.5).
 """
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -91,13 +93,50 @@ def _set_status(branch_id, status):
         s.commit()
 
 
-def _denials(org_id):
+def _denials(org_id, target_id=None):
+    """Denial rows for *org_id*, oldest first.
+
+    ``ORDER BY timestamp, id`` is not decoration.  This reads the audit table
+    filtered by action and organisation, so **several routes of the same module**
+    contribute rows to the set, and PostgreSQL may return them in any order.
+    Reading ``rows[-1]`` without an explicit order is what made
+    ``test_the_refusal_is_recorded_as_a_denial`` intermittent (`V1-OPEN-5`): the
+    row count was always right, but the "last" row was sometimes an older **404**
+    from another test in this module.  The order makes the answer deterministic,
+    and ``target_id`` narrows it to the route the test is about.
+    """
     with db_session() as s:
-        rows = (s.query(AuditEvent)
-                .filter(AuditEvent.action == "request.denied",
-                        AuditEvent.organization_id == org_id)
-                .all())
+        query = s.query(AuditEvent).filter(
+            AuditEvent.action == "request.denied",
+            AuditEvent.organization_id == org_id)
+        if target_id is not None:
+            query = query.filter(AuditEvent.target_id == target_id)
+        rows = query.order_by(AuditEvent.timestamp, AuditEvent.id).all()
         return [dict(r.after or {}) for r in rows]
+
+
+#: How long a denial row may take to appear, and how often to look.
+#:
+#: The row is written by the service-wide middleware **after** the response has
+#: been sent (``common/denial_audit.py`` — the record can never delay or alter a
+#: refusal) and a write that fails is swallowed to a log warning, so a read taken
+#: in the same instant the client returns can legitimately race the writer.  The
+#: wait below is that guard.  It is **not** what made this test flake: the
+#: observed failure (``V1-OPEN-5``, 2026-12-13) was ``assert 404 == 403`` — the
+#: count was right and the *unordered* read handed back an older row from another
+#: route.  Both fixes are kept, because both are real.
+DENIAL_SETTLE_SECONDS = 2.0
+DENIAL_POLL_SECONDS = 0.02
+
+
+def _await_denials(org_id, at_least, target_id=None):
+    """Denial rows for *org_id*, waiting (bounded) until there are *at_least*."""
+    deadline = time.monotonic() + DENIAL_SETTLE_SECONDS
+    rows = _denials(org_id, target_id)
+    while len(rows) < at_least and time.monotonic() < deadline:
+        time.sleep(DENIAL_POLL_SECONDS)
+        rows = _denials(org_id, target_id)
+    return rows
 
 
 def _session_branch(username):
@@ -129,15 +168,25 @@ class TestTheWriteGuard:
         r = apps[service].get(path, headers=headers(RETIRED_ADMIN))
         assert r.status_code == 200, r.text
 
-    def test_the_refusal_is_recorded_as_a_denial(self, apps):
-        baseline = len(_denials(ORG))
+    def test_the_refusal_is_recorded_as_a_denial(self, apps, caplog):
+        target = "POST /api/v1/schedules"
+        baseline = len(_denials(ORG, target))
         r = apps["scheduling"].post("/api/v1/schedules",
                                     headers=headers(RETIRED_ADMIN), json={})
         assert r.status_code == 403
-        denials = _denials(ORG)
+        # `V1-OPEN-5`: read *this route's* rows in a defined order, and wait for the
+        # post-response write rather than racing it.  Exactly one row is still the
+        # requirement — neither the wait nor the filter weakens it.
+        denials = _await_denials(ORG, baseline + 1, target)
         assert len(denials) == baseline + 1, (
-            "a refusal must leave exactly one request.denied row")
-        assert denials[-1].get("status") == 403
+            "a refusal must leave exactly one request.denied row for this route")
+        assert denials[-1].get("status") == 403, (
+            "the newest denial for this route is the 403 this request produced")
+        swallowed = [record.getMessage() for record in caplog.records
+                     if "denial audit" in record.getMessage().lower()]
+        assert swallowed == [], (
+            "a denial row that could not be written is not a denial recorded: "
+            f"{swallowed}")
 
     def test_the_refusal_does_not_move_the_session(self, apps):
         """No silent branch switch: the stored branch is exactly as it was."""

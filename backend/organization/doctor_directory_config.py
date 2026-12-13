@@ -33,7 +33,7 @@ from pydantic import BaseModel
 
 from common import doctor_directory as policy
 from common.audit import record_audit
-from common.auth import AuthContext, get_current_user, require_permission
+from common.auth import AuthContext, require_permission
 from common.database import SessionFactory
 from common.models import Organization
 
@@ -68,7 +68,10 @@ def _org_or_404(session, org_id: str) -> Organization:
 @router.get("")
 def get_doctor_directory_config_endpoint(
         org_id: str,
-        auth: AuthContext = Depends(get_current_user)):
+        # WPA-1 F-2.5: a configuration **read** declares the capability every
+        # tenant role already holds (`facility.read`), so the gate is explicit
+        # without changing any role's reach.  Its write below stays `org.manage`.
+        auth: AuthContext = Depends(require_permission("facility.read"))):
     """The effective mode, the approved modes and the last change's provenance."""
     _scoped_org(auth, org_id)
     session = SessionFactory()

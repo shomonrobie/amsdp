@@ -277,7 +277,11 @@ def _scoped_entry_or_404(session, auth, entry_id: str):
 
 @app.get("/api/v1/queue")
 def get_queue(doctor_id: str = Query(...), date: str = Query(...),
-              branch_id: str = Query(None), auth: AuthContext = Depends(get_current_user)):
+              # WPA-1 F-2.6: the live queue is read by every tenant role, and
+              # `queue.view` is held by all six — so the declaration costs nothing
+              # today and states the intent.  The history read below matches it.
+              branch_id: str = Query(None),
+              auth: AuthContext = Depends(require_permission("queue.view"))):
     session = SessionFactory()
     try:
         try: day = datetime.strptime(date, "%Y-%m-%d").date()
@@ -808,7 +812,8 @@ def reorder_queue(data: QueueReorder,
 @app.get("/api/v1/queue/history")
 def queue_history(doctor_id: str = Query(...), date: str = Query(...),
                   status: str = Query(None), branch_id: str = Query(None),
-                  auth: AuthContext = Depends(get_current_user)):
+                  # WPA-1 F-2.6: a history read is a queue read.
+                  auth: AuthContext = Depends(require_permission("queue.view"))):
     session = SessionFactory()
     try:
         try: day = datetime.strptime(date, "%Y-%m-%d").date()

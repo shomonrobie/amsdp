@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from common.database import SessionFactory
 from common.models import Organization, Branch
 from common.auth import (
-    AuthContext, get_current_user,
+    PLATFORM_ADMIN, AuthContext, get_current_user,
     require_permission, require_org_access,
 )
 from common.audit import record_audit
@@ -232,8 +232,30 @@ def _branch_snapshot(branch) -> dict:
 @app.post("/api/v1/orgs", status_code=201)
 def create_org(
     data: OrgCreate,
-    auth: AuthContext = Depends(require_permission("org.create")),
+    auth: AuthContext = Depends(require_permission(PLATFORM_ADMIN)),
 ):
+    """Provision a new organization — **platform-level only**.
+
+    PO decision POB-29 (2026-12-11): *"An Organization Admin must NOT be allowed
+    to create another organization. Organization creation is a platform-level
+    responsibility."*  WPA-1 finding F-1 recorded that this route was gated on
+    ``org.create``, a capability ``org_admin`` held, so any tenant administrator
+    could provision a new tenant — unbounded and unattributable to the platform.
+
+    Why ``platform.admin`` and not merely "``org.create``, now that ``org_admin``
+    no longer holds it": tenant provisioning is what ``PLATFORM_CAPABILITIES``
+    exists for (``common/permissions.py``, owner decision Q-1), and
+    ``platform.admin`` is the capability the effective platform definition —
+    ``AuthContext.is_super_admin`` — actually reads.  Gating on the capability
+    itself means the rule holds even if a future matrix change ever hands
+    ``org.create`` to another tenant role; the route cannot be widened by
+    editing a list, only by editing this line.
+
+    Nothing else is added: there is no prior tenant to check, so
+    ``require_org_access`` has nothing to compare against — the request body
+    *is* the new tenant's identity.  The ``organization.created`` audit event is
+    unchanged and still names the actor, their role and the new organization.
+    """
     session = SessionFactory()
     try:
         import uuid
@@ -356,9 +378,17 @@ def create_branch(
 def list_branches(
     org_id: str,
     status: Optional[str] = Query(None),
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("branch.read")),
 ):
     """The organization's branch catalogue, optionally narrowed to one status.
+
+    ``WPA-1`` finding `F-2.4` / PO decision `POB-30` (2026-12-13): the read
+    declares ``branch.read``.  The capability already existed for this read and
+    was held only by ``branch_admin``, so the gate ships with the four grants that
+    make it true for every tenant role — without them the branch switcher and the
+    booking form lose their list, which is the `F-2.3` trap again.  Scope is
+    unchanged: ``require_org_access`` still answers a foreign organization with
+    the non-disclosing 404, and the query still filters by ``organization_id``.
 
     D-PICK-1 (Product Owner approval, 2026-12-06).  A branch is retired, never
     deleted, so the catalogue still has to answer two different questions:
@@ -392,8 +422,17 @@ def list_branches(
 @app.get("/api/v1/branches/{branch_id}")
 def get_branch(
     branch_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("branch.read")),
 ):
+    """One branch, inside the caller's own organization.
+
+    ``WPA-1`` finding `F-2.4` / PO decision `POB-30` (2026-12-13): the read
+    declares ``branch.read``, granted to every tenant role in the same change.
+    The scope check stays where it was — the row is fetched, then
+    ``require_org_access`` compares its ``organization_id`` with the token's, so
+    another tenant's branch is the non-disclosing 404 an unknown id gets
+    (``.clinerules`` §3) and never a 403 that would confirm the id exists.
+    """
     session = SessionFactory()
     try:
         branch = session.query(Branch).filter(Branch.id == branch_id).first()

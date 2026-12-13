@@ -22,7 +22,7 @@ import os
 from typing import Optional
 
 import sqlalchemy as sa
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
@@ -445,6 +445,58 @@ def require_permission(resource: str):
     from .permissions import check_granted
 
     def _dependency(auth: AuthContext = Depends(get_current_user)) -> AuthContext:
+        granted = [row["capability"] for row in auth.capability_grants]
+        if not check_granted(resource, auth.role, granted):
+            raise HTTPException(403, "insufficient permissions")
+        return auth
+
+    return _dependency
+
+
+def require_self_or_permission(resource: str, param: str = "user_id"):
+    """Dependency factory: the caller's **own** record, *or* *resource* for anyone else's.
+
+    Reading your own staff record is not a directory read — it is the read a
+    profile screen performs — so it needs no capability.  Reading *somebody
+    else's* record is a directory act and needs one.  This factory expresses that
+    asymmetry once, instead of leaving a handler to decide it after the lookup.
+
+    The first user is ``WPA-1`` `F-2.1` (`VS-01` criterion 1):
+    ``GET /api/v1/staff/users/{user_id}`` depended on authentication only while
+    its sibling list route required ``staff.read``, so every authenticated role —
+    ``assistant`` included, which holds no ``staff.*`` capability at all — could
+    read any colleague's ``email`` and ``mobile`` inside its own branch.
+
+    ``self`` is decided from the **path parameter** named *param*, compared with
+    the ``sub`` claim of the verified token.  It is never taken from the body, a
+    query string or a header (``.clinerules`` §3: the principal is derived from
+    the token, never from the request).
+
+    Ordering is deliberate: the decision is made here, **before** the handler
+    looks the row up, so a colleague read is answered ``403`` whether or not the
+    identifier exists.  A check placed after the lookup would make the route an
+    existence oracle for exactly the roles it is meant to exclude.
+
+    A refusal is a normal permission denial and is recorded by the service-wide
+    denial middleware (``common/denial_audit.py``) like every other one —
+    ``.clinerules`` §3, denials are recorded and never silently swallowed.
+
+    Usage::
+
+        @router.get("/api/v1/staff/users/{user_id}")
+        def get_staff_user(
+            user_id: str,
+            auth: AuthContext = Depends(require_self_or_permission("staff.read")),
+        ):
+            ...
+    """
+    from .permissions import check_granted
+
+    def _dependency(request: Request,
+                    auth: AuthContext = Depends(get_current_user)) -> AuthContext:
+        target = request.path_params.get(param)
+        if target is not None and target == auth.user_id:
+            return auth
         granted = [row["capability"] for row in auth.capability_grants]
         if not check_granted(resource, auth.role, granted):
             raise HTTPException(403, "insufficient permissions")

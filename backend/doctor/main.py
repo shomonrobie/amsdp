@@ -22,7 +22,7 @@ from typing import Optional
 from common.database import SessionFactory
 from common.models import Doctor, DoctorBranch, DoctorSpecialty, Organization
 
-from common.auth import AuthContext, require_permission, get_current_user
+from common.auth import AuthContext, require_permission
 from common.health import install_health
 from common.denial_audit import install_denial_audit
 
@@ -144,9 +144,20 @@ def search_doctors(
     branch_id: str = Query(None), speciality: str = Query(None),
     specialty_id: str = Query(None), status: str = Query(None),
     q: str = Query(""),
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("doctor.read")),
 ):
-    """Search doctors.
+    """Search doctors — the directory read, declared (``WPA-1`` `F-5`).
+
+    ``WPA-1`` `F-5` (``VS-01`` criterion 1): this route and the four other doctor
+    reads required authentication only, on the argument that the booking and
+    worklist screens need them.  A screen needing a read is not an authorization
+    decision, so the five now declare ``doctor.read``.  The grant is paired with
+    the gate — ``receptionist`` and ``assistant`` were given ``doctor.read`` in
+    ``common/permissions.py`` — because the front desk loads the directory
+    (``frontend/pages/appointments.js``) *before* it writes an appointment, and a
+    gate without the grant stops the clinic taking bookings (the `F-2.3` trap).
+    The three administrative roles and ``doctor`` hold it already, the last
+    through ``doctor.*``.
 
     ``specialty_id``/``branch_id`` are filtered in SQL (the old code loaded every
     doctor and filtered in Python, which silently ignored pagination and got
@@ -214,9 +225,12 @@ def search_doctors(
 @app.get("/api/v1/doctors/{doctor_id}")
 def get_doctor(
     doctor_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("doctor.read")),
 ):
-    """One doctor record.
+    """One doctor record — the second of the five declared directory reads.
+
+    ``WPA-1`` `F-5`; see :func:`search_doctors` for why the capability and the
+    grant ship together.
 
     ``scoped_doctor`` answers a non-disclosing 404 both for another tenant's
     doctor and for one outside the caller's doctor-directory scope (P-DRS-3), so

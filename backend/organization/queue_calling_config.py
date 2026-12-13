@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from common.audit import record_audit
-from common.auth import AuthContext, get_current_user, require_permission
+from common.auth import AuthContext, require_permission
 from common.config import get_queue_calling_config, merge_queue_calling_config
 from common.database import SessionFactory
 from common.models import Organization
@@ -69,7 +69,9 @@ def _view(org: Organization) -> dict:
 @router.get("")
 def get_queue_calling_config_endpoint(
         org_id: str,
-        auth: AuthContext = Depends(get_current_user)):
+        # WPA-1 F-2.5: readable configuration, declared on the capability every
+        # tenant role already holds.  The write stays `org.manage`.
+        auth: AuthContext = Depends(require_permission("facility.read"))):
     """The effective doctor queue-calling policy for this organization."""
     _scoped_org(auth, org_id)
     session = SessionFactory()

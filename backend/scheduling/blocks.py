@@ -36,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from common.audit import record_audit
-from common.auth import AuthContext, branch_accessible, get_current_user, require_permission
+from common.auth import AuthContext, branch_accessible, require_permission
 from common.database import SessionFactory
 from common.models import Schedule, ScheduleBlock
 from common.schedule_blocks import BLOCK_STATUSES, normalise_window, window_label
@@ -245,7 +245,9 @@ def create_block(schedule_id: str, data: BlockCreate,
 def list_blocks(schedule_id: str,
                 date_from: str = Query(None), date_to: str = Query(None),
                 include_cancelled: bool = Query(False),
-                auth: AuthContext = Depends(get_current_user)):
+                # WPA-1 F-2.3: a leave block carries its reason, so reading
+                # blocks is reading scheduling data, not directory configuration.
+                auth: AuthContext = Depends(require_permission("schedule.read"))):
     """The blocks of one schedule, ordered by date then time.
 
     ``date_from``/``date_to`` filter by **overlap** with the requested range, not

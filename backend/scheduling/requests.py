@@ -54,7 +54,7 @@ from sqlalchemy.exc import IntegrityError
 
 from common.audit import record_audit
 from common.auth import (
-    AuthContext, branch_accessible, get_current_user, require_permission,
+    AuthContext, branch_accessible, require_permission,
 )
 from common.database import SessionFactory
 from common.models import Appointment, ScheduleBlock, ScheduleChangeRequest
@@ -353,12 +353,13 @@ def create_request(schedule_id: str, data: RequestCreate,
 @router.get("/api/v1/schedules/{schedule_id}/requests")
 def list_schedule_requests(schedule_id: str,
                            status: Optional[str] = Query(None),
-                           auth: AuthContext = Depends(get_current_user)):
+                           auth: AuthContext = Depends(require_permission("schedule.read"))):
     """The requests filed against one schedule.
 
-    Reading needs only an authenticated staff member inside the schedule's branch
-    and doctor scope — the same rule the schedule's block list follows — because
-    a doctor must be able to see the answer to their own question.
+    Reading needs ``schedule.read`` (WPA-1 F-2.3) plus the schedule's branch and
+    doctor scope — the same rule the schedule's block list follows — because a
+    doctor must be able to see the answer to their own question, and the front
+    desk must be able to see whether a change it is waiting on has been decided.
     """
     if status is not None and status not in STATUSES:
         raise HTTPException(422, f"unknown status: {status}")
@@ -384,11 +385,12 @@ def list_requests(status: Optional[str] = Query(None),
                   doctor_id: Optional[str] = Query(None),
                   date_from: Optional[str] = Query(None),
                   date_to: Optional[str] = Query(None),
-                  auth: AuthContext = Depends(get_current_user)):
+                  auth: AuthContext = Depends(require_permission("schedule.read"))):
     """The review queue: requests this caller may see, pending first.
 
-    Scope is applied in the server's order — organization from the token, then
-    doctor scope, then branch scope — and a request-supplied filter can only
+    ``schedule.read`` is the entrance (WPA-1 F-2.3); *what* the caller sees is
+    still decided by scope, in the server's order — organization from the token,
+    then doctor scope, then branch scope — and a request-supplied filter can only
     *narrow* it.  A doctor calling this route sees their own requests; a branch
     administrator sees their branch; an organization administrator sees the
     organization.  A branch filter outside the caller's reach is the same
@@ -443,7 +445,7 @@ def list_requests(status: Optional[str] = Query(None),
 
 @router.get("/api/v1/schedule-requests/{request_id}/impact")
 def request_impact(request_id: str,
-                   auth: AuthContext = Depends(get_current_user)):
+                   auth: AuthContext = Depends(require_permission("schedule.read"))):
     """Exactly which appointments an approval would sit on top of.
 
     Read-only: it writes nothing, changes nothing and decides nothing.  It exists

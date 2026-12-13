@@ -12,9 +12,14 @@ current rule:
 
 * A foreign organization/branch is a **non-disclosing 404**, never 403
   (``common.auth.require_org_access``, ``.clinerules`` §3).
-* The tenant of a *new* organization still comes from the request body
-  (``org.create`` is the one bootstrap route that cannot inherit a tenant), but
-  every subsequent route is scoped by the caller's token.
+* **Creating** an organization is **platform-level work** — PO decision POB-29
+  (2026-12-11), WPA-1 finding F-1.  ``POST /api/v1/orgs`` decides on the platform
+  capability ``platform.admin``, so a tenant ``org_admin`` gets a 403 and only the
+  platform administrator (``super_admin``, the role that holds ``platform.admin``
+  under owner decision Q-1) may provision a tenant.  The tenant of a new
+  organization still comes from the request body, because a tenant that does not
+  exist yet cannot supply one; every subsequent route is scoped by the caller's
+  token.
 
 Organizations and branches are reference rows for the append-only audit trail,
 so this module never deletes them; it creates them with unique codes instead.
@@ -32,6 +37,8 @@ BR = "legacy-org-br"
 OTHER_ORG = "legacy-org-other"
 OTHER_BR = "legacy-org-other-br"
 ADMIN = "legacy_org_admin"
+#: The platform administrator — the only role POB-29 lets provision a tenant.
+PLATFORM = "legacy_org_platform"
 OTHER_ADMIN = "legacy_org_other_admin"
 RECP = "legacy_org_recp"
 
@@ -48,6 +55,7 @@ def _world(client):
     ensure_branch(BR, ORG)
     ensure_branch(OTHER_BR, OTHER_ORG)
     ensure_user(ADMIN, "org_admin", ORG, BR)
+    ensure_user(PLATFORM, "super_admin", ORG, BR)
     ensure_user(OTHER_ADMIN, "org_admin", OTHER_ORG, OTHER_BR)
     ensure_user(RECP, "receptionist", ORG, BR)
     purge_org(ORG)
@@ -59,13 +67,14 @@ def _world(client):
 
 
 def _new_org(client, name="Uposhak Clinic"):
-    return client.post("/api/v1/orgs", headers=headers(ADMIN), json={
+    """Provision a tenant — the platform administrator's act (POB-29)."""
+    return client.post("/api/v1/orgs", headers=headers(PLATFORM), json={
         "name": name, "code": uniq("UPC").upper(),
         "facility_type": "clinic", "address": "Dhaka"})
 
 
 class TestOrgLifecycle:
-    def test_create_org(self, client):
+    def test_the_platform_administrator_creates_an_org(self, client):
         r = _new_org(client)
         assert r.status_code == 201, r.text
         body = r.json()
@@ -75,6 +84,20 @@ class TestOrgLifecycle:
         with db_session() as s:
             assert s.query(Organization).filter(
                 Organization.id == body["id"]).first() is not None
+
+    def test_an_org_admin_may_not_create_an_org(self, client):
+        """PO decision POB-29 (2026-12-11) / WPA-1 F-1.
+
+        This test asserted a 201 for ``org_admin`` before the decision; the
+        assertion is inverted on purpose, and the row must not exist afterwards.
+        """
+        code = uniq("POB29").upper()
+        r = client.post("/api/v1/orgs", headers=headers(ADMIN), json={
+            "name": "Tenant Provisioned", "code": code})
+        assert r.status_code == 403, r.text
+        with db_session() as s:
+            assert s.query(Organization).filter(
+                Organization.code == code).first() is None
 
     def test_create_org_requires_permission(self, client):
         r = client.post("/api/v1/orgs", headers=headers(RECP),

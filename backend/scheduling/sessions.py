@@ -33,7 +33,7 @@ from sqlalchemy.exc import IntegrityError
 
 from common.audit import record_audit
 from common.auth import (
-    AuthContext, get_current_user, require_any_permission, require_branch_access,
+    AuthContext, require_any_permission, require_branch_access,
     require_permission,
 )
 from common.branch_scope import branch_is_operating
@@ -714,7 +714,12 @@ def _preview_verdict(session, *, auth: AuthContext, doctor: Doctor, schedule,
 def list_schedule_sessions(
     schedule_id: str,
     include_retired: bool = Query(False),
-    auth: AuthContext = Depends(get_current_user),
+    # WPA-1 F-2.3: a session read is a schedule read.  `schedule.read` is held by
+    # every role that reads a timetable — the administrative roles through
+    # `schedule.*`, the doctor directly, and the front desk because booking
+    # resolves a doctor's sessions before it offers a slot (the grant is in
+    # `common/permissions.py`).  Branch and doctor scope below are unchanged.
+    auth: AuthContext = Depends(require_permission("schedule.read")),
 ):
     """The schedule's sessions, ordered by weekday then start time."""
     session = SessionFactory()
@@ -1032,7 +1037,7 @@ def list_branch_sessions(
     branch_id: str,
     doctor_id: str = Query(None),
     include_retired: bool = Query(False),
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("schedule.read")),
 ):
     """Every active session in a branch — the chamber-occupancy view.
 
@@ -1066,7 +1071,7 @@ def list_doctor_sessions(
     doctor_id: str,
     branch_id: str = Query(None),
     include_retired: bool = Query(False),
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("schedule.read")),
 ):
     """A doctor's sessions, with their chambers — the doctor screen's read.
 

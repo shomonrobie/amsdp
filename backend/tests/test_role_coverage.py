@@ -79,10 +79,17 @@ def auth_for(user, grants=()):
 #: a spelling mistake.
 ROLE_EXPECTATIONS = {
     "org_admin": (
-        ("org.manage", "branch.manage", "staff.manage", "facility.manage",
+        # POB-30 (2026-12-13) / WPA-1 F-2.4: `branch.read` joins the allowed set —
+        # the tenant administrator is the role §E.4 showed had lost it while the
+        # branch routes were open, so the grant is what stops the new gate being a
+        # regression.
+        ("org.manage", "branch.read", "branch.manage", "staff.manage",
+         "facility.manage",
          "patient.create", "patient.update", "doctor.manage", "schedule.manage",
          "appointment.modify", "queue.manage", "audit.read"),
-        ("platform.admin", "platform.cross_org"),
+        # PO decision POB-29 (2026-12-11): organization creation is a platform
+        # responsibility, so ``org.create`` now sits in the denied column.
+        ("platform.admin", "platform.cross_org", "org.create"),
     ),
     "branch_admin": (
         ("branch.read", "facility.manage", "staff.read", "patient.create",
@@ -93,27 +100,43 @@ ROLE_EXPECTATIONS = {
         ("patient.create", "patient.read", "patient.search", "appointment.create",
          "appointment.modify", "appointment.check_in", "queue.checkin",
          "queue.manage", "facility.read", "symptom.read",
+         # POB-30 / WPA-1 F-2.4: the booking form's branch picker is populated
+         # from the branch directory.  `branch.manage` stays refused below.
+         "branch.read",
          # AMSDP-SCHED-MULTI-DIM-01 / owner decision D-1 (2026-12-04): the front
          # desk publishes a doctor's clinic sessions for its **own** branch.  The
          # capability is deliberately narrow — asserted below, in the same
          # parametrised test, that it does not bring `schedule.manage` with it.
-         "schedule.session.create"),
-        ("patient.update", "staff.read", "audit.read", "schedule.read",
+         "schedule.session.create",
+         # WPA-1 finding F-2.3 (VS-01 criterion 1, 2026-12-11): `schedule.read`
+         # moved from the denied column to this one, deliberately and together
+         # with the ten read gates.  Booking reads a schedule and its available
+         # slots before it writes an appointment, so withholding the read while
+         # gating the routes would stop the front desk taking bookings.  What the
+         # move must **not** bring is asserted in the denied tuple below:
+         # `schedule.manage`, `schedule.approve` and `audit.read` stay refused.
+         "schedule.read"),
+        ("patient.update", "staff.read", "audit.read",
          "schedule.manage", "schedule.approve", "doctor.manage", "queue.consult",
-         "platform.admin"),
+         # POB-30: the branch grant is a read; curating branches stays withheld.
+         "branch.manage", "platform.admin"),
     ),
     "doctor": (
         ("patient.read", "patient.search", "schedule.read", "appointment.read",
          "appointment.create", "appointment.check_in", "queue.view",
-         "queue.consult", "queue.recover"),
+         "queue.consult", "queue.recover", "branch.read"),
         ("patient.create", "appointment.modify", "queue.manage", "queue.reorder",
          "staff.read", "audit.read"),
     ),
     "assistant": (
         ("patient.read", "patient.search", "appointment.read",
-         "appointment.check_in", "queue.view", "facility.read"),
+         "appointment.check_in", "queue.view", "facility.read", "branch.read"),
+        # WPA-1 F-2.3: an assistant holds no `appointment.create` and never
+        # authors a session, so it reads no schedule — the exclusion is pinned
+        # here and enforced by the ten read gates
+        # (`tests/test_schedule_read_authorization.py`).
         ("appointment.create", "appointment.modify", "queue.consult",
-         "queue.manage", "patient.create", "staff.read"),
+         "queue.manage", "patient.create", "staff.read", "schedule.read"),
     ),
 }
 

@@ -33,7 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from common.audit import record_audit
-from common.auth import AuthContext, get_current_user, require_permission
+from common.auth import AuthContext, require_permission
 from common.config import (MAX_WALK_IN_RESERVE_COUNT, MAX_WALK_IN_RESERVE_PERCENT,
                            PRIORITY_POLICIES, WALK_IN_POLICIES,
                            allowed_walk_in_policies, get_walk_in_config,
@@ -158,7 +158,10 @@ def _validate(data: WalkInConfigUpdate, org: Organization,
 @router.get("")
 def get_walk_in_config_endpoint(
         org_id: str,
-        auth: AuthContext = Depends(get_current_user)):
+        # WPA-1 F-2.5: the walk-in policy is organisation configuration and is read
+        # by the booking and queue forms of every tenant role; the declaration is
+        # `facility.read`, and the write stays `org.manage`.
+        auth: AuthContext = Depends(require_permission("facility.read"))):
     """The effective walk-in policy for this organization."""
     _scoped_org(auth, org_id)
     session = SessionFactory()

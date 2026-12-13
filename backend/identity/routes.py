@@ -17,7 +17,7 @@ from permissions import check as perm_check, can_grant_role, role_level
 from common.database import SessionFactory
 from common.models import (Branch, Doctor, Organization, StaffCapabilityGrant,
                            StaffDoctorAssignment, StaffUser)
-from common.auth import AuthContext, get_current_user, require_permission, count_active_org_admins
+from common.auth import AuthContext, get_current_user, require_permission, require_self_or_permission, count_active_org_admins
 from common.audit import record_audit
 from common.permissions import DELEGABLE_CAPABILITIES
 
@@ -99,9 +99,31 @@ def list_staff(
 @router.get("/api/v1/staff/users/{user_id}")
 def get_staff_user(
     user_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_self_or_permission("staff.read")),
 ):
-    """Get a staff user.  super_admin can read any; others scoped to same org."""
+    """Get a staff user — your own record, or anyone's with ``staff.read``.
+
+    ``WPA-1`` `F-2.1` (``VS-01`` criterion 1): this route depended on
+    authentication only, while its sibling list route (``routes.py:81``)
+    required ``staff.read``.  Every authenticated role — ``assistant``
+    included, which holds no ``staff.*`` capability at all — could read any
+    colleague's ``email`` and ``mobile`` inside its own branch: a directory-PII
+    exposure between colleagues, not a cross-tenant one.
+
+    The shape is deliberately *self, or* ``staff.read`` rather than a bare
+    capability gate.  Reading your own record is not a directory read, and a
+    profile screen must not need the directory capability to show a person
+    their own contact details.  ``doctor``, ``assistant`` and ``receptionist``
+    hold no ``staff.*`` capability, so a bare gate would be a visible
+    regression for three of six roles the moment a profile screen is added.
+    No page in this frontend calls this route today — ``pages/staff.js`` calls
+    the list, capability and write routes only — which is what makes the change
+    zero-regression as well as closed.
+
+    The scope rules below are unchanged: another tenant, or another branch for
+    a caller who is not an organization administrator, is still a
+    non-disclosing 404 (``.clinerules`` §3).
+    """
     session = SessionFactory()
     try:
         user = session.query(StaffUser).filter(StaffUser.id == user_id).first()

@@ -37,7 +37,7 @@ from pydantic import BaseModel
 
 from common.audit import record_audit
 from common.auth import (
-    AuthContext, get_current_user, require_org_access, require_permission,
+    AuthContext, require_org_access, require_permission,
 )
 from common.config import (doctor_mobile_must_be_unique,
                            get_doctor_mobile_policy, get_registration_policy,
@@ -543,9 +543,16 @@ def upload_photo(
 @router.get("/api/v1/doctors/{doctor_id}/photo")
 def get_photo(
     doctor_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("doctor.read")),
 ):
-    """The photograph as a base64 data payload, for ``<img src=...>``."""
+    """The photograph as a base64 data payload, for ``<img src=...>``.
+
+    One of the five directory reads ``WPA-1`` `F-5` left on authentication only;
+    the capability is declared here and granted to the two roles that load a
+    patient-facing worklist (``common/permissions.py``).  The doctor-scope rules
+    of ``scoped_doctor`` are unchanged: a doctor outside the caller's directory
+    scope is a non-disclosing 404.
+    """
     session = SessionFactory()
     try:
         doctor = scoped_doctor(session, auth, doctor_id)
@@ -603,8 +610,9 @@ def _specialty_link_dict(link) -> dict:
 @router.get("/api/v1/doctors/{doctor_id}/specialties")
 def list_specialties(
     doctor_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("doctor.read")),
 ):
+    """A doctor's specialities — one of the five `F-5` directory reads."""
     session = SessionFactory()
     try:
         doctor = scoped_doctor(session, auth, doctor_id)
@@ -760,8 +768,9 @@ def promote_primary(session, doctor: Doctor) -> None:
 @router.get("/api/v1/doctors/{doctor_id}/branches")
 def list_branch_assignments(
     doctor_id: str,
-    auth: AuthContext = Depends(get_current_user),
+    auth: AuthContext = Depends(require_permission("doctor.read")),
 ):
+    """A doctor's branch assignments — the fifth `F-5` directory read."""
     session = SessionFactory()
     try:
         doctor = scoped_doctor(session, auth, doctor_id)
