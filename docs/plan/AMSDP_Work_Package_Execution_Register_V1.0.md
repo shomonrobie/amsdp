@@ -9960,3 +9960,25 @@ scratch artefact.
 `V1-OPEN-1` open (token role claim, unchanged); `V1-OPEN-2`, `V1-OPEN-4`, `V1-OPEN-5` closed; `V1-OPEN-3` blocked on
 `VS-04`. Skills: **none installed**, none claimed.
 
+
+**11 — Publication.** Seven commits on `hackathon-mvp`, each task-scoped and staged by path:
+
+| SHA | Subject |
+|---|---|
+| `e15e302` | `feat(authz)` — the slice's authorization code, the nine new test modules and the three extended ones (one import-closed layer, because every package writes into `permissions.py`; the packages are enumerated in its message) |
+| `9991fdc` | `test(harness)` — `_tools/amsdp_test_db_env.ps1` defaults to the least-privilege role and proves the target in-connection |
+| `05a27a0` | `feat(frontend)` — the authorization mirror, the nav aligned with the gates, and the facilities panel's tolerance of a `schedule.read` refusal |
+| `65fc68e` | `feat(frontend)` — the public marketing site and the dedicated sign-in page at `/login` |
+| `8646c00` | `docs(governance)` — the architecture V1.2–V1.3.3 chain, the recovery and audit records, the 10 December baseline and `POB-27`–`POB-29` |
+| `1d9eb4d` | `docs(vs-01)` — `POB-30`, `POB-31`, the `WPA-1` and VS-01 updates, Docs Index Revision 182, the completion report and this entry |
+| *(this entry's commit)* | `docs(register)` — the publication record, and the two measurements it changes (the completion report's in Docs Index §C) |
+
+Before each commit the complete diff was inspected; a credential scan over the staged content found only test code
+referencing the module-level `_SECRET` symbol and documentation showing DSNs as environment-variable compositions — **no
+secret value is committed**. `_tools/wpa1_routes.tsv` was left untracked on purpose (a generated extract, not evidence).
+No force-push, no history rewrite, no branch deletion, and no destructive working-tree command was used to produce any
+commit. **One correction is recorded rather than hidden:** while appending this entry, a scripted line-move mis-targeted a
+similarly-numbered item in §123 and briefly reordered §124's items 6–10; the file was restored from commit `1d9eb4d` (the
+version containing items 1–10 exactly as published), and the entry was then appended at the end of the section. The
+restored content is byte-identical to the published commit, so no published text was altered by the mistake.
+

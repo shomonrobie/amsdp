@@ -185,7 +185,7 @@ secrets before staging, run the tests, record the SHAs.
 | `9991fdc` | **`test(harness)`** — `GATE-TESTDB` tooling | `_tools/amsdp_test_db_env.ps1` defaults to the least-privilege role and proves the target in-connection |
 | `05a27a0` | **`feat(frontend)`** — the mirror and the nav | `lib/auth.js` (the three grants), `components/AppShell.js` (nav follows the gates; and a locale subscription, named in the message as an unrelated change in the same file), `pages/facilities.js`, two test modules |
 | `65fc68e` | **`feat(frontend)`** — public site | The public pages, layout, bilingual content, configuration, styles and test; `/` redirects to `/login`; no credential value anywhere |
-| *(this document's commit)* | **`docs(vs-01)`** | The two decision records (`POB-30`, `POB-31`), the VS-01 evidence report amendments (§1C, §3.3, §5, §6, §7.4, §8.3, §9, §10.2), the `WPA-1` status update, Docs Index Revision 182 and this report |
+| `1d9eb4d` | **`docs(vs-01)`** | The two decision records (`POB-30`, `POB-31`), the VS-01 evidence report amendments (§1C, §3.3, §5, §6, §7.4, §8.3, §9, §10.2), the `WPA-1` status update, Docs Index Revision 182 and this report |
 
 **The working tree was reconciled rather than swept.** Before these commits the tree carried accumulated uncommitted work
 from earlier cycles, all of it Cline-produced: the architecture V1.2–V1.3.3 document chain, the `po-recovery` reports, the

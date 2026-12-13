@@ -10110,7 +10110,7 @@ and **not `ACCEPTED`**.
 |---|---|---|
 | `docs/decisions/AMSDP_POB-30_Branch_Read_Capability_Decision_Record_V1.0.md` | **13,697 B / 151 lines / `29D4CECF86F5C2513D40493A3374D23D067DE475548361EE4BEEC14D509F6E84`** | **new**, registered in the `decisions/` table above |
 | `docs/decisions/AMSDP_POB-31_Dashboard_Scope_Decided_Reads_Decision_Record_V1.0.md` | **11,642 B / 133 lines / `F3E3AE0E3407605EE12B03F8513B205CA932B039FE68BA6FDD137B0CBFA665E8`** | **new**, registered in the `decisions/` table above |
-| `docs/implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | **24,120 B / 248 lines / `4409B3D397D199094CD0BD6954AB69FD96B2B54691ED6965BF426027BAA686E6`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW` |
+| `docs/implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | **24,103 B / 248 lines / `14E06180994ADCCF0C2EF4C2F8D017794377CA4B91E705C079CB81EE88E57ACD`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW`. Re-measured after the publication record (§8) was completed with commit `1d9eb4d` |
 | `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **64,791 B / 625 lines / `6269E4556E826ACD0E513252B431188C50057099F579CCC84212B9297F4F99DA`** | new §1C amendment, §3.3 runs, §7.4 regression, §8.3 files, §10.2 compliance; §5 criteria and §6 open items rewritten |
 | `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **112,977 B / 1,280 lines / `34799F05DB3DB4959C1AA17D39CAB2BB99925A480039D58D488459DC735D1004`** | §F.9 rows for `F-2.4`/`F-2.2`, the `A!` effect paragraph, §F.8's closing note, §H.3 items 3 and 6, §H.4 |
 
