@@ -31,7 +31,7 @@ export function RequireLogin({ children }) {
     return <div className="card" style={{ maxWidth: 400, margin: '4rem auto', textAlign: 'center', padding: '2rem' }}>
       <h1 style={{ color: '#1a5c7a' }}>{t('app')}</h1>
       <p style={{ margin: '1rem 0', color: '#c62828' }}>{t('loginRequired')}</p>
-      <a href="/" className="btn">{t('goLogin')}</a>
+      <a href="/login" className="btn">{t('goLogin')}</a>
     </div>;
   }
   return children;

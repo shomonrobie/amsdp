@@ -11,6 +11,7 @@ import React from 'react';
 import '../styles/tokens.css';
 import '../styles/global.css';
 import '../styles/tailwind.css';
+import '../styles/public.css';
 import { getLocale } from '../lib/i18n';
 
 export default function AMSDPApp({ Component, pageProps }) {
