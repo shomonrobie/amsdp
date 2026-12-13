@@ -33,6 +33,107 @@ MAX_WALK_IN_RESERVE_PERCENT = 100
 MAX_WALK_IN_RESERVE_COUNT = 100
 
 # ---------------------------------------------------------------------------
+# Organisation types (POB-01) — the approved vocabulary and its validation
+# ---------------------------------------------------------------------------
+# The Product Owner's baseline decision, verbatim:
+#
+#     POB-01 — Organisation types. Supported types: Hospital, Clinic,
+#     Diagnostic Center, and Independent Doctor / Chamber.
+#
+# Four types, not five.  The vertical-slice task list writes the fourth as
+# "independent doctor, chamber", which reads as two; the baseline decision is
+# the authority (`.clinerules` §1, §2) and names **one** type with two
+# acceptable spellings.  ``independent_doctor`` is that type's slug, and
+# ``"chamber"`` is accepted as an *input alias* for it, so an operator who types
+# the second spelling gets the same organisation type rather than a 422.
+#
+# **Why slugs, and why these four.**  ``organizations.facility_type`` already
+# exists (``String(50)``, default ``"hospital"``) and already holds data: the
+# seeds and the demo tenant store ``"hospital"`` and ``"clinic"``.  A canonical
+# vocabulary therefore has to *contain* those two values rather than rename
+# them, or validating the column would mean rewriting live rows — a business-data
+# act this phase is explicitly not authorised to perform (Task List VS-02 P10:
+# "existing branch rows preserved, never rewritten").  ``hospital`` and
+# ``clinic`` are consequently kept as slugs, and the two types that never had a
+# stored value get stable new ones.
+#
+# **This tuple is a validation vocabulary, not a privilege.**  Nothing here
+# enables a behaviour.  In particular the doctor-only queue-calling default
+# below stays driven by :data:`DOCTOR_ONLY_FACILITY_TYPES`, which is still empty
+# pending the Product Owner's separate decision (owner decision D): an
+# organisation type is *stored* here and *activated* only by the phase that owns
+# the behaviour (Task List VS-02 P4 — "stored here, activated later, never
+# silently switched on").
+
+#: The approved organisation types, in the order the interface offers them
+#: (POB-01).  A stored value outside this tuple is **not** rejected on read —
+#: see :func:`normalise_org_type` — so legacy rows keep working.
+ORG_TYPES: tuple[str, ...] = (
+    "hospital",
+    "clinic",
+    "diagnostic_center",
+    "independent_doctor",
+)
+
+#: What a new organisation is when the caller names no type.  It is the
+#: column's own default, so creating an organisation without a type keeps
+#: behaving exactly as it did before this vocabulary existed.
+ORG_TYPE_DEFAULT = "hospital"
+
+#: Both labels for every approved type, in the interface's own languages.
+#: Carried here so a report, a test or a future server-rendered surface can
+#: name a type without duplicating the vocabulary; the frontend keeps a mirror
+#: that ``frontend/tests/organization.test.mjs`` pins against this table.
+ORG_TYPE_LABELS: dict[str, dict[str, str]] = {
+    "hospital":          {"bn": "হাসপাতাল",       "en": "Hospital"},
+    "clinic":            {"bn": "ক্লিনিক",         "en": "Clinic"},
+    "diagnostic_center": {"bn": "ডায়াগনস্টিক সেন্টার", "en": "Diagnostic Center"},
+    "independent_doctor": {"bn": "স্বতন্ত্র ডাক্তার / চেম্বার",
+                           "en": "Independent Doctor / Chamber"},
+}
+
+#: Input spellings that are accepted for an approved type and normalised onto
+#: its slug.  POB-01's own wording, formatted as an operator might type it —
+#: "Diagnostic Center" and the British "Diagnostic Centre"; "Independent Doctor"
+#: and "Chamber".  Aliases are *input only*: the canonical slug is what is stored,
+#: so the column cannot accumulate a second vocabulary.
+ORG_TYPE_ALIASES: dict[str, str] = {
+    "diagnostic center": "diagnostic_center",
+    "diagnostic centre": "diagnostic_center",
+    "diagnostic_centre": "diagnostic_center",
+    "independent doctor": "independent_doctor",
+    "independent doctor / chamber": "independent_doctor",
+    "independent doctor/chamber": "independent_doctor",
+    "chamber": "independent_doctor",
+    "doctor chamber": "independent_doctor",
+}
+
+
+def normalise_org_type(value) -> str:
+    """The canonical slug for *value*, or ``""`` when it is not an approved type.
+
+    Never guesses and never coerces: an unrecognised value returns the empty
+    string so the caller can refuse the request with the approved list, rather
+    than silently storing whatever arrived.  ``""`` in means ``""`` out — a
+    caller that wants the default must apply :data:`ORG_TYPE_DEFAULT` itself.
+    """
+    if not isinstance(value, str):
+        return ""
+    raw = " ".join(value.strip().lower().replace("_", " ").replace("-", " ").split())
+    if not raw:
+        return ""
+    slug = raw.replace(" ", "_")
+    if slug in ORG_TYPES:
+        return slug
+    return ORG_TYPE_ALIASES.get(raw) or ORG_TYPE_ALIASES.get(slug) or ""
+
+
+def is_supported_org_type(value) -> bool:
+    """True when *value* names an approved organisation type (POB-01)."""
+    return normalise_org_type(value) != ""
+
+
+# ---------------------------------------------------------------------------
 # Priority policy (BR §28, MP-09)
 # ---------------------------------------------------------------------------
 # BR §28.6 — *"Priority affects queue ordering only according to facility policy

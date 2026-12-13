@@ -8,11 +8,15 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timezone
 
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+
+from common.config import ORG_TYPES, ORG_TYPE_DEFAULT, normalise_org_type
 from common.database import SessionFactory
 from common.models import Organization, Branch
 from common.auth import (
     PLATFORM_ADMIN, AuthContext, get_current_user,
-    require_permission, require_org_access,
+    require_branch_access, require_permission, require_org_access,
 )
 from common.audit import record_audit
 from common.branch_scope import permitted_branches
@@ -131,7 +135,10 @@ class OrgCreate(BaseModel):
     code: str
     timezone: str = "Asia/Dhaka"
     locale: str = "bn"
-    facility_type: str = "hospital"
+    #: POB-01 organisation type.  Validated in the handler, not here, so a
+    #: refusal names the approved set in the same shape every other validation
+    #: in this service uses (``facility._clean_*``).
+    facility_type: str = ORG_TYPE_DEFAULT
     address: str = ""
     config: dict = {}
 
@@ -140,6 +147,10 @@ class OrgUpdate(BaseModel):
     address: Optional[str] = None
     timezone: Optional[str] = None
     locale: Optional[str] = None
+    #: ``VS-02``: the organisation's type is editable.  ``POB-01`` says which
+    #: values exist; changing it is ``org.manage`` work and is audited with its
+    #: before and after values like every other field on this event.
+    facility_type: Optional[str] = None
     status: Optional[str] = None
 
 class OrgResponse(BaseModel):
@@ -179,13 +190,97 @@ def _branch_to_dict(b):
         created_at=str(b.created_at) if b.created_at else "").dict()
 
 
+#: The organization statuses a request may set.  ``VS-02`` P4: an organization
+#: or branch is **deactivated, never deleted**, so the vocabulary is these two
+#: values and nothing else.  A typo used to be stored verbatim — a row could sit
+#: at ``"Active"`` or ``"suspend"`` and be invisible to every ``status == "active"``
+#: filter — so the write path now refuses anything outside this tuple with a 422
+#: rather than accepting a status no reader understands.
+_ORG_STATUSES = ("active", "inactive")
+
+
+def _clean_org_type(value) -> str:
+    """Return the canonical POB-01 slug for *value*, or refuse it with a 422.
+
+    ``normalise_org_type`` (``common/config``) owns the vocabulary and its input
+    aliases; this function only turns its "not approved" answer into a refusal
+    that names the approved set.  Nothing is coerced or guessed: an unknown
+    value is refused rather than silently replaced by the default, because a
+    caller that asked for ``"nursing_home"`` must learn it does not exist.
+    """
+    slug = normalise_org_type(value)
+    if not slug:
+        raise HTTPException(
+            422, "facility_type must be one of " + ", ".join(ORG_TYPES))
+    return slug
+
+
+def _clean_status(value) -> Optional[str]:
+    """Normalise an organization/branch status, or refuse an unknown one."""
+    if value is None:
+        return None
+    status = str(value).strip().lower()
+    if status not in _ORG_STATUSES:
+        raise HTTPException(
+            422, "status must be one of " + ", ".join(_ORG_STATUSES))
+    return status
+
+
+def _refuse_settings_at_creation(config) -> None:
+    """Refuse a ``config`` blob supplied to ``POST /api/v1/orgs``.
+
+    ``VS-02`` P4 is explicit: per-organisation settings are *stored here and
+    activated later, never silently switched on*.  Every setting this platform
+    has is written through its own audited endpoint — ``appointment-config``,
+    ``walk-in-config``, ``queue-calling-config`` and the rest — so accepting a
+    settings blob at provisioning time would be a second, **unaudited** write
+    path that could enable a policy with no ``*.updated`` event naming the actor
+    (for example a doctor-only default under ``queue_calling_config``).
+
+    An empty object is allowed, because it asks for nothing.
+    """
+    if config:
+        raise HTTPException(
+            422, "organization settings are not accepted at creation; set them "
+                 "through their own audited configuration endpoints")
+
+
+def _code_taken(session, model, code: str, *, org_id: Optional[str] = None,
+                exclude_id: Optional[str] = None) -> bool:
+    """Whether *code* is already used — compared case-insensitively.
+
+    ``organizations.code`` is unique platform-wide and ``branches.code`` is
+    unique per organization (``uq_branch_org_code``), but both constraints
+    compare exactly, so ``main`` and ``MAIN`` would both be accepted.  They read
+    as the same code to a person, and a branch code is part of the queue-display
+    URL (``/display/{org_code}/{branch_code}``), so the duplicate check here is
+    case-insensitive.  Stored values are **not** rewritten: existing rows keep
+    the casing they were created with.
+    """
+    query = session.query(model.id).filter(func.lower(model.code) == code.lower())
+    if org_id is not None:
+        query = query.filter(model.organization_id == org_id)
+    if exclude_id is not None:
+        query = query.filter(model.id != exclude_id)
+    return session.query(query.exists()).scalar()
+
+
 #: The organization fields ``PATCH /api/v1/orgs/{org_id}`` may change — and therefore
-#: the whole set its audit snapshot has to carry.  ``code`` and ``facility_type`` are
-#: absent because the endpoint cannot change them, and ``config`` because the JSON
-#: blob is not part of what the event has to say; identity columns are left out on
-#: purpose: ``id`` and ``created_at`` never move here, and the event's own columns
-#: already name the entity, its tenant and its time.
-_ORG_AUDITED_FIELDS = ("name", "address", "timezone", "locale", "status")
+#: the whole set its audit snapshot has to carry.  ``code`` is absent because the
+#: endpoint cannot change it (it is the tenant's stable key and appears in public
+#: queue-display URLs), and ``config`` because the JSON blob is not part of what the
+#: event has to say; identity columns are left out on purpose: ``id`` and
+#: ``created_at`` never move here, and the event's own columns already name the
+#: entity, its tenant and its time.
+#:
+#: ``facility_type`` **was** in the "absent" list, with the reason "the endpoint
+#: cannot change them".  ``VS-02`` (POB-01) makes the organisation's type an
+#: editable, validated field, so the reason no longer holds and the field moves
+#: into the snapshot: a type change is now visible as ``before.facility_type`` →
+#: ``after.facility_type`` in the trail instead of being an untracked edit.
+_ORG_AUDITED_FIELDS = ("name", "address", "timezone", "locale", "facility_type",
+                       "status")
+
 
 
 def _org_snapshot(org) -> dict:
@@ -255,11 +350,29 @@ def create_org(
     ``require_org_access`` has nothing to compare against — the request body
     *is* the new tenant's identity.  The ``organization.created`` audit event is
     unchanged and still names the actor, their role and the new organization.
+
+    ``VS-02`` (POB-01) adds three refusals to this route, none of which widen it:
+
+    * ``facility_type`` must name an approved organisation type — a 422 that
+      lists the four, instead of storing whatever arrived;
+    * ``code`` must not already exist, compared **case-insensitively** and
+      answered as a 409.  ``organizations.code`` is unique, so before this the
+      duplicate surfaced as an ``IntegrityError`` — a 500 with no explanation;
+    * a non-empty ``config`` is refused (see ``_refuse_settings_at_creation``):
+      settings are written through their own audited endpoints, never
+      provisioned silently.
     """
+    facility_type = _clean_org_type(data.facility_type)
+    _refuse_settings_at_creation(data.config)
     session = SessionFactory()
     try:
         import uuid
-        org = Organization(id=str(uuid.uuid4()), **data.dict())
+        if _code_taken(session, Organization, data.code):
+            raise HTTPException(
+                409, f"an organization with the code {data.code!r} already exists")
+        payload = data.dict()
+        payload["facility_type"] = facility_type
+        org = Organization(id=str(uuid.uuid4()), **payload)
         session.add(org)
         session.flush()
         record_audit(session, service="organization", org_id=org.id,
@@ -268,6 +381,13 @@ def create_org(
             after={"name": org.name, "code": org.code, "facility_type": org.facility_type})
         session.commit()
         return _org_to_dict(org)
+    except IntegrityError:
+        # The pre-check above is the deterministic answer; this is the race —
+        # two provisioning requests naming the same code at once.  Either way the
+        # client gets the same conflict, never a 500.
+        session.rollback()
+        raise HTTPException(
+            409, f"an organization with the code {data.code!r} already exists")
     except Exception:
         session.rollback()
         raise
@@ -322,8 +442,16 @@ def update_org(
         before = _org_snapshot(org)
         for field in _ORG_AUDITED_FIELDS:
             val = getattr(data, field, None)
-            if val is not None:
-                setattr(org, field, val)
+            if val is None:
+                continue
+            # VS-02: the two fields this route now accepts that need the shared
+            # vocabulary rather than a raw assignment — an organisation type
+            # (POB-01) and a status a reader can actually filter on.
+            if field == "facility_type":
+                val = _clean_org_type(val)
+            elif field == "status":
+                val = _clean_status(val)
+            setattr(org, field, val)
         # The ``after`` half is read from the state the database has accepted rather
         # than from the pending Python attributes — the same order ``scheduling``
         # uses for ``schedule.updated`` and ``update_branch`` uses for
@@ -350,6 +478,16 @@ def create_branch(
     data: BranchCreate,
     auth: AuthContext = Depends(require_permission("branch.manage")),
 ):
+    """Add a branch to the caller's own organization.
+
+    ``VS-02`` P7.5: ``branches`` is unique on ``(organization_id, code)``
+    (``uq_branch_org_code``), and this route used to let that constraint fail —
+    a duplicate code reached the client as a ``500``.  A code a human typed is a
+    conflict a human must be told about, so the duplicate is answered as a
+    **409** with a message naming the code, from a case-insensitive pre-check
+    *and* from the ``IntegrityError`` handler, because the pre-check alone cannot
+    close the race between two concurrent creates.
+    """
     require_org_access(data.organization_id)(auth)
     session = SessionFactory()
     try:
@@ -358,6 +496,11 @@ def create_branch(
             Organization.id == data.organization_id).first()
         if not org:
             raise HTTPException(404, "organization not found")
+        if _code_taken(session, Branch, data.code, org_id=org.id):
+            raise HTTPException(
+                409,
+                f"a branch with the code {data.code!r} already exists in this "
+                "organization")
         branch = Branch(id=str(uuid.uuid4()), **data.dict())
         session.add(branch)
         session.flush()
@@ -367,6 +510,14 @@ def create_branch(
             after={"name": branch.name, "code": branch.code})
         session.commit()
         return _branch_to_dict(branch)
+    except IntegrityError:
+        # Two concurrent creates naming the same code: the constraint is the
+        # last word, and the answer is the same 409 the pre-check gives.
+        session.rollback()
+        raise HTTPException(
+            409,
+            f"a branch with the code {data.code!r} already exists in this "
+            "organization")
     except Exception:
         session.rollback()
         raise
@@ -449,20 +600,47 @@ def update_branch(
     branch_id: str, data: BranchUpdate,
     auth: AuthContext = Depends(require_permission("branch.manage")),
 ):
+    """Edit or deactivate one branch — inside the caller's own branch scope.
+
+    ``VS-02`` P9 and acceptance criterion 3 ("cross-tenant **and cross-branch**
+    writes return 404 and are audited"): this route checked the organization and
+    then wrote the row, with no branch-scope check at all.  Today no role both
+    holds ``branch.manage`` and carries a branch-stamped token — ``branch_admin``,
+    the only branch-scoped administrator, does not hold ``branch.manage`` (see
+    ``common/permissions.py``) — so the gap was not reachable *yet*; it was one
+    future grant away from being reachable, and the route is the place the check
+    belongs.  ``require_branch_access`` now runs after the row is loaded — the same
+    order ``organization/facility.py::_scoped_branch`` uses — so a branch outside
+    the caller's scope answers the non-disclosing 404 an unknown id gets, the
+    refusal is recorded by the service's denial-audit hook, and an
+    organization-wide administrator (``org_admin``) is unaffected.  The helper's
+    contract is pinned by
+    ``organization/tests/test_vs02_organization_profile_and_facility.py::TestStructuralWriteScope``.
+
+    ``code`` is deliberately not editable here: it is the branch's stable key and
+    appears in public queue-display URLs (``/display/{org_code}/{branch_code}``),
+    so changing it would silently break a display mounted on a waiting-room wall.
+    """
     session = SessionFactory()
     try:
         branch = session.query(Branch).filter(Branch.id == branch_id).first()
         if not branch:
             raise HTTPException(404)
         require_org_access(branch.organization_id)(auth)
+        require_branch_access(branch.id, service="organization")(auth)
         # O-DPICK1-1: the ``before`` half is taken from the persisted row *before*
         # anything is applied to it.  Building it afterwards made both halves of the
         # event identical, so the trail could not say what the branch was.
         before = _branch_snapshot(branch)
         for field in _BRANCH_AUDITED_FIELDS:
             val = getattr(data, field, None)
-            if val is not None:
-                setattr(branch, field, val)
+            if val is None:
+                continue
+            # VS-02: a branch is deactivated, never deleted, and only with a
+            # status the readers understand — `active` or `inactive`.
+            if field == "status":
+                val = _clean_status(val)
+            setattr(branch, field, val)
         # The ``after`` half is read from the state the database has accepted rather
         # than from the pending Python attributes — the same order ``scheduling``
         # uses for ``schedule.updated``.

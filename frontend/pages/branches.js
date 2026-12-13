@@ -17,9 +17,19 @@ export default function Branches(){
   // (`POST /api/v1/branches` requires `branch.manage`); this only stops the screen
   // from offering an action that cannot succeed.
   const canCreate = can('branch.manage', u);
+  // VS-02 criterion 4: deactivation is a *status change*, never a delete, and the
+  // management screen is the one place a retired branch must stay visible — the
+  // catalogue it reads is unfiltered, so it can be restored.  Retire and restore
+  // are the same audited endpoint, offered in whichever direction the row is in;
+  // neither changes the row's identity, so staff and history keep resolving.
+  const canManage = can('branch.manage', u);
   const load=()=>{const oid=u.organization_id;if(!oid){setItems([]);setLoading(false);return;}
     fetch('/api/v1/orgs/'+oid+'/branches',{headers:h}).then(r=>r.ok?r.json():[]).then(d=>{setItems(Array.isArray(d)?d:[]);setLoading(false)}).catch(e=>{setErr(String(e));setLoading(false)})};
   React.useEffect(load,[]);
+  const setStatus=async(b,status)=>{
+    const r=await fetch('/api/v1/branches/'+b.id,{method:'PATCH',headers:{'Content-Type':'application/json',...h},body:JSON.stringify({status})});
+    if(r.ok){setErr('');load();}else setErr(t('saveFailed'));
+  };
   const create=async()=>{
     const r=await fetch('/api/v1/branches',{method:'POST',headers:{'Content-Type':'application/json',...h},body:JSON.stringify({...f,organization_id:u.organization_id})});
     if(r.ok){const d=await r.json();setItems([...items,d]);setShowForm(false);setF({name:'',code:'',address:'',phone:''});}else setErr(t('createFailed'));
@@ -31,8 +41,11 @@ export default function Branches(){
       {canCreate&&<button className='btn' onClick={()=>setShowForm(true)}>{t('brnCr')}</button>}</div>
     {err&&<div className='error'>{err}</div>}
     {items.length===0?<div className='empty'>{t('brnNa')}</div>:
-    <table><thead><tr><th>{t('brnN')}</th><th>{t('brnC')}</th><th>{t('brnS')}</th><th>{t('brnA')}</th><th>{t('brnP')}</th></tr></thead><tbody>
-      {items.map(b=><tr key={b.id}><td>{b.name}</td><td>{b.code}</td><td><span className={'badge '+(b.status==='active'?'badge-active':'badge-inactive')}>{b.status}</span></td><td>{b.address}</td><td>{b.phone||'-'}</td></tr>)}
+    <table><thead><tr><th>{t('brnN')}</th><th>{t('brnC')}</th><th>{t('brnS')}</th><th>{t('brnA')}</th><th>{t('brnP')}</th>{canManage&&<th>{t('actions')}</th>}</tr></thead><tbody>
+      {items.map(b=><tr key={b.id}><td>{b.name}</td><td>{b.code}</td><td><span className={'badge '+(b.status==='active'?'badge-active':'badge-inactive')}>{b.status}</span></td><td>{b.address}</td><td>{b.phone||'-'}</td>
+        {canManage&&<td>{b.status==='inactive'
+          ?<button className='btn-outline' onClick={()=>setStatus(b,'active')}>{t('brnRestore')}</button>
+          :<button className='btn-outline' onClick={()=>setStatus(b,'inactive')}>{t('brnRetire')}</button>}</td>}</tr>)}
     </tbody></table>}
     {showForm&&<div className='modal-overlay' onClick={()=>setShowForm(false)}><div className='modal' onClick={e=>e.stopPropagation()}>
       <h3>{t('brnCr')}</h3>

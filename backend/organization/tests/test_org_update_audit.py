@@ -67,7 +67,15 @@ RECP = "o_dpick1b_recp"
 #: the service snapshots (``_ORG_AUDITED_FIELDS``).  Kept as a literal on purpose: if
 #: the service's set drifts from the endpoint's, this module says so instead of
 #: silently following it.
-AUDITED_FIELDS = ("name", "address", "timezone", "locale", "status")
+#:
+#: ``facility_type`` joined the set in ``VS-02`` (POB-01): the organisation's type
+#: became editable and therefore auditable, and the literal follows the endpoint —
+#: which is exactly the drift this constant exists to surface.  The event's
+#: ``before``/``after`` payloads are compared to the persisted row field by field,
+#: so a snapshot that gained a field without the endpoint accepting it (or the
+#: reverse) fails here.
+AUDITED_FIELDS = ("name", "address", "timezone", "locale", "facility_type",
+                  "status")
 
 
 @pytest.fixture(scope="module")
@@ -176,13 +184,14 @@ class TestOrgUpdateAuditSnapshot:
         assert event["before"] != event["after"]
 
     def test_every_changed_field_appears_in_both_snapshots(self, client):
-        """All five mutable fields are audited — not just the two that used to be."""
+        """All six mutable fields are audited — not just the two that used to be."""
         before_state = _seed(client)
 
         r = _patch(client, {"name": "O-DPICK1b Renamed",
                             "address": "9 Audit Avenue",
                             "timezone": "Asia/Kolkata",
                             "locale": "bn",
+                            "facility_type": "hospital",
                             "status": "inactive"})
         assert r.status_code == 200, r.text
 
@@ -318,8 +327,11 @@ class TestOrgUpdateTransaction:
 #: assertion into a vacuous pass.
 UPDATED = "organization.updated"
 
-#: The state every test starts from — five distinct values that are *not* the column
-#: defaults (``""``, ``Asia/Dhaka``, ``bn``, ``active``), so "unchanged" is real data
-#: and a changed field cannot look changed merely because a default was missing.
+#: The state every test starts from — six distinct values that are *not* the column
+#: defaults (``""``, ``Asia/Dhaka``, ``bn``, ``active``, ``hospital``), so
+#: "unchanged" is real data and a changed field cannot look changed merely because
+#: a default was missing.  ``facility_type`` is named here since ``VS-02`` so the
+#: seeded type is this module's, not whatever ``ensure_org`` happened to insert.
 BASE_STATE = {"name": "O-DPICK1b Clinic", "address": "7 Audit Street",
-              "timezone": "Asia/Dhaka", "locale": "en", "status": "active"}
+              "timezone": "Asia/Dhaka", "locale": "en",
+              "facility_type": "clinic", "status": "active"}
