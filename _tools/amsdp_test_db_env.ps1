@@ -22,9 +22,17 @@
       created for testing. The guard is a name contract, but it is checked
       before a credential is fetched, and the connected database is checked
       again from inside the server.
-    * The password is read from the host's gitignored `.env` over SSH into a
-      process environment variable. It is never written to a file, never
-      printed, never passed as an argument and never committed (§3, §12).
+    * The password is read from the host over SSH into a process environment
+      variable. It is never written to a file, never printed, never passed as an
+      argument and never committed (§3, §12).
+    * **Least privilege by default (GATE-TESTDB, 2026-12-11).** `-DbUser`
+      defaults to `amsdp_test_runner`, a role created for this purpose that is
+      `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` and holds only DML on
+      `amsdp_test`. Its password lives on the host, outside the repository, at
+      `~/.config/amsdp/test_runner_password` (mode 600). `-DbUser amsdp` still
+      works as an explicit, documented fallback that reads the host `.env`
+      `POSTGRES_PASSWORD` — it is never the default, because that role owns the
+      application database.
     * Nothing is created, dropped or seeded. This script prepares environment
       variables; the caller decides what to run. `-Migrate` only ever applies
       the forward-only chain to the dedicated test database.
@@ -54,7 +62,7 @@ param(
     [string]$RemoteRepo = '/home/shomonrobie/amsdp',
     [string]$Database   = 'amsdp_test',
     [int]   $Port       = 5433,
-    [string]$DbUser     = 'amsdp',
+    [string]$DbUser     = 'amsdp_test_runner',
     [switch]$Migrate,
     [switch]$Verify
 )
@@ -83,7 +91,23 @@ function Assert-TestDatabaseName {
 }
 
 function Get-HostPostgresPassword {
-    param([string]$User, [string]$HostName, [string]$Repo)
+    param([string]$User, [string]$HostName, [string]$Repo, [string]$Role)
+
+    # Two credential sources, chosen by the role — never by convenience:
+    #   amsdp             -> the host's gitignored .env, POSTGRES_PASSWORD
+    #   amsdp_test_runner -> the host-only role password file (mode 600)
+    # Neither value is written to a file on Windows, printed or committed.
+    if ($Role -eq 'amsdp') {
+        $remoteCmd = "grep ^POSTGRES_PASSWORD= $Repo/.env # absorbs PowerShell's CRLF"
+        $strip = '^POSTGRES_PASSWORD='
+        $where = "$Repo/.env on $HostName"
+    }
+    else {
+        # Single quotes on purpose: $HOME must reach bash unexpanded.
+        $remoteCmd = 'cat "$HOME/.config/amsdp/test_runner_password" # absorbs CRLF'
+        $strip = '^$'
+        $where = "the host-only password file for role '$Role' on $HostName"
+    }
 
     # The value is captured into a variable and returned; it is never echoed.
     # `bash -s` over stdin avoids PowerShell's native-argument quoting, which
@@ -95,7 +119,6 @@ function Get-HostPostgresPassword {
     # as ".../.env\r" and grep would fail with "No such file or directory". The
     # trailing comment is not decoration: it absorbs the CR, and a comment does
     # not change grep's exit status.
-    $remoteCmd = "grep ^POSTGRES_PASSWORD= $Repo/.env # absorbs PowerShell's CRLF"
 
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -108,17 +131,17 @@ function Get-HostPostgresPassword {
     }
 
     if ($code -ne 0 -or -not $lines) {
-        throw "Could not read POSTGRES_PASSWORD from $Repo/.env on $HostName (ssh exit $code)."
+        throw "Could not read the credential from $where (ssh exit $code)."
     }
-    $value = ($lines | Select-Object -First 1) -replace '^POSTGRES_PASSWORD=', ''
+    $value = ($lines | Select-Object -First 1) -replace $strip, ''
     $value = $value.Trim().Trim('"').Trim("'")
-    if (-not $value) { throw "POSTGRES_PASSWORD is empty in $Repo/.env on $HostName." }
+    if (-not $value) { throw "The credential read from $where is empty." }
     return $value
 }
 
 Assert-TestDatabaseName -Name $Database
 
-$password = Get-HostPostgresPassword -User $SshUser -HostName $SshHost -Repo $RemoteRepo
+$password = Get-HostPostgresPassword -User $SshUser -HostName $SshHost -Repo $RemoteRepo -Role $DbUser
 
 $encoded = [uri]::EscapeDataString($password)
 $env:POSTGRES_PASSWORD = $password
@@ -129,6 +152,7 @@ $env:AMSDP_DB_NAME     = $Database
 $env:AMSDP_ENV         = 'development'
 $env:TZ                = 'UTC'
 $env:PYTHONPATH        = 'backend'
+$env:AMSDP_TEST_DB_USER = $DbUser
 
 # Test-safety keys (approval A-3, F-5/F-7).  The suite's destructive modules
 # refuse to run without all three, and backend/conftest.py refuses the whole
@@ -160,20 +184,28 @@ conn = psycopg2.connect(
     host=os.environ["AMSDP_DB_HOST"],
     port=int(os.environ["AMSDP_DB_PORT"]),
     dbname=expected,
-    user="amsdp",
+    user=os.environ["AMSDP_TEST_DB_USER"],
     password=os.environ["POSTGRES_PASSWORD"],
     connect_timeout=10,
 )
 with conn, conn.cursor() as cur:
-    cur.execute("select current_database()")
-    actual = cur.fetchone()[0]
+    cur.execute("select current_database(), current_user")
+    actual, role = cur.fetchone()
     if actual != expected:
         print("REFUSED: connected to {0!r}, expected {1!r}".format(actual, expected))
         sys.exit(2)
     cur.execute("select version_num from alembic_version")
     row = cur.fetchone()
-    print("connected database = {0}; alembic revision = {1}".format(
-        actual, row[0] if row else "<none>"))
+    print("connected database = {0}; role = {1}; alembic revision = {2}".format(
+        actual, role, row[0] if row else "<none>"))
+    cur.execute("select rolsuper, rolcreatedb, rolcreaterole from pg_roles "
+                "where rolname = current_user")
+    supers = cur.fetchone()
+    if supers and any(supers):
+        print("REFUSED: role {0!r} is superuser/createdb/createrole "
+              "{1!r} — not a least-privilege test role".format(role, supers))
+        sys.exit(3)
+    print("least-privilege check: role {0} holds no superuser/createdb/createrole".format(role))
 '@
     $probeFile = Join-Path ([System.IO.Path]::GetTempPath()) 'amsdp_test_db_probe.py'
     Set-Content -LiteralPath $probeFile -Value $probe -Encoding UTF8
