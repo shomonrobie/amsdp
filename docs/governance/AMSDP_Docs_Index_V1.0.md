@@ -1233,6 +1233,13 @@ side.
 | `AMSDP_Multi_Tenancy_and_Access_Control_Audit_V1.0.md` | 62,864 | **Before changing how any clinical resource is created, who may name a tenant, or why a `super_admin`-created record is invisible to the intended clinic** — the read-only audit that traces the tenant of every write to the JWT `org` claim, the three shapes of tenant handling per endpoint (inbound-and-checked / derived / inbound-and-discarded), findings **MT-01…MT-12**, what is correct and must be preserved, the test-coverage gap, the record-recovery options, and decisions **D-1/D-2/D-3** with work packages WP-1…WP-9 (**none started**) | — |
 | `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.0.md` | 115,527 | **Historical — `SUPERSEDED` by V1.1 below (Revision 169).** Revision 1 of WPA-0 (Gate 0): the verified `MT-01`…`MT-12` table with two factual corrections, the 168-route/90-write inventory and its declared gap, the 32-table tenant map, the three tenant-decision shapes, the target three-plane RBAC matrix, the `organization_memberships` model and migration plan `M-1`…`M-7`, the atomic self-service provisioning transaction, the registration/verification design and its honest channel constraint, the threat table, the test strategy and its missing test-database prerequisite, and decisions **`D-1`…`D-8`** with work packages **`WPA-0`…`WPA-11`** (**none started**). Read it to see what the first pass concluded; read V1.1 for the rulings and the current design | — |
 | `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.1.md` | 178,727 | **Before writing any RBAC, membership, registration, provisioning or test-harness code, and before touching the `super_admin` role** — Revision 2 of WPA-0: the eight decisions **`D-1`…`D-8` recorded as `APPROVED` rulings** with §B.4 stating exactly what each changed; the **one-managed-organisation** rule as the partial unique index `M-9` with invariants `G-M1`…`G-M5`; concurrency control (`SELECT … FOR UPDATE`, `409 POLICY_ONE_MANAGED_ORG`, and the four mechanisms it deliberately does not use); the `ver`+`jti` session lifecycle with `staff_sessions` (`M-8`); the verification-provider behaviour matrix for the missing channel (`B-2`); verified-identifier login with its deterministic resolution and ambiguity report; the `super_admin` → **AMSDP Admin** inventory (~175 occurrences, five classes) and the three-stage rename with `M-9a`; the test-database provisioning design and its **three-way guard** (`B-1`); **ADR-SAAS-014 / O-SaaS-7 reconciled without being rewritten**, with one proposed amendment awaiting the owner; the blocker register **`B-1`…`B-8`**; and thirteen packages **`WPA-0`…`WPA-13`** — **nothing started, nothing implemented, nothing `ACCEPTED`** | — |
+| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.3.2.md` | 335,662 | **Revision 6 (V1.3.2) — `REVISED — AWAITING PRODUCT OWNER APPROVAL`; registered as *awaiting approval*, not approved.** Read before designing, reviewing or describing any registration, verification or identifier work — and before writing a single sentence about which channel AMSDP verifies contacts on. V1.3.2 carries V1.3.1 forward byte-for-byte except **one wording inconsistency the Product Owner identified**: **mobile OTP is the preferred Bangladesh-facing verification channel, email verification is the MVP alternative, mobile is optional, and no verification provider is selected.** The direction is now stated in one voice in §I.2, §I.6, §W.2 (`D-5.2`), §W.4 (`B-2`) and §W.5 (`W-3`), and normatively once in **§I.3.1** ("preference ≠ availability ≠ provider selection", five checkable rules). Two new subsections only — §A.2c (defect register) and §I.3.1; 18 migrations, `B-1`…`B-9` and `Q-A`…`Q-N` otherwise unchanged, with `Q-A` (provider selection) and `B-2` still **`OPEN`**. Documentation only: **not tested, not implemented, not accepted** | — |
+| `AMSDP_Architecture_V1.3.1_to_V1.3.2_Change_Log.md` | 28,517 | Read to see **exactly what Revision 6 changed and why** — the 25-hunk register (5 corrected statements, 1 new subsection, 19 metadata/reference edits), what did **not** change, the statements examined and deliberately **retained** with reasons, the four additional findings `R-1`…`R-4` (**reported, not fixed**), and the measured size/lines/SHA-256 of every file involved | — |
+| `AMSDP_Architecture_V1.3.2_PO_Review_Reconciliation_Matrix_V1.0.md` | 24,173 | Read to check the correction **statement by statement** — the five corrected statements reconciled against `POB-15`/`POB-23`; six checks on the three-fact distinction (§4); the decisions at risk (`POB-13`, `POB-15`, `POB-23`, `D-5.2`) with none changed; the unchanged `Q-*`/`B-*` registers; the preservation evidence for V1.3.1; and the **blank on purpose** Product Owner acceptance block (§10). `AUTHORED — EVIDENCE OF A DOCUMENTATION ACT ONLY`; it approves nothing | — |
+| `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.3.3.md` | 376,097 | **Revision 7 (V1.3.3) — `REVISED — AWAITING PRODUCT OWNER APPROVAL`; registered as *awaiting approval*, not approved; V1.3.2 is its predecessor and is NOT marked superseded.** Read before designing, reviewing or describing any registration, verification, sign-in or identifier work, and before writing a sentence about how AMSDP authenticates anyone — it implements **`POB-27`**: the mobile number is mandatory on every user account, the SMS OTP is required at **sign-up and sign-in**, email is withdrawn as an authentication and activation channel (**not deferred**), and the SMS provider module is deferred while remaining a **release dependency**. Carrier sections: §A.2d (the requirement, the per-principal scope and the *record ≠ account* rule), **§I.3.1** (the three anti-shortcut rules) and **§I.3.2** (the `SmsDeliveryPort` boundary and its outcome vocabulary), §I.4 (abuse and enumeration controls), §I.5 (configuration — **key names only**), §I.6 (identifier login), §I.7 (patient accounts), §I.8 (BMDC proofing kept separate), §Q.2 (eight named tests), §S (**`WITHDRAWN — not deferred`**), §V (`WPA-7`, `WPA-13`, `WPA-15`), §W.1/§W.2 supersessions and §W.6 (`Q-A`, `Q-O`, `Q-P`, `Q-S`). Documentation only: **not tested, not implemented, not accepted**; no email fallback, no password-only path and no console substitution exists | — |
+| `AMSDP_Architecture_V1.3.2_to_V1.3.3_Change_Log.md` | 49,686 | Read to see **exactly what Revision 7 changed and why** — the region-by-region register (change log §3.1–§3.24, including the sections reviewed with **no** change), the supersession summary (§4), the defects in **three classes** (§5.1 the one structural defect this revision caused and repaired, §5.2 the inherited `C-1`…`C-8`, §5.3 the self-review corrections `S-1`…`S-5`), the cross-reference repairs (§6), the integrity measurements including the predecessor's unchanged hash (§7) and the status of the revision (§8) | — |
+| `AMSDP_Architecture_V1.3.3_PO_Review_Reconciliation_Matrix_V1.0.md` | 19,113 | Read to check `POB-27` **statement by statement** — 20 statements reconciled with four verdicts and **0 unverdicted**; the nine principals of the decision record's scope table, including the *record ≠ account* row and the platform administrator's separate plane; three supersession verdicts (`POB-15`, `POB-23`, `D-5.2` — partial, annotated, nothing deleted) plus the explicit did-not-touch list; the four open matters routed (`Q-A`, `Q-O`, `Q-P`, `Q-S`); and **seven residuals** (`R-1`…`R-7`), among them the still-nullable `staff_users.mobile` and the `email_verified_at` column with no writer. `RECORDED`; it approves nothing | — |
+| `AMSDP_Architecture_V1.3.2_to_V1.3.3_Correction_Completion_Report_V1.0.md` | 20,444 | Read before accepting, re-running or citing this work package — the five artefacts; the scope boundaries (no code, no test, no migration, no database, no deployment, `login.js` untouched); the four design decisions `POB-27` forced; **twelve static checks, two of which failed first and are reported with their repairs**; the measured size/lines/SHA-256 of every artefact and the predecessor-integrity evidence (`+446 / −170 = +276`, matching the line delta exactly); governance and skill compliance (no skill installed, nine non-negotiables, four disclosed deviations); and §8's separation of what is claimed from what is not | — |
 
 
 ### `architecture/saas/` — the Hybrid SaaS architecture set (six coordinated documents)
@@ -1306,6 +1313,13 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_O_DRW03_1_Branch_Switch_Reason_Decision_Brief_V1.0.md` | 11,914 B / 167 lines | **Before answering O-DRW03-1** — whether a branch switch must state a reason. Options A (mandatory) / **B (optional, recommended)** / C (status quo) / D (categorical), each costed against the real switch endpoint, and the Business Rules finding that a scope switch changes no business record. Proposal only: nothing ACCEPTED. | Product Owner |
 
 | `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 20,424 B / 291 lines (amended 2026-12-04: §10 records the O-DRW03-2 approval) | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **§9 appended 2026-12-03: the Product Owner APPROVED the direction (six required outcomes); Q-1…Q-5 are reconciled there (§9.2) and the package is IMPLEMENTED and TESTED — not deployed, not VERIFIED live, nothing ACCEPTED.** §1–§8 are preserved exactly as issued, including the "RECORDED ONLY" status line, which is marked superseded in the document | — |
+| `AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md` | 26,602 B / 365 lines | **Before planning any implementation phase, and before treating any `POB-nn` item as known** — the recorded decision record of the Product Owner baseline of **10 December 2026**. **Part B** is a **byte-identical** reproduction of the supplied baseline (region SHA-256 `B1322C94…B496`, 14,942 bytes, the source's own hash) carrying the 26 consolidated decisions `POB-01`…`POB-26` (org types and optional hierarchy, Org/Branch Admin, optional branch-scoped Receptionist, Floor Assistant, Doctor Assistant, one active operational role per person per organisation, effective-dated assignments and history, scoped roles, platform/tenant separation and naming, configurable patient accounts and their privacy boundary, provider-independent contact verification, cross-organisation work, provisioning idempotency, username uniqueness, optional mobile, re-login on session expiry, legacy-alias removal, BMDC doctor proofing); the eight architecture sub-decisions now resolved (`D-8.1`, `D-8.2`, `D-5.1`, `D-5.2`, `D-6.1`, `D-7.1`, `D-7.2`, `I-2`); the ten reconciliations a **revised** architecture must perform before approval; and the explicit statement that **Architecture V1.1 is not approved**, **WPA-1 is not authorised**, and implementation, database change, migrations, deployment and acceptance of deliverables remain unauthorised. **Part A** is the recording notice, **Part C** the verification record (hash, structural checks, open notes N-1…N-4). Status `RECORDED · VERIFIED · NOT ACCEPTED` — it accepts nothing and authorises nothing. Registered in Revision 170 | — |
+| `AMSDP_POB-27_Mandatory_Mobile_and_SMS_First_Authentication_Decision_Record_V1.0.md` | 23,497 | **Before designing, building or reviewing any sign-up, sign-in, verification or identifier flow** — the recorded Product Owner decision of **2026-12-11** (**`POB-27`**): the mobile number is mandatory on every user account, the SMS OTP is required at sign-up **and** sign-in, there is no email path and no fallback, the SMS provider module is deferred **but is a release dependency**, the boundary is provider-independent, and readiness must be stated truthfully. Eight numbered decision points; a nine-principal scope table with the *record ≠ account* distinction; what it supersedes (`POB-15`'s *mobile preferred, email MVP*, `POB-23`'s *mobile optional*, `D-5.2`'s answer) and what it explicitly does **not** settle (`Q-A`, `Q-O`, `Q-P`, `Q-S`). `RECORDED · NOT ACCEPTED` — it authorises no implementation, no migration, no provider and no credential | Product Owner |
+| `AMSDP_POB-28_Q-P_Resolution_and_Architecture_V1.3.3_Approval_Decision_Record_V1.0.md` | 18,175 B / 260 lines | **Before starting `VS-01`, before running any `WPA-1`-derived fix, and before treating `Q-P` as one question** — the Product Owner decision record of **2026-12-11**: **architecture V1.3.3 APPROVED** (`GATE-ARC` PASS, overlay at the architecture's line 17, `Q-P` resolved in **parts** — (a) and (b) answered, **(c) re-registered as `R-P28-1`**), **`WPA-1` authorised read-only** against §C.1's seven requirements, the **`GATE-TESTDB` / `GATE-PROTECTED-FE` reassessment** left explicitly unmet rather than implied closed (`§B.3`, `§D.2`), what the approval does **not** authorise, and the open items `R-P28-1`…`R-P28-5`. **§E `R-P28-4` was corrected in place when `WPA-1` closed** (27 undecided routes — 7 `A-DOC` + 20 `A!` — and all 20 deficiencies are reads; no capability is unsatisfiable, `queue.display.manage` is met by the `queue.*` wildcard). **APPROVED (architecture) · `Q-P` RESOLVED in parts · authorises `WPA-1` only** | Product Owner |
+| `AMSDP_POB-29_Platform_Level_Organization_Creation_Decision_Record_V1.0.md` | 23,269 B / 229 lines (was 15,778 / 168 at Revision 178; +7,491 B / +61 lines — Amendment A-1) | **Before changing who may create an organization, before touching `POST /api/v1/orgs`, `org.create` or `platform.admin`, and before reading `WPA-1` §F.1** — the recorded Product Owner decision of **2026-12-11** (**`POB-29`**), issued to the delegation loop: *"An Organization Admin must NOT be allowed to create another organization. Organization creation is a platform-level responsibility."* Records the finding it closes (`F-1`), what was changed in **two layers** (the `org.create` grant removed from `org_admin`; the route re-gated on the `platform.admin` capability — and why the grant alone was not enough), what was **not** changed (every other grant, every other route, `super_admin`'s entry, the audit shape), and the evidence — **Amendment A-1 (Revision 179)** now records the full position: `GATE-TESTDB` **MET** by a least-privilege `amsdp_test_runner` role, `GATE-PROTECTED-FE` **granted per-act**, the three previously unexecuted files run under `pytest` (**84 passed**, and **126 passed** for the wider authorization set), the frontend mirror green (**4 passed**), `POB29-1`/`POB29-2` **CLOSED**, `POB29-3` open, and the §6.3 attribution error retracted. **RECORDED · IMPLEMENTED · TESTED (authorization + database-backed) · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
+| `AMSDP_POB-30_Branch_Read_Capability_Decision_Record_V1.0.md` | 13,697 B / 151 lines | **Before changing anything about who may read the branch directory, and before reading `WPA-1` §F.2.4** — the recorded Product Owner decision of **2026-12-13** (**`POB-30`**), issued to the delegation loop: grant `branch.read` to the four operational roles, apply the capability gate to the branch-read endpoints, preserve every tenant/branch/resource scope restriction, add regression tests. Records the finding it closes (`F-2.4`, rows 27–28), the trap that made the gate unsafe alone (only `super_admin` and `branch_admin` held `branch.read`, so a bare gate takes the read from four of six tenant roles — the `F-2.3` shape in a second namespace), the four grants and two gates, what was **not** changed (`branch.manage`, `/me/branches`, platform roles, `D-PICK-1`), the evidence (**47 tests**, 108-passed regression set, **484 passed** final combination, mirror green), the one correction to `WPA-1`'s own holder summary, and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED (authorization + database-backed) · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
+| `AMSDP_POB-31_Dashboard_Scope_Decided_Reads_Decision_Record_V1.0.md` | 11,642 B / 133 lines | **Before gating, reclassifying or "fixing" the dashboard aggregates, and before reading `WPA-1` §F.2.2** — the recorded Product Owner decision of **2026-12-13** (**`POB-31`**): the two dashboard reads are **intentionally role-scoped (`S`)**, and **no capability is introduced** for them. Records the finding it closes (`F-2.2`, rows 135–136), why a `dashboard.read` granted to all six roles would be a check that can never refuse anyone, the mechanism that actually decides the boundary (`scoped_branch_id` plus `_doctor_ids`, both applied by both handlers), the new `common.permissions.SCOPE_DECIDED_READS` constant that records the classification as data, the evidence (**24 tests** — including that no `dashboard.*` capability exists for any role and that `/dashboard/audit` in the same module stays gated on `audit.read`), and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
+
 
 
 ---
@@ -1381,6 +1395,12 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_O_P3A6_23_Appointment_Duplicates_Calendar_and_Workflow_Implementation_Report_V1.0.md` | 21,313 B / 256 lines at publication; 21,776 B / 260 lines measured at §120 | **Before changing the booking dialog's fullness badge, the calendar's week start or its default scroll position, or the voice-pack resolver's default — and before treating "duplicate appointment" as a defect that needs a uniqueness rule** — O-P3A6-23: the finding that the capacity rule is **already** enforced in two layers (`_guard_slot` charges the window, `_lock_doctor` serialises, `slot_allocations` holds the seat uniqueness) and that Option A ("one appointment per slot") was **rejected** under owner decision Q2, so no capacity rule was invented; the real client defect (`grid.js::slotOf` keyed a booking by the minute typed, so the dialog counted a 09:07 booking against a button that does not exist while the server charged the 09:00 window) and its fix (`slotWindowOf`, `slotKeyOf`, window-aware `bucketAppointments`/`gridTimes`); the two Week-view defects (no default scroll position at all — the grid opened on the demo's 02:45 row — and `WEEK_START` Saturday contradicting `WEEKEND_DAYS = [5,6]`, which split the weekend across two weeks) and `focusTime`'s four-step priority; **workstream C reported BLOCKED, not done** (the resolver's third step is a deliberate `no_voice_pack`; the platform default is one configuration row; the act is a §15.3 business-data change and the approved pack could not be named without reading the Ubuntu database) with the rejected "newest published pack" fallback stated so it is not re-proposed; the executed evidence (**22/22** calendar-grid, **39/39** across four calendar/booking modules, **1033 / 1031 / 0 / 2** whole frontend, `npm run build` exit 0, **no** backend run and **no** browser run) and six disclosed deviations. **IMPLEMENTED · TESTED (frontend) · NOT VERIFIED live · NOT ACCEPTED** | — |
 
 | `implementation/AMSDP_P3A6_14_Facility_Language_Announcement_Verification_and_Delivery_Record_Addendum_V1.0.md` | 31,819 B / 420 lines | **Before claiming O-P3A6-14 is fixed, before touching the announcement delivery claim's `language`, or before reading a `queue_announcement_deliveries` row as proof of what language was spoken** — O-P3A6-14 was **already** fixed and published (`439eaf5`, register §111, Revision 157); this addendum re-verifies it with output observed in the same session (13/13 facility-language tests, **1007 / 1005 / 2** whole frontend — the §112 figure reproduced independently for the first time) and closes its **residual R-1**: the delivery claim stored `_clip(data.language, 8)` verbatim into the append-only `language` column and the `queue.announcement.requested` audit payload, so `fr`, `EN`, `en-US`, `english` and any other short string could reach the trail although `voice_pack_policy.LANGUAGES` can never produce them. The vocabulary is now declared **once** in `backend/common/announcement_language.py` (re-exported by the policy layer; precedence untouched) and the claim records only a declared language, disclosing a discarded claim as `language_claim` instead of erasing it; **why `common`**: the queuing image ships `queuing/` + `common/` only, so a cross-service import would pass here and fail in the container; **why not resolved in the claim**: reading `announcement_platform_config` from the queue transaction is a cross-service boundary decision, raised as **R-2** for the Product Owner rather than taken. Evidence: **10/10** new pure tests, a negative control that went **8/10 → 10/10** after a byte-identical restore (`SHA-256 7317D246…7F8C31`), 50/50 and 16/16 pure backends, 2319 backend tests collected, 281/280/0/1 on the announcement sweep, `transport` still clipped free-text (same shape, out of scope, recorded), and the **disclosed deviation** that two published drift guards (`voice-pack-admin.test.mjs`, `voice-pack-upload.test.mjs`) were re-pointed — not weakened — when the declaration moved, after the first sweep caught them red. **IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** (register §113, Docs Index Revision 159) | — |
+| `implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` | 90,899 B / 1,165 lines (Addenda A–C) | **Before re-attempting VS-01, and before believing anyone who says it started** — the **blocked-state report**: `GATE-ARC` NOT PASSED (V1.3.1 self-declares `REVISED — AWAITING PRODUCT OWNER APPROVAL`, its §8 signature block blank on purpose, docs index 0 hits) and `GATE-WPA1` NOT PASSED (**no route inventory exists anywhere**, so criterion 1 is unmeasurable and no substitute matrix was invented); `GATE-TESTDB` partial (`amsdp_test` exists but is owned by `amsdp`, the application's own owner role) and `GATE-PROTECTED-FE` ungranted. Records **0 code files, 0 tests, 0 migrations, 0 commits, 0 deployments**, the measured presence-only component table, the read-only catalog finding that `staff_users_username_key` is a **global** `UNIQUE (username)` constraint (so criterion 8 needs no migration — only the unexecuted concurrency proof), the 6 modified + 26 untracked other-package paths preserved byte-for-byte, rollback, and the four PO acts that unblock it; **Addendum A (2026-12-11, the standing delegation `AMSDP-AI-DELEGATION-LOOP-001`)** re-evidences `GATE-ARC` against **V1.3.3** (registered in this index, header still `REVISED — AWAITING PRODUCT OWNER APPROVAL`, matrix §8 signature block still blank), records `GATE-IMPL` as now **standing**, re-reads the test-database owners read-only (`amsdp_test` still owned by `amsdp` — `GATE-TESTDB` still partial), re-measures the six protected frontend files as still modified/untracked, and adds the **14-gate ledger** with the smallest unblocking Product Owner act for each; **Addendum B (2026-12-11, the PO instruction `AMSDP-PO-DB-DEMO-AUTH-01`)** records the **eight mandatory environment-identity confirmations** (`/home/shomonrobie/amsdp` @ `90a081f`; one PostgreSQL primary in compose service `db`; database `amsdp`, owner and role both `amsdp`; `.env` holds only three keys — names, never values; Alembic `d1a4c7e92b38` identical before and after; 35 AMSDP tables; no production database), the **read-only aggregate demo-data inventory** (422 organizations, 268 branches, **1,749 staff_users of which 1,720 — 98.3 % — carry no mobile** and all 1,749 carry no email, 605 doctors, 2,994 patients, 2,401 appointments, 21,310 `audit_events`), reclassifies `GATE-MIG`/`GATE-SEED`/`GATE-BIZDATA` to **standing authority for demo data** while `GATE-ARC`, `GATE-WPA1`, `GATE-TESTDB` and `GATE-PROTECTED-FE` stay `FAIL`, and **corrects the report's own earlier claim** that `email_verified_at` exists and is unwritten (it does not exist; it arrives with planned `M-3b`). Every database statement was a read — `INSPECTED`, never `TESTED` or `VERIFIED`. **Addendum C (2026-12-11, `POB-28`)** records `GATE-ARC` **PASS** on the V1.3.3 approval, `GATE-WPA1` **PASS** on the completed inventory (171 static definitions / 168 live operations, all 3 differences named), `GATE-TESTDB` and `GATE-PROTECTED-FE` **still UNMET**, the 171-row class table, the twelve findings with their two High, and the three visible self-corrections. **`WPA-1` complete; `VS-01` NOT started — nothing implemented, nothing tested, nothing verified, nothing accepted** | — |
+| `implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | 112,977 B / 1,280 lines (was 110,323 B / 1,265 at Revision 181; +2,654 B / +15 lines — `F-2.4` and `F-2.2` closed in §F.9) | **Before writing, reviewing or approving any authorization change, and before telling anyone which routes or screens are protected** — the read-only inventory `POB-28` §C.1 authorised: all **171** route definitions with method, mounted path, source line, read/write class, deciding capability, tenant-context source and coverage class; the totals reconciled against the live `openapi.json` (**168** = identity 12, organization 63, patient 4, doctor 20, scheduling 22, appointment 28, queuing 17, audit 2, plus the 3 named differences and one `api_route` shim named rather than counted); the class split **124 `C` · 9 `C*` · 4 `S` · 7 `P` · 7 `A-DOC` · 20 `A!` = 171**, i.e. **133 capability-decided / 27 undecided / 20 deficient**; the distribution that carries the argument (**90 writes, 88 decided, the 2 exceptions public-by-necessity or token-narrowing — every undecided route is a read**); the capability matrix measured against real usage (**32 names decide the 133 rows; 11 of the 40 tokens in `permissions.py` decide nothing, and two of them — `branch.read` and `schedule.read` — are the one-line fixes for two findings**); the role-by-role matrix with its asymmetries; **twelve findings** (`F-1` and `F-2.3` High; `F-1.2`, `F-2.1`, `F-2.4`, `F-3`, `F-4` Medium; `F-2.2`, `F-2.5`, `F-2.6`, `F-5` Low; `F-6` Informational) with remediation costs, the enumerated `A!` set (`F-7`) and a severity summary (`F-8`); and a limits section that separates what is `VERIFIED` (the totals) from what is only `IMPLEMENTED`-level (every classification). Read-only throughout: **no code, schema, migration, seed, data, credential or deployment change**. **IMPLEMENTED · read-only · NOT TESTED · NOT VERIFIED · NOT ACCEPTED**. **§F.1 status update, 2026-12-11: `F-1` is REMEDIATED under `POB-29`** — the route re-gated on the `platform.admin` capability and `org.create` removed from `org_admin`, with 18 database-free authorization assertions executed and passing and three further assertions written but unexecuted under `GATE-TESTDB`; `F-1.2` and the other eleven findings are untouched, and the inventory itself remains read-only; **§F.9 status update, 2026-12-13 (Revision 180): `F-2.3`, `F-2.5` and `F-2.6` are REMEDIATED** — ten scheduling reads gated on `schedule.read` with the paired `receptionist` grant, and five reads given explicit declarations, taking the `A!` count from 20 to 5; `F-2.4` and `F-2.2` escalate to the Product Owner and `F-2.1`, `F-5`, `F-3`, `F-4`, `F-6`, `F-1.2` are open; **§F.9 status update, 2026-12-13 (Revision 181): `F-2.1` and `F-5` are closed too** — the staff record read became *self, or* `staff.read` (with the frontend answer recorded first), and the seven `A-DOC` rows became five `doctor.read` declarations plus two recorded opens in `common.permissions.OPEN_BY_DECISION`, taking the `A!` count to **4** and emptying the `A-DOC` class; the four remaining rows — 27, 28, 135, 136 — all await the Product Owner | — |
+| `implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | 64,791 B / 625 lines (was 50,874 B / 478 at Revision 181; +13,917 B / +147 lines — §1C, §3.3, §7.4, §8.3, §9, §10.2) | **Before believing any claim that `VS-01` is finished, and before re-running any of its evidence** — the criterion-by-criterion evidence record for the slice: §1/§1A/§1B/§1C are additive amendments, so the history of what was believed when is preserved; the gate ledger (§2); every executed run with its command, its duration and its real result (§3.1–§3.3, including the runs that failed and what each failure changed); what each new module proves test by test (§4); the seven criteria with their status and residuals (§5 — now **7 of 7**, with `A!` at zero); the open items `V1-OPEN-1`…`V1-OPEN-5` (§6, `V1-OPEN-2`/`4`/`5` closed); regression and safety evidence (§7, including what the database was and was not); files changed per amendment (§8); and the governance compliance statement with the level reached (`IMPLEMENTED` · `TESTED` · **not `VERIFIED`** · **not `ACCEPTED`**) (§10). Revision 181 recorded that this document had **no** row here — that gap is closed by this row rather than left for the owner | — |
+| `implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | 24,120 B / 248 lines | **Before accepting `VS-01`, and before starting `VS-02`** — the acceptance-facing completion report: the slice in one page (§2), the seven criteria against the artefact and the run that satisfies each (§3, with the two residuals stated — criterion 3 asserts the property on reads, criterion 4's *capability* half needs `VS-04`), the twelve `WPA-1` findings and their disposition with the deciding authority (§4), the evidence ledger with every figure and its environment (§5 — final backend combination **484 passed / 0 failed**), the nine things **not** claimed (§6), the four defects the slice found in its own record-keeping (§7), the git publication record with commit SHAs (§8), what accepting the slice would mean (§9), and the governance and skill compliance statement (§10). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+
+
 
 
 
@@ -1507,6 +1527,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Docs_Output_Policy_Verification_Report_V1.0.md` | 22,021 | Confirming that the output-location policy was actually installed and verified | — |
 | `AMSDP_Owner_Decisions_O1_O6_Implementation_Report_V1.0.md` | 35,361 | Confirming how owner decisions O-1…O-6 were implemented; the 36-reference register; relocation evidence | — |
 | `AMSDP_Hybrid_SaaS_Decision_Reconciliation_Report_V1.0.md` | 33,007 | Confirming how the six `architecture/saas/` documents were reconciled against owner decisions `O-SaaS-1…16` and A1–A4 — what changed per document, the six conflicts and their dispositions, the residue scan, the evidence status (nothing `TESTED`/`VERIFIED`), **and §M: the post-commit record (`597d9b1`, pushed) plus the 2026-11-17 O-SaaS-15 / A3 / commit-status amendments**. **Registered 2026-11-17** (Revision 29; amended in Revision 30) | — |
+| `AMSDP-PO-BASELINE-2026-12-10.md` | 14,942 | **The Product Owner's supplied baseline file of 10 December 2026 — read as supplied.** Filename uses **hyphens**, not the `AMSDP_<Topic>_<Version>.md` convention of §11; it was not renamed by the recording act and is cited exactly as found (open note **N-1** of the decision record). Read `decisions/AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md` for the verified decision record, whose Part B is **byte-identical** to this file (same SHA-256 `B1322C94A59FC0C7AFAFBC1DDC704B039F1A0FB2657388650CDC29864B07B496`, same 14,942 bytes). Approved 10 December 2026: it authorises the recording act and, after successful recording and verification, the numbered vertical-slice Task List — and nothing else | Product Owner |
 
 ---
 
@@ -9106,4 +9127,1013 @@ migration, no seed, no database act, no deployment. **Published as `700b506`** (
 `REVISED · DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED`** — implementation `BLOCKED`
 pending owner approval of the architecture and `B-1`. Open items: the eight blockers; the eight sub-decisions;
 `MT-12`'s remaining handlers in the route inventory (`WPA-1`).
+
+
+## Revision 170 — 2026-12-10 — the Product Owner baseline of 10 December 2026 recorded as a decision record, with the agent's notice separated from the Product Owner's words
+
+**One new decision record, two rows added, no code, no test, no database act.** The Product Owner supplied
+`governance/AMSDP-PO-BASELINE-2026-12-10.md` (**14,942 bytes / 174 lines**, its own status `APPROVED — PO DECISION
+BASELINE`) and authorised it to be recorded and, after successful recording and verification, to have a numbered
+vertical-slice Task List prepared. It is now recorded at
+`decisions/AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md` (**26,602 bytes / 365 lines**, SHA-256
+`80CADC760094BC73ACF6797D032C9FE3E461FACDAEC91F91ECB7674FE3B35FCE`). The supplied file was **not** modified, moved or
+renamed: its SHA-256 after the act equals its SHA-256 before it.
+
+**The reproduction is hash-proved, not asserted.** Part B of the record was inserted by a file-level copy of the
+source text — never retyped — then extracted back out of the record and hashed: region SHA-256
+`B1322C94A59FC0C7AFAFBC1DDC704B039F1A0FB2657388650CDC29864B07B496` and **14,942 bytes, both identical to the
+source file**. Ten structural checks passed independently of the hash (record §C.6): 10 sections §1–§10; 26 unique
+`POB-01`…`POB-26`, contiguous; 8 rulings in the §5 sub-decision table (`D-8.1`, `D-8.2`, `D-5.1`, `D-5.2`, `D-6.1`,
+`D-7.1`, `D-7.2`, `I-2`); and the 4 / 5 / 10 / 6 / 7 / 5 list members of §3.1, §6, §7, §8, §9 and §1. Two HTML
+comment markers delimit the reproduced region, so the boundary between the Product Owner's text and the agent's
+wrapper is visible, greppable and re-verifiable.
+
+**What the baseline settles.** `POB-01`…`POB-26` consolidate the organisation types and optional
+Organisation → Branch/Facility → Floor → Room hierarchy, the Org Admin / Branch Admin / optional branch-scoped
+Receptionist / Floor Assistant / Doctor Assistant role set with its clinical boundary, one active operational role
+per person per organisation alongside effective-dated assignments and retained history, scoped roles, platform/tenant
+separation and the `ROLE_AMSDP_ADMIN` / `amsdp_admin` / `AMSDP Admin` naming, configurable patient accounts with an
+explicit privacy boundary and a distinct patient principal, provider-independent contact verification with BMDC
+proofing for doctors only, cross-organisation work, provisioning idempotency with `409` on payload mismatch, tenant
+username uniqueness, optional mobile for staff, re-login on session expiry, and evidence-gated legacy-alias removal.
+§5 records the eight architecture sub-decisions the PO has now **ruled on**; §7 lists the ten reconciliations a
+**revised** architecture must perform before approval.
+
+**What the baseline does not do — and this revision does not either.** It does **not** approve Architecture V1.1
+(which remains `REVISED — AWAITING SEPARATE PO APPROVAL`), does not authorise `WPA-1`, and does not authorise code
+changes, tests, database queries or writes, migrations, seeds or backfills, protected frontend changes, deployment,
+restart, publication, commit, push or merge, or acceptance of MP-04 or any other deliverable. Approving eight
+individual rulings is explicitly **not** approving the architecture that records them.
+
+**Blocker status after the rulings — read honestly.** `B-8`'s eight open sub-decisions now have Product Owner
+rulings, but the architecture that must incorporate them (§7 items 1–10) has not been revised and is not approved,
+so `B-8` closes at **architecture approval**, not at this baseline. `B-1`…`B-7` are unchanged: no isolated test
+database; no e-mail/SMS channel (and `POB-15` keeps SMS-provider selection explicitly open); `AppShell.js` and
+`pages/login.js` remain owner work in flight and owner-authored; the membership backfill has no approval; the `R-2`
+role-value move is a data act; `MT-01`'s record-recovery question still needs a read-only query.
+
+**Status distinctions preserved.** MP-04 was reopened on 26 November 2026 with its complete approved administration
+UI scope selected, and its implementation has been reported with **frontend-only** tests; the Python API suite was
+**not** executed, verification is **not** claimed and PO acceptance is **not** recorded — implementation reporting is
+not acceptance. MP-26 remains **deferred**. MP-47 remains a **separate** browser-based voice-pack upload package with
+its own specification and authorisation gates. The historical `PO-14`…`PO-17`, `PO-21`, `PO-23`, `PO-25` remain
+**never allocated** and are not backfilled.
+
+**What this revision does not claim and does not do.** No test was run, no database queried, no container read, no
+browser opened, no migration written, no deployment performed, and no `.py`, `.js` or `.mjs` file touched. Nothing
+was staged, committed or pushed. The record is `RECORDED · VERIFIED · NOT ACCEPTED`: it records an already-approved
+Product Owner baseline; it accepts nothing and authorises nothing.
+
+**The numbered Task List is a separate, later act.** The baseline makes it the next document deliverable *after*
+this recording has been verified (§9); it is not created by this revision, it must be marked
+`PREPARATION / PLANNING ONLY — NOT AUTHORIZED FOR EXECUTION`, and it may not be generated from Architecture V1.1 as
+though that architecture were approved.
+
+**Files in this work package:** this revision (two rows added — one in the `decisions/` table, one in the
+`governance/` table for the supplied file); the new decision record
+`docs/decisions/AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md`. No file in `backend/` or `frontend/`, no
+migration, no seed, no database act, no deployment. The Work-Package Execution Register was not modified: this is a
+documentation-record act, not one of its work packages; if the change is published, `.clinerules` §14.1 step 9
+applies then. **Status: `RECORDED · VERIFIED · NOT TESTED (nothing executable) · NOT ACCEPTED`.** Open items: the
+filename-convention note **N-1** (hyphenated supplied filename, deliberately not renamed); **N-2** (the source file
+and the record now hold the same baseline — retiring the source is a future Product Owner decision, not an agent
+act); the Architecture V1.1 approval gate; `B-1`…`B-7`; and the Task List, not yet prepared.
+
+---
+
+## Revision 171 — 2026-12-10 — the numbered vertical-slice Task List prepared, and Revision 170's recording evidence re-verified independently
+
+**One new planning document, one registration row, no code, no test, no database act.** Part B §9 of the baseline
+record made the Task List the next documentation deliverable *after* the recording was verified. Revision 170 verified
+the recording; this revision re-verified it a second time, independently, and then prepared the Task List.
+
+**The new document.** `plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` — **82,375 bytes / 1,149 lines**, CRLF
+uniform (1,149 CRLF), UTF-8, no BOM, and it opens with the banner `PREPARATION / PLANNING ONLY — NOT AUTHORIZED FOR
+EXECUTION`. Its own final SHA-256 cannot live in the file, so it is recorded here:
+
+| Measurement | Value |
+|---|---|
+| Path | `docs/plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` |
+| Size / lines | **82,375 bytes / 1,149 lines** |
+| Line endings / BOM | CRLF uniform (1,149 CRLF, 0 lone LF), UTF-8, no BOM |
+| SHA-256 | `1E7161E3A521DFADAE2CF22F9544181FE28EA160B37F71D341FB9C625CC81901` |
+| Sections | §1–§11, each a top-level heading, none duplicated |
+| Phases | **16** — `VS-01`…`VS-16`, in order, each in the thirteen-point `P1`–`P13` format of §3.3; every phase `PLANNED — NOT AUTHORIZED` |
+| Baseline coverage | **26 / 26** — `POB-01`…`POB-26`, one row each, unique, contiguous, no invented item (§9.1) |
+| Carried items | 3 — MP-04 `CARRIED — UNRESOLVED — NOT ACCEPTED`, MP-26 `CARRIED — DEFERRED`, MP-47 `CARRIED — SEPARATE PACKAGE — NOT AUTHORIZED` (§8) |
+| Gates named | 14 (`GATE-ARC`, `GATE-WPA1`, `GATE-IMPL`, `GATE-TESTDB`, `GATE-MIG`, `GATE-SEED`, `GATE-BIZDATA`, `GATE-PROTECTED-FE`, `GATE-CRED`, `GATE-MSG`, `GATE-PAY`, `GATE-PUB`, `GATE-DEPLOY`, `GATE-PO-ACCEPT`), each defined in the §4.1 register; **none is met by this revision** |
+| Open questions | 7 — `Q-1`…`Q-7` (§10), each left unanswered deliberately |
+
+**What the Task List is.** A planning artefact only: sequence, scope boundaries, dependencies, acceptance criteria,
+required evidence, gate dependencies and status for sixteen complete vertical slices — identity and tenant context;
+organisation/branch structure; staff provisioning; role and assignment model; reception; doctors and schedules; slots
+and bookings; patient accounts; patient self-service booking; queue and visit transitions; administration and
+reporting; contact verification; payments; programme-wide Bangla/English, mobile and accessibility; isolation,
+authorisation, audit and runbook verification; and publish–deploy–verify–rollback–acceptance. It states two limits on
+itself: coverage is a **mapping**, not a claim of adequacy, and two mappings (`POB-13`/`POB-14`, `POB-21`) depend on an
+IAM design and a consistency review that are themselves unresolved.
+
+**Revision 170's evidence re-measured, not repeated.** The decision record was measured again in this session:
+`docs/decisions/AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md` = **26,602 bytes / 365 lines**, LF-only
+(0 CRLF), no BOM, SHA-256
+`80CADC760094BC73ACF6797D032C9FE3E461FACDAEC91F91ECB7674FE3B35FCE` — identical to Revision 170's figures. The
+reproduced region was extracted **again** from between the two markers and hashed independently: **14,942 bytes**,
+SHA-256 `B1322C94A59FC0C7AFAFBC1DDC704B039F1A0FB2657388650CDC29864B07B496` — identical to the source file, whose own
+size, line count, LF-only/no-BOM state and SHA-256 are unchanged. Two of record §C.6's checks were re-run here and agree:
+**10** numbered sections §1–§10 and **26** unique `POB-01`…`POB-26` items. The remaining §C.6 counts (the eight §5
+sub-decision rulings and the §3.1 / §6 / §7 / §8 / §9 / §1 list members) stand as recorded in Revision 170 and were
+**not** re-run in this act. Revision 170's registration rows at the `decisions/` and `governance/` tables were confirmed
+present.
+
+**What this revision does not do.** No phase is authorised. Architecture V1.1 remains `REVISED — AWAITING SEPARATE PO
+APPROVAL`; `WPA-1` remains unauthorised; `GATE-TESTDB`, `GATE-MSG`, `GATE-PAY`, `GATE-PROTECTED-FE`, `GATE-MIG`,
+`GATE-SEED`, `GATE-CRED` and `GATE-PO-ACCEPT` are all still unmet. No code was written, no test was run, no database
+was queried or written, no container read, no browser opened, no migration, seed, deployment or restart occurred, and
+no `.py`, `.js` or `.mjs` file was touched. Nothing was staged, committed or pushed.
+
+**Index defect recorded rather than hidden.** This index has folder sections for `architecture/`, `product/`,
+`security/`, `decisions/`, `implementation/`, `testing/`, `audit/`, `deployment/`, `demo/` and `governance/`, but **no
+live `plan/` section**: existing `plan/` documents are registered in historical annex and revision blocks only. The new
+document is therefore registered in this revision's table above. Adding a live `plan/` section is a separate index
+maintenance act, not performed here.
+
+**Files in this work package:** `docs/plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` (new) and this revision.
+`docs/decisions/AMSDP_Owner_Decisions_Baseline_10_December_2026_V1.0.md` was **read and re-measured, not edited**. The
+Work-Package Execution Register was not modified: this is a documentation-planning act, not one of its work packages;
+if the change is published, `.clinerules` §14.1 step 9 applies then. **Status: `PLANNED — NOT AUTHORIZED — NOT TESTED
+(nothing executable) — NOT ACCEPTED`.** Open items: `Q-1`…`Q-7`; the Architecture V1.1 approval gate; `WPA-1`
+authorisation; `B-1`…`B-7`; the missing live `plan/` section; and the Task List's own `NOT AUTHORIZED` status, which
+only a separate Product Owner instruction can change.
+
+---
+
+## Revision 172 — 2026-12-11 — VS-01 attempted and **stopped at the gate check**: architecture approval and the route inventory both absent, so no implementation began and the reason is recorded
+
+**No code, no test, no migration, no commit, no deployment, no database write.** The VS-01 implementation instruction
+(`AMSDP-VS-01-IMPLEMENTATION-01`) was received and its own §2 stop rule applied: *if `GATE-ARC` or `GATE-WPA1` has not
+passed, stop before implementation and report the exact missing item.* Both are unpassed. The task therefore produced
+**one document** — the blocked-state implementation report — and nothing else.
+
+**The gate readings, all re-measured in this session rather than inherited.**
+
+| Gate | Reading | Decisive evidence |
+|---|---|---|
+| `GATE-ARC` | **NOT PASSED** | Architecture V1.3.1 header: `REVISED — AWAITING PRODUCT OWNER APPROVAL`, `NOT TESTED · NOT VERIFIED · NOT ACCEPTED`, `IMPLEMENTATION: NOT AUTHORIZED`; the V1.3.1 reconciliation matrix §8 acceptance block is **blank on purpose** and line 243 says the gate stays closed until the PO completes it; this index contained **0** occurrences of `V1.3.1` before this revision; no approval act exists in `docs/decisions/` |
+| `GATE-WPA1` | **NOT PASSED** | **No route-inventory deliverable exists anywhere**: filename search `inventory|route|WPA` and content search for the inventory both return nothing; V1.3.1 item 5 confirms `WPA-1` remains gated. No substitute matrix was produced — inventing one would manufacture the artefact the gate withholds |
+| `GATE-TESTDB` | **NOT PASSED (partial)** | `amsdp_test` exists on the Ubuntu host, but `select datname, pg_get_userbyid(datdba)` shows **every** database owned by role `amsdp`, the application's own owner role — the least-privilege element of the gate is unmet, and no PO approval for a VS-01 test target is recorded |
+| `GATE-MIG` | **NOT PASSED (nothing requested)** | No schema change is proposed; see the constraint finding below, which removes the only candidate migration |
+| `GATE-IMPL` | **RECEIVED** | The instruction itself — and it does not override the two gates above (`.clinerules` §1) |
+| `GATE-PROTECTED-FE` | **NOT PASSED** | Not granted; `AppShell.js` and `pages/login.js` were not touched |
+
+**A new factual finding, and a useful one.** Read-only catalog inspection of the development database (`\d staff_users`)
+shows `"staff_users_username_key" UNIQUE CONSTRAINT, btree (username)` — a **global** unique constraint on `username`
+alone, not on `(organization_id, username)`. VS-01 criterion 8's requirement for global tenant-username uniqueness **at
+the database constraint level is therefore already satisfied by the schema**, and **no migration is needed for it**. What
+remains is the concurrency proof, which is a DB-backed test and stays `UNEXECUTED` behind `GATE-TESTDB`.
+
+**The new document.** `implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` — **55,361 bytes / 791 lines**, CRLF
+(791 CRLF, 0 lone LF), UTF-8, no BOM.
+
+| Measurement | Value |
+|---|---|
+| Path | `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` |
+| Size / lines | **55,361 bytes / 791 lines** |
+| Line endings / BOM | CRLF (791 CRLF, 0 lone LF), UTF-8, no BOM |
+| SHA-256 | `C4917DDB0D3EA6F93CD2940A9D79BD3F198F205E0C6810F107A933A84E9DDCE0` |
+| Sections | §1–§18, each a top-level heading, none duplicated |
+| Status carried | **`BLOCKED`** — 0 code files, 0 tests written, 0 tests executed, 0 suites run, 0 migrations, 0 commits, 0 pushes, 0 deployments, 0 database writes, 0 protected files touched |
+| Acceptance criteria classified | **10 / 10** — one `EXISTS — VERIFIED` (criterion 8's constraint, measured), nine `BLOCKED — EVIDENCE REQUIRED` with the blocking gate named |
+| Commands recorded | §11 — repository state, document/deliverable searches, three read-only host catalog reads |
+| Rollback | §15 — delete the report, remove this revision's block and its one table row; nothing functional to revert |
+
+**Registration rows added by this revision.** One row in the live `implementation/` table (§ above), immediately after
+the last existing row. No row was altered, reordered or removed, and no other section of this index was touched.
+
+**What this revision does not do.** It does not approve Architecture V1.3.1, does not authorise `WPA-1`, does not approve
+a test database or a migration, does not grant `GATE-PROTECTED-FE`, does not register V1.3.1 as current, and does not
+accept any deliverable. It does not claim that VS-01 started: **it did not.** The four acts that would unblock the slice
+are named in the report §3.7 — (1) Product Owner approval of a reconciled architecture recorded in the matrix §8, (2)
+separate authorisation of `WPA-1` producing the route inventory, (3) an approved least-privilege test database, (4)
+`GATE-PROTECTED-FE` if the protected frontend files must change.
+
+**Files in this work package:** `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` (new) and this revision
+(incl. its one `implementation/` table row). No other file was created, modified, moved, renamed or deleted. The six
+modified and twenty-six untracked path entries already in the working tree — the public-website package and the
+architecture V1.2/V1.3/V1.3.1 documentation chain — were **preserved byte-for-byte**, not staged, not reverted and not
+tidied. `.clinerules` §14.1 step 9 (Work-Package Execution Register) does not yet apply: nothing was committed or pushed,
+and HEAD remains `4e1efe16bdb1df350d9a4b34d9f8ab0ac487727a`, identical to the published `origin/hackathon-mvp`.
+
+**Status: `BLOCKED — NOT IMPLEMENTED — NOT TESTED — NOT VERIFIED — NOT ACCEPTED`.** Open items: the `GATE-ARC` approval
+act; the `GATE-WPA1` authorisation and its missing deliverable; `GATE-TESTDB`'s least-privilege database and its recorded
+approval; `GATE-PROTECTED-FE`; `O-1`…`O-4` in report §14.3 (four test-oriented databases all owned by `amsdp`; this
+index's non-registration of V1.3.1; the Task List's `POB-07`-vs-`POB-20` citation for the `AMSDP Admin` role name; and the
+Ubuntu host sitting seven commits behind the published branch).
+
+---
+
+## Revision 173 — 2026-12-11 — Architecture V1.3.2: the contact-verification wording corrected, so *preferred* no longer reads as *available* — three documents produced and registered as **awaiting approval**
+
+**No code, no test, no migration, no commit, no push, no deployment, no restart, no database write.** The instruction
+`AMSDP-ARCH-V1.3.2-CORRECTION-01` asked for a documentation-only correction of the last remaining contact-verification
+inconsistency in Architecture V1.3.1 and for the documents it produced to be registered here as awaiting approval. Both
+were done; nothing else was.
+
+**The wording that was inconsistent.** Three places called email "the MVP channel" — §I.2 ("email verification is the MVP
+channel"), §I.6 ("mobile is optional and email is the MVP channel") and §W.2's `D-5.2` row ("**Optional**; email is the
+MVP channel") — which reads as a statement of *preference* and drops the baseline's word *alternative*, while §I.3 of the
+same document says mobile OTP is preferred. Two blocker descriptions merged two different facts: `B-2` ("**No email or
+SMS channel.**") and `W-3` ("**No email/SMS channel exists**") say the *channel* is absent where the truth is that no
+*provider* is configured. Inside the same document, `POB-23`'s row in §W.1 already said the right thing — "email is the
+MVP **alternative**".
+
+**The correction.** The five statements reworded so that all of them state the approved direction — **mobile number
+optional; mobile OTP the preferred Bangladesh-facing channel; email verification the MVP alternative; no provider
+selected** — plus **one** new normative subsection, **§I.3.1** ("preference, availability and provider selection are three
+separate facts", with five checkable rules), and **one** new defect register, **§A.2c**. No approved decision was changed,
+no open question closed, no provider named, no migration, endpoint or work package touched.
+
+| Measurement | V1.3.2 architecture | Change log | Reconciliation matrix |
+|---|---|---|---|
+| Path (`docs/architecture/`) | `AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.3.2.md` | `AMSDP_Architecture_V1.3.1_to_V1.3.2_Change_Log.md` | `AMSDP_Architecture_V1.3.2_PO_Review_Reconciliation_Matrix_V1.0.md` |
+| Size / lines | **335,662 bytes / 3,550 lines** | **28,517 bytes / 242 lines** | **24,173 bytes / 295 lines** |
+| SHA-256 | `3EEE86FC902B2C984C17E8968DF9C66CCE9FAF344DB55D66D2EF78151D112498` | `1585F50358C3AC1CB82E277F5172241932824812DE14F3934F689DADA0F7D265` | `DA12DD0B6D50FAFE2CDB728CE6A0CFA6FB0EDE0E8EBCD5093E66A16ADBE2CE2A` |
+| Encoding / endings | UTF-8, no BOM, CRLF (3,550 CRLF, 0 lone LF) | UTF-8, no BOM, CRLF (242 / 0) | UTF-8, no BOM, CRLF (295 / 0) |
+| Status carried | **`REVISED — AWAITING PRODUCT OWNER APPROVAL`** · `DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED` · `IMPLEMENTATION: NOT AUTHORIZED` | `AUTHORED — EVIDENCE OF A DOCUMENTATION ACT ONLY` | `AUTHORED — EVIDENCE OF A DOCUMENTATION ACT ONLY`; acceptance block **blank on purpose** |
+
+**Diff V1.3.2 vs its predecessor:** `+144 / −57` lines, **25 hunks at zero context** (18 at one line, 17 at git's default
+three); `##` 27 unchanged, `###` 107 → 108, `####` 13 → 14, `Q-*` matters **14 unchanged**, `B-*` blockers **9
+unchanged**, migrations **18 unchanged**.
+
+**V1.3.1 was not edited.** It was measured at **322,621 bytes / 3,463 lines / SHA-256
+`32C1C44F7C6636BB52FFAA281AA9F77E39AC8DC6122F134D4E5518D9BC4B9BE8`** immediately before V1.3.2 was created as a
+**byte-copy** of it, and re-measured after the last edit — identical on all three. Its change log and matrix were swept for
+the defect and returned **0 hits**, so neither was edited. Nothing was moved, renamed or deleted, so no migration-manifest
+entry is required.
+
+**Registration rows added by this revision.** Three rows in the live `architecture/` table (above, immediately after the
+V1.1 row), one per document, with measured byte size — each marked **awaiting approval**, never `APPROVED` or `ACCEPTED`.
+**No existing row was altered, reordered, marked `SUPERSEDED` or removed**, and no other table or section of this index was
+touched.
+
+**What this revision does not do.** It does **not** approve V1.3.2 or any earlier revision; it does **not** mark V1.1,
+V1.2, V1.3 or V1.3.1 as superseded; it does **not** register the V1.3 / V1.3.1 packages, which remain unregistered (open
+item `O-2` of Revision 172 and finding `R-2` here); it does **not** authorise `WPA-1` or any implementation package; it
+does **not** select a verification provider (`Q-A` and `B-2` stay **`OPEN`**); and it does **not** accept any deliverable.
+
+**Files in this work package:** the three `docs/architecture/` documents named above (all new) and this revision (incl.
+its three `architecture/` table rows). No application code, protected frontend file, schema, migration, seed or data was
+touched; no test was run; no service was deployed or restarted. Nothing was committed or pushed, so `.clinerules` §14.1
+step 9 does not yet apply and HEAD is unchanged.
+
+**Additional findings carried to the Product Owner, deliberately not fixed:** `R-1` this index still presents V1.1 as the
+current revision of this architecture; `R-2` the V1.3/V1.3.1 packages remain unregistered; `R-3` `POB-23` is worded for
+staff onboarding while the architecture applies "mobile optional" to every flow; `R-4` V1.3.1's own `Z.4` is now a stale
+description of the index state and must not be edited to say otherwise (it is preserved byte-for-byte by design).
+
+**Status: `REVISED — AWAITING PRODUCT OWNER APPROVAL — NOT TESTED — NOT VERIFIED — NOT ACCEPTED`.** Open items: the Product
+Owner's review and decision on V1.3.2 and its matrix §10; `Q-A`; `B-2`; `R-1`…`R-4`; and the `WPA-1` authorisation, which
+this revision explicitly did not request.
+
+---
+
+## Revision 174 — 2026-12-11 — Architecture V1.3.3: `POB-27` implemented — the mobile number is mandatory and the SMS OTP is required at sign-up **and** sign-in, and email is **withdrawn** rather than deferred — four documents produced and registered as **awaiting approval**
+
+**No code, no test, no migration, no commit, no push, no deployment, no restart, no database write.** The Product Owner's
+instruction of 2026-12-11 — recorded as **`POB-27`** — replaced the previous contact-verification position, which had left
+the mobile *optional* and email *the MVP alternative*. V1.3.3 applies that decision across the whole architecture, and this
+revision registers the four documents it produced. Nothing else was done.
+
+**The decision, in the words it was recorded with.** The mobile number is **mandatory on every AMSDP user account**; the
+**SMS OTP is required both at sign-up and at sign-in**; there is **no email path and no fallback**; a **console or
+development substitute is not an authentication channel**; the SMS provider module is **deferred but is a release
+dependency**; the boundary is **provider-independent**; and readiness must be stated **truthfully** — until the module
+exists, signup and login are *not implemented*. `POB-15`'s *mobile preferred, email MVP* and `POB-23`'s *mobile optional*,
+together with `D-5.2`'s answer, are **superseded on those phrases only**, in place and with a dated note, so the earlier
+position stays readable.
+
+**What V1.3.3 changes.** §A.2d states the requirement, the per-principal scope and the rule that a staff-created `patients`
+row is a **master record, not an account**; §I.3 was split into **§I.3.1** (the three anti-shortcut rules) and **§I.3.2**
+(the `SmsDeliveryPort` boundary, its outcome enum, its timeout and its prohibitions — the provider may not mint, store,
+compare or consume a code); §I.4, §I.5, §I.6, §I.7, §I.8, §J.6, §M.4, §N.2, §O, §Q.2, §S, §T `T-11`, §U.2, §V and §W were
+brought into line. `WPA-13` was **re-scoped in place** to *SMS provider module* — identity preserved so no package register
+row is invalidated — with `WPA-7` (registration/sign-in) depending on it and §V setting `WPA-7`'s acceptance as *"with the
+SMS provider module implemented, configured and tested"*.
+
+**The four open matters were routed, not answered:** `Q-A` (provider), `Q-O` (whether a retained `email` column has any
+authorised purpose), `Q-P` (password-plus-OTP or OTP alone at sign-in; the fate of existing accounts without a mobile;
+ambiguous-number resolution) and `Q-S` (OTP length, TTL, attempt caps, resend and rate limits, spend ceiling). Each has a
+§W.6 row stating what it blocks and what it does not. **No vendor, credential, OTP number or `NOT NULL` constraint was
+invented**: `staff_users.mobile` stays nullable pending `Q-P`, and V1.3.3 says so rather than asserting a schema it does
+not have.
+| Measurement | V1.3.3 architecture | Change log | Reconciliation matrix | Completion report | `POB-27` decision record |
+|---|---|---|---|---|---|
+| Path | `docs/architecture/AMSDP_RBAC_Multi_Tenancy_and_Self_Service_Onboarding_Architecture_V1.3.3.md` | `docs/architecture/AMSDP_Architecture_V1.3.2_to_V1.3.3_Change_Log.md` | `docs/architecture/AMSDP_Architecture_V1.3.3_PO_Review_Reconciliation_Matrix_V1.0.md` | `docs/architecture/AMSDP_Architecture_V1.3.2_to_V1.3.3_Correction_Completion_Report_V1.0.md` | `docs/decisions/AMSDP_POB-27_Mandatory_Mobile_and_SMS_First_Authentication_Decision_Record_V1.0.md` |
+| Size / lines | **376,097 bytes / 3,826 lines** | **49,686 / 570** | **19,113 / 188** | **20,444 / 247** | **23,497 / 291** |
+| SHA-256 | `19442DC1098F513C8E6D811600D4D3439200FE84C8865C5177A30A5D89FC32DB` | `347D59AB23EC4319E3AA0C33C22981F9A86212CEEE26E0581B131546981729B7` | `D13CEDFF9FC8F4E36676B24291FB4FFA80CBD4525EC6549C4CC66736A73D999E` | `49D0261074CA4793197AA8C0BBD1123330D909BB832B5C2A2A3126F86094028D` | `3DD5FEC798DE6BF9B320106F15857F7EE1CA5DC8B3CF11E74666DAEBD45B52CE` |
+| Encoding / endings | UTF-8, no BOM, CRLF (3,826 / **0** lone LF) | UTF-8, no BOM, CRLF (570 / 0) | UTF-8, no BOM, CRLF (188 / 0) | UTF-8, no BOM, CRLF (247 / 0) | UTF-8, no BOM, CRLF (291 / 0) |
+| Status carried | **`REVISED — AWAITING PRODUCT OWNER APPROVAL`** · `DESIGNED · STATIC ONLY · NOT TESTED · NOT VERIFIED · NOT ACCEPTED` · `IMPLEMENTATION NOT AUTHORIZED` | evidence of a documentation act only | `RECORDED`; approves nothing | `NOT TESTED · NOT VERIFIED · NOT ACCEPTED` | `RECORDED · NOT ACCEPTED` |
+
+**Diff V1.3.3 vs its predecessor:** `+446 / −170` lines = **+276**, and `3,826 − 3,550 = 276` — the diff total and the line
+delta agree exactly, so nothing was regenerated behind the register. **V1.3.2 was not edited**: measured at **335,662
+bytes / 3,550 lines / SHA-256 `3EEE86FC902B2C984C17E8968DF9C66CCE9FAF344DB55D66D2EF78151D112498`** immediately before it
+was copied and again after the last edit — identical on all three.
+
+**Registration rows added by this revision.** Four rows in the live `architecture/` table (V1.3.3, its change log, its
+reconciliation matrix, its completion report) and one row in `decisions/` (the `POB-27` record), each with measured byte
+size and each marked **awaiting approval** — never `APPROVED` or `ACCEPTED`. **No existing row was altered, reordered,
+marked `SUPERSEDED` or removed**; V1.3.2 is registered as the **predecessor** of V1.3.3 and its own row is untouched. No
+file was moved or renamed, so no migration-manifest entry is required.
+
+**What this revision does not do.** It does **not** approve V1.3.3 or any earlier revision; it does **not** authorise
+implementation, `WPA-7`, `WPA-13`, a migration, a backfill or a test database; it does **not** select an SMS provider or
+name a vendor (`Q-A` **`OPEN`**); it does **not** decide the OTP policy numbers (`Q-S` **`OPEN`**); it does **not** drop or
+repurpose the `email` column or its index (`Q-O`, `M-3b`); it does **not** change `frontend/pages/login.js`, which remains
+owner-authored and still offers email in its form; and it does **not** accept any deliverable.
+
+**Files in this work package:** the four `docs/architecture/` documents and the one `docs/decisions/` record named above
+(all new), plus this revision (its five table rows). No application code, protected frontend file, schema, migration, seed
+or data was touched; no test was run; no service was deployed or restarted. Nothing was committed or pushed, so
+`.clinerules` §14.1 step 9 does not yet apply and HEAD is unchanged.
+
+**Additional findings carried to the Product Owner, deliberately not fixed:** `R-1` `staff_users.mobile` remains **nullable**
+(the mandate binds by rule and API enforcement, not by constraint) — `Q-P`; `R-2` the `email` column and its normalised
+index remain and `email_verified_at` has **no writer** — `Q-O`; `R-3` **no SMS provider module exists**, so no sign-up and
+no sign-in can complete — `Q-A` then `WPA-13`; `R-4` `login.js` still offers email in its identifier form; `R-5` no OTP
+numeric policy is asserted; `R-6` none of the eight named §Q.2 tests exists; `R-7` existing accounts without a mobile are
+not declared migratable.
+
+**Status: `REVISED — AWAITING PRODUCT OWNER APPROVAL — NOT TESTED — NOT VERIFIED — NOT ACCEPTED`.** Open items: approval of
+V1.3.3 as a design on the strength of its matrix; rulings on `Q-P` (first — it decides whether sign-in is *mobile + OTP* or
+*password + OTP + mobile*), then `Q-A`, `Q-O` and `Q-S`; `B-2`; `R-1`…`R-7`; and the `WPA-7`/`WPA-13` authorisation, which
+this revision explicitly did not request.
+
+
+
+
+
+## Revision 175 — 2026-12-11 — Standing delegation preflight: VS-01 stays `BLOCKED`, and the gate ledger is recorded
+
+**Trigger.** The Product Owner issued `AMSDP-AI-DELEGATION-LOOP-001`, a **standing** delegation authorising sequential
+execution of the Numbered Vertical Slice Task List, with an explicit *initial execution gate*: because Architecture V1.3.3
+is `REVISED — AWAITING PRODUCT OWNER APPROVAL`, "do not assume `GATE-ARC` has passed … do not begin `WPA-1` or
+behaviour-changing implementation until the required architecture approval is recorded". The delegation's §3 mandatory
+preflight was therefore the only authorised work, and it was performed.
+
+**What was done — no code, no test, no migration, no database write, no deployment, no commit.**
+
+| Act | Detail |
+|---|---|
+| Preflight, ten items | Repository and tree; PO baseline and decision records; the Task List; the latest architecture and its real status; VS-01 §P1–§P13; existing components (presence re-measured); owner/protected/untracked files; migrations, DB environments and safeguards; unresolved PO decisions; verdict |
+| Two read-only database reads | `pg_database` owners and `alembic_version` of `amsdp` (`d1a4c7e92b38`), over the established SSH access — no application rows read, nothing created, altered, migrated, seeded or dropped |
+| One document modified | `implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` — **Addendum A** appended; §1–§18 preserved byte-for-byte |
+| Gate ledger | All fourteen §4.1 gates classified in the Task List's own vocabulary: `FAIL` — `GATE-ARC`, `GATE-WPA1`, `GATE-TESTDB`, `GATE-PROTECTED-FE`; `PASS` (standing) — `GATE-IMPL`; `NOT APPLICABLE` — `GATE-MIG`, `GATE-SEED`, `GATE-BIZDATA`, `GATE-CRED`, `GATE-MSG`, `GATE-PAY`, `GATE-PUB`, `GATE-DEPLOY`; `PENDING` — `GATE-PO-ACCEPT` |
+
+**What the preflight changed in the evidence, and what it did not.**
+
+1. `GATE-ARC` was re-evidenced against **V1.3.3**, not V1.3.1. Revision 173 removed the old "unregistered in the index"
+   defect — V1.3.3 *is* registered — but the substantive bar is untouched: the header still reads
+   `REVISED — AWAITING PRODUCT OWNER APPROVAL`, `IMPLEMENTATION: NOT AUTHORIZED`, the V1.3.3 matrix §8 acceptance block is
+   still blank on purpose, and `docs/decisions/` contains **no architecture-approval record** (its newest entry, `POB-27`,
+   is `RECORDED · NOT ACCEPTED`). **`GATE-ARC` remains `FAIL` and remains the Product Owner's act.**
+2. `GATE-IMPL` moved from a per-phase instruction to a **standing** delegation — recorded, and worth nothing on its own,
+   because the same delegation preserves every other gate.
+3. `GATE-TESTDB` was re-read rather than remembered: `amsdp_test` is **still owned by `amsdp`**, the application's own
+   owner role, so the least-privilege element of the gate is still missing.
+4. `GATE-PROTECTED-FE` was re-measured rather than remembered: six frontend files still carry other packages' work
+   (five tracked modifications plus untracked `pages/login.js`), plus the untracked `public/` site. All preserved.
+5. A deployment-relevant fact was found and is carried, not acted on: the Ubuntu host `~/amsdp` stands at `90a081f`, an
+   **ancestor** of the published `4e1efe1` — behind, not diverged, so nothing is lost and no force operation is implied.
+
+**The measurement of the one document this revision touches.**
+
+| Measure | Value |
+|---|---|
+| Path | `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` |
+| Size / lines | **67,796 bytes / 889 lines** (was 55,361 B / 791 lines) |
+| SHA-256 | `19C286DDB3C5ABAE26CAF1A0A9A6B7A9E1B31B6C43CB7182AB49CE293E381BC4` |
+| Growth | **+12,435 bytes / +98 lines** — Addendum A only |
+
+**What this revision does not do.** It does **not** approve V1.3.3; it does **not** authorise `WPA-1` or begin VS-01; it
+does **not** create, migrate, seed, drop or grant anything on any database; it does **not** manufacture the route
+inventory that `GATE-WPA1` withholds — doing so would forge the very artefact the gate exists to control; it does **not**
+touch any protected frontend file, application code or migration; and it does **not** commit, push or deploy (0 staged,
+`HEAD` `4e1efe1` unchanged, `origin/hackathon-mvp` identical).
+
+**Status carried: `BLOCKED`.** Nothing is `IMPLEMENTED`, `TESTED`, `VERIFIED` or `ACCEPTED`. The next acts are the Product
+Owner's, smallest first: approve the reconciled architecture (`Q-P`(a) alongside it), authorise the read-only `WPA-1`,
+and — when a DB-backed claim is wanted — approve the least-privilege test-database role (`B-1`).
+
+## Revision 176 — 2026-12-11 — Development database and demo-data authorisation: identity confirmed, inventory measured, VS-01 still `BLOCKED`
+
+**Trigger.** The Product Owner issued `AMSDP-PO-DB-DEMO-AUTH-01` (*Development Database and Existing Demo Data
+Authorization*): there is no production database, the existing data is demonstration data, Cline may work directly with the
+AMSDP development database on the Ubuntu PC and update demonstration records, and no parallel test business dataset need be
+invented. Its §9 lists every gate that remains in force — `GATE-ARC` first among them.
+
+**What the instruction allowed to start, and what it did not.** It §3-mandates environment identity confirmation *before*
+any change, and its §2.2/§7 permit reading the existing demonstration data. Both were done, read-only. It does **not** lift
+`GATE-ARC`, and V1.3.3 remains `REVISED — AWAITING PRODUCT OWNER APPROVAL`, so **VS-01 did not start** and the read-only
+`WPA-1` inventory is still unauthorised.
+
+**The eight §3 confirmations, all measured — none inferred from a database name.**
+
+| Confirmation | Finding |
+|---|---|
+| Host and repository | `192.168.68.108`, `/home/shomonrobie/amsdp`, branch `hackathon-mvp`, `HEAD` `90a081f` — an **ancestor** of published `4e1efe1` (behind, not diverged) |
+| Database server | one PostgreSQL **primary** (`pg_is_in_recovery()` = `f`) in compose service `db`, data dir `/var/lib/postgresql/data` |
+| Database name | `amsdp` (`current_database()`) |
+| Owner and execution role | both `amsdp` — the application's own owner role |
+| Application connection | `.env` has exactly three keys (`POSTGRES_PASSWORD`, `AMSDP_DEMO_PASSWORD`, `AMSDP_PUBLIC_BASE_URL`) — **names recorded, values never read or printed**; compose default `postgresql+psycopg2://amsdp:***@db:5432/amsdp` |
+| Migration revision | `d1a4c7e92b38`, identical before and after this revision |
+| Target is the development database | 35 tables in `public`, every one an AMSDP domain table |
+| No production database | one instance, inside the compose project; its databases are `amsdp` plus four `*_test`/`*_repro` databases, `postgres` and the templates — all owned by `amsdp`; no second server, no external DSN |
+
+`db` is still published `0.0.0.0:5433->5432` — the open **PO-10** decision, untouched here. Every read used
+`docker compose exec` over SSH: the container path, no published port, no password argument.
+
+**Read-only aggregate inventory of the demonstration data** (counts only; no row selected, no personal field retrieved):
+422 `organizations`, 268 `branches`, **1,749 `staff_users`** (`active` 1,672 / `inactive` 77), 605 `doctors`, 2,994
+`patients`, 2,401 `appointments`, 53 `queue_entries`, 21,310 `audit_events`, 1 `staff_capability_grants`.
+
+**The finding that sizes `Q-P` and `M-3b`:** **1,720 of the 1,749 staff accounts (98.3 %) have a NULL or blank `mobile`**;
+the 29 that have one are all 11 digits and all sit in **one** tenant; `email` is NULL or blank on **all 1,749**;
+`staff_users.mobile` is `varchar(30) NULL` with **no unique index**; and **no `mobile_verified_at`, no `email_verified_at`
+and no `is_active` column exists** (`status varchar(20)` carries row state). `patients.mobile` is already `NOT NULL` while
+staff `mobile` is not — the asymmetry `M-3b` must close, on data that mostly has no mobile value yet.
+
+**Gate reclassification — only the gates the instruction speaks to moved.**
+
+| Gate | Before | After | Basis |
+|---|---|---|---|
+| `GATE-MIG` | `NOT APPLICABLE` | **standing authority, per-migration discipline** | §5, §10 — no per-migration PO request, but forward-only, never edit an applied migration, confirm the target, back up first |
+| `GATE-SEED` | `NOT APPLICABLE` | **standing authority (development seeds)** | §2.6, §4 |
+| `GATE-BIZDATA` | `NOT APPLICABLE` | **standing authority — demo data only** | §4, §10, with §8's preconditions (record the tables, justify, snapshot, confirm target, record result) |
+| `GATE-TESTDB` | `FAIL` | **`FAIL` — unchanged, re-affirmed by §6** | the test-database safety gate is explicitly not waived |
+| `GATE-ARC` · `GATE-WPA1` | `FAIL` | **`FAIL` — unchanged** | §9 |
+| `GATE-PROTECTED-FE` | `FAIL` | **`FAIL` — unchanged** | §8 (owner-authored files are not to be overwritten) |
+| `GATE-CRED` · `GATE-MSG` · `GATE-PAY` · `GATE-PO-ACCEPT` | `NOT APPLICABLE` / `PENDING` | unchanged, `GATE-MSG` explicitly reinforced (no fabricated SMS, OTP or provider response) | §4, §9, §12 |
+
+**A correction to this document set's own earlier claim, found by measurement.** Addendum A and the V1.3.3 completion
+report described `email_verified_at` as an existing column with no writer. It is not: the column **does not exist** in the
+development database, appears **0 times** under `backend/`, and V1.3.3 introduces it only through the **planned** `M-3b`
+(architecture lines 91, 121, 345, 2986). The `email` column itself does exist and is empty on all 1,749 accounts, so `Q-O`
+stands; `R-1` (staff `mobile` nullable) is confirmed as the constraint `M-3b` will add.
+
+**Database acts, and what may be claimed from them.** Read-only throughout: `docker compose ps`, `pwd`, `git rev-parse`,
+`information_schema` / `pg_database` / `alembic_version` selects, `\d staff_users`, and `GROUP BY` aggregates. No
+`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `ALTER`, `DROP`, `GRANT` or `VACUUM`; no migration created or run (`alembic_version`
+`d1a4c7e92b38` before and after); no seed created or modified; no demonstration record changed; no backup required because
+nothing changed. **Status of every operation: `INSPECTED` — never `TESTED`, never `VERIFIED`.**
+
+**The measurement of the document this revision touches.**
+
+| Measure | Value |
+|---|---|
+| Path | `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` |
+| Size / lines | **81,499 bytes / 1,041 lines** |
+| SHA-256 | `5E162B4AEE65A01D4BDC4A0A8BA74C8FA49D5AAD77A89584CF69D4D34AC95E8B` |
+| Growth since Revision 175 | **+13,703 bytes / +152 lines** — of which **Addendum B is +153 lines** and a **structural repair to §A.5 is −1 line** (an earlier insertion had split that section's closing sentence into the tail of the file; the sentence is whole again and the stray fragment is gone) |
+| Structure verified | exactly one `## Addendum A` and one `## Addendum B`; `A.1`–`A.6` and `B.1`–`B.8` present, in order; this index's row for the report appears once |
+
+**Reconciliation of Revision 175's table.** Its `67,796 bytes / 889 lines` figure described the Addendum-A-only state and
+its `+98 lines` arithmetic checks (791 → 889). That state no longer exists in the tree, because the §A.5 repair then changed
+the file by −1 net line; the intermediate byte value is therefore **not** re-asserted here — the current figure above is
+measured, not derived.
+
+**What this revision does not do.** It does **not** approve V1.3.3; it does **not** authorise `WPA-1` or begin VS-01; it does
+**not** write, migrate, seed, grant or delete anything on any database; it does **not** invent a mobile number, mark an
+account verified, or fabricate an SMS/OTP outcome; it does **not** create a parallel test business dataset; it does **not**
+change `.env`, credentials or the published `5433` binding; and it does **not** commit, push or deploy (0 staged, `HEAD`
+`4e1efe1` = `origin/hackathon-mvp`).
+
+**Status carried: `BLOCKED` at `GATE-ARC`.** Nothing is `IMPLEMENTED`, `TESTED`, `VERIFIED` or `ACCEPTED`. The authorisation
+removed a **future** blocker; the present one is still the Product Owner's to sign, and `Q-P`(a) is still the first
+question — it now has a number attached: a 1,720-row demo-data decision at `M-3b`.
+
+---
+
+## Revision 177 — 2026-12-11 — `POB-28` approval recorded, `WPA-1` route/capability inventory completed read-only, `GATE-WPA1` closed
+
+**Trigger.** The Product Owner issued `AMSDP_POB-28_Q-P_Resolution_and_Architecture_V1.3.3_Approval_Decision_Record_V1.0.md`
+— approving architecture **V1.3.3**, resolving `Q-P` in parts, and authorising the read-only `WPA-1` inventory plus a
+reassessment of the remaining `VS-01` gates. This revision registers that record and the `WPA-1` report it authorised, and
+records what the inventory actually found. **`WPA-1` executed read-only: no application code, frontend, schema, migration,
+seed, data, credential, container or deployment was changed.**
+
+**New documents registered.**
+
+| Path | Size / lines | SHA-256 | Status |
+|---|---|---|---|
+| `docs/decisions/AMSDP_POB-28_Q-P_Resolution_and_Architecture_V1.3.3_Approval_Decision_Record_V1.0.md` | **18,175 bytes / 260 lines** | `579345608EE236B49D9FF7634217DC4B0FDF5CEFF3141DD09AB0A9FF4D9D1EA0` | owner-authored decision record — `Q-P` RESOLVED in parts, `GATE-ARC` PASS, `WPA-1` authorised |
+| `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **108,658 bytes / 1,259 lines** (was 100,851 / 1,183 at Revision 179) | `F226A4406E03F8A4AC9E103093BE15F50719E3B94930E4DC2D8969153EE31429` | `IMPLEMENTED`-level inventory, **read-only**, `WPA-1` complete against its authority (§H.6); **§F.9 status update 2026-12-13** records `F-2.3`, `F-2.5`, `F-2.6` remediated and `F-2.4`/`F-2.2` escalated |
+
+**Touched in the same task, both additively.** `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` gains
+**Addendum C** (now **90,899 bytes / 1,165 lines**, SHA-256
+`6411CCDA890E721A39BBB34A4F9FB3C6E944B3105BE864BBE93FD633CD43F5F5`; was 81,499 / 1,041 at Revision 176 — **+124 lines**,
+Addenda A and B preserved verbatim). `POB-28` §E `R-P28-4` was corrected in place when the inventory closed, so the
+record no longer carries the provisional `28 … 21` counts it was written with.
+
+**Gate position — only what `POB-28` and the completed inventory actually decide.**
+
+| Gate | Before (Rev 176) | After | Basis |
+|---|---|---|---|
+| `GATE-ARC` | `FAIL` | **PASS** | V1.3.3 approved; `POB-28` §B.3 row 5, Matrix §9.1 |
+| `GATE-WPA1` | `FAIL` | **PASS** | 171/171 route definitions classified and reconciled against the live `openapi.json` (168 live + 3 named differences) — two independent artefacts agreeing |
+| `GATE-TESTDB` | `FAIL` | **`UNMET` — unchanged** | `.clinerules` §13.5; no test written or run against `amsdp`, no role, database or credential created |
+| `GATE-PROTECTED-FE` | `FAIL` | **`UNMET` — unchanged** | no protected-frontend harness exists, so every regression consequence in the inventory is static inference and is labelled as such |
+| `Q-A` · `Q-O` · `Q-S` · `R-P28-1` · `D-P28-6` | open | **OPEN — unchanged** | owner decisions, untouched |
+
+**What the inventory measured — the numbers, not impressions.** 171 route definitions across the eight services plus the
+health probes; **168** present in the live `openapi.json` (identity 12, organization 63, patient 4, doctor 20, scheduling
+22, appointment 28, queuing 17, audit 2), the **3 differences named**: the two `include_in_schema=False` health probes and
+`backend/app`'s `GET /`. One further registered definition (`display.py:556`, an `api_route` method-guard shim) is named
+in §B.4 rather than counted, so the denominator stays honest rather than inflated. Final classification, reconciled to the
+row count:
+
+| Class | Count | Meaning |
+|---|---|---|
+| `C` | **124** | capability decided by a route decorator |
+| `C*` | **9** | capability decided **inside** the handler (checked, but not by decorator) |
+| `S` | **4** | authenticated **self-scope**, no capability by design |
+| `P` | **7** | **public** by design (login, tracking token, display code, health probes) |
+| `A-DOC` | **7** | no capability, documented intent only |
+| `A!` | **20** | **deficient** — authenticated, no capability, no documented reason |
+| **Total** | **171** | 133 capability-decided · 27 with no capability · **20 deficiencies** |
+
+**The finding that makes the count useful.** §D.1 of the report proves the point: **90 writes, of which 88 are
+capability-decided and 2 are by design** — `POST /staff/login` (public by necessity) and `POST /staff/session/branch`
+(which can only *narrow* the caller's own token to a branch they already hold, and is audited). **All 27 routes with no
+capability decision are reads**: no state-changing route in AMSDP is reachable without an authorization decision.
+
+**Why the remediation is cheaper than the deficiency count suggests.** Eleven of the 40 capability tokens in
+`permissions.py` decide nothing at all (§E.2) — and two of them are the fix for two of the deficiencies: **`branch.read`**
+is granted to `branch_admin` and used by nothing, while rows 27/28 sit open; **`schedule.read`** is granted to `doctor` and
+used by nothing, while ten scheduling reads sit open. Each close is **a one-line decorator on a capability that already
+exists** — no new capability, no schema change, no frontend change, and **five further routes close with no behaviour
+change at all** (`facility.read` on rows 37/39/41, `queue.view` on rows 150/155 — both already held by the roles that need
+them). Twelve findings are recorded in §F, of which **two are High**:
+`org.create` held by `org_admin` with `POST /orgs` unscopeable (`F-1`), and the ten scheduling reads (`F-2.3`).
+
+**Three visible self-corrections, recorded rather than hidden.** (1) Row 160 (`slip/print`) was first classified `A!`, but
+the capability is decided **in the handler** via `may_print_slip`, so it is `C*` — the counts moved from `132 / 28 / 21` to
+`133 / 27 / 20`, and both the correction and its cause are stated at §C.7 row 160 and §B.5. (2) An intermediate claim that
+`platform.admin` authorised platform routes was **withdrawn**: `PLATFORM_ROLES` (`permissions.py:183–201`) is defined but
+never read by `check()` (line 241), so the platform plane's real gate is `PLATFORM_CAPABILITIES` (`F-1.2`). (3) A draft
+said gating rows 80/83 on `doctor.read` would *open* them; the direction was wrong — decomposing the `doctor.*` wildcard
+makes those two routes **fail closed** (`F-4`, and the corrected `O-C4-1` in §C.4). Each correction is visible in the
+report's own text, because a governance record that silently adjusts itself cannot be audited.
+
+**What this revision does not do.** It does **not** start `VS-01`; it does **not** fix any of the twelve findings and
+approves no remedy; it does **not** grant `doctor.read`, `schedule.read`, `branch.read` or any other capability; it does
+**not** create, migrate, seed, reset or drop any database and did **not** run a single database statement; it does **not**
+claim `GATE-TESTDB` or `GATE-PROTECTED-FE`; it does **not** touch the `D-PICK-1` branch proposal; and it does **not**
+commit, push or deploy.
+
+**Document-count drift, measured rather than asserted.** `docs/` now holds **323** markdown files (recursive count, this
+session). This document's header still states the **Revision 47** snapshot (109 on disk / 106 registered) and has not been
+re-derived by any revision since — including this one. That gap is **recorded, not papered over**: the header is a
+snapshot, the revision blocks below are the audit trail, and re-establishing a reconciled header count is its own work
+package, not a side effect of registering two rows.
+
+**Status carried.** `WPA-1` **complete** and the route/capability inventory **`VERIFIED` at the level of totals**
+(static scan and live runtime agreeing) but **`IMPLEMENTED`-level only** for every classification — **no behaviour claim
+is `TESTED`**, and nothing here is `ACCEPTED`. `VS-01` remains **not started**: `GATE-TESTDB` and `GATE-PROTECTED-FE` are
+unmet, and the next act for each finding is an authorisation, not an edit. Order of work is §H.3 of the report.
+
+---
+
+## Revision 178 — 2026-12-11 — `POB-29` recorded and `WPA-1` `F-1` remediated: organization creation is platform-level
+
+**Trigger.** The Product Owner issued a decision under the standing delegation `AMSDP-AI-DELEGATION-LOOP-001`:
+*"An Organization Admin must NOT be allowed to create another organization. Organization creation is a platform-level
+responsibility"*, with no further product input required for `F-1`. This revision records the decision as **`POB-29`**,
+registers its record, and records the narrow remediation it authorised.
+
+**This revision is not read-only, and says so first.** Revision 177 changed no application code. This one changes **two
+backend lines of substance** — a route gate and a role grant — plus three test files. No schema, no migration, no seed, no
+database act, no deployment, no push, no acceptance. It is the first authorization change in the tree since `WPA-1` closed,
+and it is deliberately the smallest one its decision permits.
+
+**New document registered.**
+
+| Path | Size / lines | SHA-256 | Status |
+|---|---|---|---|
+| `docs/decisions/AMSDP_POB-29_Platform_Level_Organization_Creation_Decision_Record_V1.0.md` | **15,778 bytes / 168 lines** | `68FBE1917B5E1A87F308559CE1E7E0836157F05C7944199C001E0304018A4EC7` | `POB-29` recorded; `F-1` remediated; `RECORDED · IMPLEMENTED · TESTED (authorization decisions only) · NOT VERIFIED live · NOT ACCEPTED` |
+
+**Touched in the same task.** `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md`
+— `F-1`'s heading carries its new status, a **§F.1 status update** subsection states the change and the evidence (the
+finding's own text is preserved verbatim), `F-8`'s severity table gains a status column, the "two High findings"
+paragraph names the remediation, and §H.3 item 1 is struck through as **DISCHARGED** rather than deleted so the order of
+work stays comparable with the order it was issued in. The report is now **105,539 bytes / 1,232 lines**
+(SHA-256 `21CD2931FF1A999CA22E80657A086ADDF30CFBB3A028DC5152C6D909FA931E3F`; was 100,851 / 1,183 at Revision 177 —
+**+4,688 bytes, +49 lines**).
+
+**What changed in the code — two layers, because one was not enough.**
+
+| Layer | File / line | Before | After |
+|---|---|---|---|
+| Matrix | `backend/common/permissions.py`, `org_admin` | `"org.create", "org.read", …` | `"org.read", …` — `org.create` **removed**; every other `org_admin` grant, and `super_admin`'s entry, untouched |
+| Route | `backend/organization/main.py`, row 22 | `Depends(require_permission("org.create"))` | `Depends(require_permission(PLATFORM_ADMIN))` — the platform capability itself |
+
+Removing the grant alone would have left the route deciding on a capability another matrix edit could hand back. The route
+now asks for `platform.admin`, the one platform definition `check()` actually reads (`F-1.2`), so the rule holds at the
+route and the grant removal is a second line of defence rather than the only one. **No other route, role or capability was
+touched** — instruction §5 of the delegation order was explicit, and `F-1.2`'s `PLATFORM_ROLES` reconciliation is *not*
+done here.
+
+**Tests — what ran, what did not, and why.**
+
+| File | Change | Executed? |
+|---|---|---|
+| `backend/tests/test_org_create_authority.py` | **New.** Reads the *mounted* route's own `Depends(...)` via `inspect.signature`; 18 database-free assertions over seven functions: five tenant roles refused `403`, `super_admin` admitted, matrix grants denied/allowed, every-delegable-grant still refused, stale `org.create` grant still refused, neither capability delegable, and a probe role holding *only* `org.create` refused (the assertion that distinguishes the new gate from the old), over **18 assertion sites** | **YES — 18/18 test cases passed, 0 failed; all 18 assertion sites exercised (39 assert executions with parametrised repeats)** |
+| `backend/tests/test_role_coverage.py` | `org.create` added to `org_admin`'s **denied** tuple (line 87) | **NO — `GATE-TESTDB`** |
+| `backend/organization/tests/test_organization.py` | `test_create_org` → `test_the_platform_administrator_creates_an_org` (seeded `super_admin`, expects `201`); new `test_an_org_admin_may_not_create_an_org` (expects `403` **and** the absence of the row); docstring states the rule | **NO — `GATE-TESTDB`** |
+
+The 18 assertions were executed by importing the module and calling its functions directly, **not** under `pytest`: the
+F-5 / D-PICK-2 session hook in `backend/conftest.py` refuses *every* selection pointed at the reserved `amsdp`, destructive
+or not, so no pytest run can start in this environment while `GATE-TESTDB` is unmet. That is a limitation of the evidence,
+stated here rather than absorbed into a green line: **the module's assertions are TESTED, the module as a suite entry is
+not.**
+
+**Gate position — unchanged where the decision did not reach, and one new visible cost.**
+
+| Gate | Before (Rev 177) | After | Consequence |
+|---|---|---|---|
+| `GATE-ARC` | PASS | **PASS** | untouched |
+| `GATE-WPA1` | PASS | **PASS** | the inventory still classifies 171 routes; row 22 moves from `org.create` to `platform.admin` as a *decision*, which §F.1 now records |
+| `GATE-TESTDB` | `UNMET` | **`UNMET` — unchanged** | still blocks every database-backed assertion, and now also leaves three test files written and unrun. No database, role or credential was created, changed or contacted |
+| `GATE-PROTECTED-FE` | `UNMET` | **`UNMET` — unchanged** | and it has a **new, visible consequence** — see below |
+| `Q-A` · `Q-O` · `Q-S` · `R-P28-1` · `D-P28-6` · `D-PICK-1` | open | **OPEN — unchanged** | none touched |
+
+**The one new red test, recorded rather than hidden.** `frontend/lib/auth.js` mirrors the server matrix, and
+`frontend/tests/permissions-mirror.test.mjs` parses the Python source and fails on divergence in either direction. Removing
+the grant therefore turns that test red:
+
+```
+node --test tests/permissions-mirror.test.mjs
+x every role holds exactly the capabilities the server grants
+  AssertionError [ERR_ASSERTION]: org_admin invents: org.create
+tests 4 - pass 3 - fail 1
+```
+
+The fix is one deletion at `frontend/lib/auth.js:43`, and it was **not made**: that file is protected under the unmet
+`GATE-PROTECTED-FE` and carries another work package's uncommitted work. The delegation order's §6 says to stop at exactly
+this boundary and report it, which is what this revision does. Nothing a user sees is affected — `pages/orgs.js:21`
+already gates the create button on `role === 'super_admin'`, and no page calls `can('org.create')` — but the mirror is now
+stale, the test says so, and **it stays red until `POB29-1` is authorised**.
+
+> **Correction (2026-12-11, Revision 179).** Two statements above are corrected, not rewritten:
+>
+> 1. *"carries another work package's uncommitted work"* — **wrong attribution**. Cline is the sole worker in this
+>    repository; the uncommitted material is Cline's own earlier work. Corrected in `POB-29` §6.3/§11.3 and in
+>    `docs/audit/AMSDP_Working_Tree_Change_Inventory_11_December_2026_V1.0.md`.
+> 2. *"it stays red until `POB29-1` is authorised"* — **it was authorised and has since been fixed** under directive
+>    `AMSDP-PO-EXECUTION-RESUME-01` §3. The mirror now agrees with the matrix in both directions:
+>    `node --test tests/permissions-mirror.test.mjs` → **4 passed, 0 failed**. See Revision 179.
+>
+> The `GATE-TESTDB` row in the table above is also superseded: that gate was passed on 2026-12-11 and the three
+> previously unexecuted files now run under `pytest` (Revision 179 §B).
+
+**What this revision does not do.** It does **not** deploy, push, migrate, seed, reset or query a database; it does **not**
+claim `VERIFIED` (no live API call, no browser run) or `ACCEPTED`; it does **not** fix `F-1.2` or any of the other eleven
+findings; it does **not** retire the now-unused `org.create` token from `super_admin` (§E.2's never-deciding count is
+therefore **12**, not 11); it does **not** amend `.clinerules` §3 or §11; and it does **not** touch `D-PICK-1`, the
+`Q-*` items or the demo data.
+
+**Document-count drift, measured.** `docs/` now holds **324** markdown files (recursive count, this session; 323 at
+Revision 177). The header still states the Revision 47 snapshot; that gap is unchanged and still its own work package.
+
+**Status carried.** `POB-29` **RECORDED**; `WPA-1` `F-1` **REMEDIATED** — `IMPLEMENTED` and **partially `TESTED`** (18
+database-free assertions), **NOT `VERIFIED`** live, **NOT `ACCEPTED`**. Open items: **`POB29-1`** (frontend mirror,
+`GATE-PROTECTED-FE`), **`POB29-2`** (the three unexecuted assertion files, `GATE-TESTDB`), **`POB29-3`** (whether to retire
+`org.create` — a Product Owner decision). `VS-01` remains **not started**; the next finding in `WPA-1` §H.3's order is
+`F-2.3`.
+
+
+## Revision 179 — 2026-12-11 — `GATE-TESTDB` passed with a least-privilege role, `POB-29` closed on real evidence, VS-01's untested criteria proved, and the working-tree attribution corrected
+
+**Trigger.** Product Owner directive `AMSDP-PO-EXECUTION-RESUME-01` (§2 repository accounting, §3 finish `POB-29`, §4 resume the
+numbered vertical slices) under the standing delegation `AMSDP-AI-DELEGATION-LOOP-001`.
+
+### §A The accounting correction — stated once, before the work
+
+The working tree's **684-insertion** Docs Index diff is **cumulative**: it contains **Revisions 170–178** and the registration
+rows those revisions added. Approximately **98** of those insertions are `POB-29`'s (Revision 178's 96 lines, the `POB-29`
+`decisions/` row, and the `WPA-1` `implementation/` row correction). The remaining ≈586 belong to Revisions 170–177 —
+**earlier work by Cline, the only worker in this repository**. No external contributor exists, and Revision 178's phrase
+*"another work package's uncommitted work"* is retracted here and in `POB-29` §11.3. The full classification of the 11
+modified and 53 untracked paths is `docs/audit/AMSDP_Working_Tree_Change_Inventory_11_December_2026_V1.0.md`. Nothing was
+reset, cleaned, stashed, reverted or deleted to make the diff smaller.
+
+### §B `GATE-TESTDB` passed — a least-privilege test role, proved from inside the connection
+
+| Step | Measured result |
+|---|---|
+| Inventory | `amsdp` plus four test databases, **every one owned by the `amsdp` application role** — the reason the gate read `UNMET (partial)` |
+| Schema | `amsdp_test`: **35 tables at `alembic_version = d1a4c7e92b38`**, identical to `amsdp` — no migration needed, none run |
+| Role | `amsdp_test_runner`, verified `rolsuper=f, rolcreatedb=f, rolcreaterole=f, rolbypassrls=f` |
+| Privileges | `CONNECT` + `USAGE` + `SELECT/INSERT/UPDATE/DELETE/TRUNCATE` on tables, `USAGE/SELECT/UPDATE` on sequences, `EXECUTE` on functions, matching default privileges. **No DDL authority, no ownership of `amsdp`** |
+| Credential | generated **on the host**, stored at `~/.config/amsdp/test_runner_password` (mode 600) — outside the repository, never on Windows disk, never printed, never an argument |
+| Proof | `connected database = amsdp_test; role = amsdp_test_runner; alembic revision = d1a4c7e92b38` and `least-privilege check: … holds no superuser/createdb/createrole`; the probe now **refuses** a superuser target (`exit 3`) |
+
+`_tools/amsdp_test_db_env.ps1` defaults to that role (§D). `amsdp` and `amsdp_demo` were never a target.
+
+### §C Tests executed — the previously unexecuted files now run
+
+| Run | Result |
+|---|---|
+| `tests/test_role_coverage.py` + `tests/test_org_create_authority.py` + `organization/tests/test_organization.py` | **84 passed, 0 failed** (44.98 s) — includes the `201` platform-creates path and the `403`-plus-no-row org-admin path |
+| `tests/test_denial_audit.py` + `test_role_coverage.py` + `test_test_safety_guard.py` + `test_purge_org_safety.py` | **126 passed, 0 failed** (6.41 s) |
+| `tests/test_vs01_tenant_authorization.py` (new) | **7 passed, 0 failed** (5.88 s) |
+| `frontend/tests/permissions-mirror.test.mjs` | **4 passed, 0 failed** — the `org_admin invents: org.create` failure is gone |
+
+`POB29-1` and `POB29-2` are therefore **CLOSED**; `POB29-3` (retire `org.create` from `super_admin`) stays **OPEN** as a
+
+### §D Documents registered and updated by this revision
+
+| Path | Size / lines | SHA-256 | Status |
+|---|---|---|---|
+| `docs/audit/AMSDP_Working_Tree_Change_Inventory_11_December_2026_V1.0.md` | **11,623 bytes / 145 lines** | `9525AEF376F7599A7B8A3699580DBD23FDFFB216CA6864D2FB2DCB0F14EE6608` | **New.** Every modified and untracked path classified; the 684-insertion diff decomposed; six anomalies with their disposition; publication recommendation |
+| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **34,152 bytes / 317 lines** (was 15,530 / 142 at Revision 179) | `F3A28027CF56A4DC0FC8725004DE32D35417EB49BE3B4ACEFD75A3BFDF86A794` | VS-01 assessed criterion by criterion: **5 met, 1 partial, 1 unmet** (amended 2026-12-13 from 4/1/2); `V1-OPEN-1`…`V1-OPEN-5` (`V1-OPEN-5` now closed as a test defect); §1A amendment, §3.1 runs, §4.1 the two new modules, §7.1–§7.2 regression evidence |
+| `docs/decisions/AMSDP_POB-29_…Record_V1.0.md` | **23,269 bytes / 229 lines** (was 15,778 / 168) | `FC53326EAA2BE595888B57E4E5BAE8C098EFF66CB62AF88039315D031A7CC736` | **Amendment A-1** added; both gates recorded `MET`; `POB29-1`/`POB29-2` `CLOSED`; §6.3 attribution corrected |
+| `docs/implementation/AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` | **93,893 bytes / 1,190 lines** (was 90,899) | `520445D1BA43E6408DB7D667FDF6AAD03D1B4F1212D8A20B15361519C6D8EC7D` | **Amendment A-1**: attribution corrected; the six-gate ledger re-measured (`GATE-ARC`, `GATE-WPA1`, `GATE-TESTDB`, `GATE-PROTECTED-FE` now passed) |
+| `backend/tests/test_vs01_tenant_authorization.py` | **14,191 bytes / 316 lines** | `F2CE5A92DA0FAE5BC5252381D2FCA03A840908B4C7669C90DAEB7DD1FE18ABC4` | **New code.** 7 tests: expiry, deactivation-as-revocation, role-claim semantics, forged-tenant 404, constraint, cross-org duplicate, concurrent duplicate |
+| `_tools/amsdp_test_db_env.ps1` | **10,185 bytes / 223 lines** | `A303EBF36D0A14AA855A21CE61B902EA9B3B03840CA6116F0F371716B31B1BD2` | Least-privilege default, host-side credential source, in-connection least-privilege assertion |
+| `frontend/lib/auth.js` | — | — | `org.create` removed from the `org_admin` mirror (`GATE-PROTECTED-FE`, granted per-act) |
+
+### §E Placed by exception — registered, not moved
+
+`docs/po-recovery/` (**3 files**, ≈202 KB: `AMSDP-PO-RESTORE-01-REPORT.md`,
+`AMSDP-JOINT-REVIEW-REPORT-VERIFICATION-01.md`, `AMSDP-ARCHITECTURE-ROADMAP-JOINT-REVIEW-REPORT.md`) and
+`docs/audit/AMSDP_Master_Programme_Reconciliation_Audit_V1.0.md` (57,063 B) were **absent from this index**. They are
+registered here as existing documents. `docs/po-recovery/` is **not** a `.clinerules` §11 subfolder and its files do not
+follow `AMSDP_<Topic>_<Version>.md`; they are reported, not migrated or renamed, because a move needs a manifest entry and
+Product Owner direction (§11, §12).
+
+### §F Regression evidence, and what is still unrun
+
+| Selection | Result |
+|---|---|
+| 14 VS-01-relevant modules (listed in the VS-01 evidence report §7.1) | **1 failed, 298 passed** on the first execution; **299 passed, 0 failed** on the identical re-execution (183.26 s) |
+| The single failure — `test_operating_branch_guard.py::TestTheWriteGuard::test_the_refusal_is_recorded_as_a_denial` | **Intermittent, pre-existing.** 15 passed in isolation, 22 with the new VS-01 module, 40 with `test_security.py`, 59 with `identity/tests/test_identity.py`. Registered `V1-OPEN-5` |
+| Full-suite non-seed sweep | **Started and stopped** after >30 minutes without completing. **No figure is claimed.** The `seed`-mode modules were not run |
+
+### §G What this revision does not do
+
+It does **not** commit, push, deploy or restart anything (directive §7). It does **not** migrate, seed, reset or query
+`amsdp`/`amsdp_demo`; the only database acts were the test-role creation and its privileges on `amsdp_test`. It does **not**
+fix `F-1.2` or `WPA-1`'s remaining findings; it does **not** implement organisation switching (`V1-OPEN-3`); it does **not**
+claim `VERIFIED` (no live API call, no browser run) or `ACCEPTED`. It does **not** claim a full-suite pass (§F).
+
+**Position carried.** `POB-29` **RECORDED · IMPLEMENTED · TESTED (module level)**; `WPA-1` `F-1` **REMEDIATED**; `VS-01`
+**PARTIALLY IMPLEMENTED — 4 met, 1 partial, 2 unmet**; `VS-02` **not started**. Open: `POB29-3`, `V1-OPEN-1`…`V1-OPEN-5`,
+`F-2.3` next in `WPA-1` §H.3 order.
+
+**Document-count drift, measured.** `docs/` now holds **326** markdown files (recursive count, this session; 324 at
+Revision 178). This index was **1,004,352 bytes / 9,805 lines** before this block was appended.
+
+Product Owner decision.
+
+---
+
+## Revision 180 — 2026-12-13 — `WPA-1` `F-2.3` remediated in one piece, the two zero-regression gates closed, VS-01 criterion 4 proved, and the intermittent denial test hardened
+
+**Scope of this revision.** Code, tests and documentation only. **No commit, no push, no deployment** (`.clinerules` §9/§15
+— deployment was not needed and was not attempted). No migration, seed, reset or data change; no credential change. The
+database acts were pytest runs against `amsdp_test` as `amsdp_test_runner`, exactly as in Revision 179.
+
+### A — What changed in the system
+
+1. **`F-2.3` (High) — ten open scheduling reads, remediated as one decision.** `schedule.read` granted to `receptionist`
+   in `backend/common/permissions.py` **and** all ten reads gated on it in `backend/scheduling/{main,sessions,blocks,
+   requests}.py`. Neither half was shipped alone: the gate without the grant stops the front desk taking bookings, the
+   grant without the gate changes nothing (`WPA-1` §F.2.3). `assistant` is deliberately **excluded** — no
+   `appointment.create`, no session authoring — and the exclusion is pinned by a test rather than left to intent.
+2. **`F-2.5` and `F-2.6` (Low) — five reads given explicit declarations, zero regression.** The three
+   organisation-configuration reads declare `facility.read`; the live-queue and queue-history reads declare `queue.view`.
+   All six tenant roles already held both capabilities, so no role's reach changed.
+3. **The frontend mirror and navigation follow, rather than merely working.** `frontend/lib/auth.js` carries the same
+   grant (parity enforced by `permissions-mirror.test.mjs`); `/schedules` and `/schedule-blocks` no longer admit
+   `queue.view`, `/schedule-requests` follows the acts it performs (`schedule.request` to file, `schedule.*` to decide),
+   and `facilities.js` degrades its occupancy panel when the sessions read is refused instead of failing a page a role
+   legitimately opens.
+4. **VS-01 criterion 4 proved as a safety property** and `V1-OPEN-3` reclassified: organisation *switching* needs POB-16's
+   per-organisation membership, which is `VS-04`'s schema, so it is a dependency rather than a VS-01 code gap.
+5. **`V1-OPEN-5` diagnosed and fixed — a test defect, not tenancy.** The failure reproduced once and was then captured
+   with its output: **`assert 404 == 403`**, because `_denials()` read the audit table with **no `ORDER BY`** and the
+   assertion took `rows[-1]`; that organisation's set holds several routes and statuses (`POST /schedules` 403 × 54 and
+   422 × 23, plus three other routes). Fixed with `ORDER BY timestamp, id` plus a route filter, keeping the bounded wait
+   and the swallowed-write assertion. **0/10 module runs and 6/6 combination runs after the fix.** The earlier
+   duplicate-recording hypothesis is **retracted**.
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `tests/test_schedule_read_authorization.py` (**new**, 36 tests) | **36 passed** |
+| `tests/test_read_gate_declarations.py` (**new**, 13 tests) | **13 passed** |
+| Curated 14-module combination + both new modules, twice | **337 passed** (179.69 s) · **337 passed** (186.02 s) |
+| Curated selection with the `F-2.5`/`F-2.6` module | **350 passed** (183.64 s) |
+| `appointment/tests` (booking regression) | **189 passed** (494.45 s) |
+| `scheduling/tests` + `test_security.py` + VS-01 module | **133 passed** (245.61 s) |
+| Configuration/queue/security set | **233 passed** (170.10 s) |
+| `frontend && npm test` | **1050 passed, 2 skipped, 0 failed** |
+| Guard test alone, 10 consecutive runs | **0 failures** |
+| Five-module combination, 8 attempts **before** the fix | **1 failure (the first), then 7 passes** |
+| The captured failure | **`assert 404 == 403`** at `test_operating_branch_guard.py:168` — unordered read, not timing |
+| Guard module and the same combination **after** the fix | **0/8 with captured summary lines** (plus 10 earlier runs) and **118 passed × 6** |
+| **16-module combination, final run on the finished tree** | **350 passed, 0 failed** (198.63 s) |
+
+**One attempt was refused by the safety guard** — a shell without `AMSDP_DATABASE_URL` was refused before the first test
+because the default target is `amsdp`, and the run was repeated with `_tools/amsdp_test_db_env.ps1` sourced. It is recorded
+because **a refusal is not a pass** and only the captured output distinguishes them; that is also why this revision's final
+figures come from a teed file rather than a truncated tail.
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (no deployed instance, no browser run of the three
+changed navigation entries) and **not `ACCEPTED`**.
+
+### C — Documents re-measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **34,152 B / 317 lines / `F3A28027CF56A4DC0FC8725004DE32D35417EB49BE3B4ACEFD75A3BFDF86A794`** | §1A amendment, §3.1 runs (incl. the refused-session note), §4.1 modules, §7.2 regression, amended criteria, `V1-OPEN-5` closed |
+| `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **108,658 B / 1,259 lines / `F226A4406E03F8A4AC9E103093BE15F50719E3B94930E4DC2D8969153EE31429`** | new **§F.9** status update |
+
+**Self-entry, and why it is always stale.** A row that measures *this* index cannot be current: the act of writing the row
+changes the file it measures. Revision 179's self-measurement was already stale on that ground and is left as it stands
+(historical), rather than replaced with a number that will be wrong again by the next paragraph.
+
+**Documents read this revision (`.clinerules` §12).** This index; `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+(§5.2–§5.4, §6 `VS-01`/`VS-02`); `AMSDP_WPA-1_…Report_V1.0.md` (§E.2, §E.4, §F, §H.3–§H.4); the owner-decisions baseline
+(`POB-16`); and the code named in §A above.
+
+### D — Position carried forward
+
+`VS-01` **PARTIALLY IMPLEMENTED — 5 met, 1 partial, 1 unmet** (C1 narrowed: the `A!` count is **20 → 5**). `WPA-1` `F-1`,
+`F-2.3`, `F-2.5`, `F-2.6` **REMEDIATED**; `F-2.4` and `F-2.2` **ESCALATED to the Product Owner**; `F-2.1` next in §H.3
+order; `F-5`, `F-3`, `F-4`, `F-6`, `F-1.2` open. **`V1-OPEN-3` blocked on `VS-04`; `V1-OPEN-5` closed as a test defect.**
+**`VS-02` not started** — the directive forbids skipping a task or changing its scope to reach it. Skills: **none
+installed**; none claimed.
+
+This index measured **1,018,621 bytes / 9,960 lines** immediately before this sentence was written. Writing a sentence
+changes the number it reports, by its own length — which is why a self-measurement in this index is always historical, and
+why Revision 179's is left exactly as it was rather than refreshed.
+
+## Revision 181 — 2026-12-13 — `WPA-1` `F-2.1` and `F-5` closed, VS-01 criterion 3 proved per route class, and the `A!` count brought to 4
+
+**Scope of this revision.** Code, tests and documentation only. **No commit, no push, no deployment** (`.clinerules` §9/§14
+/§15 — none was needed and none was attempted). No migration, seed, reset or data change; no credential change. The only
+database acts were pytest runs against `amsdp_test` as `amsdp_test_runner`, exactly as in Revisions 179–180, and every
+figure below comes from a command whose output was teed to a file and read from it.
+
+### A — What changed in the system
+
+1. **`F-2.1` (Medium) — the staff record read, closed without breaking anyone.** `GET /api/v1/staff/users/{user_id}`
+   depended on authentication only while its list sibling required `staff.read`, so every role — `assistant` included —
+   could read a colleague's e-mail and mobile number inside its own branch. The frontend question the finding deferred to
+   `VS-01` was answered **first**: no page calls that route (only `pages/staff.js` calls the staff API, and only its list,
+   capability and write routes). The gate is *self, or* `staff.read`, implemented once as
+   `common.auth.require_self_or_permission`, decided from the **path parameter against the token's `sub`** and decided
+   **before** the handler's lookup — so it is not an existence oracle for the roles it excludes.
+2. **`F-5` (Low) — seven `A-DOC` rows decided, and the `A-DOC` class is now empty.** The five doctor directory reads
+   declare **`doctor.read`**; rows 46 and 49 are recorded as deliberately open in `common.permissions.OPEN_BY_DECISION`
+   with the reason beside them. **The correction that matters:** `F-5` claimed the grant was "satisfied automatically by
+   the three wildcard-holding roles". It is not — `doctor` holds no `doctor.*`, and `receptionist`/`assistant` hold none
+   either, so **three** roles were granted in the same change or the front desk and the worklist stop reading the
+   directory. That is the `F-2.3` trap a third time.
+3. **VS-01 criterion 3 — MET, one class per service.** `tests/test_vs01_criterion3_forged_tenant_inputs.py` proves the
+   property across identity, organization, scheduling, appointment, doctor, patient, audit and queuing: a foreign id in
+   the path is a `404` byte-identical to an absent one; the same request with the tenant forged in the query string and
+   three headers changes nothing; each class carries a control (`200` on the caller's own row). A forged **branch** filter
+   may narrow but never widen — stated as the assertion it is, because equality would have encoded the wrong property.
+4. **Frontend parity.** `frontend/lib/auth.js` mirrors `doctor.read` for the three roles, enforced by
+   `permissions-mirror.test.mjs`, which parses the Python matrix.
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `tests/test_staff_read_authorization.py` (**new**, 28 tests) | **28 passed** |
+| `tests/test_doctor_read_authorization.py` (**new**, 42 tests) | **42 passed** |
+| `tests/test_vs01_criterion3_forged_tenant_inputs.py` (**new**, 34 tests) | **34 passed** |
+| VS-01 + gate modules + denial + security + platform + `identity/tests` | **214 passed** (288.76 s) |
+| Doctor regression (`doctor/tests`, four `test_doctor_*` suites, role coverage, staff read) | **244 passed** (240.48 s) |
+| `frontend && node --test tests/*.test.mjs` | **1052 tests: 1050 passed, 2 skipped, 0 failed** |
+| **Final backend combination, on the finished tree** | **395 passed, 0 failed** (260.52 s) |
+
+**Six runs failed before the three modules were right, and each failure changed the work rather than the assertion.** Two
+were mechanical (a fixture keyed by role name instead of short label; `ast.unparse` normalising quotes). Two were
+**substantive**: `doctor` needing the grant, and the writes declaring the literal `"doctor.*"`. One was a **correction of
+the property itself** (a forged branch narrows rather than changes). No existing test expectation was weakened.
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (no deployed instance was read; no browser run of the
+mirror change) and **not `ACCEPTED`**.
+
+### C — Documents re-measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **50,874 B / 478 lines / `DF9F9247628D939EC9BDAF98F14CBA43AC852221F9D5E38B0B6138DB0AE0298C`** | new §1B amendment, §3.2 runs, §7.3 regression, §8.2 files, §10.1 compliance; §5 criteria and §6 open items rewritten |
+| `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **110,323 B / 1,265 lines / `0EEE1DA8CA1297BBBE8F703530E15A17394189E1BC5916B4C44E03EE1B0E8E08`** | §F.9 extended: `F-2.1` and `F-5` rows, `A!` 20 → 4, `A-DOC` emptied |
+
+**An index defect found and left visible rather than silently patched.** The current-document table carries rows for
+`AMSDP_VS-01_IMPLEMENTATION_REPORT_V1.0.md` and for `WPA-1`, but **no row for
+`AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md`** — it has been registered only through Revisions 179–181.
+Re-measuring it here is accurate; inventing a table row would mean summarising a document whose own summary is already 478
+lines. Recorded as an open index gap for the owner to accept or have filled.
+
+**Self-entry.** This index measured **1,020,615 bytes / 9,975 lines** immediately before this revision's entry was written;
+the figure is historical by construction, for the reason Revision 180 already states.
+
+### D — Position carried forward
+
+`VS-01` **6 of 7 criteria met** (C1 unmet: `A!` **20 → 5 → 4**). `WPA-1` `F-1`, `F-2.1`, `F-2.3`, `F-2.5`, `F-2.6`, `F-5`
+**closed**; `F-2.4` (rows 27–28) and `F-2.2` (rows 135–136) **ESCALATED to the Product Owner**, and **no implementation work
+remains that is not blocked on those two answers**; `F-3`, `F-4`, `F-6`, `F-1.2` structural and open. **`V1-OPEN-4` closed;
+`V1-OPEN-3` blocked on `VS-04`; `V1-OPEN-5` closed as a test defect.** **`VS-02` not started** — the directive forbids
+skipping a task or changing its scope to reach it. Skills: **none installed**; none claimed.
+
+**Documents read this revision (`.clinerules` §12).** This index; `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §6
+(`VS-01`, `VS-02`); `AMSDP_WPA-1_…Report_V1.0.md` §F.2.1, §F.2.2, §F.5, §F.9, §H.3–§H.4; and the code named in §A above.
+
+## Revision 182 — 2026-12-13 — `WPA-1` `F-2.4` and `F-2.2` decided (`POB-30`, `POB-31`), `VS-01` closed at 7 of 7, and the slice published
+
+**Scope of this revision.** Code, tests, documentation **and publication**. Unlike Revisions 179–181, the Product Owner
+authorised development-branch commits and pushes on 2026-12-13 (§4 of the instruction), so this cycle ends with the work
+committed in task-scoped layers and pushed to `origin/hackathon-mvp`. **No deployment was made** (`.clinerules` §15 permits
+one and it was not needed); no migration, seed, reset or data change; no credential change. Every database act was a
+`pytest` run against `amsdp_test` as `amsdp_test_runner`, exactly as in Revisions 179–181.
+
+### A — What changed in the system
+
+1. **`F-2.4` (Medium) — the branch directory is a real gate, and the four grants ship with it (`POB-30`).** Rows 27 and 28
+   now declare `branch.read`; the capability was granted to `org_admin`, `receptionist`, `doctor` and `assistant` in the
+   same edit. The matrix showed only `super_admin` and `branch_admin` held it, so a gate on its own would have taken branch
+   reads from four of the six tenant roles — the `F-2.3` trap in a second namespace. `require_org_access` stays in both
+   handlers and a test asserts it stays; `GET /me/branches` is deliberately **not** one of the two rows.
+2. **`F-2.2` (Low) — the dashboard aggregates are `S`, and the decision is now data (`POB-31`).** No route changed. The
+   classification is recorded in the new `common.permissions.SCOPE_DECIDED_READS`, beside `OPEN_BY_DECISION`, with its
+   reason inline; the tests assert the mechanism (both scope helpers on both handlers), the absence of any `dashboard.*`
+   capability for any role, and the contrast that `/dashboard/audit` in the same module stays gated on `audit.read`.
+3. **`A!` reaches zero: 20 → 5 → 4 → 0.** Every one of the twenty rows is capability-gated or recorded as a decision. The
+   `A-DOC` class remains empty.
+4. **`VS-01` closes at 7 of 7 criteria** and the acceptance-facing account is written
+   (`implementation/AMSDP_VS-01_Completion_Report_V1.0.md`), ending at **`READY FOR PO REVIEW`**. **`VS-02` was not
+   started.**
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `tests/test_branch_read_authorization.py` (**new**, 47 tests) | **47 passed** |
+| `tests/test_dashboard_scope_classification.py` (**new**, 24 tests) | **24 passed** |
+| Both new modules together | **71 passed** (11.85 s) |
+| Branch/policy regression (role coverage, organization, retirement, update-audit, dashboard scope) | **108 passed** (77.36 s) |
+| `frontend && npm test` | **1052 tests: 1050 passed, 2 skipped, 0 failed** |
+| `frontend && node --test tests/permissions-mirror.test.mjs` | **4 passed** |
+| **Final backend combination, on the finished tree** (17 targets) | **484 passed, 0 failed** (240.92 s) |
+
+**Nine runs failed before the two modules were right, and each failure changed the work or the assertion rather than the
+expectation.** One was substantive (`org_admin` has always held `branch.manage`, so the write-authority assertion was wrong
+and was split); the dashboard module's draft made three mechanical mistakes (sort order, router-prefix handling, a payload
+field `/period` does not publish) and one that improved it (the module has three GETs, not two — `/audit` is gated, which is
+now asserted as the contrast). **No existing expectation was weakened.** `test_role_coverage.py` was extended with the new
+grant; `permissions-mirror.test.mjs` needed no edit because it parses the matrix.
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (no deployed instance was read, no browser was driven)
+and **not `ACCEPTED`**.
+
+
+### C — Documents registered and re-measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/decisions/AMSDP_POB-30_Branch_Read_Capability_Decision_Record_V1.0.md` | **13,697 B / 151 lines / `29D4CECF86F5C2513D40493A3374D23D067DE475548361EE4BEEC14D509F6E84`** | **new**, registered in the `decisions/` table above |
+| `docs/decisions/AMSDP_POB-31_Dashboard_Scope_Decided_Reads_Decision_Record_V1.0.md` | **11,642 B / 133 lines / `F3E3AE0E3407605EE12B03F8513B205CA932B039FE68BA6FDD137B0CBFA665E8`** | **new**, registered in the `decisions/` table above |
+| `docs/implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | **24,120 B / 248 lines / `4409B3D397D199094CD0BD6954AB69FD96B2B54691ED6965BF426027BAA686E6`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW` |
+| `docs/implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | **64,791 B / 625 lines / `6269E4556E826ACD0E513252B431188C50057099F579CCC84212B9297F4F99DA`** | new §1C amendment, §3.3 runs, §7.4 regression, §8.3 files, §10.2 compliance; §5 criteria and §6 open items rewritten |
+| `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md` | **112,977 B / 1,280 lines / `34799F05DB3DB4959C1AA17D39CAB2BB99925A480039D58D488459DC735D1004`** | §F.9 rows for `F-2.4`/`F-2.2`, the `A!` effect paragraph, §F.8's closing note, §H.3 items 3 and 6, §H.4 |
+
+**The index gap Revision 181 flagged is now closed.** That revision recorded that this index had **no current-document row**
+for the VS-01 evidence report, and left the defect visible rather than inventing a summary. This revision adds the missing
+row and registers the completion report beside it, so both are navigable from the tables rather than only from revision
+entries.
+
+**Self-entry.** This index measured **1,027,222 bytes / 10,051 lines** immediately before this revision's edits; the figure
+is historical by construction, for the reason Revision 180 already states.
+
+### D — Position carried forward
+
+`VS-01` **7 of 7 criteria met, `READY FOR PO REVIEW`**; acceptance is the Product Owner's and `VS-02` may not start without
+it. `WPA-1`: `F-1`, `F-2.1`, `F-2.2`, `F-2.3`, `F-2.4`, `F-2.5`, `F-2.6`, `F-5` **closed**; `F-3`, `F-4`, `F-6`, `F-1.2`
+**open and structural** — `A!` reaching zero does not close them. `F-2.2`'s decision did **not** authorise any other
+dashboard route: `/dashboard/audit` stays gated. `V1-OPEN-1` open (role claim, unchanged); `V1-OPEN-2`, `V1-OPEN-4` and
+`V1-OPEN-5` closed; `V1-OPEN-3` blocked on `VS-04`. **Skills: none installed**; none claimed. Publication: commits on
+`hackathon-mvp`, SHAs recorded in the completion report §8 and in
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`.
+
+**Documents read this revision (`.clinerules` §12).** This index (Revisions 179–181 and the current-document tables);
+`AMSDP_WPA-1_…Report_V1.0.md` §E.4, §F.2.2, §F.2.4, §F.8, §F.9, §H.3, §H.4;
+`AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §6 (`VS-01`); `AMSDP_POB-29_…Record_V1.0.md` (as the record format);
+`AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` §5–§7; and the code named in that report's §10.2.
 

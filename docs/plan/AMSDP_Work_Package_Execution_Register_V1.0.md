@@ -9895,3 +9895,68 @@ exactly as found. The one line changed in the Docs Index is the V1.0 row, rewrit
 **document** is byte-for-byte unchanged (`git status --porcelain -- docs/architecture` showed V1.1 untracked and
 V1.0 unmodified before this commit).
 
+
+## §124 — 2026-12-13 — `VS-01` closed and published: `F-2.4` and `F-2.2` decided (`POB-30`, `POB-31`), seven of seven criteria, and the working tree reconciled into task-scoped commits
+
+**1 — Two Product Owner decisions, both issued to the delegation loop on 2026-12-13.** `POB-30` (`F-2.4`): grant
+`branch.read` to the four operational roles **and** gate the two branch reads, preserving every tenant, branch and
+resource-level scope restriction, with regression tests. `POB-31` (`F-2.2`): classify the two dashboard aggregates as
+intentionally role-scoped (`S`), introduce **no** capability for them, preserve the scope restrictions, document the
+rationale and add tests. Both were the only two questions `V1-OPEN-2` still held, so the slice's last gap was a decision,
+not engineering.
+
+**2 — What changed in code (two files, no schema).** `backend/common/permissions.py`: `branch.read` added to `org_admin`,
+`receptionist`, `doctor` and `assistant`; the new `SCOPE_DECIDED_READS` constant records the dashboard classification as
+data beside `OPEN_BY_DECISION`. `backend/organization/main.py`: `list_branches` and `get_branch` declare
+`require_permission("branch.read")`, with `require_org_access` unchanged and still called in both. **No dashboard route
+changed.** `frontend/lib/auth.js` mirrors the grant for the same four roles, enforced by
+`tests/permissions-mirror.test.mjs`. Why the grants had to ship with the gates: only `super_admin` and `branch_admin` held
+`branch.read`, so a bare gate would have taken the read from four of six tenant roles — the `F-2.3` trap in a second
+namespace, and the fourth time the pattern appeared in this slice.
+
+**3 — What changed in tests.** Two new modules — `tests/test_branch_read_authorization.py` (**47 tests**) and
+`tests/test_dashboard_scope_classification.py` (**24 tests**) — and one extended:
+`tests/test_role_coverage.py` gains `branch.read` in four allowed sets and `branch.manage` in `receptionist`'s denied set.
+`permissions-mirror.test.mjs` needed no edit because it parses the matrix. **No existing expectation was weakened.**
+
+**4 — What changed in documentation.** Two decision records (`POB-30` 151 lines, `POB-31` 133 lines); the VS-01 evidence
+report gains §1C, §3.3, §7.4, §8.3, §10.2 and rewritten §5/§6/§9; `WPA-1` gains the `F-2.4`/`F-2.2` §F.9 rows, the `A!`
+effect paragraph, a corrected §F.8 closing note and §H.3 items 3 and 6; and the acceptance-facing
+`AMSDP_VS-01_Completion_Report_V1.0.md` (**new**, 248 lines, `READY FOR PO REVIEW`). Docs Index Revision 182 registers all
+of it **and closes the gap Revision 181 deliberately left open** — the missing current-document row for the VS-01 evidence
+report.
+
+**5 — Criteria.** `VS-01` is at **7 of 7**. `A!` went 20 → 5 → 4 → **0**, the `A-DOC` class is empty, and the four
+capability-free routes are recorded decisions (`OPEN_BY_DECISION`: rows 46, 49; `SCOPE_DECIDED_READS`: rows 135, 136),
+each pinned by an exact-set test. Two residuals are stated rather than smoothed: criterion 3 asserts the forged-tenant
+property on **reads** (write bodies belong to the per-service suites), and criterion 4's *capability* half needs `VS-04`'s
+membership model (`V1-OPEN-3`).
+
+**6 — Evidence, with the environment named.** `amsdp_test` on the Ubuntu host as the least-privilege `amsdp_test_runner`,
+prepared by `_tools/amsdp_test_db_env.ps1`, never `amsdp` or `amsdp_demo` (`§13.5`). Two new modules **71 passed** (11.85 s);
+branch/policy regression **108 passed** (77.36 s); frontend **1052 tests, 1050 passed, 2 skipped, 0 failed**; mirror **4
+passed**; **final backend combination on the finished tree 484 passed, 0 failed** (240.92 s).
+
+**7 — Nine runs failed before the modules were right, and each changed the work.** One was substantive: `org_admin` has
+always held `branch.manage`, so the write-authority assertion was wrong and was split. The dashboard module's first draft
+made three mechanical errors (sort order, router-prefix handling, a `scope` field `/period` does not publish) and one
+correction that improved it — the module has **three** GETs, not two, because `/dashboard/audit` is gated on `audit.read`,
+which is now asserted as the contrast that makes the other two deliberate.
+
+**8 — What this entry does not claim.** No deployment; no migration, seed, reset or data change; `alembic_version` not
+read, so no schema-revision statement is made; the `seed`-mode modules not run and no full-suite sweep claimed;
+**`VERIFIED` — no** (no deployed instance was read, no browser driven); **`ACCEPTED` — no**. `VS-02` was **not started**:
+the instruction forbids it before explicit acceptance of `VS-01`.
+
+**9 — The working tree was reconciled, not swept.** Before this cycle the tree carried accumulated uncommitted Cline work
+from earlier cycles — the architecture V1.2–V1.3.3 chain, the `po-recovery` reports, the owner-decision baselines and a
+public-website feature. It was grouped by subject into separate commits rather than committed wholesale, and no destructive
+Git command was used: no `reset --hard`, no `clean`, no `stash`, no `checkout .`, no force-push, no branch deletion.
+`_tools/wpa1_routes.tsv` (a generated extract used to build the route inventory) was **left uncommitted on purpose** as a
+scratch artefact.
+
+**10 — Position.** `VS-01` is **`READY FOR PO REVIEW`** and stops there. `WPA-1` findings `F-1`, `F-2.1`, `F-2.2`,
+`F-2.3`, `F-2.4`, `F-2.5`, `F-2.6` and `F-5` are closed; `F-3`, `F-4`, `F-6` and `F-1.2` remain open and structural.
+`V1-OPEN-1` open (token role claim, unchanged); `V1-OPEN-2`, `V1-OPEN-4`, `V1-OPEN-5` closed; `V1-OPEN-3` blocked on
+`VS-04`. Skills: **none installed**, none claimed.
+
