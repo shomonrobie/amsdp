@@ -10060,7 +10060,11 @@ clean (no DSN with an embedded password, no private key, no secret value):
 No deployment followed the push, and publishing authorised nothing about the host: no migration, seed, reset, volume or
 credential act was performed there, and the Ubuntu working tree was not touched in this cycle.
 
-A final one-line `docs(register)` commit fills `a3398aa` into the table above; a commit cannot contain its own hash, so
-that last commit is identified by its subject in `git log` rather than by a SHA written into itself.
+**Publication commits in this cycle, in order:** `c3632d2` (`feat(vs-02)`), `a3398aa` (`docs(vs-02)`), `14b6e5b`
+(`docs(register)` filling `a3398aa` into the table above) and `ccbc1bd` (`docs(vs-02)`, correcting the completion
+report's line count from 345 to 344 in this index — bytes and hash unchanged, the correction recorded inside Revision
+184). A commit cannot contain its own hash, so the commit that records `ccbc1bd` is identified by its subject in
+`git log`; every SHA above was verified against `git ls-remote origin hackathon-mvp` after its push, and each push was a
+fast-forward (`855233e → c3632d2 → a3398aa → 14b6e5b → ccbc1bd`).
 
 
