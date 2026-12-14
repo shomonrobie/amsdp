@@ -10384,12 +10384,14 @@ list §4.1 and §`VS-04`, the three completion reports, `POB-34`, the `DR-WORK-0
 `common/{auth,models,permissions}.py`, `identity/{main,routes,staff_admin,models}.py`, `identity/Dockerfile`,
 `docker-compose.yml`, the two Alembic revisions, and the frontend files named in the package §4.4.
 
-**9 — Publication.** Docs-only, on `hackathon-mvp`, staged by path and reviewed as a complete diff: the `POB-35`
-record, the `VS-04-FU-01` preparation package, the Docs Index `decisions/` row **and Revision 189**, and this entry. No
-application file, migration, `.env` or generated artefact is in the commit. The commit's own SHA is recorded here in the
-follow-up docs commit (a commit cannot contain its own hash), as §129 did.
+**9 — Publication.** Docs-only, on `hackathon-mvp`, staged by path and reviewed as a complete diff (4 files, 872
+insertions, 0 deletions): the `POB-35` record, the `VS-04-FU-01` preparation package, the Docs Index `decisions/` row
+**and Revision 189**, and this entry. No application file, migration, `.env` or generated artefact is in the commit. The
+`docs(pob-35)` SHA was recorded here by a small follow-up docs commit (a commit cannot contain its own hash), as §129
+did; the remote is verified with `git ls-remote origin hackathon-mvp`.
 
 | SHA | Subject |
 |---|---|
-| *(recorded in the follow-up docs commit)* | `docs(pob-35)` — the acceptance record, the `VS-04-FU-01` preparation package, Docs Index Revision 189 (with the `decisions/` row) and this entry |
+| `7d42846` | `docs(pob-35)` — the acceptance record, the `VS-04-FU-01` preparation package, Docs Index Revision 189 (with the `decisions/` row) and this entry |
+
 
