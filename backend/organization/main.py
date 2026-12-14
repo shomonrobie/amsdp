@@ -419,7 +419,10 @@ def get_org(
     try:
         org = session.query(Organization).filter(Organization.id == org_id).first()
         if not org:
-            raise HTTPException(404)
+            # The body must match ``require_org_access``'s refusal exactly
+            # ("not found"): a missing id and a foreign id are the same answer,
+            # down to the bytes, or the difference is an existence oracle.
+            raise HTTPException(404, "not found")
         return _org_to_dict(org)
     finally:
         session.close()
@@ -435,7 +438,7 @@ def update_org(
     try:
         org = session.query(Organization).filter(Organization.id == org_id).first()
         if not org:
-            raise HTTPException(404)
+            raise HTTPException(404, "not found")
         # O-DPICK1-1b: the ``before`` half is taken from the persisted row *before*
         # anything is applied to it.  Building it afterwards made both halves of the
         # event identical, so the trail could not say what the organization was.
@@ -487,8 +490,25 @@ def create_branch(
     **409** with a message naming the code, from a case-insensitive pre-check
     *and* from the ``IntegrityError`` handler, because the pre-check alone cannot
     close the race between two concurrent creates.
+
+    PO decision ``POB-32`` (2026-12-13, ``VS-02`` ``VT-OPEN-1``): ``branch.manage``
+    is now held by ``branch_admin`` as well, and *creation* is the one branch act
+    that cannot be confined to a branch — it adds a branch to the organization and
+    has no target row to compare with the caller's scope.  It therefore requires
+    an **organization-wide** principal (:attr:`common.auth.AuthContext.
+    is_organization_wide`: ``org_admin``, ``super_admin``, ``platform.cross_org``).
+    A branch administrator gets a ``403`` — not a ``404``: the caller named its
+    *own* organization, which it may already read, so nothing about another tenant
+    or another branch is disclosed and hiding the refusal would only make the
+    interface lie.  The refusal is recorded by the service's denial-audit hook
+    like every other denied write.
     """
     require_org_access(data.organization_id)(auth)
+    if not auth.is_organization_wide:
+        raise HTTPException(
+            403,
+            "branch creation is organization-wide; a branch administrator "
+            "manages its own branch only")
     session = SessionFactory()
     try:
         import uuid
@@ -588,7 +608,7 @@ def get_branch(
     try:
         branch = session.query(Branch).filter(Branch.id == branch_id).first()
         if not branch:
-            raise HTTPException(404)
+            raise HTTPException(404, "not found")
         require_org_access(branch.organization_id)(auth)
         return _branch_to_dict(branch)
     finally:
@@ -604,17 +624,19 @@ def update_branch(
 
     ``VS-02`` P9 and acceptance criterion 3 ("cross-tenant **and cross-branch**
     writes return 404 and are audited"): this route checked the organization and
-    then wrote the row, with no branch-scope check at all.  Today no role both
-    holds ``branch.manage`` and carries a branch-stamped token — ``branch_admin``,
-    the only branch-scoped administrator, does not hold ``branch.manage`` (see
-    ``common/permissions.py``) — so the gap was not reachable *yet*; it was one
-    future grant away from being reachable, and the route is the place the check
-    belongs.  ``require_branch_access`` now runs after the row is loaded — the same
-    order ``organization/facility.py::_scoped_branch`` uses — so a branch outside
-    the caller's scope answers the non-disclosing 404 an unknown id gets, the
+    then wrote the row, with no branch-scope check at all.  At the time it was
+    written no role both held ``branch.manage`` and carried a branch-stamped
+    token, so the gap was one future grant away from being reachable; **PO
+    decision ``POB-32`` (2026-12-13) made that grant** by extending
+    ``branch.manage`` to ``branch_admin``, and with it this check stopped being
+    defence in depth and became the live confinement it was written for.
+    ``require_branch_access`` runs after the row is loaded — the same order
+    ``organization/facility.py::_scoped_branch`` uses — so a branch outside the
+    caller's scope answers the non-disclosing 404 an unknown id gets, a
+    branch-stamped token with no branch of its own fails closed the same way, the
     refusal is recorded by the service's denial-audit hook, and an
-    organization-wide administrator (``org_admin``) is unaffected.  The helper's
-    contract is pinned by
+    organization-wide administrator (``org_admin``, ``super_admin``) is
+    unaffected.  The helper's contract and the live path are both pinned by
     ``organization/tests/test_vs02_organization_profile_and_facility.py::TestStructuralWriteScope``.
 
     ``code`` is deliberately not editable here: it is the branch's stable key and
@@ -625,7 +647,7 @@ def update_branch(
     try:
         branch = session.query(Branch).filter(Branch.id == branch_id).first()
         if not branch:
-            raise HTTPException(404)
+            raise HTTPException(404, "not found")
         require_org_access(branch.organization_id)(auth)
         require_branch_access(branch.id, service="organization")(auth)
         # O-DPICK1-1: the ``before`` half is taken from the persisted row *before*
@@ -699,8 +721,10 @@ def my_branches(auth: AuthContext = Depends(get_current_user)):
             role=auth.role,
             staff_branch_id=auth.branch_id,
             doctor_ids=auth.assigned_doctor_ids,
-            organization_wide=(auth.is_org_admin or auth.is_super_admin
-                               or auth.can_cross_org),
+            # ``POB-32``: the three-way rule (org_admin / super_admin /
+            # platform.cross_org) is defined once on the principal, so this
+            # caller list and the branch-creation route cannot disagree.
+            organization_wide=auth.is_organization_wide,
         )
     finally:
         session.close()

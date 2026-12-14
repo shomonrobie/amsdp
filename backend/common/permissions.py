@@ -85,7 +85,27 @@ PERMISSIONS: dict[str, list[str]] = {
         "appointment.*", "queue.*", "audit.read",
     ],
     "branch_admin": [
-        "branch.read", "facility.read", "facility.manage", "staff.read",
+        # PO decision POB-32 (2026-12-13) — VS-02 `VT-OPEN-1`.  A **Branch
+        # Administrator administers its own branch**, so it holds the write half
+        # of the branch capability, not only the read:
+        #
+        # * ``branch.manage`` opens ``PATCH /api/v1/branches/{id}`` — rename,
+        #   re-address, retire and restore — for **the branch in its token**.
+        #   The scope is enforced by the route (``require_branch_access`` after
+        #   the row is loaded), not by this list: another branch of the same
+        #   organization is answered with the non-disclosing 404 an unknown id
+        #   gets, and is audited.  A branch-stamped token with no branch of its
+        #   own fails closed the same way.
+        # * It does **not** open branch *creation*.  ``POST /api/v1/branches``
+        #   adds a branch to the organization and so has no branch to be confined
+        #   to; that route additionally requires an organization-wide principal
+        #   (``common/auth.py::AuthContext.is_organization_wide``), which is why
+        #   ``POB-32`` grants no organization-wide privilege here.
+        # * ``org.manage``, ``staff.manage`` and every platform capability stay
+        #   withheld, exactly as before: this is a branch administrator, not an
+        #   organization administrator.
+        "branch.read", "branch.manage", "facility.read", "facility.manage",
+        "staff.read",
         # AMSDP-SYMPTOM-01 — a branch administrator curates the branch's wording.
         "symptom.read", "symptom.manage",
         # BR §54 / PO-RBAC-02: patient.update is explicit — branch_admin may modify

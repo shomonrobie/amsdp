@@ -59,7 +59,19 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'doctor.*', 'schedule.*', 'appointment.*', 'queue.*', 'audit.read',
   ]),
   branch_admin: Object.freeze([
-    'branch.read', 'facility.read', 'facility.manage', 'staff.read',
+    // D-PO-VS02-01 / `POB-32` (2026-12-13) — VS-02 `VT-OPEN-1`: a **Branch
+    // Administrator administers its own branch**, so the write half of the
+    // branch capability moves into the mirror with it.  It opens rename,
+    // re-address, retire and restore on `PATCH /api/v1/branches/{id}` — and the
+    // server confines it to the branch in the token (`require_branch_access`
+    // after the row is loaded → non-disclosing 404 for any other).  It does
+    // **not** open branch creation: creating a branch is organization-wide and
+    // `pages/branches.js` gates that button on `isOrganizationWide`, mirroring
+    // `POST /api/v1/branches`.  `org.manage`, `staff.manage` and every platform
+    // capability stay withheld.  Kept identical to `backend/common/permissions.py`,
+    // which `permissions-mirror.test.mjs` enforces in both directions.
+    'branch.read', 'branch.manage',
+    'facility.read', 'facility.manage', 'staff.read',
     'symptom.read', 'symptom.manage',
     'patient.read', 'patient.search', 'patient.create', 'patient.update',
     'doctor.*', 'schedule.*', 'appointment.*', 'queue.*', 'audit.read',
@@ -144,6 +156,42 @@ export function hasPermission(user, perm) {
 
 export function can(perm, user) {
   return hasPermission(user || getUser(), perm);
+}
+
+/* D-PO-VS02-01 / `POB-32` (2026-12-13) — VS-02 `VT-OPEN-1`: a Branch
+ * Administrator now holds `branch.manage`, but *only for its own branch*.
+ *
+ * The mirror therefore needs to answer two questions it could not before:
+ *
+ * 1. *Is this caller organization-wide?* — the screen counterpart of
+ *    `common.auth.AuthContext.is_organization_wide` (`org_admin`,
+ *    `super_admin`, `platform.cross_org`).  Used for branch **creation**, which
+ *    adds a branch to the organization and so has no branch to be confined to;
+ *    `POST /api/v1/branches` refuses a branch-scoped caller.
+ * 2. *May this caller manage this row?* — `branch.manage` **and** scope.  The
+ *    server is still the boundary (`require_branch_access` answers a
+ *    non-disclosing 404 for another branch); this only stops the screen from
+ *    offering a button whose request would be refused — DR-SCOPE-01's rule,
+ *    applied to the first role that holds a scoped write.
+ */
+const ORGANIZATION_WIDE_ROLES = Object.freeze(['super_admin', 'org_admin']);
+
+export function isOrganizationWide(user) {
+  const u = user || getUser();
+  return ORGANIZATION_WIDE_ROLES.includes((u && u.role) || '');
+}
+
+export function canManageBranch(user, branch, ownBranchId) {
+  const u = user || getUser();
+  if (!hasPermission(u, 'branch.manage')) return false;
+  // No row, no act — checked before the scope answer, so an organization-wide
+  // caller is not reported as able to manage a branch that is not there.
+  if (!branch || !branch.id) return false;
+  if (isOrganizationWide(u)) return true;
+  const own = ownBranchId === undefined
+    ? getActiveBranch()
+    : String(ownBranchId || '');
+  return String(branch.id) === own;
 }
 
 export async function apiFetch(path, opts = {}) {

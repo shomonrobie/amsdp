@@ -143,20 +143,33 @@ def test_the_grant_is_a_read_and_brings_no_write(role):
         assert check(capability, role) is False, (role, capability)
 
 
-@pytest.mark.parametrize("role", ["super_admin", "org_admin"])
+@pytest.mark.parametrize("role", ["super_admin", "org_admin", "branch_admin"])
 def test_branch_curation_stays_with_the_administrators(role):
-    """`POB-30` added a read; creating, editing and retiring stay where they were."""
+    """`POB-30` added a read; `POB-32` extended the *write* to the branch tier.
+
+    `super_admin` and `org_admin` curate every branch of the organization.
+    `branch_admin` curates **its own** and nothing else — the confinement is a
+    route check (`require_branch_access`), so it is a different fact from the
+    matrix and is proved live in
+    `organization/tests/test_vs02_organization_profile_and_facility.py
+    ::TestStructuralWriteScope`.  Keeping the grant in *this* parametrised test
+    means a later removal is a deliberate decision, not a silent regression.
+    """
     assert check("branch.manage", role) is True
 
 
-def test_the_branch_administrator_holds_the_read_and_not_the_write():
-    """``branch_admin`` is the role ``branch.read`` was created for — read only.
+def test_the_branch_administrator_holds_the_write_for_its_own_branch_only():
+    """`branch_admin` is the role `branch.read` was created for — now the write too.
 
-    Read from the matrix, not assumed: this role holds no ``branch.manage``, so a
-    gate on ``branch.read`` is what makes its own directory read meaningful.
+    PO decision ``POB-32`` (2026-12-13, ``VS-02`` ``VT-OPEN-1``): the matrix
+    grants ``branch.manage`` so the role can administer **the branch in its
+    token**.  What a role matrix cannot express is *scope*, so the grant is only
+    half the decision: the route confines it, and the branch-scoped caller is
+    refused branch **creation** (organization-wide).  Both halves are pinned in
+    the VS-02 module; this test pins the grant itself.
     """
     assert check("branch.read", "branch_admin") is True
-    assert check("branch.manage", "branch_admin") is False
+    assert check("branch.manage", "branch_admin") is True
 
 
 @pytest.mark.parametrize("role", sorted(PLATFORM_ROLES))

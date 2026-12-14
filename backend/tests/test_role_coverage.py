@@ -92,9 +92,15 @@ ROLE_EXPECTATIONS = {
         ("platform.admin", "platform.cross_org", "org.create"),
     ),
     "branch_admin": (
-        ("branch.read", "facility.manage", "staff.read", "patient.create",
-         "appointment.modify", "queue.manage", "audit.read"),
-        ("staff.manage", "org.manage", "platform.admin"),
+        # PO decision POB-32 (2026-12-13) / VS-02 VT-OPEN-1: a Branch
+        # Administrator administers **its own** branch, so `branch.manage` moves
+        # into the allowed column.  The scope is not a matrix fact — the route
+        # confines it (`require_branch_access` → non-disclosing 404 for any other
+        # branch) and refuses branch *creation*, which is organization-wide.
+        ("branch.read", "branch.manage", "facility.manage", "staff.read",
+         "patient.create", "appointment.modify", "queue.manage", "audit.read"),
+        # Still refused: nothing organization-wide, and no platform authority.
+        ("staff.manage", "org.manage", "org.create", "platform.admin"),
     ),
     "receptionist": (
         ("patient.create", "patient.read", "patient.search", "appointment.create",

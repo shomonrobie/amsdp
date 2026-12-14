@@ -349,8 +349,9 @@ def switch_session_branch(
             role=auth.role,
             staff_branch_id=user.branch_id,
             doctor_ids=auth.assigned_doctor_ids,
-            organization_wide=(auth.is_org_admin or auth.is_super_admin
-                               or auth.can_cross_org),
+            # ``POB-32``: one definition of "organization-wide" for this list,
+            # for ``/me/branches`` and for the branch-creation route.
+            organization_wide=auth.is_organization_wide,
         )
         if target not in {row["id"] for row in permitted}:
             raise HTTPException(404, "not found")

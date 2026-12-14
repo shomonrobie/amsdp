@@ -211,8 +211,16 @@ test('a branch is retired and restored from the management screen', () => {
 
 test('both acts are gated on branch.manage, which is what the server checks', () => {
   assert.match(BRANCHES_PAGE, /can\('branch\.manage', u\)/);
-  assert.match(BRANCHES_PAGE, /canManage&&<td>/,
+  // POB-32 (2026-12-13): the capability is now also held by a branch-scoped
+  // role, so the row buttons are gated by capability **and** scope — the
+  // organization-wide caller manages every row, a branch administrator only the
+  // branch in its session (`canManageBranch`, pinned in
+  // `branch-admin-scope.test.mjs`).  What must not happen either way is a button
+  // offered to a role the server would refuse.
+  assert.match(BRANCHES_PAGE, /const manageable = b => canManageBranch\(u, b\)/,
     'the buttons must not be offered to a role the server would refuse');
+  assert.match(BRANCHES_PAGE, /\{hasManageable&&<td>\{manageable\(b\)/,
+    'the action column appears only when at least one row may be managed');
 });
 
 test('the new words exist in Bangla and English, and are not the same word', () => {

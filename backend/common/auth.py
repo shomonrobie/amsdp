@@ -327,6 +327,33 @@ class AuthContext:
         return self.role == "branch_admin"
 
     @property
+    def is_organization_wide(self) -> bool:
+        """May this caller act on the **organization**, not on one branch?
+
+        PO decision ``POB-32`` (2026-12-13, ``VS-02`` ``VT-OPEN-1``).  Before this
+        property the same three-way question — *is the caller organization-wide?* —
+        was written out by hand at ``organization/main.py::my_branches`` and
+        ``identity/main.py::switch_session`` (as the ``organization_wide``
+        argument of :func:`common.branch_scope.permitted_branches`), and a third
+        route now needs it.  One definition, three readers, so the answers cannot
+        drift:
+
+        * ``org_admin`` — the tenant administrator, organization-wide by role;
+        * ``super_admin`` — the platform administrator, by capability (``Q-1``;
+          the role is asked through :attr:`is_super_admin`, never by string);
+        * a holder of ``platform.cross_org`` — platform support and operations.
+
+        A **``branch_admin`` is deliberately not organization-wide**, even now
+        that ``POB-32`` grants it ``branch.manage``.  Its authority is the branch
+        its token carries: the branch **write** route applies
+        ``require_branch_access`` after loading the row, so another branch is the
+        non-disclosing 404, and branch **creation** — which adds a branch to the
+        organization and therefore has no branch to be confined to — is refused
+        to it outright.
+        """
+        return self.is_org_admin or self.is_super_admin or self.can_cross_org
+
+    @property
     def is_staff(self) -> bool:
         return self.role in ("receptionist", "branch_admin", "assistant")
 

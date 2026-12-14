@@ -16,6 +16,14 @@ order, with the same numbering:
 5. a duplicate branch code is a deterministic, client-visible **409**, never a
    ``500``.
 
+Criterion 3's cross-branch half is now proved on the **branch write** itself: PO
+decision ``POB-32`` (2026-12-13, closing ``VT-OPEN-1``) granted ``branch.manage``
+to ``branch_admin`` **within its own branch**, so
+``PATCH /api/v1/branches/{id}`` reaches ``require_branch_access`` instead of
+stopping at the capability gate.  The own-branch ``200`` / other-branch ``404``
+pair in ``TestStructuralWriteScope`` is that proof, and the branch-scoped caller
+is refused the **creation** of a branch — creation is organization-wide.
+
 Two further properties belong to the slice's P4/P9 and are pinned here because
 they are behaviours, not documentation:
 
@@ -401,40 +409,135 @@ class TestStructuralWriteScope:
         assert rows[-1]["actor_role"] == "org_admin"
         assert rows[-1]["reason"] == "denied status=404"
 
-    def test_a_branch_administrator_cannot_edit_a_branch_at_all(self, client):
-        """``branch.manage`` is administrative; a branch admin does not hold it.
+    def test_a_branch_administrator_edits_only_its_own_branch(self, client):
+        """``POB-32``: ``branch.manage`` reaches the branch in the token, no other.
 
-        Confirmed against ``common/permissions.py``: ``branch_admin`` holds
-        ``branch.read`` and the facility capabilities, never ``branch.manage``
-        (only ``super_admin`` and ``org_admin`` do).  The refusal therefore comes
-        from the capability gate, which runs before the branch is even loaded —
-        and it is the *same* answer for a branch that exists and one that does
-        not, so no caller learns which identifiers are real (``.clinerules`` §3).
+        ``VS-02`` raised the question as ``VT-OPEN-1`` — *should a branch
+        administrator hold ``branch.manage`` for its own branch?* — and the
+        Product Owner answered **yes** (``POB-32``, 2026-12-13).  The token below
+        is stamped with ``BR2``; the same caller, the same act:
+
+        * another branch of the **same** organization (``BR``) — the
+          non-disclosing ``404`` an unknown id gets, recorded once, row untouched;
+        * an id that does not exist — a byte-identical refusal, so the caller
+          learns nothing about which identifiers are real (``.clinerules`` §3);
+        * its own branch (``BR2``) — ``200``, and the row really changes.
+
+        The third case is what keeps the first honest: before ``POB-32`` this
+        route answered ``403`` before the row was even loaded, so the scope check
+        beneath it could not be reached through HTTP at all and the cross-branch
+        half of criterion 3 lived on the *facility* path only.
         """
         target = f"PATCH /api/v1/branches/{BR}"
         baseline = len(_denials(target))
         foreign = _patch_branch(client, BR, {"status": "inactive"},
                                 user=BRANCH_ADMIN)
-        assert foreign.status_code == 403, foreign.text
-        own = _patch_branch(client, BR2, {"address": "Hijacked"},
-                            user=BRANCH_ADMIN)
-        assert own.status_code == 403, (
-            "the token's own branch is no more editable than another branch: "
-            f"the capability is missing, not the scope: {own.text}")
+        assert foreign.status_code == 404, foreign.text
+        assert foreign.json() == {"detail": "not found"}, (
+            "a branch outside the token's scope must be indistinguishable from "
+            "a missing one")
         missing = _patch_branch(client, "o-vs02-no-such-branch",
-                                {"address": "Hijacked"}, user=BRANCH_ADMIN)
-        assert missing.status_code == 403
-        assert foreign.json() == own.json() == missing.json(), (
-            "existing, own and non-existent branches must be indistinguishable")
+                                {"status": "inactive"}, user=BRANCH_ADMIN)
+        assert missing.status_code == 404
+        assert missing.json() == foreign.json(), (
+            "existing-but-foreign and non-existent must read the same")
         with db_session() as s:
             assert s.query(Branch).filter(Branch.id == BR).one().status == "active"
-            assert s.query(Branch).filter(
-                Branch.id == BR2).one().address != "Hijacked"
         rows = _denials(target)
         assert len(rows) == baseline + 1, "the refusal is recorded exactly once"
         assert rows[-1]["organization_id"] == ORG
         assert rows[-1]["actor_role"] == "branch_admin"
+        assert rows[-1]["reason"] == "denied status=404"
+        # The positive control: the same caller on its own branch succeeds.
+        own = _patch_branch(client, BR2, {"address": "Own branch only"},
+                            user=BRANCH_ADMIN)
+        assert own.status_code == 200, (
+            "the branch administrator must be able to administer its own "
+            f"branch: {own.text}")
+        assert own.json()["address"] == "Own branch only"
+    def test_a_branch_administrator_with_no_branch_fails_closed(self, client):
+        """A branch-stamped capability with no branch is refused, not widened.
+
+        The token carries no branch, and the target is a real branch of the same
+        organization: ``require_branch_access`` compares ``None`` with the target
+        and answers the same non-disclosing ``404``.  Fails closed by
+        construction — nothing in the route falls back to "the organization".
+        """
+        unscoped = uniq("o_vs02_nobr")
+        ensure_user(unscoped, "branch_admin", ORG, None)
+        r = _patch_branch(client, BR, {"status": "inactive"}, user=unscoped)
+        assert r.status_code == 404, r.text
+        assert r.json() == {"detail": "not found"}
+        with db_session() as s:
+            assert s.query(Branch).filter(Branch.id == BR).one().status == "active"
+
+    def test_a_missing_branch_and_a_foreign_one_read_identically(self, client):
+        """The 404 *body* must not tell "not here" from "not yours".
+
+        Found while proving ``POB-32``: the branch routes raised a bare
+        ``HTTPException(404)`` — detail ``"Not Found"``, FastAPI's default — while
+        ``require_org_access`` and ``require_branch_access`` answer ``"not
+        found"``.  The two refusals therefore differed by capitalisation, which
+        is an existence oracle over the branch read (``.clinerules`` §3).  All
+        four branch/organisation lookups in ``organization/main.py`` now carry
+        the same body, and this pins the read path.
+        """
+        foreign = client.get(f"/api/v1/branches/{OTHER_BR}",
+                             headers=headers(ADMIN))
+        missing = client.get("/api/v1/branches/o-vs02-no-such-branch",
+                             headers=headers(ADMIN))
+        assert foreign.status_code == missing.status_code == 404
+        assert foreign.json() == missing.json() == {"detail": "not found"}
+        assert foreign.text == missing.text, "identical down to the bytes"
+
+    def test_a_branch_administrator_cannot_create_a_branch(self, client):
+        """Creation adds a branch to the **organization** — refused to the branch tier.
+
+        ``POB-32`` grants the write half of ``branch.manage`` "within their
+        assigned branch only" and forbids organization-wide privilege.  Creating
+        a branch has no target branch to be confined to, so the route requires an
+        organization-wide principal (``common.auth.AuthContext.
+        is_organization_wide``) and answers ``403`` — the caller named its *own*
+        organization, so this is a statement about its token, not a disclosure.
+        """
+        target = "POST /api/v1/branches"
+        baseline = len(_denials(target))
+        code = uniq("VS02BAD").upper()
+        r = client.post("/api/v1/branches", headers=headers(BRANCH_ADMIN), json={
+            "organization_id": ORG, "name": "Branch Admin Attempt",
+            "code": code})
+        assert r.status_code == 403, r.text
+        with db_session() as s:
+            assert s.query(Branch).filter(Branch.code == code).first() is None, (
+                "a refused creation must leave no branch behind")
+        rows = _denials(target)
+        assert len(rows) == baseline + 1
+        assert rows[-1]["actor_role"] == "branch_admin"
         assert rows[-1]["reason"] == "denied status=403"
+
+    def test_an_organisation_administrator_still_creates_branches(self, client):
+        """The positive control for the line above — and for ``POB-32``'s limit."""
+        code = uniq("VS02OK").upper()
+        r = client.post("/api/v1/branches", headers=headers(ADMIN), json={
+            "organization_id": ORG, "name": "Org Admin Branch", "code": code})
+        assert r.status_code == 201, r.text
+        assert r.json()["code"] == code
+
+    def test_the_matrix_grants_the_branch_tier_no_organization_power(self):
+        """``POB-32`` is one capability, not a promotion.
+
+        Pinned as a matrix fact so a later widening is a decision rather than a
+        quiet edit: the branch administrator writes **branches** and nothing
+        organization-wide, and the operational roles gain no branch write.
+        """
+        from common.permissions import check
+
+        assert check("branch.manage", "branch_admin") is True
+        for role in ("receptionist", "doctor", "assistant"):
+            assert check("branch.manage", role) is False, role
+        for capability in ("org.manage", "staff.manage", "platform.admin",
+                           "platform.cross_org"):
+            assert check(capability, "branch_admin") is False, capability
 
     def test_an_organisation_administrator_may_edit_its_own_branch(self, client):
         """The positive control for the line above: the capability exists."""
@@ -444,14 +547,15 @@ class TestStructuralWriteScope:
         assert _patch_branch(client, BR2, {"address": ""}).status_code == 200
 
     def test_the_branch_scope_helper_refuses_a_mismatched_branch(self):
-        """The scope check ``update_branch`` applies after the role gate.
+        """The scope check ``update_branch`` applies after the capability gate.
 
-        No current role both holds ``branch.manage`` and carries a branch-stamped
-        token, so this cannot be reached through HTTP today: the capability gate
-        answers first.  The check is kept as defence in depth — the day a
-        branch-stamped principal gains the capability, the scope must already
-        fail closed rather than silently widen.  Pinned here so it is not
-        unreachable *and* untested code (``.clinerules`` §7).
+        ``POB-32`` made this live: ``branch_admin`` now holds ``branch.manage``
+        *and* carries a branch-stamped token, so the route reaches this check on
+        every attempt (see ``test_a_branch_administrator_edits_only_its_own_branch``
+        for the HTTP-level proof).  Pinned here as well, directly, because it is
+        the single helper both the branch route and the facility routes rely on —
+        a change in its contract must fail *this* test rather than silently widen
+        the write path.
         """
         from fastapi import HTTPException
 
