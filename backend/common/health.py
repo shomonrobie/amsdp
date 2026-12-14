@@ -29,8 +29,20 @@ from sqlalchemy import text
 from .database import engine
 
 
-def install_health(app: FastAPI, service: str) -> None:
-    """Register ``/health`` and ``/health/ready`` on *app* for *service*."""
+def install_health(app: FastAPI, service: str,
+                   extra_ready=None) -> None:
+    """Register ``/health`` and ``/health/ready`` on *app* for *service*.
+
+    ``extra_ready`` is an optional zero-argument callable returning a small
+    dict that is merged into the readiness body (VS-04-FU-01 uses it for the
+    role-settlement sweep's staleness signal).  It must never decide readiness:
+    Product Owner decision `O-VS04FU01-4` says a stalled background job is
+    *warned about*, not turned into an outage — the readiness answer stays the
+    database check, so a settlement failure cannot take the service out of
+    rotation.  A failure inside the callable is swallowed and the field is
+    simply absent; the payload carries counts and timestamps only, never a
+    tenant id, a DSN or a credential.
+    """
 
     @app.get("/health", include_in_schema=False)
     def health():                                            # noqa: D401
@@ -44,4 +56,12 @@ def install_health(app: FastAPI, service: str) -> None:
         except Exception:
             # Never echo the driver error: it can contain host/user/db names.
             raise HTTPException(503, "database unavailable")
-        return {"status": "ready", "service": service}
+        body = {"status": "ready", "service": service}
+        if extra_ready is not None:
+            try:
+                detail = extra_ready()
+            except Exception:                            # pragma: no cover
+                detail = None
+            if detail:
+                body.update(detail)
+        return body

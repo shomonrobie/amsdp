@@ -19,7 +19,7 @@ One rule, one place, and it is a *write* rule:
 
 The refusal is a **403**, not a 404.  Nothing about another tenant's identifier is
 being disclosed — the answer is about the caller's own session branch, which is
-exactly the case ``common.auth._reject_unpermitted_doctor_branch`` already answers
+exactly the case ``common.auth._session_branch`` already answers
 with 403 ("the caller's own session, so there is nothing to disclose and nothing to
 hide").  403 is also in ``common.denial_audit.DENIAL_STATUSES``, so every refusal is
 written to the audit trail by the existing middleware — the denial is recorded,

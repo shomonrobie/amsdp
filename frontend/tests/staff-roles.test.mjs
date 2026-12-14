@@ -24,8 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { DICT } from '../lib/i18n.js';
 import {
   ASSIGNMENT_STATUS_KEYS, DHAKA_LABEL, OPERATIONAL_ROLES, ROLE_LEVEL,
-  canGrantRole, currentAssignment, dhakaLocalToIso, formatEffective,
-  isoToDhakaLocal, nextChange, validateChange,
+  canCancelAssignment, canGrantRole, cancelPath, currentAssignment,
+  dhakaLocalToIso, formatEffective, isoToDhakaLocal, nextChange, validateChange,
 } from '../lib/staff-roles.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -179,6 +179,46 @@ test('every string the page asks for exists in both locales', () => {
   assert.ok(keys.size > 8);
   for (const key of keys) {
     if (/^\d+$/.test(key)) continue;
+    assert.ok(DICT.bn[key], `bn is missing ${key}`);
+    assert.ok(DICT.en[key], `en is missing ${key}`);
+  }
+});
+
+/* ------------------------------------------------------------------------- */
+/* Cancelling a scheduled change (VS-04-FU-01)                               */
+/* ------------------------------------------------------------------------- */
+
+test('only a scheduled assignment may be cancelled', () => {
+  assert.equal(canCancelAssignment({ id: 'a3', status: 'scheduled' }), true);
+  assert.equal(canCancelAssignment({ id: 'a2', status: 'active' }), false,
+    'an active role is ended by a scheduled successor, never cancelled early');
+  assert.equal(canCancelAssignment({ id: 'a1', status: 'ended' }), false);
+  assert.equal(canCancelAssignment({ id: 'a5', status: 'cancelled' }), false);
+  assert.equal(canCancelAssignment(null), false);
+});
+
+test('the cancel path is the server route', () => {
+  assert.equal(cancelPath('u1', 'a3'),
+    '/api/v1/staff/users/u1/role-assignments/a3/cancel');
+  assert.match(SERVER,
+    /"\/api\/v1\/staff\/users\/\{user_id\}\/role-assignments\/\{assignment_id\}\/cancel"/);
+});
+
+test('the page offers the cancel control on a scheduled row only', () => {
+  assert.match(PAGE, /canCancelAssignment\(row\)/);
+  assert.match(PAGE, /\{mayManage && canCancelAssignment\(row\) \? \(/,
+    'the control is rendered only for a caller who may manage staff, and only on a scheduled row');
+  assert.match(PAGE, /cancelPath\(selected, assignmentId\)/);
+  assert.match(PAGE, /method: 'POST'/);
+  assert.match(PAGE, /setDone\(t\('roleCancelledDone'\)\)/,
+    'success is claimed only after the request resolves');
+  assert.match(PAGE, /err\.status === 409 \? t\('roleCancelConflict'\)/,
+    'a row that is no longer scheduled is reported as a conflict');
+});
+
+test('the cancel strings exist in both locales', () => {
+  for (const key of ['roleAssignmentsTitle', 'roleCancel', 'roleCancelledDone',
+    'roleCancelConflict']) {
     assert.ok(DICT.bn[key], `bn is missing ${key}`);
     assert.ok(DICT.en[key], `en is missing ${key}`);
   }

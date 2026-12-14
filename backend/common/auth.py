@@ -27,9 +27,10 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
 from .audit import record_audit
-from .branch_scope import MULTI_BRANCH_ROLES, branch_permitted
+from .branch_scope import branch_permitted
 from .database import SessionFactory
 from .models import Branch, StaffUser
+from .role_resolution import RoleResolutionError, resolve_effective_role
 
 logger = logging.getLogger(__name__)
 
@@ -89,44 +90,106 @@ def _load_capability_grants(session, staff_user_id: str) -> list[dict]:
     return [{"capability": row[0], "branch_id": row[1]} for row in rows]
 
 
-def _reject_unpermitted_doctor_branch(session, user, payload: dict, role: str,
-                                      assigned) -> None:
-    """DR-WORK-03: a **switched** doctor session must still be an assignment.
+#: The claim a **switched** session carries (VS-04-FU-01, option C1).  Only
+#: ``POST /api/v1/staff/session/branch`` sets it.  Its presence says: "the
+#: ``branch`` claim is a branch this session chose", and it is honoured only
+#: while that branch is still inside the caller's current permitted set.
+SWITCHED_BRANCH_CLAIM = "switched_branch"
 
-    A doctor's token may now carry a branch other than the one on their staff
-    record — that is the whole point of the branch picker (Product Owner
-    approval, 2026-12-03).  Such a claim is checked here on **every** request
-    against ``common.branch_scope``, so removing a doctor from a branch
-    (``doctor_branches.status`` set inactive, or the assignment deleted) takes
-    effect on the very next call instead of at token expiry.
 
-    Two deliberate narrowings:
+def is_organization_wide_role(role: str) -> bool:
+    """Is *role* organization-wide — the one definition several readers use.
 
-    * It runs only for a claim that **differs** from the staff record's branch.
-      A default session therefore costs no extra query and behaves exactly as
-      before, which is what keeps this change off every other request path.
-    * It applies to the roles whose session may hold more than one branch
-      (``branch_scope.MULTI_BRANCH_ROLES`` — ``doctor`` today, because Q-3 for
-      non-doctor staff is unanswered).  Every other role's permitted set is the
-      single branch their staff record holds, so a switched token cannot exist
-      for them: the switch endpoint refuses it.
+    ``POB-32`` introduced :attr:`AuthContext.is_organization_wide`; `VS-04-FU-01`
+    needs the same answer **before** an ``AuthContext`` exists, because the
+    effective role must be resolved from the database first.  One definition,
+    two readers, so the two can never disagree.
+    """
+    from .permissions import check as perm_check
+    return (role == "org_admin"
+            or perm_check(PLATFORM_ADMIN, role)
+            or perm_check(PLATFORM_CROSS_ORG, role))
+
+
+def _session_branch(session, *, payload: dict, role: str, organization_id: str,
+                    resolved_branch, assigned) -> Optional[str]:
+    """The branch this request acts in.
+
+    * No switched-session claim → the **effective assignment's** branch (the
+      staff record's when the pair has no rows).  The token's ``branch`` claim is
+      advisory, exactly as its ``role`` claim is: a scheduled branch move takes
+      effect at its stated instant for a session already signed in, and a plain
+      login token whose claim is stale can never drag the session back.
+    * A switched-session claim → the chosen branch, honoured only while it is
+      still inside the caller's current permitted set, re-validated here on
+      **every** request.  DR-WORK-03's branch picker (a doctor choosing one of
+      their assigned branches for the session) is this case; deactivating the
+      doctor's assignment for that branch ends the switched session on the very
+      next call instead of at token expiry.  A non-doctor's permitted set is the
+      single branch they hold, so a switched claim to any other branch is
+      refused — Q-3 is unanswered and nothing here smuggles it in.
 
     A claim that is no longer permitted is a **403**, not a 404: the answer is
     about the caller's own session, not about another tenant's identifier, so
     there is nothing to disclose and nothing to hide.
     """
+    if not payload.get(SWITCHED_BRANCH_CLAIM):
+        return resolved_branch
     claim = payload.get("branch")
-    if not claim or role not in MULTI_BRANCH_ROLES:
-        return
-    if claim == user.branch_id:
-        return
+    if not claim or claim == resolved_branch:
+        return resolved_branch
     if not branch_permitted(
             session, claim,
-            organization_id=user.organization_id,
+            organization_id=organization_id,
             role=role,
-            staff_branch_id=user.branch_id,
-            doctor_ids=list(assigned or [])):
+            staff_branch_id=resolved_branch,
+            doctor_ids=list(assigned or []),
+            organization_wide=is_organization_wide_role(role)):
         raise HTTPException(403, "branch not permitted")
+    return claim
+
+
+def _resolve_principal(session, user, payload: dict):
+    """The principal's effective role and branch, and the per-request loads.
+
+    ``VS-04-FU-01`` option C, with the Product Owner's C1 answer: the role and
+    the branch come from ``staff_role_assignments`` for
+    ``(staff_user_id, organization_id = token org)``, decided by
+    :mod:`common.role_resolution`, **on every request**.  The token's ``role``
+    claim is advisory; the database row decides.
+
+    One function used by both :func:`get_current_user` and
+    :func:`get_optional_user`, so the two dependencies cannot disagree about
+    the same person (the reasoning that produced ``is_organization_wide``).
+
+    Returns ``(role, branch_id, assigned_doctor_ids, capability_grants)``.
+    Raises ``HTTPException(403)`` when the role cannot be resolved or a switched
+    branch is no longer permitted — never a wider claim.
+    """
+    organization_id = payload.get("org")
+    # PO-RBAC-01: explicit doctor assignments, loaded per request.
+    assigned = _load_assigned_doctor_ids(session, user.id)
+    # Fall back to the legacy single doctor_id only when the table does not
+    # exist yet (pre-migration).  When the table exists but no active rows
+    # are found (assigned == []), legacy doctor_id must NOT be used — an
+    # explicit revocation must remain effective.
+    if assigned is None and user.doctor_id:
+        assigned = [user.doctor_id]
+    # AMSDP-APPT-OWNER-DECISIONS-01: explicit capability grants (Q1/Q4).
+    grants = _load_capability_grants(session, user.id)
+    try:
+        role, resolved_branch, _source = resolve_effective_role(
+            session, staff_user_id=user.id, organization_id=organization_id,
+            fallback_role=user.role, fallback_branch_id=user.branch_id)
+    except RoleResolutionError:
+        # Fail closed: history exists but no interval applies.  Never fall back
+        # to the staff record's stale role, and never to the token's claim.
+        logger.warning("effective role could not be resolved; request refused")
+        raise HTTPException(403, "role could not be resolved")
+    branch = _session_branch(
+        session, payload=payload, role=role, organization_id=organization_id,
+        resolved_branch=resolved_branch, assigned=assigned)
+    return role, branch, assigned, grants
 
 
 
@@ -351,7 +414,7 @@ class AuthContext:
         organization and therefore has no branch to be confined to — is refused
         to it outright.
         """
-        return self.is_org_admin or self.is_super_admin or self.can_cross_org
+        return is_organization_wide_role(self.role)
 
     @property
     def is_staff(self) -> bool:
@@ -381,25 +444,18 @@ def get_current_user(
             raise HTTPException(403, "user not found")
         if user.status != "active":
             raise HTTPException(403, "account is not active")
-        # PO-RBAC-01: load explicit doctor assignments for this staff member.
-        assigned = _load_assigned_doctor_ids(session, uid)
-        # Fall back to the legacy single doctor_id only when the table does not
-        # exist yet (pre-migration).  When the table exists but no active rows
-        # are found (assigned == []), legacy doctor_id must NOT be used — an
-        # explicit revocation must remain effective.
-        if assigned is None and user.doctor_id:
-            assigned = [user.doctor_id]
-        # AMSDP-APPT-OWNER-DECISIONS-01: explicit capability grants (Q1/Q4).
-        grants = _load_capability_grants(session, uid)
-        # DR-WORK-03: a *switched* doctor session (a branch the doctor chose for
-        # this session) must still be an active assignment — checked on every
-        # request, so a revocation cannot outlive the token's remaining hours.
-        _reject_unpermitted_doctor_branch(session, user, payload, role, assigned)
+        # VS-04-FU-01: the effective role and branch come from the dated
+        # assignment rows (one shared helper, so this dependency and
+        # get_optional_user() cannot disagree).  The token's role/branch claims
+        # are advisory; a switched session's chosen branch is re-validated here
+        # on every request (DR-WORK-03).
+        role, branch, assigned, grants = _resolve_principal(
+            session, user, payload)
     finally:
         session.close()
     return AuthContext(
         user_id=uid, organization_id=org,
-        branch_id=payload.get("branch"), role=role,
+        branch_id=branch, role=role,
         username=user.username, locale=user.locale or "en",
         status=user.status or "active", token_payload=payload,
         doctor_id=user.doctor_id,
@@ -427,24 +483,17 @@ def get_optional_user(
             user = session.query(StaffUser).filter(StaffUser.id == uid).first()
             if not user or user.status != "active":
                 return None
-            # PO-RBAC-01: load explicit doctor assignments for this staff member.
-            assigned = _load_assigned_doctor_ids(session, uid)
-            # Fall back to the legacy single doctor_id only when the table does not
-            # exist yet (pre-migration).  When the table exists but no active rows
-            # are found (assigned == []), legacy doctor_id must NOT be used — an
-            # explicit revocation must remain effective.
-            if assigned is None and user.doctor_id:
-                assigned = [user.doctor_id]
-            grants = _load_capability_grants(session, uid)
-            # DR-WORK-03: same rule as get_current_user(); a refusal becomes
+            # VS-04-FU-01: same shared resolution as get_current_user().  A
+            # refusal (unresolvable history, revoked switched branch) becomes
             # "no authenticated principal" here, which is the fail-closed answer
             # for the optional-auth routes.
-            _reject_unpermitted_doctor_branch(session, user, payload, role, assigned)
+            role, branch, assigned, grants = _resolve_principal(
+                session, user, payload)
         finally:
             session.close()
         return AuthContext(
             user_id=uid, organization_id=org,
-            branch_id=payload.get("branch"), role=role,
+            branch_id=branch, role=role,
             username=user.username, locale=user.locale or "en",
             status=user.status or "active", token_payload=payload,
             doctor_id=user.doctor_id,

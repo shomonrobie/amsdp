@@ -1,0 +1,133 @@
+"""VS-04-FU-01 — the effective operational role, resolved from the database.
+
+`VS-04` recorded the gap this module closes: settlement (`identity.staff_admin.
+settle_assignments`) moves a ``scheduled`` row to ``active`` and copies the role
+into ``staff_users.role``, but the **authorisation boundary** built the principal
+from the token's ``role`` claim, minted at sign-in and valid for twelve hours.
+So a scheduled change was, for an already-signed-in person, up to twelve hours
+late — and for a person who never signed in again, never effective at all.
+
+The rule here is Option C of the `VS-04-FU-01` preparation package, with the
+Product Owner's answers recorded in the decision record:
+
+* **Effectiveness is read from the state machine on every request.**  The row
+  that decides is the one with the greatest ``effective_from`` among the
+  applicable rows for ``(staff_user_id, organization_id)``: an ``active`` row
+  (the settled record of a tenure that has begun) and a ``scheduled`` row whose
+  instant has arrived (``effective_from <= now``) — a due-but-unsettled row is
+  the truth from its instant, before any sweep runs.  The token's ``role`` claim
+  is advisory only.
+* **A cancelled or ended row never applies.**  An ended tenure is not
+  resurrected and a cancelled schedule never activates.
+* **The fallback is load-bearing and narrow.**  ``staff_users.role`` is used
+  only when the pair has **no** assignment rows at all — every principal created
+  by onboarding, platform provisioning, the demo seed or a test fixture.  When
+  rows exist but none applies at this instant, the answer **fails closed**: a
+  :class:`RoleResolutionError` is raised and the caller refuses the request.  A
+  query that only looked at ``active``/``scheduled`` rows and fell back when it
+  found none would resurrect the stale record of a person whose tenure ended.
+* **One definition, two readers.**  ``common.auth`` (both dependencies) and the
+  role-assignment read route call this module, so a screen can never show a role
+  the server would not enforce.
+* **Tenant-scoped by construction.**  Every query filters on the
+  ``organization_id`` the token (or the staff row, for an admin read) names; the
+  tenant key is ``organization_id`` and nothing else (`.clinerules` §3).
+"""
+
+from datetime import datetime, timezone
+from typing import Optional
+
+from sqlalchemy import inspect as sa_inspect
+
+from .models import StaffRoleAssignment
+
+#: ``source`` values returned by :func:`resolve_effective_role`.
+SOURCE_ASSIGNMENT = "assignment"
+SOURCE_STAFF_RECORD = "staff_record"
+
+
+class RoleResolutionError(RuntimeError):
+    """Assignment history exists for the pair, but no interval applies now.
+
+    Deliberately an error and not an empty answer: the one thing that must never
+    happen is a silent fall back to ``staff_users.role`` for a person whose
+    tenure ended or whose schedule was cancelled.
+    """
+
+
+def _as_utc(value: Optional[datetime], *, default: datetime) -> datetime:
+    """A timezone-aware instant; a naive value is read as UTC, never as local."""
+    if value is None:
+        return default
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def effective_assignment(session, *, staff_user_id: str, organization_id: str,
+                         now: Optional[datetime] = None) -> Optional[StaffRoleAssignment]:
+    """The assignment in force for ``(staff_user_id, organization_id)`` at *now*.
+
+    Return contract:
+
+    * a ``StaffRoleAssignment`` row — the decisive tenure (greatest
+      ``effective_from`` among the applicable rows, see below);
+    * ``None`` — the pair has **no** assignment rows at all, or the table does
+      not exist yet (pre-migration).  Callers fall back to ``staff_users.role``;
+    * raises :class:`RoleResolutionError` when rows exist but none applies at
+      *now*.
+
+    Applicability, per row status:
+
+    * ``active`` — the settled record of a tenure that has begun.  It applies:
+      ``settle_assignments`` is the only writer of ``active`` and it never
+      activates a row before its instant, so re-gating a settled row on this
+      process's clock could only lock a person out when two hosts' clocks
+      differ.  (The `VS-04` *t−1s / t* test settles with a supplied instant; the
+      row it records must be the answer afterwards.)
+    * ``scheduled`` — applies **only** from its own instant
+      (``effective_from <= now``).  This is the "never early" rule, and it is
+      what makes a due-but-unsettled change effective before any sweep runs.
+    * ``ended`` / ``cancelled`` — never apply.
+
+    A database error propagates: the caller fails closed rather than granting a
+    claim it could not check.
+    """
+    if not sa_inspect(session.get_bind()).has_table("staff_role_assignments"):
+        return None
+    moment = _as_utc(now, default=datetime.now(timezone.utc))
+    rows = session.query(StaffRoleAssignment).filter(
+        StaffRoleAssignment.staff_user_id == staff_user_id,
+        StaffRoleAssignment.organization_id == organization_id,
+    ).order_by(StaffRoleAssignment.effective_from.desc()).all()
+    if not rows:
+        return None
+    for row in rows:
+        if row.status == "active":
+            return row
+        if row.status == "scheduled":
+            if _as_utc(row.effective_from, default=moment) <= moment:
+                return row
+    raise RoleResolutionError(
+        "no effective assignment interval for staff "
+        f"{staff_user_id} at {moment.isoformat()}"
+    )
+
+
+def resolve_effective_role(session, *, staff_user_id: str, organization_id: str,
+                           fallback_role: str,
+                           fallback_branch_id: Optional[str],
+                           now: Optional[datetime] = None):
+    """``(role, branch_id, source)`` — the one rule every reader shares.
+
+    ``fallback_role`` / ``fallback_branch_id`` are the staff record's own
+    projection, used **only** when the pair has no assignment rows at all.
+    A pair whose history exists but no interval applies raises
+    :class:`RoleResolutionError`; the staff record is never substituted for it.
+    """
+    row = effective_assignment(
+        session, staff_user_id=staff_user_id, organization_id=organization_id,
+        now=now)
+    if row is None:
+        return fallback_role, fallback_branch_id, SOURCE_STAFF_RECORD
+    return row.role, row.branch_id, SOURCE_ASSIGNMENT

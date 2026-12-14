@@ -29,15 +29,17 @@ administrator.  A fabricated success would be worse than an explicit failure.
 """
 
 import hashlib
+import logging
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import bcrypt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError
 
 from common.audit import record_audit
@@ -48,6 +50,9 @@ from common.models import (
     StaffRoleAssignmentHistory, StaffUser,
 )
 from common.permissions import PERMISSIONS, can_grant_role
+from common.role_resolution import RoleResolutionError, resolve_effective_role
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["staff-admin"])
 
@@ -120,12 +125,17 @@ def settle_assignments(session, *, organization_id: str, staff_user_id: str,
     activated = 0
     for attempt in (1, 2):
         try:
+            # ``FOR UPDATE`` is what decides a race between this step and a
+            # cancellation (VS-04-FU-01): PostgreSQL re-evaluates the
+            # ``status = 'scheduled'`` predicate on the row version it finds
+            # after the lock is released, so a row cancelled in the meantime is
+            # skipped instead of being promoted back to ``active``.
             due = session.query(StaffRoleAssignment).filter(
                 StaffRoleAssignment.organization_id == organization_id,
                 StaffRoleAssignment.staff_user_id == staff_user_id,
                 StaffRoleAssignment.status == "scheduled",
                 StaffRoleAssignment.effective_from <= moment,
-            ).order_by(StaffRoleAssignment.effective_from).all()
+            ).order_by(StaffRoleAssignment.effective_from).with_for_update().all()
             for row in due:
                 holder = session.query(StaffRoleAssignment).filter(
                     StaffRoleAssignment.organization_id == organization_id,
@@ -172,6 +182,67 @@ def settle_assignments(session, *, organization_id: str, staff_user_id: str,
     return activated
 
 
+def settle_due_assignments(*, now: Optional[datetime] = None, limit: int = 200,
+                           session_factory=None) -> dict:
+    """One pass of the settlement sweep: every due pair, settled once.
+
+    ``VS-04`` §8.5 named the gap: a scheduled change became *recorded* only when
+    a role route happened to run.  This is the selection a background loop makes
+    — ``status = 'scheduled' AND effective_from <= now()``, exactly what
+    ``idx_staff_assignment_due (status, effective_from)`` indexes — grouped by
+    ``(organization_id, staff_user_id)`` and settled through
+    :func:`settle_assignments`, the same idempotent step the routes call.
+
+    Guarantees preserved from the routes:
+
+    * **never early** — the filter is ``effective_from <= moment``, not ``<``;
+    * **committed state only** — a row inserted after the selection is settled on
+      the next pass;
+    * **one transaction per person** — a failure is rolled back and counted, and
+      the pass continues; one bad row cannot stall the rest;
+    * **the index still arbitrates** — a collision with a request settlement is
+      the partial unique index's to decide, and the loser re-runs and finds
+      nothing due;
+    * **a missing table is not an error** — before the `VS-04` migration is
+      applied there is nothing to settle.
+
+    Returns ``{"pairs": n, "activated": n, "failures": n}``.
+    """
+    moment = _as_utc(now, default=_now())
+    factory = session_factory or SessionFactory
+    probe = factory()
+    try:
+        if not sa_inspect(probe.get_bind()).has_table("staff_role_assignments"):
+            return {"pairs": 0, "activated": 0, "failures": 0}
+        rows = probe.query(
+            StaffRoleAssignment.organization_id,
+            StaffRoleAssignment.staff_user_id,
+        ).filter(
+            StaffRoleAssignment.status == "scheduled",
+            StaffRoleAssignment.effective_from <= moment,
+        ).order_by(StaffRoleAssignment.effective_from).limit(
+            max(1, int(limit))).all()
+    finally:
+        probe.close()
+    pairs = list(dict.fromkeys((row[0], row[1]) for row in rows))
+    activated = failures = 0
+    for org_id, staff_user_id in pairs:
+        session = factory()
+        try:
+            activated += settle_assignments(
+                session, organization_id=org_id, staff_user_id=staff_user_id,
+                now=moment, actor_id="system")
+        except Exception:
+            session.rollback()
+            failures += 1
+            # The traceback goes to the log; the pass continues for the rest.
+            logger.exception(
+                "role settlement failed for one scheduled pair; the pass continues")
+        finally:
+            session.close()
+    return {"pairs": len(pairs), "activated": activated, "failures": failures}
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -197,6 +268,12 @@ class AssignmentCreate(BaseModel):
     branch_id: Optional[str] = None
     doctor_id: Optional[str] = None
     effective_from: Optional[datetime] = None
+    reason: str = ""
+
+
+class AssignmentCancel(BaseModel):
+    """Body of the cancel route — the reason is optional (VS-04-FU-01)."""
+
     reason: str = ""
 
 
@@ -495,6 +572,12 @@ def list_role_assignments(
     would report the old role as current and quietly disagree with the database.
     An unknown id, another tenant's staff member and a colleague in another branch
     are all ``404``.
+
+    ``effective_role`` / ``effective_branch_id`` are computed by the **same**
+    resolver the authorisation boundary uses (VS-04-FU-01, `O-VS04FU01-5`), so
+    the screen cannot show a role the server would not enforce.  When the
+    history exists but no interval applies, they are ``null`` — the screen is
+    shown an unresolved answer rather than the stale staff record.
     """
     session = SessionFactory()
     try:
@@ -507,10 +590,18 @@ def list_role_assignments(
         history = session.query(StaffRoleAssignmentHistory).filter(
             StaffRoleAssignmentHistory.staff_user_id == user.id,
         ).order_by(StaffRoleAssignmentHistory.recorded_at).all()
+        try:
+            effective_role, effective_branch_id, _source = resolve_effective_role(
+                session, staff_user_id=user.id,
+                organization_id=user.organization_id,
+                fallback_role=user.role,
+                fallback_branch_id=user.branch_id)
+        except RoleResolutionError:
+            effective_role, effective_branch_id = None, None
         return {
             "user_id": user.id,
-            "effective_role": user.role,
-            "effective_branch_id": user.branch_id,
+            "effective_role": effective_role,
+            "effective_branch_id": effective_branch_id,
             "assignments": [_assignment_dict(row) for row in assignments],
             "history": [_history_dict(row) for row in history],
         }
@@ -605,6 +696,88 @@ def create_role_assignment(
             409,
             "an active operational role already exists for this person; "
             "schedule the change for a future instant")
+    finally:
+        session.close()
+
+
+@router.post(
+    "/api/v1/staff/users/{user_id}/role-assignments/{assignment_id}/cancel")
+def cancel_role_assignment(
+    user_id: str,
+    assignment_id: str,
+    data: Optional[AssignmentCancel] = Body(default=None),
+    auth: AuthContext = Depends(require_permission("staff.manage")),
+):
+    """Withdraw a **scheduled** assignment (VS-04-FU-01).
+
+    Matching the verb-shaped precedent ``POST /api/v1/appointments/{id}/cancel``.
+    Only a ``scheduled`` row may be cancelled: an ``active`` role ends when a
+    scheduled successor takes the slot, never by an early cancellation
+    (`O-VS04FU01-6`), and a row that has already ended or been cancelled is
+    answered ``409`` like any other non-``scheduled`` row.
+
+    Isolation, in order:
+
+    1. ``staff.manage`` gates the route before any row is loaded (``403``).
+    2. ``_managed_user`` decides the tenant and branch boundary: another tenant,
+       another branch for a branch-scoped caller, or an unknown person is the
+       non-disclosing ``404`` — and the denial middleware records it.
+    3. The assignment is looked up **inside** that scope: it must belong to that
+       person *and* that organisation.  An assignment id belonging to somebody
+       else is the same ``404`` — no existence oracle.
+    4. The row is read ``FOR UPDATE`` and its ``status`` re-checked inside the
+       transaction, so a race with the settlement sweep is decided by the row
+       itself: the loser is ``409`` and writes no history and no audit row.
+
+    The cancellation is recorded as a new ``cancelled`` history row (actor and
+    optional reason; nothing earlier is rewritten or deleted) and as one
+    ``staff.role_assignment_cancelled`` audit event.  A cancelled schedule never
+    activates — :func:`settle_assignments` selects only ``scheduled`` rows.
+    """
+    session = SessionFactory()
+    try:
+        user = _managed_user(session, auth, user_id)
+        row = session.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == assignment_id,
+            StaffRoleAssignment.staff_user_id == user.id,
+            StaffRoleAssignment.organization_id == user.organization_id,
+        ).with_for_update().first()
+        if row is None:
+            raise HTTPException(404, "not found")
+        if row.status != "scheduled":
+            raise HTTPException(
+                409, "only a scheduled assignment can be cancelled")
+        previous_status = row.status
+        row.status = "cancelled"
+        # A cancelled schedule must never hold the slot the partial unique index
+        # defends.  (A scheduled row already has occupies_slot False; this keeps
+        # the invariant true even for a row written by hand.)
+        row.occupies_slot = False
+        reason = ((data.reason if data is not None else "") or "")[:200]
+        session.flush()
+        _history(session, assignment=row, action="cancelled",
+                 actor_id=auth.user_id, reason=reason)
+        record_audit(
+            session, service="identity", org_id=user.organization_id,
+            action="staff.role_assignment_cancelled", target_type="staff_user",
+            target_id=user.id, actor_id=auth.user_id, actor_role=auth.role,
+            branch_id=row.branch_id or "",
+            before={"assignment_id": row.id, "status": previous_status,
+                    "role": row.role,
+                    "effective_from": (row.effective_from.isoformat()
+                                       if row.effective_from else None)},
+            after={"assignment_id": row.id, "status": "cancelled",
+                   "role": row.role},
+            reason=reason,
+        )
+        session.commit()
+        return _assignment_dict(row)
+    except HTTPException:
+        raise
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            409, "only a scheduled assignment can be cancelled")
     finally:
         session.close()
 

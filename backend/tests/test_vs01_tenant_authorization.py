@@ -36,14 +36,17 @@ It changes no behaviour.  It pins what exists.  Where what exists is weaker than
 an acceptance criterion implies, the test asserts the **current** behaviour and
 the gap is named rather than silently "fixed":
 
-* **`V1-OPEN-1`** — the principal's *role* is taken from the token claim
+* **`V1-OPEN-1`** — **closed by `VS-04-FU-01`** (Product Owner decision
+  `O-VS04FU01-1`, 2026-12-14).  This module originally pinned the opposite: the
+  principal's *role* was taken from the token claim
   (``common/auth.py::get_current_user`` → ``role = payload["role"]``), so a role
-  change does not take effect until the token expires; only the *account status*
-  is re-read on every request.  This is initial design, not an accident: VS-01
-  P4 requires tenant context to be derived from the token.  Whether a demotion
-  should take effect immediately is an architecture question, so
-  :func:`test_a_role_change_takes_effect_only_when_the_token_is_reissued` pins
-  today's answer and names the open item instead of changing the contract.
+  change did not take effect until the token expired, and that was named as the
+  open item `V1-OPEN-1`.  The decision makes the token's ``role`` and ``branch``
+  claims **advisory** and resolves the effective role from the database on every
+  request (``common.role_resolution``), so a demotion takes effect on the very
+  next call with an already-issued token.  The test below now pins the decided
+  contract; it was renamed when the contract changed so the name cannot
+  contradict the assertion.
 
 Not covered here, and deliberately not duplicated
 -------------------------------------------------
@@ -186,18 +189,16 @@ def test_deactivating_the_account_refuses_the_next_request_and_is_reversible(see
         f"re-read per request — not token revocation: {revived.text}")
 
 
-def test_a_role_change_takes_effect_only_when_the_token_is_reissued(seeded):
-    """`V1-OPEN-1` — pins today's contract: the **role claim** governs.
+def test_a_role_change_takes_effect_on_the_next_request_without_reissue(seeded):
+    """`V1-OPEN-1`, closed by `VS-04-FU-01` — the database decides, not the claim.
 
-    ``get_current_user`` takes the role from the token and re-reads only the
-    account's existence and status.  A demotion to ``receptionist`` therefore
-    does not remove ``org.read`` from an already-issued token, while the next
-    token minted for the same user is refused.
-
-    This is asserted, not changed: a demotion that takes effect immediately would
-    be a change to the token-claims contract (VS-01 P4: tenant context comes from
-    the token), and that is an architecture decision, not a test's to make.  The
-    open item is recorded in the VS-01 implementation report.
+    The former assertion was the opposite: the token's ``role`` claim governed
+    until expiry.  The Product Owner decided on 2026-12-14 (`O-VS04FU01-1`) that
+    the role is resolved from the database on every request and the claim is
+    advisory, so a demotion takes effect on the very next call with an
+    already-issued token — and the role still written in that token grants
+    nothing.  The staff record is restored afterwards and the same token works
+    again: nothing was revoked, the row changed.
     """
     username = seeded["role"]
     previous = headers(username)
@@ -205,14 +206,18 @@ def test_a_role_change_takes_effect_only_when_the_token_is_reissued(seeded):
 
     _set(username, role="receptionist")
     try:
-        still_open = org_client.get(_org_path(ORG), headers=previous)
-        assert still_open.status_code == 200, (
-            "V1-OPEN-1: the role claim governs until the token expires: " + still_open.text)
+        demoted = org_client.get(_org_path(ORG), headers=previous)
+        assert demoted.status_code == 403, (
+            "the role is read from the database per request: " + demoted.text)
         after_issue = org_client.get(_org_path(ORG), headers=headers(username))
         assert after_issue.status_code == 403, (
-            "a freshly issued token must carry the demoted role: " + after_issue.text)
+            "a freshly issued token carries the same demoted role: " + after_issue.text)
     finally:
         _set(username, role="org_admin")
+    restored = org_client.get(_org_path(ORG), headers=previous)
+    assert restored.status_code == 200, (
+        "reactivation restores the same token: the row changed, not the token: "
+        + restored.text)
 
 # ---------------------------------------------------------------------------
 # Criterion 3 — a forged tenant claim never widens scope

@@ -585,6 +585,47 @@ def test_a_refused_switch_is_recorded_as_a_denial(world, identity_client):
 
 
 # ---------------------------------------------------------------------------
+# 2b. VS-04-FU-01 (C1) — the switched branch claim survives role resolution
+# ---------------------------------------------------------------------------
+
+def test_a_switched_session_carries_the_validated_branch_claim(world, identity_client):
+    """The re-issued token is marked as a *chosen* session branch."""
+    from common.auth import SWITCHED_BRANCH_CLAIM
+
+    response = _switch(identity_client, world, "multi", BRANCH_B)
+    assert response.status_code == 200, response.text
+    claims = jwt.decode(response.json()["token"], _SECRET, algorithms=[_ALGO])
+    assert claims.get(SWITCHED_BRANCH_CLAIM) is True, claims
+    assert claims["branch"] == BRANCH_B
+
+
+def test_role_resolution_keeps_the_doctor_branch_after_a_switch(
+        world, identity_client, appointment_client):
+    """The effective-role resolver must not override DR-WORK-03's choice."""
+    switched = _switched_headers(identity_client, world, "multi", BRANCH_B)
+    body_b = appointment_client.get(f"/api/v1/worklist/day?date={TODAY}",
+                                    headers=switched).json()
+    assert body_b["scoped_branch_id"] == BRANCH_B, body_b["scoped_branch_id"]
+    assert _ids(body_b) == [APPT_B_CHECKED_IN], body_b["items"]
+    # A plain login session still resolves to the staff record's branch.
+    login = _get(appointment_client, world, "/api/v1/worklist/day", "multi",
+                 date=TODAY).json()
+    assert login["scoped_branch_id"] == BRANCH_A
+
+
+def test_a_branch_claim_without_a_switch_is_not_honoured(
+        world, appointment_client):
+    """The branch claim of a plain token is advisory; the record decides."""
+    uid, role, _branch = world["users"]["assistant"]
+    forged = _token(uid, role, branch=BRANCH_B)
+    response = appointment_client.get(f"/api/v1/worklist/day?date={TODAY}",
+                                      headers=_bearer(forged))
+    assert response.status_code == 200, response.text
+    assert response.json()["scoped_branch_id"] == BRANCH_A, (
+        "a hand-written branch claim must not move the session")
+
+
+# ---------------------------------------------------------------------------
 # 3. A switched token confines every read to that one branch
 # ---------------------------------------------------------------------------
 

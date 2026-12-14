@@ -4,6 +4,7 @@ PostgreSQL-backed using the shared common.models.StaffUser model.
 """
 
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Header, Depends, Request
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
@@ -20,12 +21,19 @@ from permissions import check as perm_check, PERMISSIONS, can_grant_role
 
 from common.database import SessionFactory
 from common.models import StaffUser
-from common.auth import AuthContext, get_current_user, require_permission
+from common.auth import (
+    AuthContext, SWITCHED_BRANCH_CLAIM, get_current_user, require_permission,
+)
 from common.audit import record_audit
 from common.branch_scope import permitted_branches
 from common import login_throttle
 from common.health import install_health
 from common.denial_audit import install_denial_audit
+
+try:                                        # imported as ``identity.main``
+    from .settlement import SettlementSweep
+except ImportError:                         # imported as top-level ``main``
+    from settlement import SettlementSweep
 
 # PO-RBAC-01: load active doctor assignments for a staff member.
 def _assigned_doctor_ids(staff_user_id: str) -> Optional[list[str]]:
@@ -58,8 +66,27 @@ def _assigned_doctor_ids(staff_user_id: str) -> Optional[list[str]]:
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AMSDP Identity & Access Service")
-install_health(app, "identity")
+# VS-04-FU-01 — the role-settlement sweep.  One guarded background loop per
+# process, started from the app lifespan and stopped cleanly with it: every 30 s
+# it settles each scheduled assignment whose instant has arrived, so a change is
+# recorded (slot, history, staff_users projection) without any role screen being
+# opened.  It writes no audit row of its own (the history row is the record) and
+# never fails readiness — its staleness is reported beside the readiness answer.
+sweep = SettlementSweep()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    sweep.start()
+    try:
+        yield
+    finally:
+        await sweep.stop()
+
+
+app = FastAPI(title="AMSDP Identity & Access Service", lifespan=lifespan)
+install_health(app, "identity",
+               extra_ready=lambda: {"role_settlement": sweep.status()})
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "identity")
 
@@ -395,6 +422,13 @@ def switch_session_branch(
         payload = {
             "sub": user.id, "org": user.organization_id,
             "branch": target, "role": auth.role,
+            # VS-04-FU-01 (C1): mark the re-issued token as a **switched**
+            # session.  The chosen branch is honoured at the authorisation
+            # boundary only while it stays inside the caller's permitted set,
+            # which is re-validated on every request — a plain login token's
+            # branch claim is advisory and cannot override the effective
+            # assignment, but this explicit session choice can.
+            SWITCHED_BRANCH_CLAIM: True,
             "exp": int((datetime.now(timezone.utc)
                         + timedelta(hours=_TOKEN_HOURS)).timestamp()),
         }

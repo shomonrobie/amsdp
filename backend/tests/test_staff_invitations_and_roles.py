@@ -32,7 +32,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
 from amsdp_test_support import (db_session, ensure_branch, ensure_org,
-                                ensure_user, headers, load_app, purge_org, uniq)
+                                ensure_user, headers, load_app, purge_org, token,
+                                uniq)
 from common.denial_audit import DENIAL_ACTION
 from common.models import (
     AuditEvent, StaffInvitation, StaffMembership, StaffRoleAssignment,
@@ -121,6 +122,40 @@ def _new_staff(role: str = "receptionist", branch_id: str = B1) -> dict:
     accepted = _accept(invitation["invitation_token"])
     accepted["username"] = invitation["username"]
     return accepted
+
+
+def _schedule(staff_user_id: str, *, role: str = "assistant",
+              branch_id: str = B1, when: datetime = None,
+              actor: str = ADMIN) -> dict:
+    """Schedule a future role change through the route (201, status scheduled)."""
+    moment = when or (datetime.now(timezone.utc)
+                      + timedelta(days=1)).replace(microsecond=0)
+    response = identity_client.post(
+        f"/api/v1/staff/users/{staff_user_id}/role-assignments",
+        json={"role": role, "branch_id": branch_id,
+              "effective_from": moment.isoformat(),
+              "reason": "scheduled change"},
+        headers=headers(actor))
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "scheduled", response.text
+    return response.json()
+
+
+def _make_due(assignment_id: str) -> None:
+    """Make a scheduled row's instant *now* **without** settling it.
+
+    This is the state a real deployment is in for the seconds between a
+    scheduled instant passing and the sweep's next pass.  The instant must be
+    later than the tenure it supersedes (the current holder's ``effective_from``
+    was recorded moments before) and not in the future — ``now`` is both, and
+    the row keeps ``status = 'scheduled'``, which is the input the resolver's
+    ``effective_from <= now`` rule and ``settle_assignments`` both read.
+    """
+    with db_session() as s:
+        row = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == assignment_id).one()
+        row.effective_from = datetime.now(timezone.utc)
+        s.commit()
 
 
 def _history_rows(user_id: str) -> list:
@@ -706,3 +741,534 @@ def test_a_person_in_two_organisations_is_shown_the_active_one():
                                       headers=headers(staff["username"]))
     assert foreign.status_code == 404, (
         "a second membership must not become a second authority by accident")
+
+
+# ---------------------------------------------------------------------------
+# VS-04-FU-01 — the effective role at the authorisation boundary
+# ---------------------------------------------------------------------------
+
+def test_a_scheduled_change_is_effective_for_an_existing_token_at_t():
+    """Criterion 1 at the auth boundary: the token is not the authority.
+
+    The token is minted *before* the change and is never re-issued.  Before the
+    instant the session reports the old role; once the instant has arrived — and
+    with no sweep having run and ``staff_users.role`` untouched — the same token
+    reports the new one.
+    """
+    staff = _new_staff("receptionist")
+    old_token = token(staff["username"])
+    old_headers = {"Authorization": f"Bearer {old_token}"}
+    moment = (datetime.now(timezone.utc) + timedelta(seconds=120)).replace(
+        microsecond=0)
+    row = _schedule(staff["user_id"], role="assistant", when=moment)
+
+    before = identity_client.get("/api/v1/staff/me/context", headers=old_headers)
+    assert before.status_code == 200, before.text
+    assert before.json()["active_role"] == "receptionist", (
+        "POB-10: before the instant the change is not in force")
+
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one()
+        stored.effective_from = datetime.now(timezone.utc)
+        s.commit()
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().role == "receptionist", (
+            "the sweep has not run and the staff record has not moved")
+
+    after = identity_client.get("/api/v1/staff/me/context", headers=old_headers)
+    assert after.status_code == 200, after.text
+    assert after.json()["active_role"] == "assistant", (
+        "a due assignment is the truth from its instant, for a token already issued")
+
+
+def test_the_effective_role_falls_back_when_no_assignment_exists():
+    """A principal with no dated rows is unaffected: the staff record answers."""
+    from common.role_resolution import (SOURCE_STAFF_RECORD,
+                                        resolve_effective_role)
+
+    username = uniq("vs04_staff")
+    user_id = ensure_user(username, "receptionist", ORG, B1)
+    with db_session() as s:
+        assert s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.staff_user_id == user_id).count() == 0, (
+            "this fixture must have no assignment history at all")
+        user = s.query(StaffUser).filter(StaffUser.id == user_id).one()
+        role, branch, source = resolve_effective_role(
+            s, staff_user_id=user.id, organization_id=ORG,
+            fallback_role=user.role, fallback_branch_id=user.branch_id)
+    assert (role, branch, source) == ("receptionist", B1, SOURCE_STAFF_RECORD)
+
+    context = identity_client.get("/api/v1/staff/me/context",
+                                  headers=headers(username))
+    assert context.status_code == 200, context.text
+    assert context.json()["active_role"] == "receptionist"
+
+
+def test_an_ended_tenure_does_not_fall_back_to_the_stale_role():
+    """History exists and no interval applies → fail closed, never the staff row."""
+    from common.role_resolution import RoleResolutionError, resolve_effective_role
+
+    staff = _new_staff("receptionist")
+    with db_session() as s:
+        row = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.staff_user_id == staff["user_id"]).one()
+        row.status = "ended"
+        row.effective_to = datetime.now(timezone.utc)
+        row.occupies_slot = False
+        s.commit()
+    with db_session() as s:
+        user = s.query(StaffUser).filter(StaffUser.id == staff["user_id"]).one()
+        assert user.role == "receptionist", "the stale projection still says so"
+        with pytest.raises(RoleResolutionError):
+            resolve_effective_role(
+                s, staff_user_id=user.id, organization_id=ORG,
+                fallback_role=user.role, fallback_branch_id=user.branch_id)
+
+    refused = identity_client.get("/api/v1/staff/me/context",
+                                  headers=headers(staff["username"]))
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == "role could not be resolved"
+
+
+def test_the_effective_role_is_scoped_to_the_token_organization():
+    """Rows of the same person in another tenant are never read (`.clinerules` §3)."""
+    from common.role_resolution import (SOURCE_ASSIGNMENT,
+                                        resolve_effective_role)
+
+    staff = _new_staff("receptionist")
+    with db_session() as s:
+        s.add(StaffRoleAssignment(
+            id=str(uuid.uuid4()), staff_user_id=staff["user_id"],
+            organization_id=ORG_B, branch_id=BB, scope_type="branch",
+            role="branch_admin",
+            effective_from=datetime.now(timezone.utc) - timedelta(days=1),
+            status="active", occupies_slot=True, created_by="test"))
+        s.commit()
+    with db_session() as s:
+        user = s.query(StaffUser).filter(StaffUser.id == staff["user_id"]).one()
+        role, _branch, source = resolve_effective_role(
+            s, staff_user_id=user.id, organization_id=ORG,
+            fallback_role=user.role, fallback_branch_id=user.branch_id)
+        assert role == "receptionist" and source == SOURCE_ASSIGNMENT
+        other, _branch_b, _source_b = resolve_effective_role(
+            s, staff_user_id=user.id, organization_id=ORG_B,
+            fallback_role=user.role, fallback_branch_id=user.branch_id)
+        assert other == "branch_admin", "the other tenant's row answers only there"
+    context = identity_client.get("/api/v1/staff/me/context",
+                                  headers=headers(staff["username"]))
+    assert context.status_code == 200, context.text
+    assert context.json()["active_role"] == "receptionist"
+
+
+def test_both_auth_dependencies_resolve_the_same_effective_role():
+    """`get_current_user` and `get_optional_user` cannot drift apart."""
+    from fastapi.security import HTTPAuthorizationCredentials
+    from common.auth import get_current_user, get_optional_user
+
+    staff = _new_staff("receptionist")
+    token_value = token(staff["username"])
+    row = _schedule(staff["user_id"], role="assistant")
+    _make_due(row["id"])
+
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer", credentials=token_value)
+    required = get_current_user(credentials)
+    optional = get_optional_user(credentials)
+    assert required.role == optional.role == "assistant"
+    assert required.branch_id == optional.branch_id == B1
+    assert required.token_payload.get("role") == "receptionist", (
+        "the claim is advisory; the dated row decided for both dependencies")
+
+
+def test_the_role_assignment_read_reports_the_resolved_effective_role():
+    """`O-VS04FU01-5`: `effective_role` is the resolver's answer, not `user.role`."""
+    from common.role_resolution import (SOURCE_ASSIGNMENT,
+                                        resolve_effective_role)
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+    _make_due(row["id"])                      # due, not yet settled
+    with db_session() as s:
+        role, branch, source = resolve_effective_role(
+            s, staff_user_id=staff["user_id"], organization_id=ORG,
+            fallback_role="receptionist", fallback_branch_id=B1)
+        assert (role, branch, source) == ("assistant", B1, SOURCE_ASSIGNMENT), (
+            "a due row decides from its instant, before the sweep")
+
+    reported = identity_client.get(
+        f"/api/v1/staff/users/{staff['user_id']}/role-assignments",
+        headers=headers(ADMIN)).json()
+    assert reported["effective_role"] == "assistant"
+    assert reported["effective_branch_id"] == B1
+    statuses = {item["id"]: item["status"] for item in reported["assignments"]}
+    assert statuses[row["id"]] == "active", "the read settles the row it reports"
+
+
+# ---------------------------------------------------------------------------
+# VS-04-FU-01 — the settlement sweep
+# ---------------------------------------------------------------------------
+
+def test_the_settlement_sweep_activates_only_due_rows_and_is_idempotent():
+    """Criterion 2: recorded without a screen, never early, never twice."""
+    from identity.staff_admin import settle_due_assignments
+
+    due_staff = _new_staff("receptionist")
+    later_staff = _new_staff("receptionist")
+    due_row = _schedule(due_staff["user_id"], role="assistant")
+    later_row = _schedule(later_staff["user_id"], role="assistant")
+    _make_due(due_row["id"])
+
+    first = settle_due_assignments()
+    assert first["failures"] == 0, first
+    assert first["activated"] >= 1, first
+
+    with db_session() as s:
+        due = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == due_row["id"]).one()
+        assert due.status == "active" and due.occupies_slot is True
+        later = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == later_row["id"]).one()
+        assert later.status == "scheduled" and later.occupies_slot is False, (
+            "a row whose instant has not arrived is never activated")
+        assert s.query(StaffUser).filter(
+            StaffUser.id == due_staff["user_id"]).one().role == "assistant"
+        assert s.query(StaffUser).filter(
+            StaffUser.id == later_staff["user_id"]).one().role == "receptionist"
+    actions = [row[3] for row in _history_rows(due_staff["user_id"])]
+    assert actions == ["created", "activated", "created", "ended", "activated"], (
+        f"the sweep writes history as the routes do: {actions}")
+
+    second = settle_due_assignments()
+    assert second["activated"] == 0, "a second pass finds nothing due"
+    assert [row[3] for row in _history_rows(due_staff["user_id"])] == actions, (
+        "idempotent: no history row is written twice")
+
+
+def test_a_concurrent_sweep_and_settlement_admit_one_slot_holder():
+    """The sweep and a request settlement may race; the index decides."""
+    from identity.staff_admin import settle_assignments, settle_due_assignments
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+    _make_due(row["id"])
+
+    def via_sweep():
+        return settle_due_assignments()
+
+    def via_route():
+        with db_session() as s:
+            return settle_assignments(
+                s, organization_id=ORG, staff_user_id=staff["user_id"],
+                actor_id="race")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        sweep_result, route_result = list(
+            pool.map(lambda fn: fn(), [via_sweep, via_route]))
+
+    assert sweep_result["failures"] == 0, sweep_result
+    assert isinstance(route_result, int), route_result
+    with db_session() as s:
+        holders = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.staff_user_id == staff["user_id"],
+            StaffRoleAssignment.occupies_slot.is_(True)).count()
+        assert holders == 1, "the partial unique index kept one slot holder"
+        active = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.staff_user_id == staff["user_id"],
+            StaffRoleAssignment.status == "active").one()
+        assert active.role == "assistant"
+    actions = [row[3] for row in _history_rows(staff["user_id"])]
+    assert actions.count("activated") == 2, (
+        f"the first role and the change, once each: {actions}")
+    assert actions.count("ended") == 1, actions
+
+
+def test_a_disabled_staff_member_still_settles_and_reactivation_re_evaluates():
+    """`O-VS04FU01-8`: the record does not depend on the person's later status."""
+    from identity.staff_admin import settle_due_assignments
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+    _make_due(row["id"])
+    with db_session() as s:
+        user = s.query(StaffUser).filter(StaffUser.id == staff["user_id"]).one()
+        user.status = "disabled"
+        s.commit()
+
+    result = settle_due_assignments()
+    assert result["failures"] == 0 and result["activated"] >= 1, result
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one()
+        assert stored.status == "active", (
+            "what was scheduled is settled even for a disabled person")
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().status == "disabled"
+
+    denied = identity_client.get("/api/v1/staff/me/context",
+                                 headers=headers(staff["username"]))
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["detail"] == "account is not active"
+
+    with db_session() as s:
+        user = s.query(StaffUser).filter(StaffUser.id == staff["user_id"]).one()
+        user.status = "active"
+        s.commit()
+    allowed = identity_client.get("/api/v1/staff/me/context",
+                                  headers=headers(staff["username"]))
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["active_role"] == "assistant", (
+        "reactivation re-evaluates the current assignment")
+
+
+# ---------------------------------------------------------------------------
+# VS-04-FU-01 — cancelling a scheduled assignment
+# ---------------------------------------------------------------------------
+
+def _cancel_url(user_id: str, assignment_id: str) -> str:
+    return (f"/api/v1/staff/users/{user_id}/role-assignments/"
+            f"{assignment_id}/cancel")
+
+
+def test_a_cancelled_scheduled_assignment_never_activates():
+    """Criterion 3: a withdrawn change is inert from its instant to its record."""
+    from identity.staff_admin import settle_due_assignments
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+
+    cancelled = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]),
+        json={"reason": "no longer needed"}, headers=headers(ADMIN))
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+
+    _make_due(row["id"])                       # its instant arrives anyway
+    result = settle_due_assignments()
+    assert result["failures"] == 0, result
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one()
+        assert stored.status == "cancelled"
+        assert stored.occupies_slot is False
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().role == "receptionist"
+    context = identity_client.get("/api/v1/staff/me/context",
+                                  headers=headers(staff["username"])).json()
+    assert context["active_role"] == "receptionist"
+
+
+def test_cancelling_an_assignment_that_is_not_scheduled_is_refused():
+    """`O-VS04FU01-6`: an active role is not cancelled early — 409."""
+    staff = _new_staff("receptionist")
+    with db_session() as s:
+        active_id = s.query(StaffRoleAssignment.id).filter(
+            StaffRoleAssignment.staff_user_id == staff["user_id"],
+            StaffRoleAssignment.status == "active").scalar()
+
+    refused = identity_client.post(
+        _cancel_url(staff["user_id"], active_id), headers=headers(ADMIN))
+    assert refused.status_code == 409, refused.text
+    assert "scheduled" in refused.json()["detail"]
+    with db_session() as s:
+        assert s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == active_id).one().status == "active", (
+            "a refused cancellation changes nothing")
+
+    row = _schedule(staff["user_id"], role="assistant")
+    first = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]), headers=headers(ADMIN))
+    assert first.status_code == 200, first.text
+    again = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]), headers=headers(ADMIN))
+    assert again.status_code == 409, again.text
+    with db_session() as s:
+        rows = s.query(StaffRoleAssignmentHistory).filter(
+            StaffRoleAssignmentHistory.assignment_id == row["id"],
+            StaffRoleAssignmentHistory.action == "cancelled").count()
+    assert rows == 1, "the refused second cancellation wrote no history"
+
+
+def test_a_branch_admin_cancels_only_inside_its_branch():
+    """Criterion 4: the branch boundary holds, and the refusal is audited."""
+    inside = _new_staff("receptionist", branch_id=B1)
+    row = _schedule(inside["user_id"], role="assistant")
+    with db_session() as s:
+        other_id = s.query(StaffUser.id).filter(
+            StaffUser.username == COLLEAGUE_B2).scalar()
+    outside = identity_client.post(
+        f"/api/v1/staff/users/{other_id}/role-assignments",
+        json={"role": "assistant", "branch_id": B2,
+              "effective_from": (datetime.now(timezone.utc)
+                                 + timedelta(days=3)).replace(
+                                     microsecond=0).isoformat()},
+        headers=headers(ADMIN))
+    assert outside.status_code == 201, outside.text
+    outside_id = outside.json()["id"]
+
+    allowed = identity_client.post(
+        _cancel_url(inside["user_id"], row["id"]),
+        headers=headers(BRANCH_ADMIN))
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["status"] == "cancelled"
+
+    previous = _denials()
+    refused = identity_client.post(
+        _cancel_url(other_id, outside_id), headers=headers(BRANCH_ADMIN))
+    assert refused.status_code == 404, refused.text
+    assert refused.json()["detail"] == "not found"
+    assert _wait_for_denial(previous) > previous, (
+        "the refused cancellation is recorded as a denial")
+    with db_session() as s:
+        assert s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == outside_id).one().status == "scheduled"
+
+
+def test_neither_role_can_cancel_across_the_organization_boundary():
+    """Criterion 4: another tenant is the same non-disclosing 404 for both roles."""
+    with db_session() as s:
+        foreign_id = s.query(StaffUser.id).filter(
+            StaffUser.username == FOREIGN_STAFF).scalar()
+    assignment_id = str(uuid.uuid4())
+    with db_session() as s:
+        s.add(StaffRoleAssignment(
+            id=assignment_id, staff_user_id=foreign_id, organization_id=ORG_B,
+            branch_id=BB, scope_type="branch", role="assistant",
+            effective_from=datetime.now(timezone.utc) + timedelta(days=3),
+            status="scheduled", occupies_slot=False, created_by="test"))
+        s.commit()
+
+    for actor in (ADMIN, BRANCH_ADMIN):
+        response = identity_client.post(
+            _cancel_url(foreign_id, assignment_id), headers=headers(actor))
+        assert response.status_code == 404, (actor, response.text)
+        assert response.json()["detail"] == "not found"
+    with db_session() as s:
+        assert s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == assignment_id).one().status == "scheduled"
+
+
+def test_an_unknown_assignment_id_is_a_404():
+    """Criterion 4: no existence oracle — unknown and another person's look alike."""
+    staff = _new_staff("receptionist")
+    other = _new_staff("receptionist")
+    row = _schedule(other["user_id"], role="assistant")
+
+    unknown = identity_client.post(
+        _cancel_url(staff["user_id"], str(uuid.uuid4())),
+        headers=headers(ADMIN))
+    assert unknown.status_code == 404, unknown.text
+    someone_elses = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]), headers=headers(ADMIN))
+    assert someone_elses.status_code == 404, someone_elses.text
+    assert unknown.json() == someone_elses.json() == {"detail": "not found"}
+    with db_session() as s:
+        assert s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one().status == "scheduled"
+
+
+def test_a_cancellation_appends_one_history_row_and_rewrites_none():
+    """Criterion 3 and 5: append-only history, exactly one audit event."""
+    staff = _new_staff("receptionist")
+    with db_session() as s:
+        admin_id = s.query(StaffUser.id).filter(
+            StaffUser.username == ADMIN).scalar()
+    row = _schedule(staff["user_id"], role="assistant")
+    before = _history_rows(staff["user_id"])
+    assert [item[3] for item in before] == ["created", "activated", "created"]
+    with db_session() as s:
+        seen = s.query(AuditEvent).filter(
+            AuditEvent.action == "staff.role_assignment_cancelled",
+            AuditEvent.target_id == staff["user_id"]).count()
+
+    cancelled = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]),
+        json={"reason": "position no longer needed"}, headers=headers(ADMIN))
+    assert cancelled.status_code == 200, cancelled.text
+
+    after = _history_rows(staff["user_id"])
+    assert len(after) == len(before) + 1, "exactly one history row was appended"
+    assert after[:len(before)] == before, (
+        "the rows that existed before the cancellation are byte-identical")
+    (_, assignment_id, role, action, _from, _to, actor_id, reason) = after[-1]
+    assert action == "cancelled" and assignment_id == row["id"]
+    assert role == "assistant" and actor_id == admin_id
+    assert reason == "position no longer needed"
+    with db_session() as s:
+        events = s.query(AuditEvent).filter(
+            AuditEvent.action == "staff.role_assignment_cancelled",
+            AuditEvent.target_id == staff["user_id"],
+            AuditEvent.actor_id == admin_id).all()
+        assert len(events) == seen + 1, "one cancellation, one audit event"
+        assert events[-1].actor_role == "org_admin"
+        assert events[-1].organization_id == ORG
+        assert events[-1].after.get("status") == "cancelled"
+
+
+def test_a_settlement_that_wins_the_row_makes_the_cancel_a_409():
+    """The race of §7: settlement commits first → cancel loses, writes nothing."""
+    from identity.staff_admin import settle_due_assignments
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+    _make_due(row["id"])
+
+    settled = settle_due_assignments()
+    assert settled["failures"] == 0 and settled["activated"] >= 1, settled
+
+    refused = identity_client.post(
+        _cancel_url(staff["user_id"], row["id"]), headers=headers(ADMIN))
+    assert refused.status_code == 409, refused.text
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one()
+        assert stored.status == "active", "the settled row stays active"
+        cancelled = s.query(StaffRoleAssignmentHistory).filter(
+            StaffRoleAssignmentHistory.assignment_id == row["id"],
+            StaffRoleAssignmentHistory.action == "cancelled").count()
+        assert cancelled == 0, "the loser wrote no history"
+        events = s.query(AuditEvent).filter(
+            AuditEvent.action == "staff.role_assignment_cancelled",
+            AuditEvent.target_id == staff["user_id"]).count()
+        assert events == 0, "the loser wrote no audit event"
+
+
+def test_two_concurrent_cancellations_leave_one_cancellation():
+    """Status-guarded inside the transaction: one 200, one 409, one record."""
+    from common.auth import AuthContext
+    from identity.staff_admin import AssignmentCancel, cancel_role_assignment
+
+    staff = _new_staff("receptionist")
+    row = _schedule(staff["user_id"], role="assistant")
+    with db_session() as s:
+        admin = s.query(StaffUser).filter(
+            StaffUser.username == ADMIN).one()
+        auth = AuthContext(
+            user_id=admin.id, organization_id=ORG, branch_id=None,
+            role="org_admin", username=ADMIN, locale="en", status="active",
+            token_payload={})
+
+    def attempt(_):
+        try:
+            body = cancel_role_assignment(
+                staff["user_id"], row["id"],
+                AssignmentCancel(reason="two at once"), auth)
+            return 200, body["status"]
+        except Exception as error:                  # noqa: BLE001 - reported
+            status = getattr(error, "status_code", 500)
+            return status, str(getattr(error, "detail", error))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt, range(2)))
+
+    codes = sorted(code for code, _ in results)
+    assert codes == [200, 409], f"exactly one winner, got {results}"
+    with db_session() as s:
+        cancelled = s.query(StaffRoleAssignmentHistory).filter(
+            StaffRoleAssignmentHistory.assignment_id == row["id"],
+            StaffRoleAssignmentHistory.action == "cancelled").count()
+        assert cancelled == 1, "the loser wrote no history"
+        events = s.query(AuditEvent).filter(
+            AuditEvent.action == "staff.role_assignment_cancelled",
+            AuditEvent.target_id == staff["user_id"]).count()
+        assert events == 1, "one cancellation, one audit event"

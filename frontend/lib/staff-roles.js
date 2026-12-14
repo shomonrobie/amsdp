@@ -94,6 +94,25 @@ export function currentAssignment(assignments = []) {
   return assignments.find((row) => row.status === 'active') || null;
 }
 
+/** May this assignment be withdrawn?  `O-VS04FU01-7` — a Cancel control is
+ *  offered on a `scheduled` row **only**.
+ *
+ *  An `active` role is ended by a scheduled successor, never cancelled early
+ *  (`O-VS04FU01-6`), and a row that has already ended or been cancelled cannot
+ *  be cancelled again.  This is the client-side mirror of the server's rule in
+ *  `identity.staff_admin.cancel_role_assignment` (409 for any non-`scheduled`
+ *  row); the route re-checks it, so hiding the control is convenience, never
+ *  the boundary.
+ */
+export function canCancelAssignment(row) {
+  return Boolean(row && row.status === 'scheduled');
+}
+
+/** The cancel act: `POST /api/v1/staff/users/{user_id}/role-assignments/{id}/cancel`. */
+export function cancelPath(userId, assignmentId) {
+  return `/api/v1/staff/users/${userId}/role-assignments/${assignmentId}/cancel`;
+}
+
 /** Client-side guard before a request the server would refuse.
  *
  *  One problem per field: an unknown role is reported as unknown, not as "above

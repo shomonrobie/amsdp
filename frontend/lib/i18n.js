@@ -947,6 +947,11 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     roleNoAssignments: 'এই ব্যক্তির কোনো ভূমিকা নির্ধারিত নেই',
     roleBranch: 'শাখা',
     roleNone: 'প্রযোজ্য নয়',
+    /* VS-04-FU-01 — the assignments list and cancelling a scheduled change. */
+    roleAssignmentsTitle: 'ভূমিকা নির্ধারণের তালিকা',
+    roleCancel: 'বাতিল করুন',
+    roleCancelledDone: 'নির্ধারিত পরিবর্তনটি বাতিল করা হয়েছে।',
+    roleCancelConflict: 'এই পরিবর্তনটি আর নির্ধারিত নেই, তাই বাতিল করা যায় না।',
   },
   en: {
     /* VS-03 — self-service onboarding. Every key the onboarding page asks for
@@ -1002,6 +1007,11 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     roleNoAssignments: 'This person has no role assignments',
     roleBranch: 'Branch',
     roleNone: 'Not applicable',
+    /* VS-04-FU-01 — the assignments list and cancelling a scheduled change. */
+    roleAssignmentsTitle: 'Role assignments',
+    roleCancel: 'Cancel',
+    roleCancelledDone: 'The scheduled change has been cancelled.',
+    roleCancelConflict: 'This change is no longer scheduled, so it cannot be cancelled.',
     /* MP-28 - shared verbs the legacy screens used to hard-code in English */
     createFailed: 'Create failed', searchFailed: 'Search failed',
     registerFailed: 'Registration failed', male: 'Male', female: 'Female',

@@ -25,8 +25,9 @@ import { getUser, apiFetch, can } from '../lib/auth';
 import { t } from '../lib/i18n';
 import { ROLE_KEYS } from '../lib/staff-policy';
 import {
-  ASSIGNMENT_STATUS_KEYS, OPERATIONAL_ROLES, currentAssignment,
-  dhakaLocalToIso, formatEffective, isoToDhakaLocal, nextChange, validateChange,
+  ASSIGNMENT_STATUS_KEYS, OPERATIONAL_ROLES, canCancelAssignment,
+  cancelPath, currentAssignment, dhakaLocalToIso, formatEffective,
+  isoToDhakaLocal, nextChange, validateChange,
 } from '../lib/staff-roles';
 
 const cell = { padding: '0.35rem 0.5rem', borderBottom: '1px solid #eee', fontSize: '0.9rem' };
@@ -92,6 +93,25 @@ function StaffRolesBody({ user }) {
       load(selected);
     } catch (err) {
       setError(err.status === 409 ? t('roleConflict') : String(err.message || err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async (assignmentId) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setDone('');
+    try {
+      await apiFetch(cancelPath(selected, assignmentId), {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setDone(t('roleCancelledDone'));
+      load(selected);
+    } catch (err) {
+      setError(err.status === 409 ? t('roleCancelConflict') : String(err.message || err));
     } finally {
       setBusy(false);
     }
@@ -180,6 +200,40 @@ function StaffRolesBody({ user }) {
               </button>
             </form>
           )}
+
+          <h2 style={{ fontSize: '1.1rem', marginTop: '1.5rem' }}>{t('roleAssignmentsTitle')}</h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th style={{ ...cell, textAlign: 'left' }}>{t('roleNewRole')}</th>
+                <th style={{ ...cell, textAlign: 'left' }}>{t('roleAction')}</th>
+                <th style={{ ...cell, textAlign: 'left' }}>{t('roleEffective')}</th>
+                <th style={{ ...cell, textAlign: 'left' }}>{t('roleCancel')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {assignments.map((row) => (
+                <tr key={row.id}>
+                  <td style={cell}>{t(ROLE_KEYS[row.role] || row.role)}</td>
+                  <td style={cell}>{t(ASSIGNMENT_STATUS_KEYS[row.status] || row.status)}</td>
+                  <td style={cell}>{formatEffective(row.effective_from, user.locale || 'en')}</td>
+                  <td style={cell}>
+                    {mayManage && canCancelAssignment(row) ? (
+                      <button type="button" onClick={() => cancel(row.id)} disabled={busy}
+                        aria-busy={busy ? 'true' : 'false'}
+                        style={{
+                          padding: '0.3rem 0.75rem', border: '1px solid #b3261e',
+                          borderRadius: '4px', color: '#b3261e', background: '#fff',
+                          fontSize: '0.85rem', cursor: busy ? 'progress' : 'pointer',
+                        }}>
+                        {t('roleCancel')}
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
           <h2 style={{ fontSize: '1.1rem', marginTop: '1.5rem' }}>{t('roleHistory')}</h2>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>

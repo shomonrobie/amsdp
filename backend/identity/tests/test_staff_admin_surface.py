@@ -251,3 +251,29 @@ class TestRoleChangeTrail:
         events = _events("staff.updated", _user_id(RECP), skip=seen)
         assert events[0].before["status"] == "active"
         assert events[0].after["status"] == "inactive"
+
+
+class TestRoleCancellationGate:
+    """VS-04-FU-01 — the cancel route is gated before any row is loaded.
+
+    ``staff.manage`` is checked by the dependency, so a caller without it is
+    refused ``403`` for an unknown person and an unknown assignment too: the
+    refusal cannot be used to test whether either identifier exists.  A caller
+    that holds ``staff.manage`` passes the gate and reaches the scope check,
+    which answers the non-disclosing ``404``.
+    """
+
+    def test_the_cancel_route_requires_staff_manage(self, client):
+        path = ("/api/v1/staff/users/no-such-user/role-assignments/"
+                "no-such-assignment/cancel")
+
+        refused = client.post(path, headers=headers(RECP))
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["detail"] == "insufficient permissions"
+
+        assert client.post(path).status_code == 401, (
+            "unauthenticated is 401, not a row lookup")
+
+        reached = client.post(path, headers=headers(BRANCH_ADMIN))
+        assert reached.status_code == 404, reached.text
+        assert reached.json()["detail"] == "not found"
