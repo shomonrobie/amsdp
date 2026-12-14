@@ -1404,6 +1404,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | 24,120 B / 248 lines | **Before accepting `VS-01`, and before starting `VS-02`** — the acceptance-facing completion report: the slice in one page (§2), the seven criteria against the artefact and the run that satisfies each (§3, with the two residuals stated — criterion 3 asserts the property on reads, criterion 4's *capability* half needs `VS-04`), the twelve `WPA-1` findings and their disposition with the deciding authority (§4), the evidence ledger with every figure and its environment (§5 — final backend combination **484 passed / 0 failed**), the nine things **not** claimed (§6), the four defects the slice found in its own record-keeping (§7), the git publication record with commit SHAs (§8), what accepting the slice would mean (§9), and the governance and skill compliance statement (§10). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-02_Completion_Report_V1.0.md` | 39,860 B / 464 lines / `FAAE7571EA34454C9BEA76A0CB6E096CC03FF9D68E7D046811C6854614582841` | **Before accepting `VS-02`, and before starting `VS-03`** — the acceptance-facing completion report: the slice in one page with the seven work units mapped to the task list's own paragraphs (§2); the five acceptance criteria, each against the artefact **and** the run that satisfies it (§3); what changed in code and why, including the three vocabulary decisions (§4); the evidence ledger with every figure and its environment (§5 — final backend combination **211 passed / 0 failed**, frontend **1066 passed / 2 pre-existing skips / 0 failed**, `npm run build` compiled); every failure the work produced and what each one changed (§6); the eight things **not** claimed (§7); the migration-graph claim of the first issue, **kept and marked corrected** because it was wrong — there is one head, not two (§8); the governance and skill compliance statement (§9); the git record with commit `c3632d2` (§10); **the Product Owner's 2026-12-13 round** — `POB-32` implemented, the 404-body oracle closed, `POB-33` recorded, with the runs that evidence it (§11); the plain statement that `POB-33` was **inspected, not executed** (§12); and the five criteria re-assessed at `READY FOR PO REVIEW` (§13). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | 16,122 B / 165 lines / `B73C3124D2761C94CD20A3EF1D77E3BC679F9D156A6943A086AFA17B4B993605` | **Before accepting `VS-03`, and before starting `VS-04`** — the acceptance-facing completion report: the five criteria, each against the named test that proves it (§2); the two new tables and the `POB-21` partial unique index, read back from the database rather than described (§3, §6 row 6); the security and audit argument including the deliberate coarseness of the two duplicate refusals (§4); the frontend helpers that keep one key per form (§5); every run with its real result, including the migration **refused** by the least-privilege test role and the frontend proxy rule the existing scan caught (§6); the six things **not** claimed — `GATE-MIG` for `amsdp` first among them (§7); and the governance and skill compliance statement (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+| `implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | 15,935 B / 169 lines / `3692B1A8473212E2C115E2D7D03D0D32793738B7C8DEFB38A06EF0B64C97F8CF` | **Before accepting `VS-04`** — the acceptance-facing completion report: the seven criteria against the named tests (§2); the three new tables and *why* the state machine and the append-only history are separate, with the partial unique index read back from the database (§3, §6 row 3); the security and audit argument, including the single-use token and its hash-only storage (§4); **`VT-OPEN-3`**, the open question of branch-administrator staff authority, stated rather than assumed (§5); the four failures the work produced and what each changed (§7); and the six things **not** claimed, `GATE-MIG` for `amsdp` and the missing settle-on-timer among them (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 
 
 
@@ -10397,4 +10398,80 @@ architecture V1.2→V1.3 change log for `D-03`/`C-03` and the `POB-21` reconcili
 `tools`-adjacent `_tools/amsdp_test_db_env.ps1`, `backend/tests/amsdp_test_support.py`; `frontend/lib/i18n.js`,
 `lib/organization.js`, `next.config.js`, `pages/login.js`, `tests/branch-admin-scope.test.mjs` and
 `tests/staff-page.test.mjs` as the patterns for a page contract; and register §125–§126 as the entry format.
+
+
+## Revision 187 — 2026-12-13 — `VS-04` implemented, tested and published: invitations without a channel, effective-dated roles with an append-only history, and `VT-OPEN-3` raised
+
+**Trigger.** The Product Owner's batch instruction of 2026-12-13 to continue with `VS-03` and then `VS-04` without pausing
+for a separate `VS-02` acceptance decision (`AMSDP-AI-DELEGATION-LOOP-001`).
+
+### A — What changed in the system
+
+1. **Invitations exist, and their delivery is reported honestly.** `POST /api/v1/staff/invitations` records the
+   invitation and answers **202** with `delivery: "channel_unavailable"` — `P5` forbids a fabricated success while
+   `GATE-MSG` is unpassed — returning a one-time token exactly once. Only a SHA-256 is stored.
+2. **Acceptance is single-use and atomic.** `POST /api/v1/staff/invitations/accept` locks the invitation row, re-checks
+   `status` under the lock and then writes the staff user, the membership and the first role assignment together. A second
+   or concurrent acceptance is a `409`, never a second account.
+3. **Roles are effective-dated and never early.** `POST /api/v1/staff/users/{id}/role-assignments` schedules a future
+   change or makes one effective now; `settle_assignments` is the only thing that promotes a row, and it moves the
+   person's own `role`/`branch_id` with it because that is what authorisation reads.
+4. **One operational role per person per organisation is a partial unique index**
+   (`uq_staff_one_operational_role ... WHERE occupies_slot IS TRUE`), so two concurrent activations are decided by the
+   database; a second immediate role is `409` from both a pre-check and `IntegrityError`.
+5. **History is a separate append-only table.** The state machine carries the lifecycle; `staff_role_assignment_history`
+   records every transition and is never updated or deleted, which is what lets criterion 3 compare rows byte-for-byte.
+6. **`GET /api/v1/staff/me/context`** names the token's organisation as active and lists the others, so a person in two
+   organisations is told where they are acting (`POB-16`) rather than discovering it from a `404`.
+7. **The screen (`/staff-roles`)** converts the picker's naive value **as Asia/Dhaka**, says so, labels a future change
+   *scheduled* rather than current, and reports a `409` as a conflict.
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `pytest tests/test_staff_invitations_and_roles.py -q` (new module, 15 tests) | **15 passed, 0 failed** (20.06 s), after four corrections recorded in the report §7 |
+| `frontend && npm test` | **1106 tests: 1104 passed, 2 skipped, 0 failed**, exit 0 (15 more than the 1091 after `VS-03`) |
+| `frontend && node --test tests/staff-roles.test.mjs` | **15 passed** |
+| Migration against `amsdp_test` | `Running upgrade b7f3c1a90d24 -> c4e7a1b93f28` |
+| Independent read of the database | The partial index predicate verbatim; `alembic_version = c4e7a1b93f28`; three new tables present |
+| `alembic check` | **Same pre-existing drift** as before this slice; **no** drift for the three new tables |
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (nothing deployed, no browser driven) and **not
+`ACCEPTED`**.
+
+### C — The gate, and the one decision this slice did not take
+
+`GATE-MIG` was engaged for **`amsdp_test` only**, as in Revision 186. `amsdp` still reports `d1a4c7e92b38` — read
+read-only from the host during this cycle, not assumed — and neither of this cycle's revisions has been applied to it: a
+deployment needing either must stop and ask.
+
+**`VT-OPEN-3`** is raised, not decided. `VS-04` `P3` names the Branch Admin (own branch) as a staff-administration actor,
+but the matrix gives `branch_admin` only `staff.read` (`POB-32` withheld `staff.manage`), so the capability gate answers
+`403` before scope is consulted. The read confinement is live and proved over HTTP; the write confinement is proved at the
+rule by calling the route with a branch-carrying principal that holds the capability — defence in depth, exactly as
+`VS-02` proved its branch-write check. Whether a branch administrator should administer its own branch's staff is a
+Product Owner permissions decision.
+
+**One operational gap is named rather than hidden.** `settle_assignments` runs on the role routes in this slice, not on a
+timer; a deployment needs a scheduled call (or settle-on-read at the authorisation boundary) before a scheduled change is
+guaranteed to become effective for someone who never opens the screen.
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | **15,935 B / 169 lines / `3692B1A8473212E2C115E2D7D03D0D32793738B7C8DEFB38A06EF0B64C97F8CF`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW` |
+
+### E — Position carried forward
+
+`VS-02`, `VS-03` and `VS-04` are each **`READY FOR PO REVIEW`** as separate deliverables, none marked accepted. `VS-05` is
+**not started** and is not authorised by this revision. **Skills: none installed**; none claimed. Publication:
+`feat(vs-04)` and `docs(vs-04)` on `hackathon-mvp`, SHAs in register §128.
+
+**Documents read this revision (`.clinerules` §12).** This index (Revisions 179–186); `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+§4 and §`VS-04`; the architecture V1.2→V1.3 change log (`D-03`, `C-03`) and the `POB-21` reconciliation; the `VS-03`
+completion report; `backend/common/{models,auth,permissions,audit,denial_audit}.py`, `identity/{main,routes}.py`,
+`tests/amsdp_test_support.py`; `frontend/lib/{auth,staff-policy,i18n}.js`, `pages/staff.js`, `components/AppShell.js`,
+`components/ui/Alert.js`; and register §126–§127 as the entry format.
 

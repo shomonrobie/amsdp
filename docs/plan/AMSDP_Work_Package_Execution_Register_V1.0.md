@@ -10195,3 +10195,48 @@ A commit cannot contain its own hash; the SHAs were verified with `git ls-remote
 and every push was a fast-forward. **No deployment followed the push**, and the Ubuntu working tree beyond the test
 database was not touched in this cycle.
 
+## §128 — 2026-12-13 — `VS-04` implemented and published: invitations with no channel, effective-dated roles with an append-only history, and `VT-OPEN-3` raised rather than guessed
+
+**1 — Directive and authority.** The Product Owner's batch instruction of 2026-12-13 (`AMSDP-AI-DELEGATION-LOOP-001`):
+finish `VS-03`, then `VS-04`, keeping each slice separately evidenced, without pausing for a `VS-02` acceptance decision.
+`GATE-IMPL` for this slice is that instruction; `GATE-MIG` was engaged for `amsdp_test` only.
+
+**2 — What shipped.**
+
+| Layer | Change |
+|---|---|
+| Schema | Migration `c4e7a1b93f28` (down from `b7f3c1a90d24`): `staff_invitations` (hash-only token, `uq_staff_invitation_org_username`), `staff_role_assignments` (state machine + **`uq_staff_one_operational_role`** partial unique index), `staff_role_assignment_history` (append-only) |
+| Invitations | `POST /api/v1/staff/invitations` → **202** with `delivery: "channel_unavailable"` (`P5`: no fabricated success while `GATE-MSG` is unpassed), token returned once and stored only as a SHA-256; `POST /api/v1/staff/invitations/accept` locks the row, re-checks status under the lock, and creates user + membership + first assignment in one transaction |
+| Roles | `POST /api/v1/staff/users/{id}/role-assignments` schedules a future change or makes one effective now; a second immediate role is `409` from a pre-check **and** from the index; `settle_assignments` is the only promoter and moves the person's `role`/`branch_id` with the assignment that takes the slot |
+| History | `GET /api/v1/staff/users/{id}/role-assignments` returns the settled assignments **and** the append-only history; the history table is never updated or deleted |
+| Context | `GET /api/v1/staff/me/context` names the token's organisation as active and lists the others (`POB-16`) |
+| Frontend | `pages/staff-roles.js` + `lib/staff-roles.js`: explicit **Asia/Dhaka** conversion of the naive picker value, a scheduled change labelled as scheduled, a `409` reported as a conflict, 24 i18n keys × 2 locales |
+| Tests | `backend/tests/test_staff_invitations_and_roles.py` (15 tests for the seven criteria) and `frontend/tests/staff-roles.test.mjs` (15 tests) |
+
+**3 — Tests and real results.** Backend module **15 passed** (20.06 s); frontend **1106 tests, 1104 passed, 2 pre-existing
+skips, 0 failed**; new frontend module **15 passed**. Four failures occurred and each changed the code or an assertion
+(report §7): a missing `PERMISSIONS` import; a partial-index violation caused by update ordering inside `settle_assignments`
+(fixed with an explicit flush between releasing and claiming the slot); a settled change that moved the assignment but not
+the person's `role`; and a client validator that reported two problems for one unknown role. No expectation was weakened.
+
+**4 — The gate and the open items.** `GATE-MIG` was engaged for `amsdp_test` through the documented path and for nothing
+else: **`amsdp` reports `d1a4c7e92b38`** (read read-only from the host in this cycle) and neither of this cycle's
+revisions has been applied to it. **`VT-OPEN-3`** is raised, not decided: `VS-04` `P3` names the Branch Admin as a
+staff-administration actor, but the matrix gives it `staff.read` only, so the capability gate answers `403` before scope;
+the read confinement is live and proved over HTTP, the write confinement is defence in depth, and the permissions question
+belongs to the Product Owner. One operational gap is named: settlement runs on the role routes, not on a timer.
+
+**5 — What this entry does not claim.** No deployment, so **not `VERIFIED`** and **not `ACCEPTED`**. `VS-04` is
+`READY FOR PO REVIEW` at 7 of 7 criteria. No cancellation endpoint exists (the `cancelled` state does, the route does
+not). Skills: **none installed**, none claimed.
+
+**6 — Publication.** On `hackathon-mvp`, staged by path, the full diff reviewed, credential scan over the staged content
+clean (no private key, no `sk-` key, no DSN with a password, no `AKIA` id): `feat(vs-04)` and `docs(vs-04)`. SHAs were
+verified with `git ls-remote origin hackathon-mvp` after each push; a commit cannot contain its own hash, so the table
+below is completed by the follow-up documentation commit.
+
+| SHA | Subject |
+|---|---|
+| `f0d6f9b` | `feat(vs-04)` — the three models, the migration, the staff-admin router and its mount, the backend test module, the staff-roles page and helpers, the i18n keys and the frontend test module (one import-closed layer: `common/models.py` is shared by the migration and the route, so a partial commit would not import) |
+| `__DOCS_SHA__` | `docs(vs-04)` — the `VS-04` completion report, this entry and Docs Index Revision 187 (including its `implementation/` table row) |
+
