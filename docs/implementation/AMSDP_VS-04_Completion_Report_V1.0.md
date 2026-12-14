@@ -161,7 +161,17 @@ no longer misleading).
 
 ## §11 Publication
 
-_(filled in by the documentation commit itself; a commit cannot contain its own hash)_
+On `hackathon-mvp`, staged by path, the complete diff reviewed, and a credential scan over the staged content clean (no
+private key, no `sk-` key, no DSN carrying a password, no `AKIA` id):
+
+| SHA | Subject |
+|---|---|
+| `f0d6f9b` | `feat(vs-04)` — the three models, the migration, the staff-admin router and its mount, the backend test module, the staff-roles page and helpers, the i18n keys and the frontend test module |
+| `6584030` | `docs(vs-04)` — this report, register §128 and Docs Index Revision 187 |
+
+`git push` was a fast-forward and the remote was verified with `git ls-remote origin hackathon-mvp` after the push. The
+register's §128 table records both SHAs; `6584030` is identified here rather than inside itself, because a commit cannot
+contain its own hash. **No deployment followed the push.**
 
 ---
 

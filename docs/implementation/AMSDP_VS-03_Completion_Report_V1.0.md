@@ -156,7 +156,19 @@ now returns a distinct value per call; the assertion was strengthened, not relax
 
 ## §10 Publication
 
-_(filled in by the documentation commit itself; a commit cannot contain its own hash)_
+On `hackathon-mvp`, staged by path, the complete diff reviewed, and a credential scan over the staged content clean (no
+private key, no `sk-` key, no DSN carrying a password, no `AKIA` id):
+
+| SHA | Subject |
+|---|---|
+| `fadcfd0` | `feat(vs-03)` — the two models, the migration, the onboarding router and its mount, the backend test module, the page and helpers, the i18n keys, the proxy rule and the frontend test module |
+| `af4c0ff` | `docs(vs-03)` — this report, register §127 and Docs Index Revision 186 |
+
+`git push` was a fast-forward (`2c83181 → fadcfd0 → af4c0ff`) and the remote was verified with
+`git ls-remote origin hackathon-mvp` → `af4c0ffac4e0d71a4c28c168bb0f0f6f9e88191e`. The register's table records these
+SHAs; a commit cannot contain its own hash, so `af4c0ff` is identified here rather than inside itself. **No deployment
+followed the push**: the Ubuntu application was not touched, and the only database act of this cycle was the migration and
+test run against `amsdp_test` described in §6.
 
 ---
 

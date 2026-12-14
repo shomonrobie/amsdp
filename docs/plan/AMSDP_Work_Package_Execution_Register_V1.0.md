@@ -10238,5 +10238,5 @@ below is completed by the follow-up documentation commit.
 | SHA | Subject |
 |---|---|
 | `f0d6f9b` | `feat(vs-04)` — the three models, the migration, the staff-admin router and its mount, the backend test module, the staff-roles page and helpers, the i18n keys and the frontend test module (one import-closed layer: `common/models.py` is shared by the migration and the route, so a partial commit would not import) |
-| `__DOCS_SHA__` | `docs(vs-04)` — the `VS-04` completion report, this entry and Docs Index Revision 187 (including its `implementation/` table row) |
+| `6584030` | `docs(vs-04)` — the `VS-04` completion report, this entry and Docs Index Revision 187 (including its `implementation/` table row) |
 
