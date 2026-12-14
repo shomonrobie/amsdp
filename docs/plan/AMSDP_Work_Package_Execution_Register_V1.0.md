@@ -10133,12 +10133,14 @@ staged content clean (no private key, no `sk-` key, no DSN carrying a password, 
 | SHA | Subject |
 |---|---|
 | `56a9112` | `feat(pob-32)` — the matrix grant, `AuthContext.is_organization_wide`, the creation refusal, the four 404-body fixes, and the backend plus frontend tests (one import-closed layer: `organization/main.py` carries both the scope refusal and the 404 fix) |
-| *(the documentation commit — identified by its subject in `git log`, because a commit cannot contain its own hash)* | `docs(pob-32)` — both decision records, the VS-02 completion report §11–§13, this entry and Docs Index Revision 185 |
+| `3ad1471` | `docs(pob-32)` — both decision records, the VS-02 completion report §11–§13, this entry and Docs Index Revision 185 |
 
-`git push` was a fast-forward (`bec5032 → 56a9112`), verified with `git ls-remote origin hackathon-mvp` →
-`56a9112158a69dca421f5f6be268fbdc2e5bf515`. **No deployment followed the push** and none was attempted: the Ubuntu host was
-not touched in this cycle, nothing was executed against any database, and `backend/alembic/versions/` is byte-identical to
-`c3632d2`. The untracked `_tools/wpa1_routes.tsv` that was already in the tree was left untracked and uncommitted — it
-belongs to no work package here.
+`git push` was a fast-forward (`bec5032 → 56a9112 → 3ad1471`), verified after each push with
+`git ls-remote origin hackathon-mvp` → `56a9112158a69dca421f5f6be268fbdc2e5bf515`, then
+`3ad14710f041cacfe1017276bb0b0618b1701909`. The `3ad1471` row was filled in by the follow-up commit that records this
+paragraph, because a commit cannot contain its own hash. **No deployment followed the push** and none was attempted: the
+Ubuntu host was not touched in this cycle, nothing was executed against any database, and `backend/alembic/versions/` is
+byte-identical to `c3632d2`. The untracked `_tools/wpa1_routes.tsv` that was already in the tree was left untracked and
+uncommitted — it belongs to no work package here.
 
 

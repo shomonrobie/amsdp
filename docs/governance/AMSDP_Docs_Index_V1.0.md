@@ -10306,8 +10306,9 @@ acceptance. `POB-33` was **inspected, not executed** — no `upgrade`, `downgrad
 `backend/alembic/versions/` is byte-identical to `c3632d2`. The slice remains **not `VERIFIED`** (no deployment, no
 browser drive) and **not `ACCEPTED`**. **Skills: none installed**; none claimed. Publication on `hackathon-mvp`:
 `feat(pob-32)` `56a9112` (the matrix grant, the `is_organization_wide` predicate, the scope refusal on creation, the
-404-body fix, the backend and frontend tests) and `docs(pob-32)` (both decision records, the completion report §11–§13,
-register `§126`, this revision), whose SHA is recorded in register `§126.8` because a commit cannot contain its own hash.
+404-body fix, the backend and frontend tests) and `docs(pob-32)` `3ad1471` (both decision records, the completion report
+§11–§13, register `§126`, this revision), with a `docs(register)` follow-up filling that SHA into register `§126.8`
+because a commit cannot contain its own hash.
 The code commit is one import-closed layer: `organization/main.py` carries both the scope refusal and the 404-body fix, so
 splitting them would have published a module that does not import.
 
