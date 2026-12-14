@@ -97,10 +97,19 @@ ROLE_EXPECTATIONS = {
         # into the allowed column.  The scope is not a matrix fact — the route
         # confines it (`require_branch_access` → non-disclosing 404 for any other
         # branch) and refuses branch *creation*, which is organization-wide.
+        # PO decision POB-34 (2026-12-14) / VS-04 VT-OPEN-3: the same role manages
+        # **its own branch's staff**, so `staff.manage` moves here too, with the
+        # same shape — the staff routes confine it to the token's branch
+        # (`_branch_for`, `_managed_user`, the roster's branch filter,
+        # `create_staff_user`'s branch check) and capability *grants* stay
+        # organization authority.
         ("branch.read", "branch.manage", "facility.manage", "staff.read",
+         "staff.manage",
          "patient.create", "appointment.modify", "queue.manage", "audit.read"),
         # Still refused: nothing organization-wide, and no platform authority.
-        ("staff.manage", "org.manage", "org.create", "platform.admin"),
+        # `staff.manage` left this column with `POB-34`; `org.manage`,
+        # `org.create` and the platform capabilities stay refused.
+        ("org.manage", "org.create", "platform.admin"),
     ),
     "receptionist": (
         ("patient.create", "patient.read", "patient.search", "appointment.create",

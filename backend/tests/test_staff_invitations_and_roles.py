@@ -7,8 +7,11 @@ Seven criteria (`VS-04` P7), each against the mechanism that makes it true:
 2. A scheduled assignment is inactive at *t−1s* and active at *t*.
 3. History is append-only: the rows that existed before a change are unmodified
    after it, and the count only grows.
-4. A branch-scoped administrator cannot read or write another branch: `404` plus a
-   recorded denial.
+4. A branch-scoped administrator cannot read or write another branch — or another
+   organisation — however the branch is named: `404` plus a recorded denial.  Since
+   PO decision `POB-34` the *write* half is enforced by the capability gate being
+   passed, so both halves are proved over HTTP with the branch coming from the
+   token.
 5. A staff member with no mobile number can be created and can sign in.
 6. Two staff hold the same role simultaneously without a false uniqueness error.
 7. A person in two organisations is shown the active one and cannot act in the
@@ -25,7 +28,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
@@ -44,10 +46,12 @@ ORG = "vs04-org"
 ORG_B = "vs04-org-b"
 B1 = "vs04-branch-1"
 B2 = "vs04-branch-2"
+BB = "vs04-branch-b"
 
 ADMIN = "vs04_org_admin"
 BRANCH_ADMIN = "vs04_branch_admin"
 COLLEAGUE_B2 = "vs04_colleague_b2"
+FOREIGN_STAFF = "vs04_foreign_staff"
 
 PASSWORD = "correct-horse-9"
 DENIAL_SETTLE_SECONDS = 3.0
@@ -60,9 +64,13 @@ def world():
     ensure_org(ORG_B)
     ensure_branch(B1, ORG)
     ensure_branch(B2, ORG)
+    ensure_branch(BB, ORG_B)
     ensure_user(ADMIN, "org_admin", ORG)
     ensure_user(BRANCH_ADMIN, "branch_admin", ORG, B1)
     ensure_user(COLLEAGUE_B2, "receptionist", ORG, B2)
+    # A staff member of another tenant: the cross-organisation boundary is proved
+    # against a real row, not only against a branch id that belongs to nobody.
+    ensure_user(FOREIGN_STAFF, "receptionist", ORG_B, BB)
     yield
     with db_session() as s:
         user_ids = [row[0] for row in s.query(StaffUser.id).filter(
@@ -134,22 +142,6 @@ def _denials() -> int:
         return s.query(AuditEvent).filter(
             AuditEvent.action == DENIAL_ACTION,
             AuditEvent.organization_id == ORG).count()
-
-
-def _branch_admin_auth(branch_id: str):
-    """A branch-confined principal, built explicitly for the rule-level tests.
-
-    Used only where the matrix has no role that both holds ``staff.manage`` and
-    carries a branch, so the HTTP layer would answer 403 before scope is read.
-    """
-    from common.auth import AuthContext
-    with db_session() as s:
-        user = s.query(StaffUser).filter(
-            StaffUser.username == BRANCH_ADMIN).one()
-        return AuthContext(
-            user_id=user.id, organization_id=ORG, branch_id=branch_id,
-            role="branch_admin", username=BRANCH_ADMIN, locale="en",
-            status="active", token_payload={})
 
 
 def _wait_for_denial(previous: int) -> int:
@@ -416,11 +408,11 @@ def test_history_rows_are_unmodified_by_a_later_change():
 
 
 # ---------------------------------------------------------------------------
-# Criterion 4 — a branch administrator is confined to its branch
+# Criterion 4 — a branch administrator is confined to its branch and its tenant
 # ---------------------------------------------------------------------------
 
 def test_a_branch_admin_cannot_read_another_branch_over_http():
-    """The live half: `branch_admin` holds ``staff.read``, so this is reachable."""
+    """The read half: `branch_admin` holds ``staff.read``, so this is live."""
     with db_session() as s:
         other_id = s.query(StaffUser.id).filter(
             StaffUser.username == COLLEAGUE_B2).scalar()
@@ -437,59 +429,232 @@ def test_a_branch_admin_cannot_read_another_branch_over_http():
         "a denial must be recorded, never swallowed")
 
 
-def test_the_scope_rule_confines_a_staff_manager_to_its_own_branch():
-    """The write half, proved at the rule rather than at the capability.
+def test_a_branch_admin_administers_staff_in_its_own_branch():
+    """The write half over HTTP, with the branch coming from the token.
 
-    `branch_admin` does **not** hold ``staff.manage`` today (it holds
-    ``staff.read``: `POB-32` withheld the write), so an HTTP request from a branch
-    administrator is refused ``403`` by the capability gate **before** scope is
-    consulted.  That means the branch confinement of the *write* is, at present,
-    defence in depth — exactly like `VS-02`'s branch-write check — and the way to
-    prove the rule is to call the route with a principal that holds the capability
-    and carries a branch, which is what this test does.  Whether a branch
-    administrator should administer its own branch's staff is a Product Owner
-    permissions decision, recorded as `VT-OPEN-3` in the completion report.
+    Before PO decision `POB-34` (2026-12-14, `VS-04` `VT-OPEN-3`) `branch_admin`
+    held ``staff.read`` only, so every write was answered ``403`` by the capability
+    gate before scope was consulted and the confinement could be proved only at the
+    rule.  The grant makes it the *reached* boundary, so it is proved here — at the
+    layer that enforces it, through the routes a screen calls.
     """
-    from identity.staff_admin import (
-        AssignmentCreate, InvitationCreate, create_invitation,
-        create_role_assignment,
-    )
+    invitation = identity_client.post(
+        "/api/v1/staff/invitations",
+        json={"username": uniq("vs04_staff"), "display_name": "Own Branch",
+              "role": "receptionist", "branch_id": B1},
+        headers=headers(BRANCH_ADMIN))
+    assert invitation.status_code == 202, invitation.text
+    assert invitation.json()["branch_id"] == B1
+    accepted = _accept(invitation.json()["invitation_token"])
 
-    auth = _branch_admin_auth(B1)
+    # Naming no branch falls back to the token's branch — never to the
+    # organization, which a branch-confined caller could not administer.
+    unnamed = identity_client.post(
+        "/api/v1/staff/invitations",
+        json={"username": uniq("vs04_staff"), "display_name": "Defaulted",
+              "role": "receptionist"},
+        headers=headers(BRANCH_ADMIN))
+    assert unnamed.status_code == 202, unnamed.text
+    assert unnamed.json()["branch_id"] == B1
+
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
+    scheduled = identity_client.post(
+        f"/api/v1/staff/users/{accepted['user_id']}/role-assignments",
+        json={"role": "assistant", "branch_id": B1,
+              "effective_from": future.isoformat()},
+        headers=headers(BRANCH_ADMIN))
+    assert scheduled.status_code == 201, scheduled.text
+    assert scheduled.json()["status"] == "scheduled"
+
+    read = identity_client.get(
+        f"/api/v1/staff/users/{accepted['user_id']}/role-assignments",
+        headers=headers(BRANCH_ADMIN))
+    assert read.status_code == 200, read.text
+    assert read.json()["effective_role"] == "receptionist"
+
+    renamed = identity_client.patch(
+        f"/api/v1/staff/users/{accepted['user_id']}",
+        json={"display_name": "Renamed By Branch Admin"},
+        headers=headers(BRANCH_ADMIN))
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["display_name"] == "Renamed By Branch Admin"
+
+    # Created through the staff route with no branch named, the person belongs to
+    # the caller's branch rather than to the organization.
+    username = uniq("vs04_staff")
+    created = identity_client.post(
+        "/api/v1/staff/users",
+        json={"organization_id": ORG, "username": username, "password": PASSWORD,
+              "display_name": "Created Here", "role": "receptionist"},
+        headers=headers(BRANCH_ADMIN))
+    assert created.status_code == 201, created.text
+    with db_session() as s:
+        assert s.query(StaffUser).filter(
+            StaffUser.username == username).one().branch_id == B1
+
+
+def test_a_branch_admin_cannot_touch_another_branch_however_it_is_named():
+    """Every way of naming the other branch gets the same non-disclosing answer."""
     with db_session() as s:
         other_id = s.query(StaffUser.id).filter(
             StaffUser.username == COLLEAGUE_B2).scalar()
-
-    with pytest.raises(HTTPException) as assignment:
-        create_role_assignment(
-            other_id, AssignmentCreate(role="receptionist", branch_id=B1), auth)
-    assert assignment.value.status_code == 404
-
-    with pytest.raises(HTTPException) as invitation:
-        create_invitation(
-            InvitationCreate(username=uniq("vs04_staff"), display_name="Elsewhere",
-                             role="receptionist", branch_id=B2), auth)
-    assert invitation.value.status_code == 404
-
-    # The same principal *may* schedule a change for staff inside its own branch.
     inside = _new_staff("receptionist", branch_id=B1)
-    future = (datetime.now(timezone.utc) + timedelta(days=1)).replace(
-        microsecond=0)
-    allowed = create_role_assignment(
-        inside["user_id"],
-        AssignmentCreate(role="assistant", branch_id=B1, effective_from=future),
-        _branch_admin_auth(B1))
-    assert allowed["status"] == "scheduled"
+    previous = _denials()
 
-
-def test_a_capability_without_a_scope_does_not_reach_the_route():
-    refused = identity_client.post(
+    # 1. The other branch named in the payload of an invitation.
+    invited = identity_client.post(
         "/api/v1/staff/invitations",
-        json={"username": uniq("vs04_staff"), "display_name": "Peer",
-              "role": "receptionist", "branch_id": B1},
+        json={"username": uniq("vs04_staff"), "display_name": "Elsewhere",
+              "role": "receptionist", "branch_id": B2},
         headers=headers(BRANCH_ADMIN))
-    assert refused.status_code == 403, (
-        "branch_admin holds staff.read only, so the capability gate answers first")
+    assert invited.status_code == 404, invited.text
+    assert invited.json()["detail"] == "not found"
+
+    # 2. The other branch named in the payload of a role change.
+    moved = identity_client.post(
+        f"/api/v1/staff/users/{inside['user_id']}/role-assignments",
+        json={"role": "assistant", "branch_id": B2,
+              "effective_from": (datetime.now(timezone.utc)
+                                 + timedelta(days=1)).isoformat()},
+        headers=headers(BRANCH_ADMIN))
+    assert moved.status_code == 404, moved.text
+
+    # 3. A person who belongs to the other branch, with the *caller's* branch in
+    #    the payload: the row decides, not the body.
+    assignment = identity_client.post(
+        f"/api/v1/staff/users/{other_id}/role-assignments",
+        json={"role": "assistant", "branch_id": B1},
+        headers=headers(BRANCH_ADMIN))
+    assert assignment.status_code == 404, assignment.text
+
+    # 4. The roster is the branch's, not the organization's.
+    roster = identity_client.get("/api/v1/staff/users",
+                                 headers=headers(BRANCH_ADMIN))
+    assert roster.status_code == 200, roster.text
+    rows = roster.json()
+    assert other_id not in {row["id"] for row in rows}
+    assert rows and all(row["branch_id"] == B1 for row in rows)
+
+    # 5. Creating a person in the other branch.
+    created = identity_client.post(
+        "/api/v1/staff/users",
+        json={"organization_id": ORG, "username": uniq("vs04_staff"),
+              "password": PASSWORD, "display_name": "Wrong Branch",
+              "role": "receptionist", "branch_id": B2},
+        headers=headers(BRANCH_ADMIN))
+    assert created.status_code == 404, created.text
+
+    # 6. Editing them; and moving one of its own people out of the branch.
+    edited = identity_client.patch(
+        f"/api/v1/staff/users/{other_id}",
+        json={"display_name": "Not Yours"},
+        headers=headers(BRANCH_ADMIN))
+    assert edited.status_code == 404, edited.text
+    out = identity_client.patch(
+        f"/api/v1/staff/users/{inside['user_id']}",
+        json={"branch_id": B2},
+        headers=headers(BRANCH_ADMIN))
+    assert out.status_code == 404, out.text
+    with db_session() as s:
+        assert s.query(StaffUser).filter(
+            StaffUser.id == inside["user_id"]).one().branch_id == B1, (
+            "a refused move must not be half-applied")
+
+    assert _wait_for_denial(previous) > previous
+
+
+def test_an_org_admin_administers_staff_across_branches_of_its_organization():
+    """The organization-wide half of the same rule (`POB-34`)."""
+    invitation = identity_client.post(
+        "/api/v1/staff/invitations",
+        json={"username": uniq("vs04_staff"), "display_name": "Second Branch",
+              "role": "receptionist", "branch_id": B2},
+        headers=headers(ADMIN))
+    assert invitation.status_code == 202, invitation.text
+    assert invitation.json()["branch_id"] == B2
+    accepted = _accept(invitation.json()["invitation_token"])
+
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).replace(microsecond=0)
+    scheduled = identity_client.post(
+        f"/api/v1/staff/users/{accepted['user_id']}/role-assignments",
+        json={"role": "assistant", "branch_id": B2,
+              "effective_from": future.isoformat()},
+        headers=headers(ADMIN))
+    assert scheduled.status_code == 201, scheduled.text
+    assert scheduled.json()["branch_id"] == B2
+
+    read = identity_client.get(
+        f"/api/v1/staff/users/{accepted['user_id']}/role-assignments",
+        headers=headers(ADMIN))
+    assert read.status_code == 200, read.text
+
+    renamed = identity_client.patch(
+        f"/api/v1/staff/users/{accepted['user_id']}",
+        json={"display_name": "Renamed Across Branches"},
+        headers=headers(ADMIN))
+    assert renamed.status_code == 200, renamed.text
+
+    with db_session() as s:
+        other_id = s.query(StaffUser.id).filter(
+            StaffUser.username == COLLEAGUE_B2).scalar()
+    listed = {row["id"] for row in identity_client.get(
+        "/api/v1/staff/users", headers=headers(ADMIN)).json()}
+    assert accepted["user_id"] in listed
+    assert other_id in listed, "the org administrator is not branch-confined"
+
+
+def test_neither_role_can_cross_the_organization_boundary():
+    """`POB-34` §4: the tenant boundary holds for both roles, on every route."""
+    with db_session() as s:
+        foreign_id = s.query(StaffUser.id).filter(
+            StaffUser.username == FOREIGN_STAFF).scalar()
+
+    for actor in (ADMIN, BRANCH_ADMIN):
+        # Another tenant's branch, named as the destination of an invitation.
+        invited = identity_client.post(
+            "/api/v1/staff/invitations",
+            json={"username": uniq("vs04_staff"), "display_name": "Foreign",
+                  "role": "receptionist", "branch_id": BB},
+            headers=headers(actor))
+        assert invited.status_code == 404, (actor, invited.text)
+
+        # Another tenant's staff member: read, assign, edit.
+        read = identity_client.get(
+            f"/api/v1/staff/users/{foreign_id}/role-assignments",
+            headers=headers(actor))
+        assert read.status_code == 404, (actor, read.text)
+        assigned = identity_client.post(
+            f"/api/v1/staff/users/{foreign_id}/role-assignments",
+            json={"role": "assistant", "branch_id": BB},
+            headers=headers(actor))
+        assert assigned.status_code == 404, (actor, assigned.text)
+        edited = identity_client.patch(
+            f"/api/v1/staff/users/{foreign_id}",
+            json={"display_name": "Not Yours"},
+            headers=headers(actor))
+        assert edited.status_code == 404, (actor, edited.text)
+
+        # Creating into another tenant's branch: the branch check refuses both,
+        # and another tenant's organization is refused outright.
+        created = identity_client.post(
+            "/api/v1/staff/users",
+            json={"organization_id": ORG, "username": uniq("vs04_staff"),
+                  "password": PASSWORD, "display_name": "Foreign Branch",
+                  "role": "receptionist", "branch_id": BB},
+            headers=headers(actor))
+        assert created.status_code == 404, (actor, created.text)
+        other_org = identity_client.post(
+            "/api/v1/staff/users",
+            json={"organization_id": ORG_B, "username": uniq("vs04_staff"),
+                  "password": PASSWORD, "display_name": "Other Tenant",
+                  "role": "receptionist"},
+            headers=headers(actor))
+        assert other_org.status_code == 422, (actor, other_org.text)
+
+        roster = identity_client.get("/api/v1/staff/users",
+                                     headers=headers(actor))
+        assert roster.status_code == 200, (actor, roster.text)
+        assert {row["organization_id"] for row in roster.json()} == {ORG}
 
 
 # ---------------------------------------------------------------------------

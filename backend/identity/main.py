@@ -196,15 +196,40 @@ def create_staff_user(
     if not auth.is_super_admin and not can_grant_role(auth.role, data.role):
         raise HTTPException(403, "cannot grant a role at or above your own level")
 
+    # PO decision POB-34 (2026-12-14) — VS-04 `VT-OPEN-3`.  A branch
+    # administrator creates staff **only in the branch its token carries**.  The
+    # branch is therefore the token's, never the body's: naming another branch is
+    # the non-disclosing 404 an unknown id gets, naming none defaults to the
+    # caller's own (so nothing organization-wide can be created from here), and a
+    # branch-scoped caller with no branch fails closed rather than defaulting to
+    # the whole organization.  An organization-wide administrator may name any
+    # branch of its own tenant, or none.
+    branch_id = data.branch_id or None
+    if not auth.is_organization_wide:
+        if not auth.branch_id:
+            raise HTTPException(404, "not found")
+        if branch_id is not None and branch_id != auth.branch_id:
+            raise HTTPException(404, "not found")
+        branch_id = auth.branch_id
+
     # PO-RBAC-01: resolve the doctor assignment list.
     # ``doctor_ids`` (list) takes precedence; legacy ``doctor_id`` is a fallback.
     doctor_ids = list(data.doctor_ids) if data.doctor_ids else (
         [data.doctor_id] if data.doctor_id else []
     )
     # Validate every doctor: exists, active, same organization.
-    from common.models import Doctor, StaffDoctorAssignment
+    from common.models import Branch, Doctor, StaffDoctorAssignment
     session = SessionFactory()
     try:
+        # POB-34: a named branch must belong to the organization the staff member
+        # is being created in — the same non-disclosing 404 the update route uses
+        # for a branch outside the row's tenant.
+        if branch_id is not None:
+            branch = session.query(Branch).filter(
+                Branch.id == branch_id,
+                Branch.organization_id == data.organization_id).first()
+            if not branch:
+                raise HTTPException(404, "branch not found")
         for did in doctor_ids:
             doc = session.query(Doctor).filter(
                 Doctor.id == did,
@@ -226,7 +251,7 @@ def create_staff_user(
         user = StaffUser(
             id=str(uuid.uuid4()),
             organization_id=data.organization_id,
-            branch_id=data.branch_id,
+            branch_id=branch_id,
             doctor_id=legacy_doctor_id,
             username=data.username,
             password_hash=pw_hash,

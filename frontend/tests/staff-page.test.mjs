@@ -56,7 +56,7 @@ function translationKeys(source) {
 test('the page offers the shared policy, not a private role ladder', () => {
   for (const name of ['grantableRoles', 'mayGrantCapabilities', 'needsBranch',
     'assignedDoctorIds', 'validateNewStaff', 'staffMatchesFilter',
-    'capabilityLabelKey', 'ROLE_KEYS']) {
+    'capabilityLabelKey', 'ROLE_KEYS', 'manageableBranches']) {
     assert.match(PAGE, new RegExp('\\b' + name + '\\b'),
       'the page must use ' + name + ' from lib/staff-policy');
   }
@@ -66,6 +66,17 @@ test('the page offers the shared policy, not a private role ladder', () => {
     'the role order must not be duplicated inside the page');
   // The role picker is fed by the policy, never by a hand-written option list.
   assert.match(PAGE, /grantableRoles\(/);
+});
+
+test('POB-34: the branch pickers offer only what the caller may manage', () => {
+  // The option list is the scope-filtered one, not the whole directory: a branch
+  // administrator would otherwise be offered a branch the server answers 404 for.
+  assert.match(PAGE, /branches=\{branchOptions\}/);
+  assert.doesNotMatch(PAGE, /branches=\{branches\}/,
+    'the dialogs must not receive the unfiltered branch list');
+  const options = POLICY.slice(POLICY.indexOf('export function manageableBranches'));
+  assert.match(options, /organizationWide/);
+  assert.match(options, /ownBranchId/);
 });
 
 test('the roster is read from the endpoint the server serves, per organization', () => {

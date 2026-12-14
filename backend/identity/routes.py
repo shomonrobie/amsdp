@@ -83,7 +83,17 @@ def list_staff(
     organization_id: Optional[str] = None,
     auth: AuthContext = Depends(require_permission("staff.read")),
 ):
-    """List staff users.  super_admin sees all; others see their own org."""
+    """List staff users.  super_admin sees all; others see their own org.
+
+    PO decision `POB-34` (2026-12-14, `VS-04` `VT-OPEN-3`): a **branch
+    administrator's roster is the staff of the branch in its token**.  The
+    narrowing is applied here, where the rows are selected, rather than left to
+    the screen: `staff.read` was already held by `branch_admin`, so the whole
+    organization's roster — with `email` and `mobile` — was readable by it before
+    this decision.  A branch-scoped caller with no branch sees an empty roster
+    rather than the organization: the fail-closed answer, matching the 404 the
+    single-record reads give.
+    """
     session = SessionFactory()
     try:
         q = session.query(StaffUser)
@@ -91,6 +101,10 @@ def list_staff(
             q = q.filter(StaffUser.organization_id == auth.organization_id)
         elif organization_id:
             q = q.filter(StaffUser.organization_id == organization_id)
+        if not auth.is_organization_wide:
+            if not auth.branch_id:
+                return []
+            q = q.filter(StaffUser.branch_id == auth.branch_id)
         return [_user_to_dict(u) for u in q.all()]
     finally:
         session.close()
@@ -395,6 +409,12 @@ def _granting_authority(auth: AuthContext, user) -> None:
     capability is an administrative act, not something a branch-scoped peer may
     do for itself.  A branch administrator is refused for the same reason — the
     capability exists to cross exactly the boundary they administer.
+
+    PO decision `POB-34` (2026-12-14) left this unchanged on purpose.  A branch
+    administrator now holds ``staff.manage`` and so reaches this route's capability
+    gate, but the *grant* stays organization authority: it is the one staff act
+    whose whole purpose is to bypass the branch a branch administrator is confined
+    to.  The refusal is therefore a ``403`` here, after the gate, not a branch answer.
     """
     if not (auth.is_org_admin or auth.is_super_admin):
         raise HTTPException(403, "only an organization administrator may grant "
@@ -435,7 +455,14 @@ def list_capability_grants(
     include_revoked: bool = False,
     auth: AuthContext = Depends(require_permission("staff.read")),
 ):
-    """This staff member's capability grants (active by default)."""
+    """This staff member's capability grants (active by default).
+
+    PO decision `POB-34` (2026-12-14): the read is confined by branch as well as
+    by tenant for a branch-scoped caller.  A colleague in another branch is the
+    non-disclosing 404 an unknown id gets — the grants themselves name branches,
+    so a roster-wide read here would disclose the shape of another branch's
+    delegations.
+    """
     session = SessionFactory()
     try:
         user = session.query(StaffUser).filter(StaffUser.id == user_id).first()
@@ -443,6 +470,9 @@ def list_capability_grants(
             raise HTTPException(404, "user not found")
         if not auth.is_super_admin and user.organization_id != auth.organization_id:
             raise HTTPException(404, "user not found")
+        if not auth.is_organization_wide:
+            if not auth.branch_id or user.branch_id != auth.branch_id:
+                raise HTTPException(404, "user not found")
         query = session.query(StaffCapabilityGrant).filter(
             StaffCapabilityGrant.staff_user_id == user_id)
         if not include_revoked:

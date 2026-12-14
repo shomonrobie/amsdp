@@ -51,10 +51,21 @@ test('the operational roles gain no branch write', () => {
 });
 
 test('the branch administrator gains nothing organization-wide', () => {
-  for (const cap of ['org.manage', 'org.create', 'staff.manage',
+  for (const cap of ['org.manage', 'org.create',
     'platform.admin', 'platform.cross_org']) {
     assert.equal(hasPermission(branchAdmin, cap), false, cap);
   }
+});
+
+test('POB-34: the branch administrator manages staff, and it is not org-wide', () => {
+  // Granted for its own branch only — the server confines every staff route to
+  // the token's branch, so the capability is not an organization-wide one.
+  assert.equal(hasPermission(branchAdmin, 'staff.manage'), true);
+  assert.equal(ROLE_PERMISSIONS.branch_admin.includes('staff.manage'), true);
+  assert.equal(isOrganizationWide(branchAdmin), false,
+    'the grant is scoped by the route, not by the role list');
+  // The organization administrator keeps what it always had.
+  assert.equal(hasPermission(orgAdmin, 'staff.manage'), true);
 });
 
 /* ------------------------------------------------------------------------- */

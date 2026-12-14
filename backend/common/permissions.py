@@ -101,11 +101,38 @@ PERMISSIONS: dict[str, list[str]] = {
         #   to; that route additionally requires an organization-wide principal
         #   (``common/auth.py::AuthContext.is_organization_wide``), which is why
         #   ``POB-32`` grants no organization-wide privilege here.
-        # * ``org.manage``, ``staff.manage`` and every platform capability stay
-        #   withheld, exactly as before: this is a branch administrator, not an
-        #   organization administrator.
+        # * ``org.manage`` and every platform capability stay withheld: this is a
+        #   branch administrator, not an organization administrator.
+        #
+        # PO decision POB-34 (2026-12-14) — VS-04 `VT-OPEN-3`.  A **Branch
+        # Administrator manages its own branch's staff**, so ``staff.manage``
+        # joins the list.  As with `POB-32`'s ``branch.manage``, the *scope* is a
+        # route property, not a matrix fact, and every route that spends this
+        # capability confines a branch-scoped caller to the branch in its token:
+        #
+        # * ``POST /api/v1/staff/invitations`` and
+        #   ``POST /api/v1/staff/users/{id}/role-assignments`` resolve the branch
+        #   through ``identity.staff_admin._branch_for`` — another branch, or no
+        #   branch at all, is the non-disclosing 404 an unknown id gets;
+        # * ``PATCH /api/v1/staff/users/{id}`` and the role-assignment read
+        #   compare the *row's* branch with the token's
+        #   (``identity.routes.update_staff_user``,
+        #   ``identity.staff_admin._managed_user``);
+        # * ``POST /api/v1/staff/users`` requires the branch it creates into to be
+        #   the caller's own, and defaults an unnamed branch to it
+        #   (``identity.main.create_staff_user``);
+        # * ``GET /api/v1/staff/users`` narrows the roster to the caller's branch
+        #   (``identity.routes.list_staff``).
+        #
+        # Still withheld, deliberately: capability *grants* stay organization
+        # authority (``identity.routes._granting_authority``) because the grant
+        # exists to cross the very boundary this role administers; branch
+        # *creation* stays organization-wide (`POB-32`); and the role ladder
+        # (``can_grant_role``) still refuses a role at or above the caller's own,
+        # so a branch administrator cannot create or promote a peer or an
+        # organization administrator.
         "branch.read", "branch.manage", "facility.read", "facility.manage",
-        "staff.read",
+        "staff.read", "staff.manage",
         # AMSDP-SYMPTOM-01 — a branch administrator curates the branch's wording.
         "symptom.read", "symptom.manage",
         # BR §54 / PO-RBAC-02: patient.update is explicit — branch_admin may modify

@@ -15,9 +15,12 @@ things the screen needed and did not have:
   UI offered a capability the API refuses.
 
 Every write keeps both sides in the trail, an out-of-scope or foreign branch is
-the same non-disclosing ``404`` an unknown id gets, and staff management stays
-organization authority: a branch administrator may read the roster, and every
-write is refused with ``403``.
+the same non-disclosing ``404`` an unknown id gets.  Until PO decision `POB-34`
+(2026-12-14) staff management was organization authority only and a branch
+administrator's writes were refused ``403``; the decision makes the **branch** the
+unit of staff administration, so this module pins the two halves that follows from:
+a branch administrator manages its own branch's staff, and nothing in any other
+branch or tenant.
 """
 
 import pytest
@@ -36,6 +39,7 @@ OTHER_BR = "mp19-other-br"
 ADMIN = "mp19_admin"
 BRANCH_ADMIN = "mp19_bradm"
 RECP = "mp19_recp"
+BR2_RECP = "mp19_br2_recp"
 OTHER_RECP = "mp19_other_recp"
 
 
@@ -56,6 +60,7 @@ def _world(client):
     ensure_user(ADMIN, "org_admin", ORG, BR)
     ensure_user(BRANCH_ADMIN, "branch_admin", ORG, BR)
     ensure_user(RECP, "receptionist", ORG, BR)
+    ensure_user(BR2_RECP, "receptionist", ORG, BR2)
     ensure_user(OTHER_RECP, "receptionist", OTHER_ORG, OTHER_BR)
     # The module mutates this row, and reference rows are reused across runs, so
     # the baseline is restored rather than assumed.
@@ -63,6 +68,9 @@ def _world(client):
         row = s.query(StaffUser).filter(StaffUser.username == RECP).one()
         row.display_name, row.role, row.status = "Mp19 Recp", "receptionist", "active"
         row.branch_id = BR
+        other = s.query(StaffUser).filter(StaffUser.username == BR2_RECP).one()
+        other.display_name, other.role, other.status = "Mp19 Br2 Recp", "receptionist", "active"
+        other.branch_id = BR2
         s.commit()
     yield
     purge_org(ORG)
@@ -184,19 +192,41 @@ class TestBranchScope:
         assert response.status_code == 404, response.text
         assert response.json()["detail"] == "branch not found"
 
-    def test_a_branch_admin_cannot_manage_staff_at_all(self, client):
-        """``staff.manage`` is organization authority; ``staff.read`` is not.
+    def test_a_branch_admin_manages_a_colleague_in_its_own_branch(self, client):
+        """`POB-34` (2026-12-14): the write is live, and the branch is the scope.
 
-        A branch administrator may read the roster and the capability catalogue,
-        but every write — name, role, status, scope — is refused by the server
-        before tenancy is even considered.  The screen therefore never shows the
-        management controls to a branch administrator as a substitute for this
-        check: hiding a button is not an authorization boundary.
+        Before the decision this role held ``staff.read`` only and every write was
+        refused ``403`` by the capability gate; the grant moves the boundary to the
+        row's branch, which is what this test drives through the route.
         """
-        for body in ({"display_name": "Not Allowed"}, {"branch_id": BR2}):
-            response = _patch(client, RECP, body, actor=BRANCH_ADMIN)
-            assert response.status_code == 403, response.text
+        response = _patch(client, RECP, {"display_name": "Renamed In Branch"},
+                          actor=BRANCH_ADMIN)
+        assert response.status_code == 200, response.text
+        assert response.json()["display_name"] == "Renamed In Branch"
         assert _branch_of(RECP) == BR
+
+        # A change of role it may grant (a role below its own) is allowed in the
+        # branch; one at or above its own level is not.
+        promoted = _patch(client, RECP, {"role": "assistant"}, actor=BRANCH_ADMIN)
+        assert promoted.status_code == 200, promoted.text
+        escalated = _patch(client, RECP, {"role": "org_admin"},
+                           actor=BRANCH_ADMIN)
+        assert escalated.status_code == 403, escalated.text
+
+    def test_a_branch_admin_cannot_reach_the_other_branch(self, client):
+        """No identifier or payload makes another branch reachable."""
+        response = _patch(client, BR2_RECP, {"display_name": "Not Yours"},
+                          actor=BRANCH_ADMIN)
+        assert response.status_code == 404, response.text
+        assert response.json()["detail"] == "user not found"
+
+        # Its own colleague cannot be moved out of the branch, and cannot be made
+        # organization-wide — both would put the person beyond its authority.
+        for body in ({"branch_id": BR2}, {"branch_id": ""}):
+            moved = _patch(client, RECP, body, actor=BRANCH_ADMIN)
+            assert moved.status_code == 404, (body, moved.text)
+        assert _branch_of(RECP) == BR
+        assert _branch_of(BR2_RECP) == BR2
 
     def test_a_foreign_users_scope_cannot_be_changed(self, client):
         response = _patch(client, OTHER_RECP, {"branch_id": OTHER_BR})

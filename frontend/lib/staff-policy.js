@@ -67,6 +67,29 @@ export function needsBranch(role) {
   return BRANCH_SCOPED_ROLES.includes(role);
 }
 
+/** The branch options a staff manager may actually scope a person to.
+ *
+ * PO decision `POB-34` (2026-12-14) — VS-04 `VT-OPEN-3`: a branch administrator
+ * may manage staff **inside its own branch only**, and the server answers the
+ * non-disclosing `404` for any other.  The screen must therefore not offer the
+ * other branches in the create or edit picker: an option that cannot succeed is
+ * an invitation to an error (DR-SCOPE-01), and hiding it is not the boundary —
+ * the boundary is the route.  An organization-wide administrator keeps the whole
+ * list, which is what `organizationWide` says.
+ *
+ * A branch-scoped caller with no branch gets an empty list: the server refuses
+ * its creates outright, so there is nothing honest to offer.
+ */
+export function manageableBranches(
+  branches = [], { organizationWide = false, ownBranchId = '' } = {},
+) {
+  const all = Array.isArray(branches) ? branches : [];
+  if (organizationWide) return all;
+  const own = String(ownBranchId || '');
+  if (!own) return [];
+  return all.filter((row) => row && String(row.id) === own);
+}
+
 /* The delegable set itself comes from the server
  * (``GET /api/v1/staff/capabilities``); only the labels live here. */
 export const CAPABILITY_LABEL_KEYS = Object.freeze({

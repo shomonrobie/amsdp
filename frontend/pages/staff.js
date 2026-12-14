@@ -30,12 +30,13 @@ import {
 import Modal from '../components/ui/Modal';
 import { Field, FormRow } from '../components/ui/Field';
 import { Input, Select } from '../components/ui/Input';
-import { getUser, apiFetch, can } from '../lib/auth';
+import { getUser, apiFetch, can, isOrganizationWide } from '../lib/auth';
 import { branchLabel } from '../lib/branch/context';
 import { t } from '../lib/i18n';
 import {
   ROLE_KEYS, grantableRoles, mayGrantCapabilities, needsBranch, capabilityLabelKey,
   assignedDoctorIds, isActiveStatus, validateNewStaff, staffMatchesFilter,
+  manageableBranches,
 } from '../lib/staff-policy';
 
 const LOCALES = ['bn', 'en'];
@@ -99,6 +100,15 @@ export default function Staff() {
   const [editing, setEditing] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
 
+  // POB-34 (2026-12-14): a branch administrator manages staff in its own branch
+  // only, and the server answers 404 for another.  The pickers therefore offer
+  // the branches the caller may actually use; the roster still resolves names
+  // against the full directory, because the rows are already scoped by the API.
+  const branchOptions = manageableBranches(branches, {
+    organizationWide: isOrganizationWide(user),
+    ownBranchId: user.branch_id,
+  });
+
   const loadStaff = React.useCallback(async () => {
     if (!mayRead || !orgId) { setLoading(false); return; }
     setLoading(true);
@@ -135,7 +145,7 @@ export default function Staff() {
 
   const openNew = () => {
     setErr(''); setNotice(''); setDraftError('');
-    setDraft({ ...EMPTY_NEW, branch_id: branches[0] ? branches[0].id : '' });
+    setDraft({ ...EMPTY_NEW, branch_id: branchOptions[0] ? branchOptions[0].id : '' });
   };
 
   const create = async () => {
@@ -423,14 +433,14 @@ export default function Staff() {
 
         {draft && (
           <NewStaffDialog
-            draft={draft} branches={branches} offerable={offerable}
+            draft={draft} branches={branchOptions} offerable={offerable}
             error={draftError} saving={saving}
             onChange={setDraft} onClose={() => setDraft(null)} onCreate={create}
           />
         )}
         {editing && (
           <EditStaffDialog
-            state={editing} branches={branches} doctors={doctors} catalogue={catalogue}
+            state={editing} branches={branchOptions} doctors={doctors} catalogue={catalogue}
             mayGrant={mayGrant} offerable={offerable} isSelf={editing.id === user.id}
             saving={saving} onChange={setEditField} onClose={() => setEditing(null)}
             onSave={saveEdit} onToggleStatus={toggleStatus}

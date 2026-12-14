@@ -524,19 +524,25 @@ class TestStructuralWriteScope:
         assert r.json()["code"] == code
 
     def test_the_matrix_grants_the_branch_tier_no_organization_power(self):
-        """``POB-32`` is one capability, not a promotion.
+        """``POB-32`` is one capability, not a promotion — and so is ``POB-34``.
 
         Pinned as a matrix fact so a later widening is a decision rather than a
-        quiet edit: the branch administrator writes **branches** and nothing
-        organization-wide, and the operational roles gain no branch write.
+        quiet edit: the branch administrator writes **branches** and (since
+        `POB-34`, 2026-12-14) **its own branch's staff**, and nothing
+        organization-wide — and the operational roles gain no branch write.
         """
         from common.permissions import check
 
         assert check("branch.manage", "branch_admin") is True
+        # `POB-34` / VS-04 `VT-OPEN-3`: staff management joins that grant for the
+        # caller's **own** branch.  It is not organization power: the staff routes
+        # confine it (`_branch_for`, `_managed_user`, the roster filter,
+        # `create_staff_user`'s branch check), exactly as `require_branch_access`
+        # confines `branch.manage` above.
+        assert check("staff.manage", "branch_admin") is True
         for role in ("receptionist", "doctor", "assistant"):
             assert check("branch.manage", role) is False, role
-        for capability in ("org.manage", "staff.manage", "platform.admin",
-                           "platform.cross_org"):
+        for capability in ("org.manage", "platform.admin", "platform.cross_org"):
             assert check(capability, "branch_admin") is False, capability
 
     def test_an_organisation_administrator_may_edit_its_own_branch(self, client):

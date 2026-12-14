@@ -26,6 +26,7 @@ import {
   ROLE_LEVEL, ROLE_ORDER, canOfferRole, grantableRoles, mayGrantCapabilities,
   needsBranch, capabilityLabelKey, assignedDoctorIds, isActiveStatus,
   validateNewStaff, staffMatchesFilter, CAPABILITY_LABEL_KEYS,
+  manageableBranches,
 } from '../lib/staff-policy.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -154,6 +155,30 @@ test('the roster filter matches names case-insensitively and honours status', ()
   assert.equal(staffMatchesFilter(clerk, { role: 'doctor' }), false);
   assert.equal(staffMatchesFilter(clerk, { status: 'inactive' }), false);
   assert.equal(staffMatchesFilter({ ...clerk, status: 'inactive' }, { status: 'inactive' }), true);
+});
+
+test('POB-34: a branch manager is offered only the branch it may act in', () => {
+  const branches = [{ id: 'br-1' }, { id: 'br-2' }];
+
+  // Organization-wide: the whole directory, as the server allows.
+  assert.deepEqual(
+    manageableBranches(branches, { organizationWide: true, ownBranchId: 'br-1' }),
+    branches);
+
+  // Branch-scoped: its own branch only — the server answers 404 for the other.
+  assert.deepEqual(
+    manageableBranches(branches, { organizationWide: false, ownBranchId: 'br-1' }),
+    [{ id: 'br-1' }]);
+
+  // A branch-scoped caller with no branch: nothing honest to offer.
+  assert.deepEqual(
+    manageableBranches(branches, { organizationWide: false, ownBranchId: '' }),
+    []);
+
+  // Defensive: a null/garbage list never throws.
+  assert.deepEqual(manageableBranches(null, { organizationWide: true }), []);
+  assert.deepEqual(manageableBranches([null, { id: 'br-1' }],
+    { organizationWide: false, ownBranchId: 'br-1' }), [{ id: 'br-1' }]);
 });
 
 

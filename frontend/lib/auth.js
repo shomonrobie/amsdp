@@ -67,11 +67,17 @@ export const ROLE_PERMISSIONS = Object.freeze({
     // after the row is loaded → non-disclosing 404 for any other).  It does
     // **not** open branch creation: creating a branch is organization-wide and
     // `pages/branches.js` gates that button on `isOrganizationWide`, mirroring
-    // `POST /api/v1/branches`.  `org.manage`, `staff.manage` and every platform
-    // capability stay withheld.  Kept identical to `backend/common/permissions.py`,
-    // which `permissions-mirror.test.mjs` enforces in both directions.
+    // `POST /api/v1/branches`.
+    // `POB-34` (2026-12-14) — VS-04 `VT-OPEN-3`: the same role also **manages
+    // its own branch's staff**, so `staff.manage` joins the mirror.  The server
+    // confines every staff route to the token's branch (invitation and role
+    // assignment via `_branch_for`, the roster and the row reads by branch), and
+    // keeps capability *grants* at organization authority.  `org.manage` and
+    // every platform capability stay withheld.  Kept identical to
+    // `backend/common/permissions.py`, which `permissions-mirror.test.mjs`
+    // enforces in both directions.
     'branch.read', 'branch.manage',
-    'facility.read', 'facility.manage', 'staff.read',
+    'facility.read', 'facility.manage', 'staff.read', 'staff.manage',
     'symptom.read', 'symptom.manage',
     'patient.read', 'patient.search', 'patient.create', 'patient.update',
     'doctor.*', 'schedule.*', 'appointment.*', 'queue.*', 'audit.read',
