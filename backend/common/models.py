@@ -65,6 +65,51 @@ class Branch(Base):
     )
 
 
+class OnboardingRequest(Base):
+    """VS-03 — one self-service onboarding attempt, recognised by its key.
+
+    The row *is* the idempotency record the slice's P10 asks for: the key, a
+    hash of the payload it was first seen with, the outcome, and the identifiers
+    of what provisioning produced.  Its ``idempotency_key`` is unique, so the
+    database — not a pre-check and not a UI guard — is what makes a retried
+    submission return the original result instead of creating a second tenant.
+
+    The row is written **in the same transaction as the tenant it describes**
+    (``organization/main.py::create_onboarding_request``).  A provisioning
+    failure therefore rolls the record back with the half-built organization:
+    there is no key that claims success for a tenant that does not exist, and no
+    tenant without an owner.  ``response`` holds the exact body the first caller
+    received, so a replay answers byte-for-byte what the original did.
+    """
+
+    __tablename__ = "onboarding_requests"
+    __service__ = "organization"
+
+    id                  = Column(String, primary_key=True, default=_new_id)
+    #: Client-supplied, required, unique.  ``String(120)`` matches the route's
+    #: own bound so a value the database cannot store is refused as a 422.
+    idempotency_key     = Column(String(120), nullable=False, unique=True)
+    #: SHA-256 of the canonical JSON payload.  Same key + different hash is the
+    #: ``409`` P4 requires; the hash is never exposed to the caller.
+    payload_hash        = Column(String(64), nullable=False)
+    #: ``provisioned`` (the only stored outcome today) or ``failed``.
+    outcome             = Column(String(20), nullable=False, default="provisioned")
+    organization_id     = Column(String, ForeignKey("organizations.id"))
+    first_branch_id     = Column(String, ForeignKey("branches.id"))
+    admin_staff_user_id = Column(String, ForeignKey("staff_users.id"))
+    response            = Column(JSON, default=dict)
+    created_at          = Column(DateTime(timezone=True), default=_utcnow)
+    completed_at        = Column(DateTime(timezone=True))
+
+    organization        = relationship("Organization")
+    first_branch        = relationship("Branch")
+    admin_staff_user    = relationship("StaffUser")
+
+    __table_args__ = (
+        Index("idx_onboarding_created", "created_at"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Facility hierarchy — service: organization
 # ---------------------------------------------------------------------------
@@ -315,6 +360,65 @@ class StaffCapabilityGrant(Base):
               unique=True, postgresql_where=text("branch_id IS NULL")),
         Index("idx_staff_capability_staff", "staff_user_id"),
         Index("idx_staff_capability_org", "organization_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Staff memberships — service: identity (VS-03, POB-21)
+# ---------------------------------------------------------------------------
+# Architecture §G: a person *belongs* to an organization through a membership,
+# and the person may hold work memberships in several organizations while being
+# the **administrator of at most one**.  `POB-21` settles which roles count as
+# "managed" (`org_admin`, `amsdp_admin`) and expressly excludes `branch_admin`,
+# so a branch administrator is a work membership and the rule does not apply.
+#
+# VS-03 writes exactly one row here — the first Org Admin of a freshly
+# provisioned organization — because that is what "the tenant has an owner" has
+# to mean in the schema rather than in a paragraph.  VS-04 builds invitations
+# and effective-dated role assignments on the same table.
+#
+# The rule is enforced by the **partial unique index**, not by a service check:
+# a second managed membership for a person is a constraint violation even if two
+# requests race, and a *suspended* membership still holds the slot (an
+# administrator who is suspended is not thereby free to administer elsewhere —
+# architecture V1.2→V1.3 change log, `D-03`).  Only withdrawal (``withdrawn_at``)
+# frees it, and withdrawal is an explicit, audited act.
+
+class StaffMembership(Base):
+    __tablename__ = "staff_memberships"
+    __service__ = "identity"
+
+    id              = Column(String, primary_key=True, default=_new_id)
+    staff_user_id   = Column(String, ForeignKey("staff_users.id"), nullable=False)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    #: The membership's branch, when it is confined to one; ``None`` is
+    #: organization-wide.  Scope is still derived server-side at request time —
+    #: this column records the assignment, it never grants access by itself.
+    branch_id       = Column(String, ForeignKey("branches.id"))
+    #: The role this membership was created with.  Effective-dated changes live
+    #: in VS-04's assignment table; this column is the membership's origin.
+    role            = Column(String(30), nullable=False)
+    #: POB-21: ``True`` for the roles that may administer an organization.
+    managed         = Column(Boolean, default=False, nullable=False)
+    status          = Column(String(20), default="active", nullable=False)
+    created_at      = Column(DateTime(timezone=True), default=_utcnow)
+    withdrawn_at    = Column(DateTime(timezone=True))
+
+    staff_user      = relationship("StaffUser")
+    organization    = relationship("Organization")
+    branch          = relationship("Branch")
+
+    __table_args__ = (
+        UniqueConstraint("staff_user_id", "organization_id",
+                         name="uq_staff_membership_person_org"),
+        # POB-21 — one managed organization per person.  PostgreSQL ignores
+        # NULLs in a plain unique constraint, and a boolean has no NULL here, so
+        # the partial form is the one that expresses "at most one live managed
+        # membership" exactly.
+        Index("uq_staff_managed_membership", "staff_user_id", unique=True,
+              postgresql_where=text("managed IS TRUE AND withdrawn_at IS NULL")),
+        Index("idx_staff_membership_org", "organization_id"),
+        Index("idx_staff_membership_staff", "staff_user_id"),
     )
 
 

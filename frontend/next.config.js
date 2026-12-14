@@ -7,6 +7,13 @@ const nextConfig = {
       { source: '/api/v1/staff/:path*', destination: 'http://identity:8000/api/v1/staff/:path*' },
       // Organization
       { source: '/api/v1/orgs/:path*', destination: 'http://organization:8001/api/v1/orgs/:path*' },
+      // Organization — VS-03 self-service onboarding. The route is public (its
+      // caller has no principal yet) and is served by the organization service,
+      // which owns the tables it provisions. Without this rule the new page's
+      // fetch would read Next's own 404 through the browser origin — the INT-4
+      // defect in a third namespace. It needs no auth header and must not be
+      // covered by `/api/v1/orgs`, which would put it behind the tenant prefix.
+      { source: '/api/v1/onboarding/:path*', destination: 'http://organization:8001/api/v1/onboarding/:path*' },
       // Scheduling — a branch's clinic sessions. Must precede the generic
       // /api/v1/branches rule below, which would otherwise send this to the
       // organization service (where it does not exist).

@@ -123,6 +123,19 @@ except ImportError:
     from doctor_directory_config import router as doctor_directory_config_router
 app.include_router(doctor_directory_config_router)
 
+# VS-03 — self-service organisation onboarding.  Deliberately mounted on the
+# service that owns organisations: the route is the one *unauthenticated* act in
+# the platform (its caller has no principal yet), and it provisions an
+# organization, a first branch, an Org Admin and that person's managed
+# membership in a single transaction.  Being in this process means the route
+# reaches the same models and the same `organization.onboarded` audit trail as
+# the platform-level `POST /api/v1/orgs`, without a ninth deployment.
+try:
+    from .onboarding import router as onboarding_router
+except ImportError:
+    from onboarding import router as onboarding_router
+app.include_router(onboarding_router)
+
 
 
 
