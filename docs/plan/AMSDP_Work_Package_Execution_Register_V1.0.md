@@ -10309,5 +10309,5 @@ message — and the published SHA is the clean commit. No force-push, no publish
 | SHA | Subject |
 |---|---|
 | `58efe2a` | `feat(pob-34)` — the grant, the branch confinement of the four staff routes, the rewritten and new tests, the mirror and the scope-filtered pickers |
-| `docs(pob-34)` | this entry, the `POB-34` decision record, the `VS-04` report amendment §12 and Docs Index Revision 188 (its own SHA is recorded by the follow-up documentation commit, as §128.6 did) |
+| `1ba83da` | `docs(pob-34)` — this entry, the `POB-34` decision record, the `VS-04` report amendment §12 and Docs Index Revision 188 |
 
