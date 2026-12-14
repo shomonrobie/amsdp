@@ -10144,3 +10144,54 @@ byte-identical to `c3632d2`. The untracked `_tools/wpa1_routes.tsv` that was alr
 uncommitted — it belongs to no work package here.
 
 
+## §127 — 2026-12-13 — `VS-03` implemented and published: idempotent onboarding, the `POB-21` membership rule as a partial index, and the cycle's first migration (test database only)
+
+**1 — Directive and authority.** The Product Owner's batch instruction of 2026-12-13 (`AMSDP-AI-DELEGATION-LOOP-001`):
+continue with `VS-03`, then `VS-04`, without pausing for a separate `VS-02` acceptance decision, keeping each slice a
+separately evidenced deliverable. `GATE-IMPL` for `VS-03` is that instruction. `GATE-MIG` is per-migration and was
+engaged for `amsdp_test` only (§4 below).
+
+**2 — What shipped.**
+
+| Layer | Change |
+|---|---|
+| Schema | Migration `b7f3c1a90d24` (down from `d1a4c7e92b38`): `onboarding_requests` (unique `idempotency_key`, `payload_hash`, stored `response`) and `staff_memberships`, with `uq_staff_managed_membership` — `UNIQUE (staff_user_id) WHERE managed IS TRUE AND withdrawn_at IS NULL` — carrying `POB-21` |
+| Route | `POST /api/v1/onboarding/requests` on the organization service: public, `Idempotency-Key` header, one transaction for organisation + first branch + Org Admin + managed membership + audit + key record |
+| Semantics | First submission `201`; identical replay `200` with the stored body and `Idempotency-Replayed: true`; same key with a different payload `409`; taken code or username `409` with **one indistinguishable sentence**; concurrent submissions one winner and nineteen replays |
+| Audit | `organization.onboarded` inside the transaction; `onboarding.rejected` **outside** the refused act, in `audit_events` when a tenant can be named and `platform_audit_events` when none can (`JR-08`) |
+| Frontend | `pages/onboarding.js` (public, mobile-first, bilingual), `lib/onboarding.js` (canonical payload, one key per form held in `sessionStorage`, outcome reading), 24 keys × 2 locales, and the `/api/v1/onboarding/:path*` proxy rule |
+| Tests | `backend/tests/test_onboarding_provisioning.py` (8 tests: replay, `409`, twenty-way concurrency, fault injection, audit-exactly-once, duplicate indistinguishability, key bounds, vocabulary refusal) and `frontend/tests/onboarding.test.mjs` (13 tests) |
+
+**3 — Tests and real results.** Backend module **8 passed** (6.89 s); `test_role_coverage.py` +
+`test_collection_purity.py` **47 passed** (9.05 s); frontend **1091 tests, 1089 passed, 2 pre-existing skips, 0 failed**;
+the new frontend module **13 passed**. The first full frontend run **failed** on `next-config-rewrites` because
+`/api/v1/onboarding` had no proxy rule; the rule was added rather than the scan weakened. One frontend test was written
+with a generator that could not distinguish a held key from a new one; it was corrected and strengthened. The full ledger
+is the completion report §6.
+
+**4 — The gate, stated exactly.** `GATE-MIG` was engaged for the **dedicated test database** `amsdp_test` through
+`_tools/amsdp_test_db_env.ps1 -DbUser amsdp -Migrate`, which is the documented path and applies the chain to that
+database only. The attempt with the least-privilege runner role was **refused** (`permission denied for schema public`) —
+evidence, not an obstacle, that DDL is a separate act from DML. **`amsdp` was not migrated**, not seeded, not reset, not
+touched: it still reports `d1a4c7e92b38`, and a deployment needing `b7f3c1a90d24` must stop and ask (`.clinerules`
+§15.3). `alembic check` reports pre-existing drift only (`voice_packs`, `announcement_platform_config`, two nullability
+mismatches, `idx_rate_bucket_window`) and **no** drift for the two new tables.
+
+**5 — What this entry does not claim.** No deployment, so **not `VERIFIED`** — no deployed revision read, no browser
+driven; **not `ACCEPTED`**. `VS-03` is `READY FOR PO REVIEW` at 5 of 5 criteria. The onboarding page is reachable at
+`/onboarding` by URL and is **not** linked from `AppShell.js`, which is owner-authored and needs `GATE-PROTECTED-FE`.
+E-mail/SMS verification is out of scope by `P5` and is not faked while `GATE-MSG` is unpassed. Skills: **none
+installed**, none claimed.
+
+**6 — Publication.** On `hackathon-mvp`, staged by path, the complete diff reviewed, and a credential scan over the
+staged content clean (no private key, no `sk-` key, no DSN carrying a password, no `AKIA` id):
+
+| SHA | Subject |
+|---|---|
+| `feat(vs-03)` | `fadcfd0` — the two models, the migration, the onboarding router and its mount, the backend test module, the onboarding page and helpers, the i18n keys, the proxy rule and the frontend test module (one import-closed layer: `common/models.py` is written by the migration's twin and the route, so a partial commit would not import) |
+| `docs(vs-03)` | the `VS-03` completion report, this entry and Docs Index Revision 186 (including its `implementation/` table row) |
+
+A commit cannot contain its own hash; the SHAs were verified with `git ls-remote origin hackathon-mvp` after each push,
+and every push was a fast-forward. **No deployment followed the push**, and the Ubuntu working tree beyond the test
+database was not touched in this cycle.
+

@@ -1403,6 +1403,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-01_Authorization_Evidence_and_Status_Report_V1.0.md` | 64,791 B / 625 lines (was 50,874 B / 478 at Revision 181; +13,917 B / +147 lines — §1C, §3.3, §7.4, §8.3, §9, §10.2) | **Before believing any claim that `VS-01` is finished, and before re-running any of its evidence** — the criterion-by-criterion evidence record for the slice: §1/§1A/§1B/§1C are additive amendments, so the history of what was believed when is preserved; the gate ledger (§2); every executed run with its command, its duration and its real result (§3.1–§3.3, including the runs that failed and what each failure changed); what each new module proves test by test (§4); the seven criteria with their status and residuals (§5 — now **7 of 7**, with `A!` at zero); the open items `V1-OPEN-1`…`V1-OPEN-5` (§6, `V1-OPEN-2`/`4`/`5` closed); regression and safety evidence (§7, including what the database was and was not); files changed per amendment (§8); and the governance compliance statement with the level reached (`IMPLEMENTED` · `TESTED` · **not `VERIFIED`** · **not `ACCEPTED`**) (§10). Revision 181 recorded that this document had **no** row here — that gap is closed by this row rather than left for the owner | — |
 | `implementation/AMSDP_VS-01_Completion_Report_V1.0.md` | 24,120 B / 248 lines | **Before accepting `VS-01`, and before starting `VS-02`** — the acceptance-facing completion report: the slice in one page (§2), the seven criteria against the artefact and the run that satisfies each (§3, with the two residuals stated — criterion 3 asserts the property on reads, criterion 4's *capability* half needs `VS-04`), the twelve `WPA-1` findings and their disposition with the deciding authority (§4), the evidence ledger with every figure and its environment (§5 — final backend combination **484 passed / 0 failed**), the nine things **not** claimed (§6), the four defects the slice found in its own record-keeping (§7), the git publication record with commit SHAs (§8), what accepting the slice would mean (§9), and the governance and skill compliance statement (§10). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-02_Completion_Report_V1.0.md` | 39,860 B / 464 lines / `FAAE7571EA34454C9BEA76A0CB6E096CC03FF9D68E7D046811C6854614582841` | **Before accepting `VS-02`, and before starting `VS-03`** — the acceptance-facing completion report: the slice in one page with the seven work units mapped to the task list's own paragraphs (§2); the five acceptance criteria, each against the artefact **and** the run that satisfies it (§3); what changed in code and why, including the three vocabulary decisions (§4); the evidence ledger with every figure and its environment (§5 — final backend combination **211 passed / 0 failed**, frontend **1066 passed / 2 pre-existing skips / 0 failed**, `npm run build` compiled); every failure the work produced and what each one changed (§6); the eight things **not** claimed (§7); the migration-graph claim of the first issue, **kept and marked corrected** because it was wrong — there is one head, not two (§8); the governance and skill compliance statement (§9); the git record with commit `c3632d2` (§10); **the Product Owner's 2026-12-13 round** — `POB-32` implemented, the 404-body oracle closed, `POB-33` recorded, with the runs that evidence it (§11); the plain statement that `POB-33` was **inspected, not executed** (§12); and the five criteria re-assessed at `READY FOR PO REVIEW` (§13). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+| `implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | 16,122 B / 165 lines / `B73C3124D2761C94CD20A3EF1D77E3BC679F9D156A6943A086AFA17B4B993605` | **Before accepting `VS-03`, and before starting `VS-04`** — the acceptance-facing completion report: the five criteria, each against the named test that proves it (§2); the two new tables and the `POB-21` partial unique index, read back from the database rather than described (§3, §6 row 6); the security and audit argument including the deliberate coarseness of the two duplicate refusals (§4); the frontend helpers that keep one key per form (§5); every run with its real result, including the migration **refused** by the least-privilege test role and the frontend proxy rule the existing scan caught (§6); the six things **not** claimed — `GATE-MIG` for `amsdp` first among them (§7); and the governance and skill compliance statement (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 
 
 
@@ -10321,4 +10322,79 @@ graph and the ancestry); `frontend/lib/auth.js`; `frontend/pages/branches.js`;
 `frontend/tests/branch-admin-scope.test.mjs` (created this revision); `frontend/tests/organization.test.mjs`;
 `docs/implementation/AMSDP_VS-02_Completion_Report_V1.0.md`; `docs/decisions/AMSDP_POB-31_*` as the entry format; and
 `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §125 as the register entry format.
+
+
+## Revision 186 — 2026-12-13 — `VS-03` implemented, tested and published: idempotent onboarding, the `POB-21` membership rule as a partial index, and the first migration of this cycle
+
+**Trigger.** The Product Owner's batch instruction of 2026-12-13 to continue with `VS-03` and then `VS-04` without pausing
+for a separate `VS-02` acceptance decision, under the standing delegation `AMSDP-AI-DELEGATION-LOOP-001`.
+
+### A — What changed in the system
+
+1. **Onboarding exists as a real, unauthenticated write path.** `POST /api/v1/onboarding/requests` provisions an
+   organisation, its optional first branch, the Org Admin's staff row, that person's **managed** membership, an audit
+   event and the idempotency record in **one transaction**. The route accepts no organisation identifier, so a requester
+   cannot attach the request to a tenant that already exists.
+2. **The idempotency key is a unique column, not a service check.** `onboarding_requests.idempotency_key` arbitrates
+   replay and race; `payload_hash` distinguishes "same request" from "same key, different request" (`409`); the stored
+   `response` reproduces the first answer byte-for-byte.
+3. **`POB-21` is a partial unique index.** `uq_staff_managed_membership` is
+   `UNIQUE (staff_user_id) WHERE managed IS TRUE AND withdrawn_at IS NULL` — one live managed organisation per person,
+   with `branch_admin` outside it, and a suspended membership still occupying the slot (`D-03`). Read back from the
+   database verbatim in the report (§6).
+4. **Refusals are audited outside the refused act** (`JR-08`): `onboarding.rejected` is committed on its own, in
+   `audit_events` when a tenant can be identified and in `platform_audit_events` when none can. A replay is not audited
+   again — the *outcome* is audited once.
+5. **Two duplicate answers are deliberately identical** (taken code, taken username), so a public route cannot be used as
+   an existence oracle (`VS-03` P9). The report states the trade-off rather than hiding it.
+6. **The interface keeps one key per form**, in `sessionStorage` against a canonical fingerprint: a reload or a dropped
+   connection retries on the replay path; an edited form gets a new key, because the server's `409` says so. A proxy rule
+   for `/api/v1/onboarding/:path*` was required — the existing `next-config-rewrites` scan failed the first full frontend
+   run without it, which is the `INT-4` defect caught before it could ship.
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `pytest tests/test_onboarding_provisioning.py -q` (new module, 8 tests) | **8 passed, 0 failed** (6.89 s) |
+| `pytest tests/test_role_coverage.py tests/test_collection_purity.py -q` | **47 passed, 0 failed** (9.05 s) |
+| `frontend && npm test`, first full run | **1091 tests: 1088 passed, 1 failed, 2 skipped** — the failure was the missing onboarding proxy rule |
+| `frontend && npm test`, after adding the rule | **1091 tests: 1089 passed, 2 skipped, 0 failed** |
+| `frontend && node --test tests/onboarding.test.mjs` | **13 passed** |
+| Migration against `amsdp_test` | `Running upgrade d1a4c7e92b38 -> b7f3c1a90d24`; probe reads `alembic_version = b7f3c1a90d24` as `amsdp_test_runner` |
+| Same migration attempted as the least-privilege role | **Refused** (`permission denied for schema public`) — evidence the test role is DML-only and DDL is a named act |
+| `alembic check` | Pre-existing drift only (`voice_packs`, `announcement_platform_config`, two nullability mismatches, `idx_rate_bucket_window`); **no** drift for the two new tables |
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (nothing deployed, no browser driven) and **not
+`ACCEPTED`**.
+
+### C — The gate that was engaged, and the one that was not
+
+`GATE-MIG` is per-migration. It was engaged for **`amsdp_test` only**, through the documented
+`_tools/amsdp_test_db_env.ps1 -Migrate` path, because the dedicated test database is the approved target for destructive
+and database-backed test execution (`GATE-TESTDB`, 2026-12-11) and a schema change cannot be tested without being
+applied. It was **not** engaged for `amsdp`: the development/demo database of record still sits at `d1a4c7e92b38`, and a
+deployment that needs `b7f3c1a90d24` must stop and ask before applying it (`.clinerules` §15.3). That is the one open
+item carried in the completion report §7.1, and it is stated there rather than buried here.
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | **16,122 B / 165 lines / `B73C3124D2761C94CD20A3EF1D77E3BC679F9D156A6943A086AFA17B4B993605`** | **new**, registered in the `implementation/` table above; status `READY FOR PO REVIEW` |
+
+### E — Position carried forward
+
+`VS-03` is **`READY FOR PO REVIEW`** at 5 of 5 criteria. The cycle continues to `VS-04` under the same instruction; no
+acceptance was requested or waited for, and `VS-02` remains at `READY FOR PO REVIEW` as recorded in Revisions 184–185.
+**Skills: none installed**; none claimed. Publication: `feat(vs-03)` and `docs(vs-03)` on `hackathon-mvp`, SHAs in the
+register §127.
+
+**Documents read this revision (`.clinerules` §12).** This index (the `implementation/` table, Revisions 179–185);
+`AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §4 and §`VS-03`; the `POB-32`/`POB-33` decision records; the
+architecture V1.2→V1.3 change log for `D-03`/`C-03` and the `POB-21` reconciliation; `backend/common/models.py`,
+`common/auth.py`, `common/permissions.py`, `common/audit.py`, `common/database.py`, `organization/main.py`,
+`tools`-adjacent `_tools/amsdp_test_db_env.ps1`, `backend/tests/amsdp_test_support.py`; `frontend/lib/i18n.js`,
+`lib/organization.js`, `next.config.js`, `pages/login.js`, `tests/branch-admin-scope.test.mjs` and
+`tests/staff-page.test.mjs` as the patterns for a page contract; and register §125–§126 as the entry format.
 
