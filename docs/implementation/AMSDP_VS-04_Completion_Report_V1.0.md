@@ -5,6 +5,11 @@
 **Evidence level (`.clinerules` §7):** **`IMPLEMENTED` · `TESTED`** — **not `VERIFIED`** (nothing deployed, no browser
 driven against a deployed build) and **not `ACCEPTED`**.
 
+> **Amended 2026-12-14 — see §12.** `VT-OPEN-3` has been **decided** (PO decision `POB-34`): a branch administrator
+> manages its own branch's staff. Both halves of criterion 4 are now proved over HTTP, and the evidence was re-run. The
+> body below is preserved as written on 2026-12-13 except where §12 states a correction; the two figures it supersedes
+> (the 15-test module and the fifteen-test frontend delta) are named there rather than silently overwritten.
+
 > **Authorisation.** The Product Owner's batch instruction of 2026-12-13 to continue with `VS-03` and then `VS-04` without
 > pausing for a separate `VS-02` acceptance decision (`AMSDP-AI-DELEGATION-LOOP-001`). `GATE-MIG` is per-migration and was
 > engaged for the **dedicated test database only** — §7.1 states the one open item.
@@ -24,7 +29,7 @@ and can afterwards show exactly who held which role, where, from when and until 
 | 1 | A second active operational role for the same person in the same organisation is rejected deterministically, proved at constraint level **including a concurrent attempt** | `test_a_second_active_operational_role_is_refused` (route, 409), `test_the_partial_unique_index_itself_refuses_a_second_slot_holder` (raw insert → `IntegrityError`), `test_two_concurrent_immediate_assignments_admit_exactly_one` (two threads → exactly one 201, one 409, one slot holder) | **PASS** |
 | 2 | A scheduled assignment is inactive at *t−1s* and active at *t* | `test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t` — `settle_assignments(now=t−1s)` activates nothing and the person's role is unchanged; `settle_assignments(now=t)` activates exactly one, ends the predecessor at *t* and moves the person's role | **PASS** |
 | 3 | After a change the previous assignment rows are readable **and unmodified** — row count and per-row values compared before and after | `test_history_rows_are_unmodified_by_a_later_change` — every history column is snapshotted before the change and compared for equality afterwards; the count grows by exactly three (`created`, `ended`, `activated`) and no assignment row is deleted | **PASS** |
-| 4 | A branch-scoped role cannot read or write another branch: `404` plus a denial audit row | `test_a_branch_admin_cannot_read_another_branch_over_http` (live `404`, identical body to an unknown id, denial counted) and `test_the_scope_rule_confines_a_staff_manager_to_its_own_branch` (write and invite at the rule level) — see §5 for why the write half is defence in depth today | **PASS** |
+| 4 | A branch-scoped role cannot read or write another branch: `404` plus a denial audit row | **Amended 2026-12-14 (§12):** with `POB-34` granting `staff.manage`, both halves are live — `test_a_branch_admin_cannot_read_another_branch_over_http` (read), `test_a_branch_admin_administers_staff_in_its_own_branch` (write inside its branch), `test_a_branch_admin_cannot_touch_another_branch_however_it_is_named` (seven refusals incl. payload scope), `test_an_org_admin_administers_staff_across_branches_of_its_organization`, `test_neither_role_can_cross_the_organization_boundary`. As written on 2026-12-13 the write half was `test_the_scope_rule_confines_a_staff_manager_to_its_own_branch`, proved at the rule because the capability gate answered `403` first | **PASS** |
 | 5 | A staff member without a mobile number can be created and can operate whenever verification is available | `test_a_staff_member_without_a_mobile_number_can_be_created_and_sign_in` — the invitation carries no mobile, the accepted user has `mobile IS NULL`, and `POST /api/v1/staff/login` returns a token | **PASS** |
 | 6 | Two staff hold the same role simultaneously without a false uniqueness error | `test_two_staff_hold_the_same_role_simultaneously` — two receptionists, two slot holders: the rule is per person, not per role | **PASS** |
 | 7 | A person in two organisations is shown the active organisation explicitly, and cannot act in the other by accident | `test_a_person_in_two_organisations_is_shown_the_active_one` — `GET /api/v1/staff/me/context` names the token's organisation as active and lists the other; a tenant-scoped read against the other organisation with this token is `404` | **PASS** |
@@ -67,7 +72,11 @@ per statement, so the slot must be released before it is re-claimed (§6 records
 | Denials are audited | The identity service's denial middleware records every `403`/`404`/`422`; the branch-negative test waits for the row to appear rather than assuming it |
 | Invitation tokens are single-use, expiring and never logged | Only a SHA-256 is stored; acceptance locks the row and re-checks `status`; `expires_at` is enforced at acceptance; the raw token appears once, in the issuing response, and in no log, audit event or report |
 
-## §5 One finding a reviewer must rule on — `VT-OPEN-3`
+## §5 One finding a reviewer must rule on — `VT-OPEN-3` ( **CLOSED 2026-12-14 by `POB-34`** — see §12 )
+
+The text below is preserved as written on 2026-12-13, before the Product Owner's ruling. **`VT-OPEN-3` was decided on
+2026-12-14** (`POB-34`): a branch administrator manages staff **inside its own branch only**. The write confinement is no
+longer defence in depth — it is the reached boundary, proved over HTTP in §12.
 
 `VS-04` `P3` names the **Branch Admin (own branch)** as a staff-administration actor, but the current matrix gives
 `branch_admin` only `staff.read` — `POB-32` deliberately withheld `staff.manage`. So today a branch administrator cannot
@@ -123,7 +132,8 @@ no longer misleading).
    §15.3).
 2. **Not `VERIFIED`.** Nothing was deployed; no browser was driven against a deployed build; `next build` was not run for
    this slice.
-3. **`VT-OPEN-3`** (§5) is an open Product Owner decision, not a defect.
+3. **`VT-OPEN-3`** (§5) — **CLOSED 2026-12-14 by `POB-34`**; the ruling and its evidence are in §12. It was an open
+   Product Owner decision, not a defect.
 4. **No cancellation endpoint.** A scheduled assignment can be superseded by a later scheduled assignment, but there is
    no route that cancels one outright. `status` already carries `cancelled` so the state exists; the endpoint does not.
    Stated because `P4` talks about changes, not about withdrawals.
@@ -157,6 +167,9 @@ no longer misleading).
 | `frontend/pages/staff-roles.js` | **new** staff-roles screen |
 | `frontend/lib/i18n.js` | 24 keys × 2 locales |
 | `frontend/tests/staff-roles.test.mjs` | **new**, 15 tests |
+| `backend/common/permissions.py`, `backend/identity/main.py`, `backend/identity/routes.py` | **amended 2026-12-14** — the `POB-34` grant and the branch confinement of the staff routes (§12) |
+| `frontend/lib/auth.js`, `frontend/lib/staff-policy.js`, `frontend/pages/staff.js` | **amended 2026-12-14** — the mirror grant and the scope-filtered branch pickers (§12) |
+| `docs/decisions/AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md` | **new** — the decision record that closes `VT-OPEN-3` |
 | This report; the register entry; Docs Index Revision 187 | documentation |
 
 ## §11 Publication
@@ -175,6 +188,113 @@ contain its own hash. **No deployment followed the push.**
 
 ---
 
-**Position.** `VS-04` is **`READY FOR PO REVIEW`** at 7 of 7 criteria, with one open Product Owner decision (`VT-OPEN-3`)
-and one named operational gap (§8.5). `VS-02` and `VS-03` remain at `READY FOR PO REVIEW`; none of the three is marked
-accepted, and no acceptance decision was requested or waited for.
+**Position.** `VS-04` is **`READY FOR PO REVIEW`** at 7 of 7 criteria. `VT-OPEN-3` was **decided on 2026-12-14**
+(`POB-34`, §12) and is closed; one named operational gap remains (§8.5, settlement is not on a timer). `VS-02` and `VS-03`
+remain at `READY FOR PO REVIEW`; none of the three is marked accepted, and no acceptance decision was requested or waited
+for.
+
+## §12 Amendment A-1 — 2026-12-14: `VT-OPEN-3` decided (`POB-34`), criterion 4 proved at both halves over HTTP
+
+### §12.1 The decision
+
+The Product Owner approved the staff-management boundary on 2026-12-14: a **Branch Admin manages staff only within the
+branch assigned to it**; an **Org Admin manages staff across the whole organisation**; **server-side** authorisation and
+tenant/branch scope enforce it; and frontend visibility is not a control. It is recorded as **`POB-34`** in
+`docs/decisions/AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md`, and that record is the
+authority for everything in this amendment. **`VT-OPEN-3` is closed.**
+
+### §12.2 What the inspection found, and what had to change
+
+The slice had already written the scope checks and said so: `_branch_for` and `_managed_user` confined the invitation
+and role-assignment routes, and `PATCH /api/v1/staff/users/{id}` carried a branch-scoped arm whose comment read *"it stays
+here so that the rule is enforced where the write happens if staff management is ever delegated"*. The grant is that
+delegation, so three gaps became real and were closed:
+
+1. **`POST /api/v1/staff/users`** took the branch from the **body** and never compared it with the token. A branch
+   administrator could have created a staff member in another branch of its own organisation. The branch is now resolved
+   from the token, an unnamed branch defaults to the caller's own, another branch is the non-disclosing `404`, and a
+   named branch must belong to the target organisation.
+2. **`GET /api/v1/staff/users`** filtered by organisation only. `branch_admin` already held `staff.read`, so it could
+   read the whole organisation's roster with `email` and `mobile`. It is now filtered to the caller's branch; a
+   branch-scoped caller with no branch sees an empty list rather than the organisation.
+3. **`GET /api/v1/staff/users/{id}/capabilities`** was tenant-scoped but not branch-scoped, and grants name branches. It
+   is now branch-confined for a branch-scoped caller.
+
+Capability grants and revocations stay **organization authority** (`_granting_authority`, `403`): a delegable capability
+exists to cross exactly the boundary this role administers. `org.manage`, `org.create` and the platform capabilities stay
+withheld, and `can_grant_role` still refuses a role at or above the caller's own.
+
+### §12.3 Tests
+
+`tests/test_staff_invitations_and_roles.py` is now **17 tests**. Criterion 4's two rule-level tests were replaced by four
+HTTP tests: the branch administrator administers its own branch (invite, accept, schedule, read, edit, and an unnamed
+branch defaulting to its own); it reaches nothing in the other branch **however the branch is named** — in the invitation
+payload, in a role change, by targeting a person who belongs to it with its own branch in the payload, through the
+roster, by creating into it, by editing that person, or by moving one of its own people out; the organization
+administrator does all of it across branches; and neither role crosses the tenant boundary on any of those routes.
+`identity/tests/test_staff_admin_surface.py` replaced its "cannot manage staff at all" test with a positive and a
+negative, and `tests/test_role_coverage.py` moved `staff.manage` to the allowed column.
+
+### §12.4 Evidence — the runs, as executed
+
+Environment: `amsdp_test` on the Ubuntu host, from the Windows workstation through `_tools/amsdp_test_db_env.ps1` as
+`amsdp_test_runner` (`AMSDP_TEST_MODE=destructive`). `amsdp` was read only: `alembic_version` = **`d1a4c7e92b38`**,
+unchanged; nothing was migrated, seeded or dropped anywhere.
+
+| # | Run | Result |
+|---|---|---|
+| 1 | `pytest tests/test_staff_invitations_and_roles.py -q` | **17 passed, 0 failed** (30.65 s) — first run on the changed code |
+| 2 | `pytest identity/tests/test_staff_admin_surface.py identity/tests/test_capability_grants.py tests/test_staff_read_authorization.py appointment/tests/test_cross_branch_capability.py -q` | **65 passed, 0 failed** (100.10 s) |
+| 3 | `pytest tests/test_role_coverage.py tests/test_security.py identity/tests/test_identity.py tests/test_org_create_authority.py tests/test_branch_read_authorization.py tests/test_onboarding_provisioning.py organization/tests/test_vs02_organization_profile_and_facility.py -q` | **1 failed, 224 passed** (178.86 s) — the failure is §12.5; after the correction, that class alone: **12 passed** (27.72 s) |
+| 4 | Final combined run on the published tree — the 14 modules above plus `tests/test_e2e.py`, `tests/test_platform_admin.py`, `tests/test_vs01_criterion3_forged_tenant_inputs.py` | **338 passed, 0 failed** (382.27 s) |
+| 5 | `frontend && npm test` | **1109 tests: 1107 passed, 2 skipped, 0 failed**, exit 0 |
+| 6 | The five touched frontend modules alone | **58 passed** |
+| 7 | `frontend` mirror test | green — the JS matrix still equals the Python matrix entry for entry |
+
+### §12.5 The one failure, and what it changed
+
+`organization/tests/test_vs02_organization_profile_and_facility.py::TestStructuralWriteScope::test_the_matrix_grants_the_branch_tier_no_organization_power`
+failed, asserting `staff.manage` was refused to `branch_admin`. That is the `POB-32` pin doing exactly what its docstring
+promised — *"a later widening is a decision rather than a quiet edit"*. The decision is `POB-34`, so the assertion was
+updated to it: `staff.manage` is now asserted **granted**, with the routes that confine it named in the test, and
+`org.manage` / `org.create` / `platform.admin` / `platform.cross_org` remain in the refused list. The test was not
+deleted and no expectation was weakened.
+
+### §12.6 Frontend
+
+`frontend/lib/auth.js` gained `staff.manage` for `branch_admin` (the mirror is compared with the Python matrix by
+`permissions-mirror.test.mjs`, so it had to move in the same commit). `frontend/lib/staff-policy.js` gained
+`manageableBranches(branches, { organizationWide, ownBranchId })`, and `pages/staff.js` now passes that filtered list to
+both the create and the edit dialog and takes the create form's default branch from it — so a branch administrator is
+offered the branch it may actually use, rather than one whose request the server answers `404`. That is DR-SCOPE-01's
+rule; the server remains the boundary.
+
+
+### §12.7 What this amendment does not claim, and what stays open
+
+1. **`GATE-MIG` for `amsdp` is still open.** No schema change was needed for this decision — the three `VS-04` tables
+   already exist — so no migration was prepared, run or stamped, and `amsdp` remains at `d1a4c7e92b38`.
+2. **Not `VERIFIED`.** Nothing was deployed and no browser was driven; `next build` was not run. The evidence is
+   `TestClient` against `amsdp_test` plus the JS unit suite.
+3. **Not `ACCEPTED`.** Acceptance is the Product Owner's act; this amendment is the agent's record of the PO's decision.
+4. **Two earlier gaps remain exactly as §8 states them:** there is no cancellation endpoint for a scheduled assignment
+   (§8.4), and `settle_assignments` runs on the role routes rather than on a timer (§8.5), so a scheduled change is not
+   guaranteed to take effect for a person who never opens the screen. Neither is changed by `POB-34`.
+5. **`/staff-roles` and `/onboarding` are still not linked from `AppShell.js`** (`GATE-PROTECTED-FE`); unchanged.
+
+### §12.8 Publication
+
+On `hackathon-mvp`, staged by path, the complete diff reviewed, and a credential scan over the staged content: the only
+match was the **pre-existing** synthetic test-account password constant in the test module (a context line, not an
+addition) — no private key, no provider key, no DSN carrying a password.
+
+| SHA | Subject |
+|---|---|
+| `58efe2a` | `feat(pob-34)` — the matrix grant, the branch confinement of the four staff routes, the rewritten and new tests, the mirror and the scope-filtered pickers |
+| `docs(pob-34)` | this amendment, the decision record, register §129 and Docs Index Revision 188 — its SHA is recorded in register §129.8, because a commit cannot contain its own hash |
+
+The `feat` commit was **amended once before it was pushed** (a PowerShell here-string artefact had put a UTF-8 BOM at the
+start of the message); the published `58efe2a` is the clean commit, nothing was force-pushed, and no published history was
+rewritten. `git push` was a fast-forward and the remote head was verified with `git ls-remote origin hackathon-mvp`.
+**No deployment followed the push.**
+

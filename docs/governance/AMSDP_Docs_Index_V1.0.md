@@ -1321,6 +1321,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POB-31_Dashboard_Scope_Decided_Reads_Decision_Record_V1.0.md` | 11,642 B / 133 lines | **Before gating, reclassifying or "fixing" the dashboard aggregates, and before reading `WPA-1` §F.2.2** — the recorded Product Owner decision of **2026-12-13** (**`POB-31`**): the two dashboard reads are **intentionally role-scoped (`S`)**, and **no capability is introduced** for them. Records the finding it closes (`F-2.2`, rows 135–136), why a `dashboard.read` granted to all six roles would be a check that can never refuse anyone, the mechanism that actually decides the boundary (`scoped_branch_id` plus `_doctor_ids`, both applied by both handlers), the new `common.permissions.SCOPE_DECIDED_READS` constant that records the classification as data, the evidence (**24 tests** — including that no `dashboard.*` capability exists for any role and that `/dashboard/audit` in the same module stays gated on `audit.read`), and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-32_Branch_Administrator_Branch_Management_Decision_Record_V1.0.md` | 15,001 B / 146 lines | **Before changing who may read, create or edit a branch, and before granting any capability to a branch-scoped role** — the recorded Product Owner decision of **2026-12-13** (**`POB-32`**, directive `AMSDP-PO-VS02-DECISIONS-01`): a **branch administrator holds `branch.manage` within its own branch only**, with no organization-wide power. Records why scope is a **route property, not a matrix property** (`require_branch_access` after the row loads, answering the same non-disclosing `404` a missing id gets), why **creation** cannot be confined and therefore requires `is_organization_wide` and answers `403`, the new `AuthContext.is_organization_wide` predicate that de-duplicates the rule previously hand-written in three places, the **404-body existence oracle** the new tests found and closed in `organization/main.py`, the per-file changes, the evidence (**130 passed** focused, **505 passed / 1 skipped** regression, **1078 frontend tests / 0 failed**), and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md` | 11,072 B / 138 lines | **Before adding a revision to `backend/alembic/versions/`, and before repeating the claim that the chain has two heads** — the recorded Product Owner decision of **2026-12-13** (**`POB-33`**): the head is a **single one**, `d1a4c7e92b38`. Records that `f8a2b3c4d5e6` is one of the two parents of the applied merge revision `a9c4e1f7b2d8` (`Revises: b3d7e91f6a24, f8a2b3c4d5e6`), the `get_heads()` result over 23 revisions, the read-only database evidence (both databases at `d1a4c7e92b38`, `platform_audit_events` present), the live in-repo guard (`EXPECTED_HEADS`), **why no merge revision was prepared — none is possible and none is needed**, the validation and rollback checklist a future schema change must satisfy, and the correction of the false two-heads claim in the VS-02 report §8, register §125.7 and Docs Index Revision 184. **RECORDED · INSPECTED · NOTHING EXECUTED · NOT ACCEPTED** | Product Owner |
+| `AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md` | 14,986 B / 119 lines | **Before changing who may create, view, edit or promote staff, and before granting any capability to a branch-scoped role** — the recorded Product Owner decision of **2026-12-14** (**`POB-34`**), resolving `VS-04` `VT-OPEN-3`: a **branch administrator manages its own branch's staff** and nothing outside it. Records why the grant alone is not the boundary (scope is a route property: `_branch_for`, `_managed_user`, the roster filter, `create_staff_user`'s branch check), the three gaps the inspection found (creation took the branch from the **body**; the roster was organization-wide; the capability-grant read was not branch-scoped), the act left deliberately at organization authority (capability grants), the role-ladder boundary, the per-file changes, the evidence (**17 passed** module, **65 passed**, the **1 failed / 224 passed** set and the corrected **12 passed** class, **338 passed / 0 failed** on the published tree, **1109 frontend tests / 0 failed**), the one failure the `POB-32` matrix pin produced and how it was updated to the decision, and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
+
 
 
 
@@ -10481,4 +10483,82 @@ of correction Revision 184 had to make to a line count, and it is recorded rathe
 completion report; `backend/common/{models,auth,permissions,audit,denial_audit}.py`, `identity/{main,routes}.py`,
 `tests/amsdp_test_support.py`; `frontend/lib/{auth,staff-policy,i18n}.js`, `pages/staff.js`, `components/AppShell.js`,
 `components/ui/Alert.js`; and register §126–§127 as the entry format.
+
+
+## Revision 188 — 2026-12-14 — `VT-OPEN-3` decided (`POB-34`): a branch administrator manages its own branch's staff, and criterion 4 of `VS-04` is proved at both halves over HTTP
+
+**Trigger.** The Product Owner's directive of 2026-12-14 resolving `VT-OPEN-3`, issued to the standing AI delegation loop:
+approve the staff-management boundary, record it with a valid decision identifier, correct the implementation within
+`VS-04` scope, add positive and negative tests, run them in the approved test environment, and update the report, register
+and this index. Migration, deployment and any claim of `VERIFIED`/`ACCEPTED` were excluded.
+
+### A — What changed in the system
+
+1. **The grant.** `staff.manage` joins `branch_admin`'s column in `backend/common/permissions.py`. Nothing else moved:
+   `org.manage`, `org.create`, `platform.admin` and `platform.cross_org` stay refused and stay pinned.
+2. **Three gaps closed, in the routes where the row is known.** `POST /api/v1/staff/users` now resolves the branch from
+   the **token** (defaulting to it, refusing another with the non-disclosing `404`, and requiring a named branch to belong
+   to the target organisation); `GET /api/v1/staff/users` filters the roster to the caller's branch; and
+   `GET /api/v1/staff/users/{id}/capabilities` is branch-confined. Before this, `branch_admin` held `staff.read` and could
+   read the whole organisation's roster — `email` and `mobile` included.
+3. **What was already right stayed right.** The invitation, role-assignment and role-assignment-read routes were already
+   confined (`_branch_for`, `_managed_user`) and are now reachable by the role; capability **grants** stay organization
+   authority (`_granting_authority`, `403`); the role ladder still refuses a role at or above the caller's own.
+4. **The frontend moved in the same commit** (the mirror is compared with the Python matrix by
+   `permissions-mirror.test.mjs`): the grant in `lib/auth.js`, `manageableBranches(...)` in `lib/staff-policy.js`, and both
+   dialogs plus the create default in `pages/staff.js` taking the scope-filtered list.
+5. **The rule-level test was replaced, not kept.** The write confinement is no longer defence in depth; it is the reached
+   boundary, so `VS-04` criterion 4 is proved over HTTP at both halves (four tests, seven distinct refusals on the
+   negative side, plus the organization-wide positive and the tenant negative).
+
+### B — Evidence (`.clinerules` §7)
+
+| Run | Result |
+|---|---|
+| `pytest tests/test_staff_invitations_and_roles.py -q` | **17 passed, 0 failed** (30.65 s) |
+| Staff-admin surface, capability grants, staff-read, cross-branch capability | **65 passed, 0 failed** (100.10 s) |
+| Role coverage, security, identity, org-create, branch-read, onboarding, VS-02 module | **1 failed, 224 passed** (178.86 s) → after the correction, the affected class **12 passed** (27.72 s) |
+| Final combined, 14 modules, on the published tree | **338 passed, 0 failed** (382.27 s) |
+| `frontend && npm test` | **1109 tests: 1107 passed, 2 skipped, 0 failed**, exit 0 |
+
+**Levels reached:** `IMPLEMENTED` and `TESTED`. **Not `VERIFIED`** (nothing deployed, no browser) and **not `ACCEPTED`**.
+The single failure is the `POB-32` matrix pin refusing the widening — the assertion was updated **to** the decision, and
+the organization-wide denials stayed in the refused list.
+
+### C — The gate, and what stays open
+
+`GATE-MIG` for `amsdp` **remains open and was not engaged**: the decision needed no schema change (the three `VS-04`
+tables already exist), so nothing was migrated, stamped, seeded or dropped. `amsdp` was read only and reports
+**`d1a4c7e92b38`**, unchanged; `amsdp_test` remains at `c4e7a1b93f28` and was the only database the suite touched.
+`Q-3` and `Q-5` are untouched. The two gaps recorded in Revision 187 stand: no cancellation endpoint for a scheduled
+assignment, and no settle-on-timer. `/staff-roles` and `/onboarding` are still not linked from `AppShell.js`
+(`GATE-PROTECTED-FE`). `VS-05` was **not** started.
+
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/decisions/AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md` | **14,986 B / 119 lines / `BB8ADE6F65A31C2A809613A1C3D93CC6B00E95A5AE52696B204C0355B7A0FC5F`** | **new**, registered in the `decisions/` table above |
+| `docs/implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | **27,250 B / 300 lines / `99804CB1ADAF2276CFB46B3FDD07068F3A75E8165C29F5D787760B0EC07FEDFD`** | re-measured after §12 Amendment A-1 was added. Revision 187 recorded **16,762 B / 180 lines / `E6532886…518376`**; that figure was correct for the 2026-12-13 body and is now superseded, named rather than silently overwritten |
+
+The follow-up documentation commit records the two published SHAs in register §129.8 (a commit cannot contain its own
+hash), as Revision 187's follow-up did. It touches the register only: neither document measured above changes, so the
+figures in this table stand.
+
+### E — Position carried forward
+
+`VS-02`, `VS-03` and `VS-04` remain three separate **`READY FOR PO REVIEW`** deliverables; none is marked accepted, and
+`VS-04`'s `VT-OPEN-3` is now **closed** by `POB-34`. `VS-05` is **not started** and is not authorised by this revision.
+**Skills: none installed**; none claimed. Publication: `feat(pob-34)` `58efe2a` on `hackathon-mvp`, amended once
+**before** it was pushed (a PowerShell here-string artefact had put a UTF-8 BOM at the start of the message) — no
+force-push, no published history rewritten — with the docs commit's SHA recorded in register §129.8.
+
+**Documents read this revision (`.clinerules` §12).** This index (Revisions 179–187); `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+§`VS-04`; the `POB-32` decision record as the format; the `VS-04` completion report; `backend/common/{permissions,auth}.py`,
+`identity/{main,routes,staff_admin}.py`, `identity/tests/test_staff_admin_surface.py`,
+`tests/{test_staff_invitations_and_roles,test_role_coverage,test_staff_read_authorization}.py`,
+`organization/tests/test_vs02_organization_profile_and_facility.py`; `frontend/lib/{auth,staff-policy}.js`,
+`frontend/pages/staff.js`, `frontend/tests/{branch-admin-scope,staff-page,staff-policy,permissions-mirror}.test.mjs`; and
+register §128 as the entry format.
 

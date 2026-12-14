@@ -10240,3 +10240,74 @@ below is completed by the follow-up documentation commit.
 | `f0d6f9b` | `feat(vs-04)` — the three models, the migration, the staff-admin router and its mount, the backend test module, the staff-roles page and helpers, the i18n keys and the frontend test module (one import-closed layer: `common/models.py` is shared by the migration and the route, so a partial commit would not import) |
 | `6584030` | `docs(vs-04)` — the `VS-04` completion report, this entry and Docs Index Revision 187 (including its `implementation/` table row) |
 
+
+## §129 — 2026-12-14 — `POB-34`: a branch administrator manages its own branch's staff, and `VS-04` `VT-OPEN-3` is closed
+
+**1 — Directive and authority.** The Product Owner's directive of 2026-12-14 resolving `VT-OPEN-3`, issued to the standing
+AI delegation loop: approve the staff-management boundary (branch administrator — own branch only; organization
+administrator — whole organization; server-side enforcement, never frontend visibility), record it with a valid decision
+identifier, correct the implementation within `VS-04` scope, add positive and negative tests, run them in the approved
+test environment, and update the VS-04 report, this register and the Docs Index. **Explicitly excluded:** migrating
+`amsdp`, deploying, opening `GATE-MIG`, or claiming `VERIFIED`/`ACCEPTED`.
+
+**2 — The decision.** Recorded as **`POB-34`** —
+`docs/decisions/AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md`. The next valid identifier
+after `POB-33`; nothing reused, nothing historical amended. It closes `VT-OPEN-3`, raised in §128.4 rather than guessed.
+
+**3 — What shipped.**
+
+| Layer | Change |
+|---|---|
+| Matrix | `staff.manage` granted to `branch_admin`. Nothing else moved: `org.manage`, `org.create`, `platform.admin`, `platform.cross_org` stay refused |
+| Creation | `POST /api/v1/staff/users` resolves the branch **from the token** (defaulting to it), refuses another branch with the non-disclosing `404`, fails closed for a branch-scoped caller with no branch, and requires a named branch to belong to the target organisation |
+| Roster | `GET /api/v1/staff/users` filters to the caller's branch; a branch-scoped caller with no branch gets `[]`. Before this, `branch_admin` could read the whole organisation's roster with `email` and `mobile` |
+| Grant read | `GET /api/v1/staff/users/{id}/capabilities` is branch-confined for a branch-scoped caller |
+| Unchanged by design | Invitation, role assignment and the role-assignment read were already confined (`_branch_for`, `_managed_user`); capability **grants/revocations** stay organization authority (`_granting_authority`, `403`); `can_grant_role` still refuses a role at or above the caller's own |
+| Frontend | `lib/auth.js` mirror gains `staff.manage`; new `lib/staff-policy.js::manageableBranches(...)`; `pages/staff.js` gives both dialogs (and the create default) the scope-filtered branch list |
+| Tests | `tests/test_staff_invitations_and_roles.py` at **17** tests (four HTTP criterion-4 tests replacing two rule-level ones); `identity/tests/test_staff_admin_surface.py` positive + negative replacing "cannot manage at all"; `tests/test_role_coverage.py` and the `POB-32` VS-02 matrix pin updated; three frontend modules extended |
+
+**4 — Tests and real results** (environment: `amsdp_test` on the Ubuntu host, `amsdp_test_runner`,
+`AMSDP_TEST_MODE=destructive`, via `_tools/amsdp_test_db_env.ps1`; `amsdp` read only, `alembic_version` = `d1a4c7e92b38`):
+
+| Run | Result |
+|---|---|
+| New module alone | **17 passed, 0 failed** (30.65 s) |
+| Staff-admin, grants, staff-read, cross-branch-capability | **65 passed, 0 failed** (100.10 s) |
+| Role coverage, security, identity, org-create, branch-read, onboarding, VS-02 module | **1 failed, 224 passed** (178.86 s) — the `POB-32` matrix pin; corrected to the decision, then **12 passed** (27.72 s) |
+| Final combined, 14 modules, on the published tree | **338 passed, 0 failed** (382.27 s) |
+| `frontend && npm test` | **1109 tests: 1107 passed, 2 skipped, 0 failed** |
+| Five touched frontend modules | **58 passed** |
+
+The single failure is the evidence that the `POB-32` pin worked: a widening could not happen quietly. The assertion was
+updated **to** the decision — the grant is now pinned, the organization-wide capabilities stay in the refused list — and
+nothing was deleted or weakened.
+
+
+**5 — The gate and the open items.** `GATE-MIG` for `amsdp` **remains open and was not engaged**: the decision needed no
+schema change (the three `VS-04` tables already exist), so nothing was prepared, migrated, stamped or seeded, and `amsdp`
+stays at `d1a4c7e92b38`. `Q-3` (cross-branch non-doctor work) and `Q-5` (travel time) remain open. The two operational gaps
+recorded in §128 stand unchanged: no cancellation endpoint for a scheduled assignment, and no settle-on-timer, so a
+scheduled change is guaranteed to take effect only when a role route runs.
+
+**6 — What this entry does not claim.** No deployment, no browser, no `next build`: **not `VERIFIED`**. Not `ACCEPTED` —
+acceptance is the Product Owner's act. `VS-02`, `VS-03` and `VS-04` remain three separate `READY FOR PO REVIEW`
+deliverables. `VS-05` was **not** started. Skills: **none installed**, none claimed.
+
+**7 — Governance and skill compliance.** Domains applied (`.clinerules` §4): authentication/RBAC, backend API, multi-tenant
+and branch isolation, audit/denial recording, frontend mirror and gating, documentation (§11/§12). Non-negotiables: scope
+from the token only; foreign branch/tenant is a non-disclosing `404`; denials recorded; one tenant key; no secret in code,
+report, register or commit. Documents read: the Docs Index, `POB-32`/`POB-33` records as the format, the `VS-04` report,
+`common/{permissions,auth}.py`, `identity/{main,routes,staff_admin}.py`, `identity/tests`, `frontend/lib/{auth,staff-policy}.js`,
+`pages/staff.js`.
+
+**8 — Publication.** On `hackathon-mvp`, staged by path, the complete diff reviewed, a credential scan over the staged
+content (the only match is the pre-existing synthetic test-account password constant, a context line): the `feat` commit
+was amended once **before** it was pushed — a PowerShell here-string artefact had put a UTF-8 BOM at the start of the
+message — and the published SHA is the clean commit. No force-push, no published history rewritten. Remote verified with
+`git ls-remote origin hackathon-mvp`.
+
+| SHA | Subject |
+|---|---|
+| `58efe2a` | `feat(pob-34)` — the grant, the branch confinement of the four staff routes, the rewritten and new tests, the mirror and the scope-filtered pickers |
+| `docs(pob-34)` | this entry, the `POB-34` decision record, the `VS-04` report amendment §12 and Docs Index Revision 188 (its own SHA is recorded by the follow-up documentation commit, as §128.6 did) |
+
