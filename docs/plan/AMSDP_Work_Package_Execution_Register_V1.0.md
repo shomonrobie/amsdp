@@ -10039,12 +10039,15 @@ data change; `GATE-MIG` and `GATE-BIZDATA` are not engaged; the stray Uttara bra
 full-suite sweep: 211 backend tests across the eight reachable modules. `alembic_version` was read once, read-only and
 unchanged.
 
-**7 — Two open items carried forward.** **`VT-OPEN-1`**: whether a branch administrator should hold `branch.manage` for
-its own branch is a Product Owner permissions decision, not a defect in this slice. **`VT-OPEN-2`**:
-`backend/alembic/versions/` reports **two heads** — `d1a4c7e92b38` (the revision both databases hold) and
-`f8a2b3c4d5e6` (an unmerged side branch pointing off `e6c1a9b3d5f8`) — pre-existing, untouched here, and to be resolved
-by an explicit merge revision before the next schema change; never by deleting a revision and never as a side effect of
-an unrelated task.
+**7 — Two open items carried forward.** *(Both closed on 2026-12-13 — see §126. `VT-OPEN-2` as written below rests on a
+premise that was **false**; the original text is kept so the error stays legible.)* **`VT-OPEN-1`**: whether a branch
+administrator should hold `branch.manage` for its own branch is a Product Owner permissions decision, not a defect in
+this slice. **`VT-OPEN-2`**: `backend/alembic/versions/` reports **two heads** — `d1a4c7e92b38` (the revision both
+databases hold) and `f8a2b3c4d5e6` (an unmerged side branch pointing off `e6c1a9b3d5f8`) — pre-existing, untouched here,
+and to be resolved by an explicit merge revision before the next schema change; never by deleting a revision and never as
+a side effect of an unrelated task. **This was wrong:** there is **one head**, `d1a4c7e92b38`; `f8a2b3c4d5e6` is a parent
+of the applied merge revision `a9c4e1f7b2d8`. Corrected in §126 and in
+`docs/decisions/AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md`.
 
 **8 — Position.** `VS-02` is **`READY FOR PO REVIEW`** at 5 of 5 criteria and stops there. `VS-03` is **not started** and
 must not start before this slice is accepted. Skills: **none installed**, none claimed.
@@ -10066,5 +10069,76 @@ report's line count from 345 to 344 in this index — bytes and hash unchanged, 
 184). A commit cannot contain its own hash, so the commit that records `ccbc1bd` is identified by its subject in
 `git log`; every SHA above was verified against `git ls-remote origin hackathon-mvp` after its push, and each push was a
 fast-forward (`855233e → c3632d2 → a3398aa → 14b6e5b → ccbc1bd`).
+
+## §126 — 2026-12-13 — `POB-32` implemented and `POB-33` recorded: the branch administrator's scoped branch write, the 404-body oracle closed, and the migration head shown to be a single one
+
+**1 — Directive and authority.** `AMSDP-PO-VS02-DECISIONS-01` (authority `AMSDP-AI-DELEGATION-LOOP-001`) answered both
+items carried in §125.7 and authorised implement-`POB-32`, prepare-`POB-33`, re-run the regressions, record both, and
+stop at `READY FOR PO REVIEW`. Not authorised and not done: `VS-03`, and any migration execution.
+
+**2 — `POB-32`, implemented.** A branch administrator now holds `branch.manage` for **its own branch only**. The
+mechanism is deliberately small:
+
+| Layer | Change |
+|---|---|
+| Matrix | `"branch.manage"` added to `branch_admin` in `backend/common/permissions.py`, with the reason inline. `org.manage`, `staff.manage`, `org.create` and `platform.admin` stay withheld |
+| One predicate | `AuthContext.is_organization_wide` (new, `backend/common/auth.py`) = `is_org_admin or is_super_admin or can_cross_org`. It replaces the hand-written three-way expression at `create_branch`, `my_branches` and `identity.switch_session`, so the new refusal cannot drift from them |
+| Branch write | `PATCH /api/v1/branches/{id}` needed **no functional change** — `require_branch_access` already ran after the row load. The grant is what turns that check from defence in depth into the live boundary. Two docstrings that claimed otherwise were corrected |
+| Branch create | `POST /api/v1/branches` now refuses a non-organization-wide caller with **403** after `require_org_access`: creation adds a branch to the organisation and has no row to be confined to. The caller names its own organisation, so nothing is disclosed |
+| Frontend | `frontend/lib/auth.js` gains the mirror grant plus `isOrganizationWide()` and `canManageBranch(user, branch, ownBranchId)`; `frontend/pages/branches.js` gates the create button on scope and the retire/restore buttons on the row's branch |
+
+**3 — A defect the new tests found.** `organization/main.py` raised a bare `HTTPException(404)` for a missing row
+(FastAPI renders `"Not Found"`), while the scope helpers answer `"not found"`. The capital letter was an existence oracle
+— a caller could tell *"no such branch"* from *"a branch I may not touch"* — on the branch **read**, reachable by every
+tenant role since `POB-30`. All four lookups in the module now raise `HTTPException(404, "not found")`, and
+`test_a_missing_branch_and_a_foreign_one_read_identically` asserts the two bodies are identical. This is a security fix
+inside criterion 3, not a scope extension.
+
+**4 — `POB-33`, recorded and corrected.** §125.7's `VT-OPEN-2` was **wrong**: the chain has **one head**,
+`d1a4c7e92b38`. `f8a2b3c4d5e6` is one of the two parents of the merge revision `a9c4e1f7b2d8`
+(`Revises: b3d7e91f6a24, f8a2b3c4d5e6`), which has been applied since 2026-11-19. `ScriptDirectory.get_heads()` returns
+`['d1a4c7e92b38']` over 23 revisions; both databases report `d1a4c7e92b38`; the `platform_audit_events` table exists, so
+the `f8a2b3c4d5e6` migration is applied; and
+`backend/tests/test_announcement_delivery_reference_contract.py::EXPECTED_HEADS = {"d1a4c7e92b38"}` passed. **No merge
+revision was created** (none is possible) and **nothing was executed** — no `upgrade`, `downgrade`, `stamp`, DDL or seed;
+`backend/alembic/versions/` is byte-identical to `c3632d2`. The deliverable is the inspection, the recorded graph and
+ancestry, the live guard, and the validation checklist a future schema change must satisfy, in
+`docs/decisions/AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md`. `VT-OPEN-2` closes as a **false
+finding**, and `VT-OPEN-1` closes as **decided**.
+
+**5 — Tests and real results.**
+
+| Run | Result |
+|---|---|
+| `pytest -q` on the three touched modules (`test_role_coverage.py`, `test_branch_read_authorization.py`, the VS-02 module) | **130 passed, 0 failed** (118.99 s) |
+| Regression set: `organization/tests`, `identity/tests`, `test_branch_read_authorization.py`, `test_org_create_authority.py`, `test_platform_admin.py`, `test_announcement_delivery_reference_contract.py`, `test_role_coverage.py` | **505 passed, 1 skipped, 0 failed** (771.60 s); the skip is `test_voice_pack_storage.py`'s `skipif(os.name == "nt")`, pre-existing |
+| Frontend `npm test` | **tests 1078, pass 1076, fail 0, skipped 2** — 10 more than the 1068 carried before, i.e. exactly the new `branch-admin-scope` module |
+
+One frontend test had to be rewritten rather than deleted: `tests/organization.test.mjs` pinned the literal markup
+`canManage&&<td>`, which the scope gating replaces. No expectation was weakened. The `canManageBranch` null-row bug was
+caught by its own test on the first run and fixed.
+
+**6 — What this entry does not claim.** No deployment (`.clinerules` §15 permits one; it was not made), so **not
+`VERIFIED`** — no deployed revision read, no browser driven; **not `ACCEPTED`**. No migration, seed, reset, volume or
+credential act; `GATE-MIG` and `GATE-BIZDATA` were not engaged. The stray Uttara branch was not touched. The full backend
+suite was not re-run end to end; 505 tests across the modules this change touches and the contracts it could break is
+the evidence offered.
+
+**7 — Position.** `VS-02` remains **`READY FOR PO REVIEW`**, now at 5 of 5 criteria with both carried items closed and no
+open item outstanding. `VS-03` is **not started**. Skills: **none installed**, none claimed.
+
+**8 — Publication.** On `hackathon-mvp`, staged by path, the complete diff reviewed, and a credential scan over the
+staged content clean (no private key, no `sk-` key, no DSN carrying a password, no `AKIA` id):
+
+| SHA | Subject |
+|---|---|
+| `56a9112` | `feat(pob-32)` — the matrix grant, `AuthContext.is_organization_wide`, the creation refusal, the four 404-body fixes, and the backend plus frontend tests (one import-closed layer: `organization/main.py` carries both the scope refusal and the 404 fix) |
+| *(the documentation commit — identified by its subject in `git log`, because a commit cannot contain its own hash)* | `docs(pob-32)` — both decision records, the VS-02 completion report §11–§13, this entry and Docs Index Revision 185 |
+
+`git push` was a fast-forward (`bec5032 → 56a9112`), verified with `git ls-remote origin hackathon-mvp` →
+`56a9112158a69dca421f5f6be268fbdc2e5bf515`. **No deployment followed the push** and none was attempted: the Ubuntu host was
+not touched in this cycle, nothing was executed against any database, and `backend/alembic/versions/` is byte-identical to
+`c3632d2`. The untracked `_tools/wpa1_routes.tsv` that was already in the tree was left untracked and uncommitted — it
+belongs to no work package here.
 
 

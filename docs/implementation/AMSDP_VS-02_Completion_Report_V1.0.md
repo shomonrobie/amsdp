@@ -60,7 +60,7 @@ touched** by this slice.
 |---|---|---|
 | **1.** Every approved organisation type is creatable and **visibly distinct** in the UI | `TestOrganisationTypes` (10 tests): all four slugs are creatable, the stored value equals the slug, the read returns it, the three input aliases are normalised onto slugs, an unapproved type is refused **and nothing is left behind**, the refusal names all four, the default is the column default, a type **change** is audit-snapshotted on both sides, and a receptionist cannot change it. `frontend/lib/organization.js` renders the type column and both dialogs; `tests/organization.test.mjs` pins the mirror against the Python constants and asserts the page shows the stored type | backend module: **32 passed** (twice, on the finished tree); frontend: **16 passed**; full frontend suite **1066 passed / 0 failed** |
 | **2.** A chamber is created and used with **zero floors and zero rooms** | `TestChamberWithoutFloors` (3 tests): an `independent_doctor` organisation is provisioned, a branch is added, the facility tree answers `floors: []`, `departments: []`, `rooms: []` — an empty structure is **not an error** and nothing is auto-created; every read that needs a branch still answers 200; a room may exist with no floor and no department (`floor_id`/`department_id` null on the way in and in the read) | same module run |
-| **3.** Cross-tenant **and cross-branch** writes return `404` **and are audited** | `TestStructuralWriteScope` (6 tests). Cross-tenant: a foreign branch `PATCH` and a foreign facility `POST` both answer `{"detail": "not found"}` — indistinguishable from a missing id — the row is untouched, and exactly **one** `request.denied` row is written, attributed to the caller's own tenant with `reason = "denied status=404"`. Cross-branch, live: a branch administrator (who **does** hold `facility.manage`) is refused a room in the other branch with the same 404 and its own denial row, and the same call on **its own** branch returns 201 — so the 404 is scope, not capability. The branch-scope helper's contract is pinned directly, including the `403 "branch scope required"` case that must **not** become a 404 because it discloses nothing about another tenant | same module run |
+| **3.** Cross-tenant **and cross-branch** writes return `404` **and are audited** | `TestStructuralWriteScope` (**12** tests — 6 at the first issue; 5 added and 1 rewritten in the 2026-12-13 round, §11.2). Cross-tenant: a foreign branch `PATCH` and a foreign facility `POST` both answer `{"detail": "not found"}` — **byte-identical to a missing id** — the row is untouched, and exactly **one** `request.denied` row is written, attributed to the caller's own tenant with `reason = "denied status=404"`. Cross-branch, live: a branch administrator (who **does** hold `facility.manage`) is refused a room in the other branch with the same 404 and its own denial row, and the same call on **its own** branch returns 201 — so the 404 is scope, not capability. Since `POB-32` the same holds for the branch *write*: own branch 200, foreign branch 404 with one denial; **creation** is `403` because there is no row to confine it to. The branch-scope helper's contract is pinned directly, including the `403 "branch scope required"` case that must **not** become a 404 because it discloses nothing about another tenant | same module run (**37 passed**), regression set **505 passed / 0 failed** |
 | **4.** Deactivating a branch removes it from selectors while appointments, staff and history stay intact — **counts verified unchanged** | `TestDeactivationPreservesRecords` (3 tests): before/after counts of branches, staff, floors, departments and rooms are **identical**; the branch row keeps its identity, name and code, so every historical reference still resolves; `?status=active` excludes the retired branch from the operating list while the unfiltered catalogue still shows it (it must, or it cannot be restored) and `/me/branches` stops offering it; an unknown status is refused with a 422 that names the two accepted values instead of being stored | same module run |
 | **5.** A duplicate branch code is a deterministic, client-visible conflict, not a `500` | `TestBranchCodeConflict` (4 tests): the second create answers **409** with a message naming the code, the conflict is **case-insensitive** (`MAIN` vs `main`), and the same code is still allowed in **another** organisation (the constraint is per-organisation) | same module run |
 
@@ -251,11 +251,13 @@ for "passed".
 4. **No business data changed.** No organisation, branch, staff, patient or facility row was created, edited or retired
    in `amsdp` or `amsdp_demo`. The Uttara branch was not touched (`P5`).
 5. **Not a full-suite regression claim.** 211 backend tests across the eight reachable modules, not the whole suite.
-6. **`branch_admin` today cannot edit a branch at all** — not because of this slice, but because it does not hold
-   `branch.manage`. `P3` describes a Branch Admin acting "own branch only"; for branches that is satisfied by refusing
-   the act entirely, and for **facility** writes it is satisfied by the scope check that this slice proves. If the
-   Product Owner wants a branch administrator to be able to **edit its own branch**, that is a permissions decision
-   (`POB`), not a defect in this slice, and it would then exercise `require_branch_access` on that route.
+6. **`branch_admin` could not edit a branch at all when this report was first written** — not because of this slice, but
+   because it did not hold `branch.manage`. `P3` describes a Branch Admin acting "own branch only"; for branches that was
+   satisfied by refusing the act entirely, and for **facility** writes it was satisfied by the scope check that this slice
+   proves. The report said that making a branch administrator able to **edit its own branch** was a permissions decision
+   (`POB`), not a defect in this slice. **`CORRECTED 2026-12-13: the Product Owner has taken that decision (`POB-32`) and
+   it is now implemented and tested — see §11. The statement above is kept because it is what was true when it was
+   written.**
 7. **`ORG_TYPES` is a validation vocabulary, not a privilege.** Nothing in the interface or the API derives a behaviour
    from the type. The doctor-only queue-calling policy remains the Product Owner's open decision (owner decision D) and
    is still off for every organisation.
@@ -265,7 +267,17 @@ for "passed".
 
 ---
 
-## 8 — An observation the next migration-owning slice should read
+## 8 — Migration-graph claim in this report's first issue — **WRONG, corrected 2026-12-13**
+
+> **Correction (2026-12-13).** The paragraph that stood here claimed the migration chain carries **two heads**
+> (`d1a4c7e92b38` and `f8a2b3c4d5e6`). **It carries one.** The claim was made from a filename-level reading and is
+> disproved by Alembic's own graph: `a9c4e1f7b2d8` is a **merge revision** whose parents are `b3d7e91f6a24` **and**
+> `f8a2b3c4d5e6`, so `f8a2b3c4d5e6` is a parent of an applied merge, not a head. `ScriptDirectory.get_heads()` returns
+> `['d1a4c7e92b38']` over 23 revisions; both `amsdp` and `amsdp_test` sit on it; and the `platform_audit_events` table
+> that migration creates is present in `amsdp`. The claim had also already been disproved on 2026-12-04 in
+> `docs/testing/AMSDP_P0_2_Migration_Head_Test_Correction_V1.0.md` §2. The full record, the evidence and the guard test
+> are in **`docs/decisions/AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md`**. What follows is the
+> original text, kept so the error is legible rather than deleted.
 
 While confirming that the test database's schema covered this slice, `backend/alembic/versions/` was read offline (no
 `alembic` command was run, no revision was applied). It reports **two heads**:
@@ -278,6 +290,9 @@ While confirming that the test database's schema covered this slice, `backend/al
 This is **pre-existing and untouched by `VS-02`** (no migration was written, applied or reverted). It is reported
 because the next slice that owns a schema change will meet it, and because a "two heads" state must be resolved by an
 explicit merge revision — never by deleting a revision, and never as a side effect of an unrelated task.
+
+**No merge revision is needed, and none was prepared** (`POB-33`). The next slice that owns a schema change inherits the
+single head `d1a4c7e92b38` and the validation steps written down in `POB-33` §7.
 
 ---
 
@@ -324,10 +339,13 @@ existing code style served that role, and the compliance statement says so rathe
   `P4` and is stated in §7.8 rather than slipped in.
 * **One added defence-in-depth check** on a route no current role can reach with a mismatched branch. Recorded in §4.2
   and §7.6 instead of being described as a fixed vulnerability.
-* **`VT-OPEN-1` (new):** whether a branch administrator should hold `branch.manage` for its own branch is a Product
-  Owner permissions decision, not a code defect — carried forward, not decided here.
-* **`VT-OPEN-2` (new):** the two Alembic heads described in §8 need a merge revision before the next schema change. Not
-  resolved here because doing so would be a migration, which `.clinerules` §15.3 keeps under separate approval.
+* **`VT-OPEN-1` — CLOSED 2026-12-13.** Whether a branch administrator should hold `branch.manage` for its own branch
+  was a Product Owner permissions decision, not a code defect. **`POB-32` decided it YES**, and it is implemented and
+  tested (§11). Nothing about it is carried forward as an open question.
+* **`VT-OPEN-2` — CLOSED 2026-12-13, and the finding was wrong.** The "two Alembic heads" described in §8 do not exist.
+  **`POB-33`** records the graph (`d1a4c7e92b38` is the single head; `f8a2b3c4d5e6` is one parent of the merge
+  `a9c4e1f7b2d8`), the database reads, and the guard test that pins it. No merge revision was prepared, because none is
+  necessary or possible; nothing was executed. The false claim in §8 is corrected in place and kept legible.
 
 ---
 
@@ -341,4 +359,106 @@ for the same SHAs.)*
 | `c3632d2` | `feat(vs-02)` — the type vocabulary, the validated write paths, the 409 conflicts, the branch-scope check, the `VS-02` test module and the frontend mirror/pages/tests (one import-closed layer: `organization/main.py` is written by `T1`–`T6` and a partial commit would not import) |
 | *(this document's commit)* | `docs(vs-02)` — this report, Docs Index Revision 184, the register entry `§125` and the audit drift-catcher's own fix |
 
-**Status: `READY FOR PO REVIEW`.** `VS-03` is **not started** and must not start before this slice is accepted.
+## 11 — The Product Owner's review round of 2026-12-13: `POB-32` implemented, `POB-33` recorded
+
+Directive `AMSDP-PO-VS02-DECISIONS-01` (authority `AMSDP-AI-DELEGATION-LOOP-001`) answered both open items and authorised
+the work below without a further approval step. Both decision records are in `docs/decisions/`.
+
+### 11.1 `VT-OPEN-1` → `POB-32`: a branch administrator manages its own branch
+
+**Decision: YES.** `branch_admin` holds `branch.manage` — within its assigned branch only, with no organization-wide
+privilege.
+
+| Layer | Change |
+|---|---|
+| Matrix | `"branch.manage"` added to `branch_admin` in `backend/common/permissions.py`; nothing else added, nothing removed |
+| One predicate | new `AuthContext.is_organization_wide` (`org_admin` / `super_admin` / `platform.cross_org`) replaces the hand-written three-way expression at `create_branch`, `my_branches` and `identity.switch_session` |
+| Branch **write** | `PATCH /api/v1/branches/{id}` needed **no code change**: `require_branch_access` was already there, and the grant is what makes it the live boundary instead of defence in depth. Its docstring, which claimed no role could reach it, was corrected |
+| Branch **create** | `POST /api/v1/branches` now also requires an organization-wide principal and answers **403** to a branch-scoped caller: creation adds a branch to the organization and has no row to be confined to |
+| Mirror | `frontend/lib/auth.js` gains the grant plus `isOrganizationWide()` and `canManageBranch()`; `frontend/pages/branches.js` gates create on scope and the retire/restore buttons on the row's branch |
+
+`VT-OPEN-1` is **closed**. It is not carried forward.
+
+### 11.2 A defect the new tests found: the 404 body was an existence oracle
+
+`organization/main.py` raised a bare `HTTPException(404)` for a missing row (FastAPI's detail: `"Not Found"`) while the
+scope helpers answer `"not found"`. A caller could therefore tell *"no such branch"* from *"a branch I may not touch"* by
+a capital letter — on the branch **read**, reachable by every tenant role since `POB-30`. All four lookups in the module
+now raise `HTTPException(404, "not found")`, and
+`TestStructuralWriteScope::test_a_missing_branch_and_a_foreign_one_read_identically` asserts the two bodies are identical
+byte for byte. This is a security fix inside the slice's own criterion 3, not a scope extension.
+
+### 11.3 `VT-OPEN-2` → `POB-33`: no merge revision, because there is no second head
+
+The item's premise was **wrong**, and the error was this report's (§8). The migration chain has **one head**,
+`d1a4c7e92b38`; `f8a2b3c4d5e6` is one of the two parents of the merge revision `a9c4e1f7b2d8`, which has been applied
+since 2026-11-19.
+
+| Evidence | Result |
+|---|---|
+| `ScriptDirectory.from_config(...).get_heads()` | `['d1a4c7e92b38']` over 23 revisions, one base (`5f3fce6757cf`), one merge |
+| Source scan of `backend/alembic/versions/*.py` | 23 distinct revision ids, no duplicate, no dangling parent, and `a9c4e1f7b2d8` declares `Revises: b3d7e91f6a24, f8a2b3c4d5e6` |
+| `amsdp` — `select version_num from alembic_version` / row count | `d1a4c7e92b38` / `1` |
+| `amsdp` — `\dt platform_audit_events` | present, so the `f8a2b3c4d5e6` migration **is applied** |
+| `amsdp_test` — `select version_num from alembic_version` | `d1a4c7e92b38` |
+| `backend/tests/test_announcement_delivery_reference_contract.py` | `EXPECTED_HEADS = {"d1a4c7e92b38"}`, and it **passed** in the regression run below |
+
+**No merge revision was prepared and nothing was executed.** A merge needs two heads; fabricating one would have created
+the condition the item described. The preparation deliverable is `POB-33` itself: the graph, the ancestry, the database
+reads, the reason a merge is neither necessary nor possible, and the validation/rollback checklist a future schema change
+must satisfy. `VT-OPEN-2` is **closed as a false finding**, and the false text in §8 and §9.4 of this report is marked
+corrected in place rather than deleted.
+
+### 11.4 Evidence for this round
+
+| Run | Result |
+|---|---|
+| `pytest -q` on the three modules this round touches (`test_role_coverage.py`, `test_branch_read_authorization.py`, the VS-02 module) | **130 passed, 0 failed** (118.99 s) |
+| Regression set — `organization/tests`, `identity/tests`, `test_branch_read_authorization.py`, `test_org_create_authority.py`, `test_platform_admin.py`, `test_announcement_delivery_reference_contract.py`, `test_role_coverage.py` | **505 passed, 1 skipped, 0 failed** (771.60 s). The skip is `organization/tests/test_voice_pack_storage.py`'s `skipif(os.name == "nt")` — pre-existing and unrelated |
+| Frontend `npm test` | **1078 tests: 1076 passed, 2 skipped, 0 failed** (10 of them the new `branch-admin-scope` module) |
+| `_tools/amsdp_test_db_env.ps1 -Verify` | `connected database = amsdp_test; role = amsdp_test_runner; alembic revision = d1a4c7e92b38` |
+
+Every run used `amsdp_test` through the least-privilege `amsdp_test_runner` role (`.clinerules` §13.5). `amsdp` was read
+only.
+
+### 11.5 Where the round's implementation record lives
+
+`docs/decisions/AMSDP_POB-32_Branch_Administrator_Branch_Management_Decision_Record_V1.0.md` (mechanism table, per-file
+changes, the tests and their real results, what it does not authorise) and
+`docs/decisions/AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md` (the graph, the ancestry, the database
+reads, the validation checklist for the next schema change). This section is the summary; those two records are the
+evidence.
+
+## 12 — `POB-33`: PREPARED and INSPECTED, **not executed**
+
+Stated plainly because the item's name invites the opposite reading:
+
+- **No merge revision was created.** None is possible: there is one head.
+- **Nothing was executed against a database** — no `alembic upgrade`, no `downgrade`, no `stamp`, no DDL, no seed. The
+  only database acts were read-only `select` and `\dt` on `amsdp`, and the test database the suite uses.
+- **No migration file was added, edited or deleted**, and `backend/alembic/versions/` is byte-identical to the state that
+  `c3632d2` published.
+- **What was delivered** is the inspection, the recorded graph and ancestry, the live in-repo guard
+  (`EXPECTED_HEADS = {"d1a4c7e92b38"}`, which passes), and the checklist a future schema change must satisfy. The
+  correction of this report's false two-heads claim (§8) is part of it.
+
+`VT-OPEN-2` is **closed as a false finding**, not as a repair.
+
+## 13 — The five criteria re-assessed at `READY FOR PO REVIEW`
+
+| Criterion | Verdict | What changed in this round |
+|---|---|---|
+| **1.** Every approved type creatable and visibly distinct | **Met** | Unchanged; `TestOrganisationTypes` still passes inside the 37-test module |
+| **2.** A chamber with zero floors and zero rooms | **Met** | Unchanged; `TestChamberWithoutFloors` still passes |
+| **3.** Cross-tenant and cross-branch writes `404` **and audited** | **Met, strengthened** | The branch *write* is now a live scope boundary rather than defence in depth (`POB-32`), and the 404 body no longer distinguishes a missing row from a foreign one (§11.2). `TestStructuralWriteScope` grew 6 → 12 tests |
+| **4.** Deactivation preserves records, counts unchanged | **Met** | Unchanged; the retire/restore controls are now shown only where the act can succeed |
+| **5.** Duplicate branch code is a client-visible 409 | **Met** | Unchanged |
+
+**Position: `VS-02` is `READY FOR PO REVIEW` at 5 of 5 criteria.** `VT-OPEN-1` and `VT-OPEN-2` are both closed; no open
+item is carried. `VS-03` is **not started** and must not start before this slice is accepted.
+
+**What is still not claimed.** Not `VERIFIED` (no deployment, no browser drive — the evidence is `TestClient` against
+`amsdp_test` plus the JS unit suite) and not `ACCEPTED` (that is the Product Owner's act). The full backend suite was not
+re-run end to end in this round; the 505-test regression set covers every module this change touches plus the audit,
+platform, organization-authority and migration-head contracts.
+
