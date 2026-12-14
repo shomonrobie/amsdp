@@ -10311,3 +10311,85 @@ message — and the published SHA is the clean commit. No force-push, no publish
 | `58efe2a` | `feat(pob-34)` — the grant, the branch confinement of the four staff routes, the rewritten and new tests, the mirror and the scope-filtered pickers |
 | `1ba83da` | `docs(pob-34)` — this entry, the `POB-34` decision record, the `VS-04` report amendment §12 and Docs Index Revision 188 |
 
+---
+
+## §130 — 2026-12-14 — `POB-35`: `VS-02`, `VS-03` and `VS-04` accepted, every limitation logged as a follow-up, and `VS-04-FU-01` prepared — not implemented
+
+**1 — Instruction and authority.** The Product Owner's instruction of 2026-12-14, given to the standing AI delegation
+loop: record formal acceptance of `VS-02`, `VS-03` and `VS-04`, log their outstanding limitations as follow-ups, and
+deliver a **preparation-only** package for `VS-04-FU-01` — Scheduled Role Operations and Staff Workflow Integration.
+**Explicitly excluded:** code, schema, migration, database access, build and deployment; `VS-05`.
+
+**2 — The record.** **`POB-35`** —
+`docs/decisions/AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md`. The next valid
+identifier after `POB-34`; nothing reused, nothing historical amended. The acceptance is the Product Owner's act; the
+record, the follow-up identifiers and the analysis are the agent's, and the record says so.
+
+**3 — What was accepted.**
+
+| Slice | Criteria | Acceptance | Evidence level, unchanged |
+|---|---|---|---|
+| `VS-02` | 5 of 5 (report §13) | **ACCEPTED 2026-12-14** | `IMPLEMENTED · TESTED` — not `VERIFIED` |
+| `VS-03` | 5 of 5 (report §2) | **ACCEPTED 2026-12-14** | `IMPLEMENTED · TESTED` — not `VERIFIED` |
+| `VS-04` | 7 of 7 (report §2; criterion 4 as amended by §12 / `POB-34`) | **ACCEPTED 2026-12-14** | `IMPLEMENTED · TESTED` — not `VERIFIED` |
+
+Acceptance did **not** upgrade an evidence level, close a gate, authorise `VS-05`, or amend a published report: each
+completion report keeps its `READY FOR PO REVIEW` status line as the record of what it said when it was issued.
+
+**4 — The follow-ups, as recorded in `POB-35` §4.**
+
+| Follow-up | The limitation | State |
+|---|---|---|
+| `VS-04-FU-01` | no cancellation endpoint; settlement only on role routes; `/staff-roles` and `/onboarding` unlinked | **PROPOSED — PREPARATION PACKAGE DELIVERED**, no system change |
+| `VS-04-FU-02` | `GATE-MIG` for `amsdp`: `b7f3c1a90d24` + `c4e7a1b93f28` applied to `amsdp_test` only; `amsdp` at `d1a4c7e92b38` | OPEN |
+| `VS-03-FU-01` | `GATE-MSG` unpassed: invitation delivery and contact verification not delivered, never faked | OPEN |
+| `VS-03-FU-02` | pre-existing `alembic check` drift, reported not repaired | OPEN |
+| `VS-02-FU-01` | owner decision D (doctor-only queue-calling) open and off; `ORG_TYPES` is a vocabulary, not a privilege | OPEN — PO decision |
+| `VS-02-FU-02`, `VS-03-FU-03`, `VS-04-FU-03` | `VERIFIED` not reached for the three slices (no deployment, no browser; `next build` not run for `VS-03`/`VS-04`) | OPEN — one deployment closes all three |
+
+`VT-OPEN-3` (closed by `POB-34`), `VT-OPEN-2` (false; closed by `POB-33`) and the `branch_admin` branch-management gap
+(closed by `POB-32`) are **closed**, not follow-ups, and the record says so.
+
+**5 — The `VS-04-FU-01` preparation package.**
+`docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md` —
+`PREPARATION ONLY — PROPOSED — NOT AUTHORISED`, evidence `INSPECTED`. Ten deliverables, each separating `[EXISTING]`
+facts (with `file:line`) from `[PROPOSED]` changes and `[QUESTION]`s:
+
+| Deliverable | The package's position |
+|---|---|
+| Approach, architecture impact | **settlement ≠ effectiveness**: the token's `role` claim is what authorisation reads (`common/auth.py:374, 402`) and it lives 12 h (`identity/models.py:25`), so a timer alone would leave a signed-in person's role stale. Recommends **Option C** — resolve the effective role at the authorisation boundary (read path) and settle by an in-process sweep |
+| Exact surface | one new route (`POST …/{assignment_id}/cancel`), changes in `common/auth.py` (both auth functions, one shared helper) and `identity/main.py` (the sweep); **no model change**; frontend: one `AppShell` nav entry, one public onboarding CTA, i18n keys in `bn` and `en`, optional Cancel control |
+| Migration | **none expected**, with each column/index reason listed (`status`, `reason`, `action`, `superseded_by`, `idx_staff_assignment_due` all already exist) |
+| Authorization, tenancy, branch | nothing relaxed; the new read is tenant-filtered by the token; `404` non-disclosing for cross-tenant/branch/unknown; `409` on a non-`scheduled` row; `staff.manage` gate; the background loop is named as a principal-less actor and bounded |
+| Failure, retry, concurrency, timing | idempotent sweep, index-arbitrated races, status-guarded cancellation, automatic catch-up, one clock (UTC), `effective_from <= now` |
+| Test plan, acceptance criteria | 17 named properties across four modules; 8 signable acceptance criteria; 4 mutation checks; `amsdp_test` + `amsdp_test_runner` only |
+| Gates | `GATE-IMPL` **not passed**; `GATE-PROTECTED-FE` **not passed** (`AppShell.js` named by the gate; recommends treating `pages/public/index.js` as protected); `GATE-MIG` **not engaged**; `GATE-TESTDB` recorded MET; `GATE-BIZDATA`/`GATE-CRED`/`GATE-SEED` not engaged |
+| Dependencies, risks, questions | 10 risks with mitigations; 10 questions `O-VS04FU01-1…10`; `Q-3`/`Q-5` quoted verbatim and dispositioned **carried, not closed** |
+| Sequence, estimate | W0–W6, **≈ 6 eng-days**; the frontend half cannot start before `GATE-PROTECTED-FE` |
+| References | `POB-35`, this register §130, Docs Index Revision 189, the `VS-04` report §8.4/§8.5/§12.7.4/§12.7.5, the `VS-03` report §7.3 |
+
+**6 — What was *not* done.** No code, no schema, no migration, no database access (`amsdp` was not opened, queried,
+migrated, seeded or reset), no build, **no test run** (there was no code to test — nothing here is claimed `TESTED`),
+no deployment, no `VS-05`, no rewrite of published history. `GATE-MIG` remains open.
+
+**7 — What this entry does not claim.** `VS-04-FU-01` is **not implemented, not tested, not verified and not accepted**;
+it is a proposal awaiting `GATE-IMPL`, `GATE-PROTECTED-FE` and the Product Owner's answers to §10.5 of the package.
+Nothing in this cycle reached `VERIFIED`. Skills: **none installed**, none claimed.
+
+**8 — Governance and skill compliance.** Domains applied (`.clinerules` §4): documentation (§11/§12); authentication/RBAC;
+multi-tenant and branch isolation; concurrency/timing; audit; database-schema assessment. Non-negotiables: no secret
+read, quoted or written; no capability or test claimed that was not verified; the tenant key stays `organization_id`;
+cross-tenant/branch still fails closed with `404`; nothing historical amended. Documents read: the Docs Index, the task
+list §4.1 and §`VS-04`, the three completion reports, `POB-34`, the `DR-WORK-03` brief (`Q-3`, `Q-5`),
+`common/{auth,models,permissions}.py`, `identity/{main,routes,staff_admin,models}.py`, `identity/Dockerfile`,
+`docker-compose.yml`, the two Alembic revisions, and the frontend files named in the package §4.4.
+
+**9 — Publication.** Docs-only, on `hackathon-mvp`, staged by path and reviewed as a complete diff: the `POB-35`
+record, the `VS-04-FU-01` preparation package, the Docs Index `decisions/` row **and Revision 189**, and this entry. No
+application file, migration, `.env` or generated artefact is in the commit. The commit's own SHA is recorded here in the
+follow-up docs commit (a commit cannot contain its own hash), as §129 did.
+
+| SHA | Subject |
+|---|---|
+| *(recorded in the follow-up docs commit)* | `docs(pob-35)` — the acceptance record, the `VS-04-FU-01` preparation package, Docs Index Revision 189 (with the `decisions/` row) and this entry |
+

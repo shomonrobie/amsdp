@@ -1322,6 +1322,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POB-32_Branch_Administrator_Branch_Management_Decision_Record_V1.0.md` | 15,001 B / 146 lines | **Before changing who may read, create or edit a branch, and before granting any capability to a branch-scoped role** — the recorded Product Owner decision of **2026-12-13** (**`POB-32`**, directive `AMSDP-PO-VS02-DECISIONS-01`): a **branch administrator holds `branch.manage` within its own branch only**, with no organization-wide power. Records why scope is a **route property, not a matrix property** (`require_branch_access` after the row loads, answering the same non-disclosing `404` a missing id gets), why **creation** cannot be confined and therefore requires `is_organization_wide` and answers `403`, the new `AuthContext.is_organization_wide` predicate that de-duplicates the rule previously hand-written in three places, the **404-body existence oracle** the new tests found and closed in `organization/main.py`, the per-file changes, the evidence (**130 passed** focused, **505 passed / 1 skipped** regression, **1078 frontend tests / 0 failed**), and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md` | 11,072 B / 138 lines | **Before adding a revision to `backend/alembic/versions/`, and before repeating the claim that the chain has two heads** — the recorded Product Owner decision of **2026-12-13** (**`POB-33`**): the head is a **single one**, `d1a4c7e92b38`. Records that `f8a2b3c4d5e6` is one of the two parents of the applied merge revision `a9c4e1f7b2d8` (`Revises: b3d7e91f6a24, f8a2b3c4d5e6`), the `get_heads()` result over 23 revisions, the read-only database evidence (both databases at `d1a4c7e92b38`, `platform_audit_events` present), the live in-repo guard (`EXPECTED_HEADS`), **why no merge revision was prepared — none is possible and none is needed**, the validation and rollback checklist a future schema change must satisfy, and the correction of the false two-heads claim in the VS-02 report §8, register §125.7 and Docs Index Revision 184. **RECORDED · INSPECTED · NOTHING EXECUTED · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md` | 14,986 B / 119 lines | **Before changing who may create, view, edit or promote staff, and before granting any capability to a branch-scoped role** — the recorded Product Owner decision of **2026-12-14** (**`POB-34`**), resolving `VS-04` `VT-OPEN-3`: a **branch administrator manages its own branch's staff** and nothing outside it. Records why the grant alone is not the boundary (scope is a route property: `_branch_for`, `_managed_user`, the roster filter, `create_staff_user`'s branch check), the three gaps the inspection found (creation took the branch from the **body**; the roster was organization-wide; the capability-grant read was not branch-scoped), the act left deliberately at organization authority (capability grants), the role-ladder boundary, the per-file changes, the evidence (**17 passed** module, **65 passed**, the **1 failed / 224 passed** set and the corrected **12 passed** class, **338 passed / 0 failed** on the published tree, **1109 frontend tests / 0 failed**), the one failure the `POB-32` matrix pin produced and how it was updated to the decision, and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
+| `AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md` | 11,713 B / 111 lines | **Before treating `VS-02`, `VS-03` or `VS-04` as accepted, before starting any of their follow-ups, and before reading a follow-up identifier as an authorisation** — the recorded Product Owner act of **2026-12-14** (**`POB-35`**): the three slices are **ACCEPTED** (`GATE-PO-ACCEPT` passed per slice, criteria 5/5, 5/5, 7/7), and **every outstanding limitation is logged as a named follow-up** rather than waived — `VS-04-FU-01` (scheduled role operations and staff workflow integration — **PREPARATION ONLY**, no code/schema/migration/DB/build/deploy), `VS-04-FU-02` (`GATE-MIG` for `amsdp`: `b7f3c1a90d24` + `c4e7a1b93f28` applied to `amsdp_test` only), `VS-03-FU-01` (`GATE-MSG`), `VS-03-FU-02` (pre-existing `alembic check` drift), `VS-02-FU-01` (owner decision D), and `VS-02-FU-02` / `VS-03-FU-03` / `VS-04-FU-03` (`VERIFIED` not reached — one deployment closes all three). States what acceptance is **not** (not an evidence upgrade, not a gate closure, does not authorise `VS-05`, no amendment of any published report) and what it does not authorise. **RECORDED · ACCEPTANCE OF THREE SLICES · FOLLOW-UPS LOGGED · NOTHING IMPLEMENTED BY THIS RECORD** | Product Owner |
 
 
 
@@ -10561,4 +10562,96 @@ force-push, no published history rewritten — with the docs commit's SHA record
 `organization/tests/test_vs02_organization_profile_and_facility.py`; `frontend/lib/{auth,staff-policy}.js`,
 `frontend/pages/staff.js`, `frontend/tests/{branch-admin-scope,staff-page,staff-policy,permissions-mirror}.test.mjs`; and
 register §128 as the entry format.
+
+
+## Revision 189 — 2026-12-14 — `VS-02`, `VS-03` and `VS-04` accepted (`POB-35`), their limitations logged as named follow-ups, and `VS-04-FU-01` delivered as a preparation package only
+
+**Trigger.** The Product Owner's instruction of 2026-12-14, given to the standing AI delegation loop: record formal
+acceptance of `VS-02`, `VS-03` and `VS-04`, log the outstanding limitations as follow-ups, and prepare
+`VS-04-FU-01` — Scheduled Role Operations and Staff Workflow Integration — **without implementing it**. Code, schema,
+migration, database, build and deployment changes were excluded.
+
+**Two documents registered, none moved, renamed or deleted — so no migration-manifest entry is required**
+(`.clinerules` §11).
+
+### A — What changed
+
+1. **The acceptance.** Recorded as **`POB-35`** —
+   `docs/decisions/AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md`; the next valid
+   identifier after `POB-34`. `GATE-PO-ACCEPT` is recorded **PASSED** for `VS-02` (5/5), `VS-03` (5/5) and `VS-04` (7/7,
+   criterion 4 as amended by `POB-34`). The record is the agent's; the acceptance is the Product Owner's. It states
+   plainly what acceptance is **not**: not an evidence upgrade (all three remain `IMPLEMENTED · TESTED`, **not
+   `VERIFIED`**), not a gate closure, not an authorisation of `VS-05`, and not an amendment of any published report —
+   each completion report keeps its `READY FOR PO REVIEW` status line as the record of what it said when it was issued.
+2. **The follow-up register.** Every limitation the three reports recorded is now a named follow-up rather than a
+   sentence in an open-items list: `VS-04-FU-01` (scheduled role operations and staff workflow integration),
+   `VS-04-FU-02` (`GATE-MIG` for `amsdp` — `b7f3c1a90d24` + `c4e7a1b93f28`, applied to `amsdp_test` only; the chain forces
+   the two together), `VS-03-FU-01` (`GATE-MSG`), `VS-03-FU-02` (the pre-existing `alembic check` drift),
+   `VS-02-FU-01` (owner decision D), and `VS-02-FU-02` / `VS-03-FU-03` / `VS-04-FU-03` (`VERIFIED` not reached — one
+   deployment would close all three). `VT-OPEN-3`, `VT-OPEN-2` and the `branch_admin` branch-management gap are
+   **closed**, and the record says so rather than listing them as follow-ups.
+3. **The `VS-04-FU-01` preparation package** —
+   `docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md`.
+   **`PREPARATION ONLY — PROPOSED — NOT AUTHORISED`**, evidence level `INSPECTED`. Its load-bearing finding: settlement
+   is not effectiveness — `settle_assignments` runs only on the two role routes (`staff_admin.py:502, 546`) **and**
+   authorisation reads the token's `role` claim (`common/auth.py:374`, `402`), minted from `staff_users.role` and valid
+   for 12 hours (`identity/models.py:25`). A timer alone would therefore leave a signed-in person's role unchanged for up
+   to twelve hours. It recommends resolving the effective role at the authorisation boundary (read path) and leaving
+   settlement to an in-process sweep; proposes the cancel route
+   `POST /api/v1/staff/users/{user_id}/role-assignments/{assignment_id}/cancel`; proposes the `AppShell` nav entry and a
+   public onboarding CTA; finds **no migration** needed and **no new dependency or container**; and quotes `Q-3` and
+   `Q-5` verbatim (`AMSDP_DR_WORK_03_…_Decision_Brief_V1.0.md:123, 125, 186, 188`) with the disposition **carried, not
+   closed**.
+4. **No application code, schema, migration, database, build or deployment was touched.** No test was run (there was no
+   code to test); no database was opened. `amsdp` was not migrated, seeded or reset; `GATE-MIG` remains open.
+
+### B — Evidence (`.clinerules` §7)
+
+| Claim | What supports it |
+|---|---|
+| `VS-02`, `VS-03`, `VS-04` accepted | `POB-35` §1–§3: the three reports' own criteria tables, opened in this session |
+| the follow-ups are the reports' own limitations, not invented | `POB-35` §4 — each row names the report section it came from |
+| the package's `[EXISTING]` claims | `VS-04-FU-01` package §2 — each carries a `file:line` opened in this session |
+| nothing was changed in the system | the docs-only diff of this revision: two new documents, this revision, the `decisions/` row and register §130 |
+
+**Levels reached:** `RECORDED` (the acceptance), `INSPECTED` (the package). **Nothing in this revision is `IMPLEMENTED`,
+`TESTED` or `VERIFIED`**, and no slice's evidence level moved.
+
+### C — The gate, and what stays open
+
+`GATE-PO-ACCEPT` was passed per slice by the Product Owner's instruction. `GATE-MIG` for `amsdp` **remains open and was
+not engaged**: no schema change is proposed by the package and none was made. `GATE-PROTECTED-FE` is **not passed** — it
+decides the frontend half of `VS-04-FU-01` (`AppShell.js` is named by the gate; the package recommends treating
+`pages/public/index.js` as protected until the Product Owner says otherwise). `GATE-MSG` is unpassed (`VS-03-FU-01`).
+`GATE-IMPL` is unpassed for `VS-04-FU-01`. `VS-05` was **not** started and is not authorised. `Q-3` and `Q-5` remain open
+and are dispositioned **carried, not closed**. The `D-PICK-1` branch proposal is untouched. `/staff-roles` and
+`/onboarding` remain unlinked from the shipped interface — that is the substance of `VS-04-FU-01`, not a fix made here.
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/decisions/AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md` | **11,713 B / 111 lines / `9DD747EB071CC403FA197476B621B8DD203D56F083A4CC5D94FBAE775E6C6E83`** | **new**, registered in the `decisions/` table above |
+| `docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md` | **57,249 B / 586 lines / `38D10CAB6B97F839560EE6EE5D7ECDD398B36D84FD8936DE63596BE993FE05D1`** | **new**, the preparation package; registered here and in register §130 (`docs/plan/` is ratified for work-package planning material) |
+
+The docs commit records its own SHA in register §130.9 (a commit cannot contain its own hash), in the same way
+Revision 188's follow-up did. Neither document measured above changes, so those figures stand.
+
+### E — Position carried forward
+
+`VS-02`, `VS-03` and `VS-04` are **ACCEPTED** as of 2026-12-14 (`POB-35`) — the first three slices to carry that status.
+Their evidence levels are unchanged: `IMPLEMENTED · TESTED`, **not `VERIFIED`**, and the three `VERIFIED` follow-ups
+(`VS-02-FU-02`, `VS-03-FU-03`, `VS-04-FU-03`) record it. `VS-04-FU-01` is **PROPOSED — PREPARATION ONLY**; `VS-05` is
+**not started** and is not authorised. **Skills: none installed**; none claimed.
+
+**Documents read this revision (`.clinerules` §12).** This index (Revisions 179–188); `AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+§4.1 and §`VS-04`; `AMSDP_VS-02/03/04_Completion_Report_V1.0.md` (their criteria and open-items sections);
+`AMSDP_POB-34_…_Decision_Record_V1.0.md` (as the format and as the state `VS-04` is accepted in);
+`AMSDP_DR_WORK_03_…_Decision_Brief_V1.0.md` §6 and §9.2 (`Q-3`, `Q-5`);
+`AMSDP_Work_Package_Execution_Register_V1.0.md` §129 (as the entry format);
+`backend/common/{auth,models,permissions}.py`, `backend/common/health.py`, `backend/identity/{main,routes,staff_admin,models}.py`,
+`backend/identity/Dockerfile`, `docker-compose.yml`, `backend/alembic/versions/{b7f3c1a90d24,c4e7a1b93f28}_*.py`;
+`frontend/components/AppShell.js`, `frontend/pages/{login,onboarding,staff-roles}.js`,
+`frontend/pages/public/index.js`, `frontend/lib/{auth,i18n,staff-roles,public/content}.js`;
+`frontend/tests/` (the staff, onboarding and `AppShell` test families).
 
