@@ -68,6 +68,16 @@ install_denial_audit(app, "identity")
 from routes import router as identity_router  # noqa
 app.include_router(identity_router)
 
+# VS-04 — staff invitations and effective-dated role assignments.  Mounted on the
+# identity service because the person, the membership and the role assignment are
+# identity's tables; the routes read their tenant from the token and confine a
+# branch administrator to the branch its token carries.
+try:
+    from .staff_admin import router as staff_admin_router
+except ImportError:
+    from staff_admin import router as staff_admin_router
+app.include_router(staff_admin_router)
+
 
 def _user_to_response(user: StaffUser) -> StaffUserResponse:
     assigned = _assigned_doctor_ids(user.id)

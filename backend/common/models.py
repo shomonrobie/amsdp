@@ -423,6 +423,165 @@ class StaffMembership(Base):
 
 
 # ---------------------------------------------------------------------------
+# Staff invitations — service: identity (VS-04)
+# ---------------------------------------------------------------------------
+# VS-04 asks for staff to be added by invitation, while `P5` forbids inventing a
+# delivery channel: until `GATE-MSG` passes, sending must fail **explicitly**,
+# never fabricate a success.  The invitation is therefore recorded and its
+# delivery is reported as unavailable, and the token is handed to an
+# administrator to deliver by whatever means the clinic actually has.
+#
+# The token is never stored: only its SHA-256 is kept, in ``token_hash``, exactly
+# as ``common.queue_tokens`` treats the queue's own tokens.  A single-use claim is
+# an **atomic conditional update** (``pending`` → ``accepted``), so two
+# simultaneous acceptances cannot both succeed, and expiry is enforced against
+# ``expires_at`` at acceptance rather than by a background job that might not run.
+
+class StaffInvitation(Base):
+    __tablename__ = "staff_invitations"
+    __service__ = "identity"
+
+    id              = Column(String, primary_key=True, default=_new_id)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    branch_id       = Column(String, ForeignKey("branches.id"))
+    username        = Column(String(100), nullable=False)
+    display_name    = Column(String(200), nullable=False)
+    role            = Column(String(30), nullable=False)
+    mobile          = Column(String(30))
+    email           = Column(String(200))
+    locale          = Column(String(10), default="bn")
+    #: SHA-256 of the one-time token.  The raw token exists only in the response
+    #: that issued it and in the administrator's hands.
+    token_hash      = Column(String(64), nullable=False, unique=True)
+    #: ``pending`` | ``accepted`` | ``expired`` | ``revoked``.
+    status          = Column(String(20), default="pending", nullable=False)
+    invited_by      = Column(String)
+    created_at      = Column(DateTime(timezone=True), default=_utcnow)
+    expires_at      = Column(DateTime(timezone=True), nullable=False)
+    accepted_at     = Column(DateTime(timezone=True))
+    accepted_staff_user_id = Column(String, ForeignKey("staff_users.id"))
+    #: The delivery outcome this invitation was issued with.  ``channel_unavailable``
+    #: is the only value the platform can honestly produce today (no GATE-MSG).
+    delivery_status = Column(String(30), default="channel_unavailable", nullable=False)
+
+    organization    = relationship("Organization")
+    branch          = relationship("Branch")
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "username",
+                         name="uq_staff_invitation_org_username"),
+        Index("idx_staff_invitation_org", "organization_id"),
+        Index("idx_staff_invitation_status", "status"),
+    )
+
+
+class StaffRoleAssignment(Base):
+    """One effective-dated role tenure in one scope — the state machine.
+
+    `VS-04` P4/P10 and `POB-10`: a change activates at its stated instant and
+    **never early**, and "scheduled" is visibly different from "active".  The
+    state is therefore not derived from the clock at read time — a read that
+    silently promoted a row would make *early* impossible to prove — but settled
+    by an explicit, idempotent step (``identity.staff_admin.settle_assignments``)
+    that moves a row from ``scheduled`` to ``active`` only when its instant has
+    arrived.
+
+    **The one-operational-role rule is a partial unique index**,
+    ``uq_staff_one_operational_role``, over ``(staff_user_id, organization_id)``
+    for the row that currently occupies the slot.  It cannot be expressed over
+    time (PostgreSQL needs `btree_gist` for an exclusion constraint, and this
+    platform does not install extensions to enforce a business rule), so the slot
+    is a stored fact and the index defends it: a second concurrent activation is a
+    constraint violation, not a race a service check might lose.
+
+    **History is append-only in its own table**
+    (``staff_role_assignment_history``).  This table is the *current and planned*
+    state, so its ``status`` and ``effective_to`` necessarily move when a tenure
+    ends; every other column — the person, the organisation, the role, the scope,
+    the branch, the doctor and ``effective_from`` — is written once and never
+    rewritten, and every transition is a new history row.  That is what "retained
+    history, corrections as new rows" (`POB-12`) means for a state machine: the
+    *record of what happened* is append-only, not the projection that answers
+    "who is on duty now".
+    """
+
+    __tablename__ = "staff_role_assignments"
+    __service__ = "identity"
+
+    id              = Column(String, primary_key=True, default=_new_id)
+    staff_user_id   = Column(String, ForeignKey("staff_users.id"), nullable=False)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    branch_id       = Column(String, ForeignKey("branches.id"))
+    #: ``organization`` | ``branch`` | ``doctor`` — how the scope is read.
+    scope_type      = Column(String(20), default="organization", nullable=False)
+    doctor_id       = Column(String, ForeignKey("doctors.id"))
+    role            = Column(String(30), nullable=False)
+    effective_from  = Column(DateTime(timezone=True), nullable=False)
+    effective_to    = Column(DateTime(timezone=True))
+    #: ``scheduled`` | ``active`` | ``ended`` | ``cancelled``.
+    status          = Column(String(20), default="scheduled", nullable=False)
+    #: True for exactly one row per (staff, organization) — the slot the partial
+    #: unique index defends.
+    occupies_slot   = Column(Boolean, default=False, nullable=False)
+    superseded_by   = Column(String)
+    created_by      = Column(String)
+    created_at      = Column(DateTime(timezone=True), default=_utcnow)
+    reason          = Column(String(200), default="")
+
+    staff_user      = relationship("StaffUser")
+    organization    = relationship("Organization")
+    branch          = relationship("Branch")
+
+    __table_args__ = (
+        Index("uq_staff_one_operational_role", "staff_user_id", "organization_id",
+              unique=True, postgresql_where=text("occupies_slot IS TRUE")),
+        Index("idx_staff_assignment_staff", "staff_user_id"),
+        Index("idx_staff_assignment_org", "organization_id"),
+        Index("idx_staff_assignment_due", "status", "effective_from"),
+        CheckConstraint("effective_to IS NULL OR effective_to > effective_from",
+                        name="ck_staff_assignment_window"),
+    )
+
+
+class StaffRoleAssignmentHistory(Base):
+    """Append-only record of every role-assignment transition (VS-04, `POB-12`).
+
+    One row per event — the assignment was created, activated, ended or
+    cancelled.  Rows are never updated and never deleted, so a reviewer can
+    compare the table before and after a change and find the earlier rows
+    byte-identical; a correction is a new row, never an edit.
+
+    Deliberately denormalised: it carries the role, branch and window as they
+    were at the moment of the event, so the record survives even if the state
+    machine's row later moves.
+    """
+
+    __tablename__ = "staff_role_assignment_history"
+    __service__ = "identity"
+
+    id              = Column(String, primary_key=True, default=_new_id)
+    assignment_id   = Column(String, ForeignKey("staff_role_assignments.id"),
+                             nullable=False)
+    staff_user_id   = Column(String, ForeignKey("staff_users.id"), nullable=False)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    branch_id       = Column(String, ForeignKey("branches.id"))
+    role            = Column(String(30), nullable=False)
+    #: ``created`` | ``activated`` | ``ended`` | ``cancelled``.
+    action          = Column(String(20), nullable=False)
+    effective_from  = Column(DateTime(timezone=True), nullable=False)
+    effective_to    = Column(DateTime(timezone=True))
+    actor_id        = Column(String)
+    reason          = Column(String(200), default="")
+    recorded_at     = Column(DateTime(timezone=True), default=_utcnow)
+
+    __table_args__ = (
+        Index("idx_staff_assignment_history_assignment", "assignment_id"),
+        Index("idx_staff_assignment_history_staff", "staff_user_id"),
+    )
+
+
+
+# ---------------------------------------------------------------------------
 # Login attempts — service: identity (durable login throttle)
 # ---------------------------------------------------------------------------
 
