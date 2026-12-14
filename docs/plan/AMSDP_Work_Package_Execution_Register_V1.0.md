@@ -10464,6 +10464,7 @@ below by a follow-up docs commit (a commit cannot contain its own hash), and the
 
 | SHA | Subject |
 |---|---|
-| *(filled by the follow-up docs commit)* | `feat(vs-04-fu-01)` — the resolver, the auth-boundary change, the sweep, the cancel route, the permitted frontend and the tests |
+| `9bc5ac2` | `feat(vs-04-fu-01)` — the resolver, the auth-boundary change, the sweep, the cancel route, the permitted frontend and the tests |
+| `eb7fd81` | `docs(vs-04-fu-01)` — the implementation report, register §131 and Docs Index Revision 190 |
 
 
