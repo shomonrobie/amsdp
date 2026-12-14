@@ -1408,6 +1408,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-02_Completion_Report_V1.0.md` | 39,860 B / 464 lines / `FAAE7571EA34454C9BEA76A0CB6E096CC03FF9D68E7D046811C6854614582841` | **Before accepting `VS-02`, and before starting `VS-03`** — the acceptance-facing completion report: the slice in one page with the seven work units mapped to the task list's own paragraphs (§2); the five acceptance criteria, each against the artefact **and** the run that satisfies it (§3); what changed in code and why, including the three vocabulary decisions (§4); the evidence ledger with every figure and its environment (§5 — final backend combination **211 passed / 0 failed**, frontend **1066 passed / 2 pre-existing skips / 0 failed**, `npm run build` compiled); every failure the work produced and what each one changed (§6); the eight things **not** claimed (§7); the migration-graph claim of the first issue, **kept and marked corrected** because it was wrong — there is one head, not two (§8); the governance and skill compliance statement (§9); the git record with commit `c3632d2` (§10); **the Product Owner's 2026-12-13 round** — `POB-32` implemented, the 404-body oracle closed, `POB-33` recorded, with the runs that evidence it (§11); the plain statement that `POB-33` was **inspected, not executed** (§12); and the five criteria re-assessed at `READY FOR PO REVIEW` (§13). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | 17,074 B / 177 lines / `945638A6D78899776A3594461947B9E726742B6656376CFF40E70711A7D8945D` | **Before accepting `VS-03`, and before starting `VS-04`** — the acceptance-facing completion report: the five criteria, each against the named test that proves it (§2); the two new tables and the `POB-21` partial unique index, read back from the database rather than described (§3, §6 row 6); the security and audit argument including the deliberate coarseness of the two duplicate refusals (§4); the frontend helpers that keep one key per form (§5); every run with its real result, including the migration **refused** by the least-privilege test role and the frontend proxy rule the existing scan caught (§6); the six things **not** claimed — `GATE-MIG` for `amsdp` first among them (§7); and the governance and skill compliance statement (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | 27,250 B / 300 lines / `99804CB1ADAF2276CFB46B3FDD07068F3A75E8165C29F5D787760B0EC07FEDFD` (was 16,762 B / 180 lines / `E6532886…518376` before Amendment A-1) | **Before accepting `VS-04`** — the acceptance-facing completion report: the seven criteria against the named tests (§2); the three new tables and *why* the state machine and the append-only history are separate, with the partial unique index read back from the database (§3, §6 row 3); the security and audit argument, including the single-use token and its hash-only storage (§4); **`VT-OPEN-3`** — the branch-administrator staff question — **closed on 2026-12-14 by `POB-34`**, with the ruling, the three gaps the inspection found and the re-run evidence in **§12 Amendment A-1**; the four failures the work produced and what each changed (§7); and the six things **not** claimed, `GATE-MIG` for `amsdp` and the missing settle-on-timer among them (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
+| `implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **27,683 B / 320 lines / `D2604612B61CBB37E5879328D9A5A46A05EA2CBB8D0219E6E4667ABDE17D94A9`** | **Before accepting `VS-04-FU-01`, and before editing the two protected frontend files** — the implementation report: what was built (§1); the resolver and its rules (§2); the auth-boundary change and C1 (§3); the sweep and its staleness signal (§4); the cancel route and the GET's resolved role (§5); the permitted frontend and the **exact required changes** for `AppShell.js` and `pages/public/index.js`, not made (§6); every test with its real result (§7 — **34** + **48** + **356 passed / 1 skipped** + **345 passed**; frontend **1,113 tests, 1,111 passed, 2 skipped, 0 failed**), the one superseded `V1-OPEN-1` test updated to the decision, and what was not run; the evidence levels — `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); and the governance and skill compliance statement (§9). No schema, migration, seed, credential or deployment change; protected files untouched | Product Owner |
 
 
 
@@ -10654,4 +10655,87 @@ Their evidence levels are unchanged: `IMPLEMENTED · TESTED`, **not `VERIFIED`**
 `frontend/components/AppShell.js`, `frontend/pages/{login,onboarding,staff-roles}.js`,
 `frontend/pages/public/index.js`, `frontend/lib/{auth,i18n,staff-roles,public/content}.js`;
 `frontend/tests/` (the staff, onboarding and `AppShell` test families).
+
+## Revision 190 — 2026-12-14 — `VS-04-FU-01` implemented and tested: the database decides the effective role on every request, a 30 s settlement sweep, a cancel route for scheduled assignments — and the two protected frontend files left untouched
+
+**Trigger.** The Product Owner's authorisation of `VS-04-FU-01` on the basis of the preparation package, with the
+answers recorded in register §131: `O-VS04FU01-1` yes (the token's `role` claim is advisory), `-2` **C1**, `-4` 30 s
+sweep with no per-activation audit row and a staleness signal that never fails readiness, `-5` `effective_role` from
+the same resolver, `-6` only `scheduled` rows cancellable, `-7` a Cancel control, `-8` disabled staff still settle,
+`-9` the public landing page treated as protected, `-10` `Q-3`/`Q-5` **carried, not closed**. `GATE-PROTECTED-FE` was
+**not** passed.
+
+**One document registered, none moved, renamed or deleted — so no migration-manifest entry is required**
+(`.clinerules` §11).
+
+### A — What changed
+
+1. **One tenant-scoped resolver** — `backend/common/role_resolution.py` (**new**): `active` rows apply; `scheduled`
+   rows apply from `effective_from <= now` (a due-but-unsettled row is the truth from its instant); `ended`/`cancelled`
+   never apply; zero rows (or a missing table) fall back to `staff_users.role`; history with no applicable interval
+   **fails closed**. Read by the auth boundary **and** the role-assignment GET, so a screen cannot show a role the
+   server would not enforce.
+2. **The auth boundary** — `backend/common/auth.py`: both `get_current_user` and `get_optional_user` build the
+   principal through one `_resolve_principal` helper; the token's `role` claim is advisory; `switched_branch: True` is
+   written only by `POST /api/v1/staff/session/branch` and honoured only while `branch_permitted` (with the shared
+   `is_organization_wide_role`) still allows it, re-validated on every request. Capability grants and doctor
+   assignments still load per request.
+3. **The sweep** — `backend/identity/settlement.py` (**new**) + `identity/main.py` lifespan: a guarded 30 s loop over
+   `status = 'scheduled' AND effective_from <= now()` (the indexed due query), one transaction per person, one
+   structured log line per non-zero pass, a failure counter, and a loop that survives failures. No per-activation audit
+   row. `settle_assignments` locks due rows `FOR UPDATE` against the cancel race. `install_health(..., extra_ready=…)`
+   publishes `role_settlement` beside readiness and never fails readiness.
+4. **The cancel route** — `POST /api/v1/staff/users/{user_id}/role-assignments/{assignment_id}/cancel`: `staff.manage`
+   before any row; `_managed_user` scope; the assignment looked up inside it; `409` when not `scheduled`; one
+   `cancelled` history row (actor + optional reason); one `staff.role_assignment_cancelled` audit event; `FOR UPDATE`
+   so a race with settlement is decided by the row.
+5. **Frontend, permitted files only** — `lib/staff-roles.js` `canCancelAssignment` + `cancelPath`;
+   `pages/staff-roles.js` a Cancel control on `scheduled` rows only; four i18n keys in `bn` and `en`.
+6. **Protected files NOT edited** — `frontend/components/AppShell.js` and `frontend/pages/public/index.js` (and
+   `pages/login.js`, no change proposed). The exact required changes are stated in the report §6.2.
+7. **One pre-existing test updated to the decision** — `V1-OPEN-1`'s pinning test in
+   `tests/test_vs01_tenant_authorization.py` is now
+   `test_a_role_change_takes_effect_on_the_next_request_without_reissue`; no assertion was weakened.
+8. **No schema change, no migration, no seed, no credential, no deployment, no `VS-05`.**
+
+### B — Evidence (`.clinerules` §7)
+
+| Claim | What supports it |
+|---|---|
+| the new behaviour is implemented and tested | `tests/test_staff_invitations_and_roles.py` **34 passed** (17 new); `identity/tests/test_staff_admin_surface.py` + `tests/test_doctor_multibranch.py` **48 passed** (1 + 3 new) |
+| the auth-boundary change did not regress the other services | `organization/tests patient/tests doctor/tests audit/tests` **356 passed, 1 skipped**; the auth regression set **345 passed** — all on `amsdp_test` as `amsdp_test_runner` |
+| the frontend is green | `frontend && npm test` — **1,113 tests: 1,111 passed, 2 skipped (pre-existing), 0 failed** |
+
+**Levels reached:** `IMPLEMENTED · TESTED`. **Not `VERIFIED`** (no deployment, no live call, no browser) and **not
+`ACCEPTED`** (`GATE-PO-ACCEPT` is the Product Owner's).
+
+### C — The gate, and what stays open
+
+`GATE-PROTECTED-FE` **not passed** — the two protected files are untouched. `VS-04-FU-02` (the two migrations on
+`amsdp`) is open, so the feature cannot be demonstrated on the host yet. `Q-3` and `Q-5` remain **carried, not
+closed**. `VS-05` was not started. The `D-PICK-1` branch proposal is untouched. The whole `backend/tests` directory,
+`appointment/tests`, `queuing/tests` and `scheduling/tests` were not run in this cycle, and the prep §8.4 mutation
+checks were not executed.
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **27,683 B / 320 lines / `D2604612B61CBB37E5879328D9A5A46A05EA2CBB8D0219E6E4667ABDE17D94A9`** | **new**, registered in the `implementation/` table above and in register §131 |
+
+### E — Position carried forward
+
+`VS-04-FU-01` is **IMPLEMENTED · TESTED — READY FOR PO REVIEW**; the frontend half remains gated on
+`GATE-PROTECTED-FE`; `VS-02`, `VS-03` and `VS-04` remain **ACCEPTED** with their evidence levels unchanged. **Skills:
+none installed**; none claimed.
+
+**Documents read this revision (`.clinerules` §12).** This index; the `VS-04-FU-01` preparation package §3.4, §4, §6,
+§7, §8.1, §9.1; the `VS-04` completion report §8.4–§8.5; register §130;
+`backend/common/{auth,models,permissions,branch_scope,health,audit,operating_branch}.py`,
+`backend/identity/{main,models,routes,staff_admin}.py`,
+`backend/tests/{amsdp_test_support,test_staff_invitations_and_roles,test_doctor_multibranch,test_vs01_tenant_authorization,test_operating_branch_guard,test_role_coverage}.py`,
+`backend/identity/tests/test_staff_admin_surface.py`, `backend/conftest.py`, `_tools/amsdp_test_db_env.ps1`;
+`frontend/lib/{staff-roles,i18n}.js`, `frontend/pages/staff-roles.js`, `frontend/pages/public/index.js`,
+`frontend/components/AppShell.js`, `frontend/tests/staff-roles.test.mjs`, `frontend/lib/public/content.js`.
+
 

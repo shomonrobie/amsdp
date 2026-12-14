@@ -10394,4 +10394,76 @@ did; the remote is verified with `git ls-remote origin hackathon-mvp`.
 |---|---|
 | `7d42846` | `docs(pob-35)` — the acceptance record, the `VS-04-FU-01` preparation package, Docs Index Revision 189 (with the `decisions/` row) and this entry |
 
+---
+
+## §131 — 2026-12-14 — `VS-04-FU-01` implemented: the database decides the effective role on every request, a 30 s settlement sweep, and a cancel route for scheduled assignments
+
+**1 — Instruction and authority.** The Product Owner's authorisation of `VS-04-FU-01` (2026-12-14) on the basis of the
+preparation package, with the answers it asked for: `O-VS04FU01-1` yes (the token's `role` claim is advisory), `-2`
+**C1** (the switched-session branch claim kept and re-validated per request), `-4` 30 s sweep, no per-activation audit
+row, staleness signal that never fails readiness, `-5` `effective_role` in the GET from the same resolver, `-6` only
+`scheduled` rows cancellable, `-7` a Cancel control on the screen, `-8` disabled staff still settle, `-9` the public
+landing page treated as protected, `-10` `Q-3`/`Q-5` **carried, not closed**. `GATE-PROTECTED-FE` was **not** passed:
+`frontend/components/AppShell.js` and `frontend/pages/public/index.js` were **not edited**. No schema change, no
+migration, no new dependency or container, no seed, no credential change, no deployment, no `VS-05`.
+
+**2 — What was built.** `backend/common/role_resolution.py` (**new**) — one tenant-scoped resolver
+(`effective_assignment`, `resolve_effective_role`, `RoleResolutionError`): `active` rows apply; `scheduled` rows apply
+from `effective_from <= now` (a due-but-unsettled row is the truth from its instant); `ended`/`cancelled` never apply;
+zero rows (or a missing table) fall back to `staff_users.role`; history with no applicable interval **fails closed**.
+`backend/common/auth.py` — both `get_current_user` and `get_optional_user` build the principal through one
+`_resolve_principal` helper; the token's `role` claim is advisory; `switched_branch: True` is written only by
+`POST /api/v1/staff/session/branch` and honoured only while `branch_permitted` (with the shared
+`is_organization_wide_role`) still allows it, re-validated every request; capability grants and doctor assignments
+still load per request. `backend/identity/staff_admin.py` — `settle_due_assignments()` sweep pass; `settle_assignments`
+locks due rows `FOR UPDATE` against the cancel race; `POST /api/v1/staff/users/{user_id}/role-assignments/{assignment_id}/cancel`
+(`staff.manage`; `_managed_user` scope; assignment looked up inside it; `409` if not `scheduled`; `cancelled` history
+row with actor + optional reason; one `staff.role_assignment_cancelled` audit event); GET `effective_role` and
+`effective_branch_id` from the resolver (null when unresolvable). `backend/identity/settlement.py` (**new**) +
+`identity/main.py` lifespan — a guarded 30 s loop, structured log line per non-zero pass, failure counter, loop never
+dies; `install_health(..., extra_ready=…)` publishes `role_settlement` beside readiness and never turns it into a 503.
+Frontend (non-protected): `lib/staff-roles.js` `canCancelAssignment` + `cancelPath`; `pages/staff-roles.js` Cancel
+control on `scheduled` rows only, `409` → conflict message; four i18n keys in `bn` and `en`.
+
+**3 — What was NOT done.** The two protected frontend files were not edited; the exact required changes are stated in
+the report §6.2 (an `AppShell` `NAV` entry `{ href: '/staff-roles', perms: ['staff.manage'], key: 'staffRoles' }` with
+top-level `staffRoles` in both locales; a public landing-page CTA to `/onboarding` with `pubOnboardingCta` in
+`lib/public/content.js`) and their tests (prep #14, #15 and the nav key of #16) were not written. No migration, no
+deployment, no browser run, no mutation checks; the whole `backend/tests` directory, `appointment/tests`,
+`queuing/tests` and `scheduling/tests` were not run. `VS-05` untouched; `D-PICK-1` untouched.
+
+**4 — Tests and real results** (all on `amsdp_test` via `_tools/amsdp_test_db_env.ps1`, `amsdp_test_runner`, alembic
+`c4e7a1b93f28`; never `amsdp`): `tests/test_staff_invitations_and_roles.py` **34 passed** (17 new);
+`identity/tests/test_staff_admin_surface.py` + `tests/test_doctor_multibranch.py` **48 passed** (1 + 3 new);
+`organization/tests patient/tests doctor/tests audit/tests` **356 passed, 1 skipped**; the auth regression set
+(`identity/tests`, `role_coverage`, `staff_read_authorization`, `security`, `platform_admin`, both `vs01` modules,
+`doctor_multibranch`, `operating_branch_guard`, `denial_audit`, `doctor_scope_isolation`, `read_gate_declarations`,
+`service_import_modes`) **345 passed**; frontend **1,113 tests: 1,111 passed, 2 skipped (pre-existing), 0 failed**.
+`V1-OPEN-1`'s pinning test in `tests/test_vs01_tenant_authorization.py` was updated to the decided contract and renamed
+(`test_a_role_change_takes_effect_on_the_next_request_without_reissue`); no assertion was weakened. Full detail,
+including the one development-time test-helper error that settlement correctly refused, is in the report §7.
+
+**5 — Evidence level.** `IMPLEMENTED · TESTED`. **Not `VERIFIED`** (no deployment, no live call, no browser — and
+`VS-04-FU-02` keeps the feature undemonstrable on `amsdp`) and **not `ACCEPTED`** (`GATE-PO-ACCEPT` is the Product
+Owner's).
+
+**6 — Governance and skill compliance.** Domains applied (`.clinerules` §4): authentication/RBAC; multi-tenant and
+branch isolation; concurrency/timing; audit; documentation. Non-negotiables: no secret read, printed or written; the
+principal's org from the token only; cross-tenant/branch still fails closed with `404`; denials recorded; tenant key
+`organization_id`; append-only history untouched (byte-identical prefix asserted); no schema change; protected files
+untouched; no capability or test claimed that was not run. **Skills: none installed**, none claimed. Deviances named:
+the resolver lives in `common/role_resolution.py` (not `identity/staff_admin.py`) because `common.auth` cannot import
+the identity package; the sweep lives in `identity/settlement.py`.
+
+**7 — Documents written.** `docs/implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` (**new**, this
+cycle), register §131 (this entry) and Docs Index Revision 190. No historical document was moved, renamed or amended.
+
+**8 — Publication.** Committed on `hackathon-mvp` under `.clinerules` §14; the `feat(vs-04-fu-01)` SHA is recorded
+below by a follow-up docs commit (a commit cannot contain its own hash), and the remote is verified with
+`git ls-remote origin hackathon-mvp`.
+
+| SHA | Subject |
+|---|---|
+| *(filled by the follow-up docs commit)* | `feat(vs-04-fu-01)` — the resolver, the auth-boundary change, the sweep, the cancel route, the permitted frontend and the tests |
+
 
