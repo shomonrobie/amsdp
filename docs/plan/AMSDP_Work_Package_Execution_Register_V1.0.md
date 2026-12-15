@@ -10891,3 +10891,29 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change; no browser / live API
   verification.
 
+
+
+## §145 — 2026-12-15 — `VS-09` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`9d1a53b9eece5bb4c90b3d2d2a6b916644e7c873`** — `feat(vs-09): patient
+  self-service discovery, booking, cancellation and mobile patient page`.
+- **Files in the commit (12):** `backend/appointment/{main,self_booking}.py`
+  (`self_booking.py` new); `backend/common/availability.py` (new);
+  `backend/scheduling/main.py`; `backend/tests/test_vs09_patient_self_service.py` (new);
+  `frontend/lib/i18n.js`; `frontend/next.config.js`; `frontend/pages/patient/index.js` (new);
+  `frontend/tests/patient-self-service.test.mjs` (new);
+  `docs/implementation/AMSDP_VS-09_Patient_Self_Service_Discovery_and_Booking_Implementation_Report_V1.0.md`
+  (new); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§144);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation row, Revision 198). Not committed:
+  `_tools/wpa1_routes.tsv` and the pre-existing stray PowerShell-fragment-named file.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `9d1a53b9eece5bb4c90b3d2d2a6b916644e7c873 refs/heads/hackathon-mvp`; push reported
+  `acf219d..9d1a53b hackathon-mvp -> hackathon-mvp`.
+- **This §145 entry** is committed and pushed in the follow-up publication-record commit
+  (`.clinerules` §14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential
+  change; `amsdp` / `amsdp_demo` untouched; `VS-09` remains **`IMPLEMENTED · TESTED — READY FOR PO
+  REVIEW`**, not `VERIFIED`, not `ACCEPTED`; `VS-06`/`VS-07`/`VS-08` remain `IMPLEMENTED · TESTED`,
+  not `VERIFIED`, not `ACCEPTED`.
+
