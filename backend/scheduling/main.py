@@ -24,17 +24,14 @@ from common.operating_branch import install_operating_branch_guard
 from common.slots import MIN_SLOT_DURATION, slot_starts, to_minutes
 # MP-16 — one definition of "this booking falls inside a blocked period".
 from common.schedule_blocks import first_covering, window_label
+# VS-09 — the availability calculation is shared with the patient plane.
+from common.availability import ACTIVE_BOOKING_STATUSES, schedule_availability
 
 app = FastAPI(title="AMSDP Scheduling Service")
 install_health(app, "scheduling")
 install_operating_branch_guard(app, "scheduling")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "scheduling")
-
-#: Statuses that occupy a slot (BR §23.7).  Declared once so the availability
-#: read and the appointment write path cannot disagree about what "booked" means.
-ACTIVE_BOOKING_STATUSES = ("BOOKED", "AWAITING_CONFIRMATION", "CONFIRMED",
-                           "CHECKED_IN", "IN_QUEUE")
 
 # AMSDP-FACILITY-DOCTOR-01 — recurring clinic sessions with a chamber.  They
 # project into ``schedules.slot_templates``, so the calendar keeps its contract.
@@ -482,103 +479,13 @@ def get_available_slots(schedule_id: str, date_str: str = Query(...),
         require_doctor_scope(auth, sched.doctor_id)
         org = session.query(Organization).filter(
             Organization.id == sched.organization_id).first()
-        qcfg = get_queue_config(org.config if org else None)
         try:
             target = datetime.strptime(date_str, "%Y-%m-%d").date()
         except ValueError:
             # Named, not bare: a bare ``except`` here would also swallow a
             # programming error and report it to the caller as a bad date.
             raise HTTPException(422, "invalid date, use YYYY-MM-DD")
-        payload = {"date": date_str, "schedule_id": schedule_id,
-            "doctor_id": sched.doctor_id,
-            "appointment_model": sched.appointment_model,
-            "walk_in_reserve_mode": qcfg["walk_in_reserve_mode"],
-            "walk_in_reserve_value": qcfg["walk_in_reserve_value"],
-            # MP-16: present on *every* answer, including the early returns below
-            # (an inactive or out-of-range schedule), so a client never has to
-            # branch on whether the key exists.
-            "blocked_periods": [],
-            "blocked_slot_count": 0,
-            "slots": []}
-        # An inactive schedule stores no hours, and a day outside the effective
-        # range was never open — both used to publish a full grid of free slots.
-        if (sched.status or "active").lower() != "active":
-            return payload
-        if sched.effective_from and target < sched.effective_from:
-            return payload
-        if sched.effective_to and target > sched.effective_to:
-            return payload
-
-        # VS-07: a booking hold whose instant has passed no longer occupies a
-        # seat, even before the expiry sweep has moved its row to CANCELLED.
-        now_utc = datetime.now(timezone.utc)
-        occupancy = session.query(Appointment.start_time, func.count()).filter(
-            Appointment.doctor_id == sched.doctor_id,
-            Appointment.appointment_date == target,
-            Appointment.status.in_(ACTIVE_BOOKING_STATUSES),
-            or_(Appointment.status != "AWAITING_CONFIRMATION",
-                Appointment.hold_expires_at.is_(None),
-                Appointment.hold_expires_at > now_utc),
-            Appointment.start_time.isnot(None)).group_by(Appointment.start_time).all()
-        occupancy = [(row[0], row[1]) for row in occupancy if row[0]]
-
-        # MP-16 / BR §15.  A blocked period is a *published* unavailability, so
-        # the read and the write path must agree (they share
-        # ``common.schedule_blocks``).  Read per **doctor**, not per schedule: a
-        # block means the doctor is unavailable, whichever of their schedules the
-        # caller happens to be looking at.  A row whose stored window cannot be
-        # parsed covers the whole day rather than raising — the read degrades, it
-        # never 500s (the F-14 rule).
-        blocks = session.query(ScheduleBlock).filter(
-            ScheduleBlock.organization_id == sched.organization_id,
-            ScheduleBlock.doctor_id == sched.doctor_id,
-            ScheduleBlock.status == "active",
-            ScheduleBlock.start_date <= target,
-            ScheduleBlock.end_date >= target).all()
-
-        def _booked_between(window_start, window_end):
-            return sum(count for start, count in occupancy
-                       if window_start <= start < window_end)
-
-        slots = []
-        # One weekday filter, shared with the appointment write path (F-15/F-16):
-        # an unusable template publishes nothing, a template for another weekday
-        # publishes nothing, and a template without ``day_of_week`` still applies
-        # to every day.
-        blocked_slots = 0
-        for t in templates_for_date(sched.slot_templates or [], target):
-            maxp = t["max_patients"]
-            for st, et in slot_starts(t):
-                booked = _booked_between(st, et)
-                reserved = 0
-                if qcfg["walk_in_reserve_value"] > 0 and maxp:
-                    reserved = reserved_for_capacity(maxp, org.config if org else None)
-                unreserved_capacity = max(maxp - reserved, 0)
-                blocked = first_covering(blocks, target, st, et) is not None
-                if blocked:
-                    blocked_slots += 1
-                slots.append({"start_time": st, "end_time": et,
-                    "max_patients": maxp, "booked": booked,
-                    "reserved_walkin": reserved,
-                    "unreserved_capacity": unreserved_capacity,
-                    # A blocked slot is published with zero availability rather
-                    # than removed: the grid must show *why* the hour is gone,
-                    # and the slot boundary stays the one the write path uses.
-                    "blocked": blocked,
-                    "available": 0 if blocked else max(maxp - booked, 0),
-                    "available_unreserved": 0 if blocked else max(unreserved_capacity - booked, 0)})
-        payload["slots"] = slots
-        # Which blocks removed availability, without their reason text: the
-        # desk can fetch the reason from the schedule's block list, and
-        # minimisation keeps free-text out of a read that only needs a label.
-        payload["blocked_periods"] = [
-            {"block_id": b.id,
-             "start_time": b.start_time or "",
-             "end_time": b.end_time or "",
-             "whole_day": not (b.start_time or b.end_time),
-             "window_label": window_label(b.start_time, b.end_time)}
-            for b in blocks]
-        payload["blocked_slot_count"] = blocked_slots
-        return payload
+        return schedule_availability(
+            session, schedule=sched, target=target, organization=org)
     finally:
         session.close()

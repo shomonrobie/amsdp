@@ -10859,3 +10859,35 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   only; `VS-08` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, **not `VERIFIED`**, **not
   `ACCEPTED`**; `VS-06` / `VS-07` remain `IMPLEMENTED · TESTED`, not `VERIFIED`, not `ACCEPTED`.
 
+
+
+## §144 — 2026-12-15 — `VS-09` implemented and tested on `amsdp_test`: patient discovery, shared authoritative availability, booking through the existing write path, cancellation and bilingual `/patient` page
+
+- **Authority.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-09 (P1–P13). Prior VS-06/VS-07/VS-08 reports and statuses preserved; the 451-test VS-07 rerun remains
+  evidence only, not PO acceptance.
+- **Delivered.** Shared `common/availability.py` used by `scheduling/main.py` and the patient plane;
+  `GET /api/v1/self/doctors` and `GET /api/v1/self/doctors/{id}/availability` (patient token’s org only,
+  active doctors, no doctor contact, free slots only); `POST /api/v1/self/appointments` derived from the
+  token and reusing `create_appointment` through a patient-scoped auth adapter; own-appointment list/detail;
+  `POST /api/v1/self/appointments/{id}/cancel` under BR §19 (no patient late-cancellation capability,
+  idempotent repeat, seat released once); per-principal discovery/booking rate limits (429 + Retry-After);
+  new mobile-first bilingual `frontend/pages/patient/index.js`, i18n keys in both locales and `/api/v1/self`
+  rewrites. Protected files untouched; no migration/seed/credential change; `amsdp`/`amsdp_demo` untouched.
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs09_patient_self_service.py`: **6 passed** in 29.57 s (criteria 1–6 + rate limit).
+  Regression batch `test_vs07_availability_holds.py test_vs08_patient_accounts.py
+  scheduling/tests/test_scheduling.py appointment/tests/test_appointment_reliability.py
+  appointment/tests/test_capacity_integrity.py`: **108 passed** in 311.74 s, exit 0.
+  Frontend `npm test`: **1,128 tests — 1,126 passed, 0 failed, 2 skipped**; focused patient contract **4 passed**.
+- **Status.** `VS-09`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not `ACCEPTED`.
+  `VS-06`, `VS-07`, `VS-08` remain `IMPLEMENTED · TESTED`, not `VERIFIED`, not `ACCEPTED`. New open items:
+  `VS-09-OPEN-01` (patient login still blocked by absent SMS OTP channel; `GATE-MSG`/`GATE-CRED`),
+  `VS-09-OPEN-02` (in-process limiter, VS-15), `VS-09-OPEN-03` (`/patient` unlinked, `GATE-PROTECTED-FE`);
+  VS-09 MVP inclusion remains OPEN in Task List §5.1.
+- **Report.** `docs/implementation/AMSDP_VS-09_Patient_Self_Service_Discovery_and_Booking_Implementation_Report_V1.0.md`
+  (16,780 B / 238 lines / `71C43DE8006282375140D2655CD96757F98C20B05CB51A16A5BB5F6F524F77D7`).
+- **Docs Index.** Revision 198 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change; no browser / live API
+  verification.
+

@@ -40,6 +40,14 @@ const nextConfig = {
       { source: '/api/v1/branches/:path*', destination: 'http://organization:8001/api/v1/branches/:path*' },
       // Authenticated user's branch context
       { source: '/api/v1/me/:path*', destination: 'http://organization:8001/api/v1/me/:path*' },
+      // Patient — VS-09 self-service. Discovery, availability, booking and
+      // cancellation live on the appointment service beside the shared write
+      // path; login and own-profile routes stay on the patient service. The two
+      // specific rules must precede the generic /api/v1/self rule: Next applies
+      // the first matching rewrite in array order.
+      { source: '/api/v1/self/doctors/:path*', destination: 'http://appointment:8005/api/v1/self/doctors/:path*' },
+      { source: '/api/v1/self/appointments/:path*', destination: 'http://appointment:8005/api/v1/self/appointments/:path*' },
+      { source: '/api/v1/self/:path*', destination: 'http://patient:8002/api/v1/self/:path*' },
       // Patient
       { source: '/api/v1/patients/:path*', destination: 'http://patient:8002/api/v1/patients/:path*' },
       // Doctor

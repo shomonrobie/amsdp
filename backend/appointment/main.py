@@ -145,6 +145,12 @@ app.include_router(tracking_router)
 app.include_router(reports_router)
 # AMSDP-SYMPTOM-01 — the bilingual catalogue the booking form searches.
 app.include_router(symptoms_router)
+# VS-09 — patient self-service discovery, availability, booking and cancellation.
+try:
+    from .self_booking import router as self_booking_router
+except ImportError:  # pragma: no cover — top-level module execution
+    from self_booking import router as self_booking_router  # type: ignore
+app.include_router(self_booking_router)
 
 logger = logging.getLogger(__name__)
 
