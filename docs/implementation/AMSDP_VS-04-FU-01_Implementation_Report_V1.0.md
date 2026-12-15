@@ -1,13 +1,17 @@
 # AMSDP — `VS-04-FU-01` Implementation Report: Scheduled Role Operations and Staff Workflow Integration (backend and permitted frontend)
 
-**Version:** 1.0 · **Date:** 2026-12-14
-**Status:** **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`** — **not `VERIFIED`, not `ACCEPTED`**
+**Version:** 1.0 (revised 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, see **§11**) · **Date:** 2026-12-14
+**Status:** **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`** — **not `VERIFIED`, not `ACCEPTED`**; the PO review
+**correction is applied and re-tested (§11)** and the package is returned for PO review — this report accepts nothing
 **Evidence level (`.clinerules` §7):** `IMPLEMENTED · TESTED`. No deployment and no browser run were performed, so
 the `VERIFIED` criteria (§8) are **not** met; acceptance (`GATE-PO-ACCEPT`) is the Product Owner's.
 **Where written:** `docs/implementation/` (`.clinerules` §11).
 **Authority:** the Product Owner's instruction of 2026-12-14 authorising `VS-04-FU-01` on the basis of the preparation
 package (`docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md`),
-with these answers recorded and followed:
+with these answers recorded and followed, **and** the Product Owner's review correction of 2026-12-15
+(`AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11): the effective-time invariant now gates `active` and `scheduled`
+rows alike, the one controlled instant is shared by settlement and resolution, and the published `VS-04`
+never-early assertion was kept (and strengthened), never weakened:
 
 | Question | Decision followed |
 |---|---|
@@ -60,11 +64,10 @@ One definition, read by the auth boundary and by the role-assignment read route:
 | Situation for `(staff_user_id, organization_id)` at **now** | Answer |
 |---|---|
 | the table does not exist yet (pre-migration) or the pair has **zero** assignment rows | `(staff_users.role, staff_users.branch_id, "staff_record")` — the load-bearing fallback for onboarding-created `org_admin`s, platform provisioning, the demo seed and fixtures |
-| rows exist; the applicable tenure is `active` | that row — the **settled record** of a tenure that has begun. Not re-gated on this process's clock, so two hosts with skewed clocks cannot lock a person out (the `VS-04` *t−1s / t* test settles with a supplied instant and must still answer afterwards) |
-| rows exist; a `scheduled` row has `effective_from <= now` | that row — **a due-but-unsettled row is the truth from its instant**, before any sweep |
-| the greatest applicable `effective_from` decides | ordering is `effective_from DESC`, so a due successor beats the tenure it supersedes; a `scheduled` row **before** `effective_from` is never applicable ("never early") |
+| rows exist; a **live** row (`active` **or** `scheduled`) has `effective_from <= now` | that row — **the instant decides, not the status column** (PO correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11). An `active` row whose `effective_from` is still ahead does **not** apply; a due-but-unsettled `scheduled` row **does**, before any sweep |
+| the greatest applicable `effective_from` decides | ordering is `effective_from DESC`, so a due successor beats the tenure it supersedes; an `active` **or** `scheduled` row **before** its `effective_from` is never applicable ("never early" — asserted for both statuses) |
 | `ended` / `cancelled` rows | **never** apply — an ended tenure is not resurrected and a cancelled schedule never activates |
-| rows exist but **no** interval applies (all ended/cancelled, or only a future `scheduled` row) | raises `RoleResolutionError` — the caller **fails closed**; `staff_users.role` is **not** substituted |
+| rows exist but **no** interval applies (all ended/cancelled, or only rows whose instant is still in the future — `active` or `scheduled`) | raises `RoleResolutionError` — the caller **fails closed**; `staff_users.role` is **not** substituted |
 | the query raises | error propagates — the caller fails closed |
 
 Every query filters on `staff_user_id` **and** `organization_id` (the token's organisation at the auth boundary; the
@@ -180,11 +183,12 @@ printed `connected database = amsdp_test; role = amsdp_test_runner; alembic revi
 
 ### 7.1 New tests
 
-`backend/tests/test_staff_invitations_and_roles.py` — **17 new tests** (module total **34 passed**, 125.16 s):
+`backend/tests/test_staff_invitations_and_roles.py` — **19 new tests** (module total **36 passed**, 145.69 s — the
+2026-12-15 figure; **§11** adds tests 18–19 and puts tests 1 and 12 on one controlled instant):
 
 | # | Test | Property |
 |---|---|---|
-| 1 | `test_a_scheduled_change_is_effective_for_an_existing_token_at_t` | prep §8.1 #1 — a token issued before the change reports the old role before the instant and the new role at it, with no sweep and no re-sign-in |
+| 1 | `test_a_scheduled_change_is_effective_for_an_existing_token_at_t` | prep §8.1 #1 — a token issued before the change reports the old role before the instant and the new role at it, with no sweep and no re-sign-in. **§11:** one controlled instant (*t−1s* then *t*); the resolver does not settle the row and the `role-assignments` GET reports the *old* role at *t−1s* |
 | 2 | `test_the_effective_role_falls_back_when_no_assignment_exists` | #2 — the staff-record fallback |
 | 3 | `test_an_ended_tenure_does_not_fall_back_to_the_stale_role` | #3 — fail closed, never the stale `staff_users.role` |
 | 4 | `test_the_effective_role_is_scoped_to_the_token_organization` | tenant scope — another tenant's row for the same person is never read |
@@ -201,6 +205,8 @@ printed `connected database = amsdp_test; role = amsdp_test_runner; alembic revi
 | 15 | `test_a_cancellation_appends_one_history_row_and_rewrites_none` | #12 — earlier rows byte-identical, one `cancelled` row with actor+reason, exactly one audit event |
 | 16 | `test_a_settlement_that_wins_the_row_makes_the_cancel_a_409` | the settlement/cancel race — the loser writes no history and no audit row |
 | 17 | `test_two_concurrent_cancellations_leave_one_cancellation` | status-guarded concurrency — `[200, 409]`, one history row, one audit event |
+| 18 | `test_a_future_dated_active_row_does_not_apply_and_the_predecessor_stands` | **§11 (PO correction)** — an `active` row whose `effective_from` is still ahead decides nothing: the resolver, `/api/v1/staff/me/context` and the role-assignment read all answer the predecessor at *t−1s*, the successor at exactly *t*, and `staff_users.role` is untouched throughout |
+| 19 | `test_a_due_unsettled_scheduled_row_applies_at_its_instant_without_the_sweep` | **§11** — one controlled instant: at *t−1s* the predecessor governs; at exactly *t* the due row decides while its status is still `scheduled` and `staff_users.role` is untouched |
 
 `backend/identity/tests/test_staff_admin_surface.py` — `test_the_cancel_route_requires_staff_manage` (prep #11):
 `403` for a caller without `staff.manage` even for unknown ids, `401` unauthenticated, and a holder of `staff.manage`
@@ -238,6 +244,20 @@ name changed so it cannot contradict its assertion.
 | `pytest identity/tests tests/test_role_coverage.py tests/test_staff_read_authorization.py tests/test_security.py tests/test_platform_admin.py tests/test_vs01_tenant_authorization.py tests/test_vs01_criterion3_forged_tenant_inputs.py tests/test_doctor_multibranch.py tests/test_operating_branch_guard.py tests/test_denial_audit.py tests/test_doctor_scope_isolation.py tests/test_read_gate_declarations.py tests/test_service_import_modes.py -q` | **345 passed** in 332.02 s |
 | `frontend && npm test` | **1,113 tests: 1,111 passed, 2 skipped (pre-existing), 0 failed** — +4 on the 1,109 measured before this work |
 
+**Re-run after the 2026-12-15 PO review correction (§11), same environment, same test database:**
+
+| Command (from `backend/`, after the env script) | Result |
+|---|---|
+| `pytest tests/test_staff_invitations_and_roles.py -q -k "inactive_at_t_minus_one_second or future_dated_active or due_unsettled or effective_for_an_existing_token or settlement_sweep_activates or read_reports_the_resolved"` | **6 passed**, 30 deselected in 13.53 s — the timing/boundary and resolver-reading tests first |
+| `pytest tests/test_staff_invitations_and_roles.py -q` | **36 passed** in 145.69 s |
+| `pytest identity/tests tests/test_role_coverage.py tests/test_staff_read_authorization.py tests/test_security.py tests/test_platform_admin.py tests/test_vs01_tenant_authorization.py tests/test_vs01_criterion3_forged_tenant_inputs.py tests/test_doctor_multibranch.py tests/test_operating_branch_guard.py tests/test_denial_audit.py tests/test_doctor_scope_isolation.py tests/test_read_gate_declarations.py tests/test_service_import_modes.py -q` | **345 passed** in 336.31 s |
+| `pytest organization/tests patient/tests doctor/tests audit/tests -q` | **356 passed, 1 skipped** in 757.32 s |
+| `pytest tests/test_staff_invitations_and_roles.py -q -k "inactive_at_t_minus_one_second or future_dated_active or due_unsettled or effective_for_an_existing_token"` (after the mutations below were removed) | **4 passed**, 32 deselected in 9.37 s — the restored tree answers as before |
+| **Mutation checks (§11.4, temporary; applied after the module rows, removed, then the row above and the two regression rows were run on the restored tree, verified with `git diff --stat`)** | mutation "trust `active`": `1 failed, 1 passed` — the future-dated-`active` test fails (`'assistant' != 'receptionist'`), the criterion-2 test passes because its successor is `scheduled`; mutation "no instant gate at all": `4 failed` — every never-early test fails |
+
+The frontend was **not** changed by the correction and `npm test` was **not** re-run on 2026-12-15; the 1,113 figure
+above is the 2026-12-14 run.
+
 Before any edit the same three-module baseline was **61 passed**. The first run of the auth regression set produced
 **237 passed, 1 failed** — the `V1-OPEN-1` test described in §7.2; after updating it to the decision, the combined
 run is **345 passed** with no failures. (One run of `staff_invitations_and_roles.py` during development failed because
@@ -252,7 +272,8 @@ refused via `ck_staff_assignment_window`. The helper was corrected to use *now*,
   §8.2 list except those three service trees.
 * No **browser** run, no **deployment** (`VS-04-FU-02` — the two migrations on `amsdp` — is open, so the development
   host cannot show the feature yet), hence nothing is `VERIFIED`.
-* The **mutation checks** of prep §8.4 were not executed.
+* The **mutation checks** of prep §8.4 were not executed on 2026-12-14. **On 2026-12-15 two mutations were executed**
+  for the effective-time gate (§11.4) and both were detected; the remaining §8.4 mutations were not run.
 * The protected-file tests named above were not written.
 
 ---
@@ -301,11 +322,25 @@ table names a skill slot, the governance documents above were used instead.
    route and the auth boundary both import it). Same rule, layering respected.
 2. The sweep was placed in a new `identity/settlement.py` module imported by `identity/main.py` (the lifespan wiring
    itself is in `main.py`), keeping the loop and its observable state in one testable object.
-3. An `active` row is treated as applicable **without** re-checking `effective_from <= now` (see §2); this keeps the
-   published `VS-04` *t−1s / t* test true when settlement is driven with a supplied future instant.
+3. **Corrected 2026-12-15 (§11).** The 2026-12-14 draft treated an `active` row as applicable **without** re-checking
+   `effective_from <= now`. The Product Owner rejected that as `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`: an assignment
+   must never become effective early. `active` and `scheduled` rows are now gated identically on
+   `effective_from <= now`; the `VS-04` *t−1s / t* test was moved onto one controlled instant instead of being
+   weakened, and the old concession is withdrawn.
 4. The existing `V1-OPEN-1` test was updated and renamed to the decided contract (§7.2).
 5. `tests/test_vs01_tenant_authorization.py`'s docstring sentence "It changes no behaviour" is now historical; the
    `V1-OPEN-1` bullet records the closure.
+
+**Correction compliance (2026-12-15, §11).** Governance documents re-read for the correction: this report, register
+§131, `docs/governance/AMSDP_Docs_Index_V1.0.md`, and the source opened in this session
+(`common/{role_resolution,timeutil,models,auth}.py`, `identity/{staff_admin,settlement}.py`,
+`tests/test_staff_invitations_and_roles.py`, `_tools/amsdp_test_db_env.ps1`). Non-negotiables honoured: the tenant
+filter and the fail-closed rules were not changed; no secret read, printed or written; no schema change; no new
+dependency; the protected files untouched; tests were run on `amsdp_test` only and no result is recorded that was not
+measured. The two temporary mutations were removed, the tree verified (`git diff --stat`), and the four never-early
+tests re-run green before the recorded regression rows. **Skills:
+none installed**; none claimed. Deviations: none beyond the already-named ones — deviation 3 is withdrawn by the
+correction.
 
 **Unresolved / open:** `VS-04-FU-02` (migrations on `amsdp`) — needed to demonstrate on the host; `GATE-PROTECTED-FE`
 for the two frontend files; `Q-3`, `Q-5`; the three service test trees and the whole `backend/tests` run not
@@ -315,6 +350,63 @@ executed; the `D-PICK-1` branch proposal untouched.
 
 * Preparation package: `docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md`
 * Acceptance that carried `VS-04-FU-01`: `docs/decisions/AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md`
-* Execution register: `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§131**
-* Docs Index: `docs/governance/AMSDP_Docs_Index_V1.0.md` **Revision 190**
+* Execution register: `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` **§131** (build, 2026-12-14) and **§132** (PO review correction, 2026-12-15)
+* Docs Index: `docs/governance/AMSDP_Docs_Index_V1.0.md` **Revision 190** (build) and **Revision 191** (PO review correction)
 * `VS-04` report §8.4, §8.5, §12.7.4, §12.7.5; `VS-03` report §7.3; `DR-WORK-03` decision brief (`Q-3`, `Q-5`)
+
+---
+
+## 11. PO review correction — `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01` (2026-12-15)
+
+**The correction, as instructed by the Product Owner.** The 2026-12-14 implementation had a hole: §2 and §9 deviation 3
+treated an `active` row as applicable without re-checking `effective_from <= now`. The Product Owner rejected that:
+*an assignment must never become effective before its `effective_from`, whatever the row status says.* The correction
+also required (a) the tests to be driven from **one controlled instant** rather than the wall clock, and (b) the
+published `VS-04` never-early assertion to be **kept, not weakened**.
+
+### 11.1 What changed in the code
+
+| File | Change |
+|---|---|
+| `backend/common/role_resolution.py` | `LIVE_STATUSES = ("active", "scheduled")`; new `now_utc()`; the loop **skips any status outside `LIVE_STATUSES`** and returns the first row (ordered `effective_from DESC`) whose `effective_from <= moment` — **identical gating for `active` and `scheduled`**. Module and function docstrings now state that *the instant decides, not the status column*, and name this correction |
+| `backend/identity/staff_admin.py` | `_now()` returns `role_resolution.now_utc()`, so settlement and resolution share **one clock**; one `monkeypatch` of that function controls both |
+| `backend/tests/test_staff_invitations_and_roles.py` | tests 1 and 12 moved onto the controlled instant (the `datetime.now(...)` wall-clock hack in `stored.effective_from = …` is gone); tests 18–19 added (§7.1) |
+
+**Unchanged:** tenant scoping (the query filter is untouched), the zero-row fallback to `staff_users.role`, the
+fail-closed `RoleResolutionError`, and the single shared resolver used by both auth dependencies and the
+role-assignment read.
+
+### 11.2 Consequence, stated rather than hidden
+
+Eligibility is now read on the **process clock**. A settled row whose `effective_from` is ahead of that clock does not
+apply until the clock reaches it. This is accepted deliberately: the AMSDP services run on one host and read one clock,
+and the alternative — trusting the `active` status — is the hole this correction closes.
+
+### 11.3 Tests and evidence
+
+See §7.3's 2026-12-15 table for the exact commands and results (`6 passed` targeted, **36 passed** module,
+**345 passed** auth regression, **356 passed, 1 skipped** service suites). The `VS-04` *t−1s / t* assertion is retained
+and strengthened: at *t−1s* both the resolver and `/api/v1/staff/role-assignments` answer the predecessor, and the
+resolver settles nothing on the way to *t*. No assertion was weakened and no test was deleted.
+
+### 11.4 Mutation checks actually executed
+
+Both mutations were applied to the loop in `backend/common/role_resolution.py`, run, and then **removed**; the tree
+recorded in §7.3 is the un-mutated tree (`git diff --stat`: `role_resolution.py`, `staff_admin.py`,
+`test_staff_invitations_and_roles.py` only).
+
+| Mutation | Tests selected | Result |
+|---|---|---|
+| trust `active` without the instant gate (the old rule) | tests 1 and 18 | **1 failed, 1 passed** — `test_a_future_dated_active_row_does_not_apply_and_the_predecessor_stands` fails (`'assistant' != 'receptionist'`); test 1 passes because its successor is `scheduled`, which the mutation still gates |
+| no instant gate at all (`return row` for any live status) | tests 1, 12, 18, 19 | **4 failed** — every never-early test fails |
+
+### 11.5 Not done in the correction
+
+No frontend change, no `npm test` re-run (the 1,113 figure in §7.3 is the 2026-12-14 run); no migration, seed or
+deployment; `VS-04-FU-02`, `GATE-PROTECTED-FE`, `Q-3`, `Q-5` remain open exactly as recorded in §8 and §9.
+
+### 11.6 Status
+
+**`IMPLEMENTED · TESTED — RETURNED FOR PO REVIEW`.** No `VERIFIED`, no `ACCEPTED` claim is made here; acceptance
+remains the Product Owner's. The correction is recorded in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`
+and the Docs Index revision list in the same work package.

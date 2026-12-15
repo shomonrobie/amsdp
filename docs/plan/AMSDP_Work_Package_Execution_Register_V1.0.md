@@ -10467,4 +10467,64 @@ below by a follow-up docs commit (a commit cannot contain its own hash), and the
 | `9bc5ac2` | `feat(vs-04-fu-01)` — the resolver, the auth-boundary change, the sweep, the cancel route, the permitted frontend and the tests |
 | `eb7fd81` | `docs(vs-04-fu-01)` — the implementation report, register §131 and Docs Index Revision 190 |
 
+## §132 — 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01` applied to `VS-04-FU-01`: an assignment can never become effective early
+
+**1 — Instruction and authority.** The Product Owner's review correction of 2026-12-15: the 2026-12-14 implementation
+(§131) treated an `active` assignment row as applicable **without** re-checking `effective_from <= now`; rejected — an
+assignment must never become effective before its `effective_from`, whatever the status column says. The correction
+also required (a) the tests to run from **one controlled instant**, not the wall clock, and (b) the published `VS-04`
+never-early assertion to be **kept, not weakened**. No Product Owner acceptance is claimed. No schema change, no
+migration, no seed, no credential change, no deployment, no frontend change, no `VS-05`.
+
+**2 — What changed.** `backend/common/role_resolution.py`: `LIVE_STATUSES = ("active", "scheduled")`; new `now_utc()`;
+the loop skips any status outside `LIVE_STATUSES` and returns the first row (ordered `effective_from DESC`) whose
+`effective_from <= moment` — **identical gating for `active` and `scheduled`**; module and function docstrings rewritten
+(*the instant decides, not the status column*). `backend/identity/staff_admin.py`: `_now()` returns
+`role_resolution.now_utc()`, so settlement and resolution share one clock and one `monkeypatch` controls both.
+`backend/tests/test_staff_invitations_and_roles.py`: the `VS-04` *t−1s / t* test and the existing-token test now pin
+`now_utc` at *t−1s* then *t* (the `datetime.now(...)` wall-clock hack is removed); two new tests —
+`test_a_future_dated_active_row_does_not_apply_and_the_predecessor_stands` and
+`test_a_due_unsettled_scheduled_row_applies_at_its_instant_without_the_sweep`; the criterion-2 test now also asserts the
+role-assignment GET reports the **old** role at *t−1s*. Unchanged: the tenant filter, the zero-row fallback to
+`staff_users.role`, the fail-closed `RoleResolutionError`, and the single shared resolver. **Stated consequence:**
+eligibility is read on the process clock; the services run on one host and read one clock.
+
+**3 — What was NOT done.** No frontend change and no `npm test` re-run; no migration, seed, deployment or browser run;
+the remaining prep §8.4 mutation checks, the whole `backend/tests` directory, `appointment/tests`, `queuing/tests`,
+`scheduling/tests` were not run. `VS-04-FU-02`, `GATE-PROTECTED-FE`, `Q-3`, `Q-5` and `D-PICK-1` remain exactly as
+recorded in §131.
+
+**4 — Tests and real results** (all on `amsdp_test` via `_tools/amsdp_test_db_env.ps1`, `amsdp_test_runner`, alembic
+`c4e7a1b93f28`; never `amsdp`). Targeted selection (`inactive_at_t_minus_one_second or future_dated_active or
+due_unsettled or effective_for_an_existing_token or settlement_sweep_activates or read_reports_the_resolved`)
+**6 passed**, 30 deselected, 13.53 s. `tests/test_staff_invitations_and_roles.py` **36 passed** in 145.69 s. The auth
+regression set (13 modules as listed in §131) **345 passed** in 336.31 s. `organization/tests patient/tests doctor/tests
+audit/tests` **356 passed, 1 skipped** in 757.32 s. Two temporary mutations of the resolver loop were run and then
+removed: "trust `active` without the instant gate" → **1 failed, 1 passed** (the future-dated-`active` test fails); "no
+instant gate at all" → **4 failed** (every never-early test fails). After removal the four never-early tests were
+re-run **4 passed** in 9.37 s and the tree checked with `git diff --stat` (three files only).
+
+**5 — Evidence level.** `IMPLEMENTED · TESTED` — **returned for PO review**. **Not `VERIFIED`** (no deployment, no live
+call, no browser) and **not `ACCEPTED`** (`GATE-PO-ACCEPT` is the Product Owner's).
+
+**6 — Governance and skill compliance.** Domains applied (`.clinerules` §4): authentication/RBAC; multi-tenant
+isolation; queue/scheduling and effective-time semantics; audit; documentation. Non-negotiables: no secret read,
+printed or written; the tenant filter and the fail-closed rules untouched; tenant key `organization_id`; no schema
+change; protected files untouched; `amsdp_test` only; no result recorded that was not measured. **Skills: none
+installed**, none claimed. Deviation 3 of the report §9 is **withdrawn** by this correction; no other deviation.
+
+**7 — Documents written.** `docs/implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` **revised in place**
+(new §11; §2, §7.1, §7.3, §7.4, §9, §10 updated), register §132 (this entry) and Docs Index **Revision 191**. No
+document added, moved, renamed or deleted; no migration-manifest entry required. Revision 190's measurement of the
+report is preserved as history; Revision 191 records the new measurement.
+
+**8 — Publication.** Committed on `hackathon-mvp` under `.clinerules` §14. The SHA is recorded below by a follow-up
+docs commit (a commit cannot contain its own hash); the remote is verified with `git ls-remote origin hackathon-mvp`.
+
+| SHA | Subject |
+|---|---|
+| `4786902` | `fix(vs-04-fu-01)` — the resolver gate, the shared clock and the tests (the correction) |
+| _pending_ | `docs(vs-04-fu-01): record the PO review correction` — the report §11, register §132 and Docs Index Revision 191 |
+
+
 
