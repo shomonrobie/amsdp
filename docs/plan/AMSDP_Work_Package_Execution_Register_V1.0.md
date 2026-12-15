@@ -10948,3 +10948,29 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change; no browser / live API
   verification.
 
+
+
+## §147 — 2026-12-15 — `VS-10` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`cbea607bbde5d1cd1796b882d86d48081858ca5f`** — `feat(vs-10): queue entry
+  uniqueness, concurrent check-in serialisation and idempotent cancellation`.
+- **Files in the commit (10):** `backend/alembic/versions/e9b4c2f7a1d3_add_active_queue_entry_uniqueness.py`
+  (new); `backend/appointment/main.py`; `backend/common/models.py`; `backend/queuing/main.py`;
+  `backend/tests/test_vs10_queue_and_appointment_operations.py` (new);
+  `backend/tests/test_schedule_request_contract.py`;
+  `backend/tests/test_announcement_delivery_reference_contract.py`;
+  `docs/implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md`
+  (new); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§146);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation row, Revision 199). Not committed:
+  `_tools/wpa1_routes.tsv` and the pre-existing stray PowerShell-fragment-named file.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `cbea607bbde5d1cd1796b882d86d48081858ca5f refs/heads/hackathon-mvp`; push reported
+  `a3c61f1..cbea607 hackathon-mvp -> hackathon-mvp`.
+- **This §147 entry** is committed and pushed in the follow-up publication-record commit
+  (`.clinerules` §14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential
+  change; `amsdp` / `amsdp_demo` untouched; migration `e9b4c2f7a1d3` remains applied to `amsdp_test`
+  only; `VS-10` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`.
+
