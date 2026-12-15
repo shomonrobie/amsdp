@@ -10649,5 +10649,25 @@ documentation (§11, §12). **Skills: none installed, none claimed.** Non-negoti
 non-disclosing 404; denials recorded; `amsdp` untouched; every test named was run and reported at its real result;
 acceptance recorded only after the evidence. Publication record in **§136**.
 
+---
+
+## §136 — 2026-12-15 — `VS-05` PO closure publication record
+
+- **Branch:** `hackathon-mvp` (no force-push, no history rewrite).
+- **Published commit:** **`a01500f9487d8a25251bcea0ae17a4537b14f789`** — `docs+test(vs-05): PO closure
+  AMSDP-PO-VS05-CLOSURE-01 - POB-36 doctor.read, POB-37 reception default, POB-38 VS-05 accepted; two closure tests
+  (11 passed), 227 + 21 regression passed on amsdp_test; not deployed, not VERIFIED`.
+- **Files in the commit (7):** `backend/tests/test_operational_role_surfaces.py` (+2 closure tests);
+  `docs/decisions/AMSDP_POB-36_…_V1.0.md`, `AMSDP_POB-37_…_V1.0.md`, `AMSDP_POB-38_…_V1.0.md` (new);
+  `docs/implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` (§11);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§135); `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (three decision rows, VS-05 report measurement, Revision 193). Not committed: `_tools/wpa1_routes.tsv` (pre-existing
+  untracked, left in place).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `a01500f9487d8a25251bcea0ae17a4537b14f789
+  refs/heads/hackathon-mvp`, equal to local `HEAD` at publication.
+- **This §136 entry** is committed and pushed in the follow-up publication-record commit (§14.1 step 9).
+- **Not done by this publication:** no deployment, no migration, no seed, no database write, no `.env` or credential
+  change; `amsdp` untouched (`VS-04-FU-02` open); `VS-05` remains **not `VERIFIED`**.
+
 
 
