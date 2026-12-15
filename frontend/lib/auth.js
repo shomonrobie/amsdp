@@ -135,6 +135,25 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'appointment.create', 'appointment.check_in', 'appointment.create_unscheduled',
     'queue.recover', 'queue.reposition',
   ]),
+  // VS-05 (`POB-06`…`POB-08`) — the two distinct assisting roles.  Kept
+  // identical to `backend/common/permissions.py` entry for entry, which
+  // `tests/permissions-mirror.test.mjs` enforces in both directions.  Neither
+  // holds a clinical-record capability (`patient.clinical.*` is not in any
+  // role's list); `doctor.read` is the read-only directory capability the
+  // worklist resolves its in-scope doctor through, confined by `doctor_scope`.
+  floor_assistant: Object.freeze([
+    'patient.read', 'patient.search', 'facility.read', 'symptom.read',
+    'branch.read', 'doctor.read', 'schedule.read',
+    'appointment.read', 'appointment.check_in',
+    'appointment.create_unscheduled',
+    'queue.view', 'queue.reorder', 'queue.checkin', 'queue.recover',
+  ]),
+  doctor_assistant: Object.freeze([
+    'patient.read', 'patient.search', 'facility.read', 'symptom.read',
+    'branch.read', 'doctor.read', 'schedule.read',
+    'appointment.read', 'appointment.check_in',
+    'queue.view', 'queue.recover',
+  ]),
   assistant: Object.freeze([
     'patient.read', 'patient.search', 'facility.read', 'symptom.read',
     // POB-30 / WPA-1 F-2.4 — the worklist and day view open on a branch, so an
@@ -154,6 +173,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
  */
 export function hasPermission(user, perm) {
   const role = (user && user.role) || '';
+  // VS-05 (`POB-05`) — the mirror of `AuthContext.has_capability`: when the
+  // organisation has disabled reception, a receptionist is offered nothing.
+  // `reception_enabled` is carried on the login payload; absent (older
+  // payloads, or any other role) means the setting does not withhold anything.
+  // This only stops the interface offering what the server refuses.
+  if (role === 'receptionist' && user && user.reception_enabled === false) return false;
   const perms = ROLE_PERMISSIONS[role];
   if (!perms) return false;
   return perms.some((p) => perm === p

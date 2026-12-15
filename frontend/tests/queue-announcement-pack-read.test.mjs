@@ -33,7 +33,8 @@ const ORG = '7f0a1c2e-0000-4000-8000-000000000001';
 const PACK = 'vp-0001';
 
 /** Every role that operates a queue at a facility. */
-const QUEUE_ROLES = ['branch_admin', 'receptionist', 'doctor', 'assistant'];
+const QUEUE_ROLES = ['branch_admin', 'receptionist', 'doctor', 'assistant',
+  'floor_assistant', 'doctor_assistant'];
 
 function builtin() {
   return { id: 'platform.bn.draft.v1', language: 'bn', version: 1,
@@ -111,7 +112,8 @@ test('a queue terminal holds queue.view and no org.read', () => {
   // The client mirror is the server matrix, entry for entry (the mirror test
   // enforces the whole table); this pins the two entries the fix turns on.
   assert.deepEqual(Object.keys(ROLE_PERMISSIONS).sort(),
-    ['assistant', 'branch_admin', 'doctor', 'org_admin', 'receptionist', 'super_admin']);
+    ['assistant', 'branch_admin', 'doctor', 'doctor_assistant', 'floor_assistant',
+      'org_admin', 'receptionist', 'super_admin']);
 });
 
 test('the panel asks without a capability pre-gate, and only when a tenant exists', () => {

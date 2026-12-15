@@ -88,8 +88,10 @@ test('the super administrator may offer every role', () => {
 
 test('each role sees only the roles it may assign', () => {
   assert.deepEqual(grantableRoles('org_admin'),
-    ['assistant', 'doctor', 'receptionist', 'branch_admin']);
-  assert.deepEqual(grantableRoles('receptionist'), ['assistant', 'doctor']);
+    ['assistant', 'floor_assistant', 'doctor_assistant', 'doctor',
+      'receptionist', 'branch_admin']);
+  assert.deepEqual(grantableRoles('receptionist'),
+    ['assistant', 'floor_assistant', 'doctor_assistant', 'doctor']);
 });
 
 test('only organization administrators are offered capability grants', () => {

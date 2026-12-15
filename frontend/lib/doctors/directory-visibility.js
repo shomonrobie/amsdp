@@ -168,13 +168,15 @@ export function bannerKey(role, view) {
     return view && view.branchDirectory ? 'ddDoctorBranchNotice'
       : 'ddDoctorOwnNotice';
   }
-  if (role === 'assistant') return 'ddAssistantNotice';
+  if (role === 'assistant' || role === 'floor_assistant'
+    || role === 'doctor_assistant') return 'ddAssistantNotice';
   return '';
 }
 
 /** True when the caller reads this directory without being able to change it. */
 export function isReadOnlyDirectory(role) {
-  return role === 'doctor' || role === 'assistant';
+  return role === 'doctor' || role === 'assistant'
+    || role === 'floor_assistant' || role === 'doctor_assistant';
 }
 
 /**

@@ -787,7 +787,32 @@ class TestQueueBranchAuthorization:
 
 class TestQueueEnqueueBranchOwnership:
     """RBAC-R1: queue enqueue must validate branch ownership against the
-    caller's organization."""
+    caller's organization.
+
+    Since `VS-04-FU-01` the role and branch are decided from the **database**
+    (`common.role_resolution`), not from the token's ``role``/``branch`` claims.
+    These tests used to forge an ``org_admin`` or branchless token for the
+    receptionist's user id; a token claim no longer grants anything, so the
+    scenario is now built where the authority really lives — on the staff row.
+    The assertions are unchanged.
+    """
+
+    def _ensure_user(self, session, username, role, branch_id):
+        u = session.query(StaffUser).filter(
+            StaffUser.username == username).first()
+        if u is None:
+            pw = bcrypt.hashpw(b"pass1234", bcrypt.gensalt()).decode()
+            u = StaffUser(id=str(uuid.uuid4()), organization_id="m5-org",
+                          branch_id=branch_id, username=username,
+                          password_hash=pw, display_name=username, role=role,
+                          status="active")
+            session.add(u)
+            session.commit()
+        else:
+            u.branch_id = branch_id
+            u.role = role
+            session.commit()
+        return u
 
     def _mk_patient_at(self, session, org_id="m5-org"):
         p = Patient(id=str(uuid.uuid4()), organization_id=org_id,
@@ -831,16 +856,13 @@ class TestQueueEnqueueBranchOwnership:
         session = SessionFactory()
         try:
             self._ensure_branch(session, "m5-branch-2")
+            admin = self._ensure_user(session, "m5_rbac_r1_org_admin",
+                                      "org_admin", None)
         finally:
             session.close()
         p = self._mk_patient_at(SessionFactory())
-        tok = jwt.encode({"sub": receptionist.id, "org": "m5-org",
-                          "branch": None, "role": "org_admin",
-                          "exp": int((datetime.now(timezone.utc)
-                                      + timedelta(hours=1)).timestamp())},
-                         _SECRET, algorithm=_ALGO)
         r = client.post("/api/v1/queue/enqueue",
-                        headers=_auth(tok),
+                        headers=_auth(_token(admin, branch=None)),
                         json={"doctor_id": "m5-doc", "patient_id": p.id,
                               "entry_source": "walk_in",
                               "branch_id": "m5-branch-2"})
@@ -872,14 +894,15 @@ class TestQueueEnqueueBranchOwnership:
         assert r.status_code == 404, r.text
 
     def test_rbac_r1_missing_branch_rejected(self, receptionist):
+        session = SessionFactory()
+        try:
+            branchless = self._ensure_user(session, "m5_rbac_r1_no_branch",
+                                           "receptionist", None)
+        finally:
+            session.close()
         p = self._mk_patient_at(SessionFactory())
-        tok = jwt.encode({"sub": receptionist.id, "org": "m5-org",
-                          "branch": None, "role": "receptionist",
-                          "exp": int((datetime.now(timezone.utc)
-                                      + timedelta(hours=1)).timestamp())},
-                         _SECRET, algorithm=_ALGO)
         r = client.post("/api/v1/queue/enqueue",
-                        headers=_auth(tok),
+                        headers=_auth(_token(branchless, branch=None)),
                         json={"doctor_id": "m5-doc", "patient_id": p.id,
                               "entry_source": "walk_in"})
         assert r.status_code == 404, r.text
@@ -897,16 +920,13 @@ class TestQueueEnqueueBranchOwnership:
         session = SessionFactory()
         try:
             self._ensure_branch(session, "m5-branch-2")
+            admin = self._ensure_user(session, "m5_rbac_r1_org_admin",
+                                      "org_admin", None)
         finally:
             session.close()
         p = self._mk_patient_at(SessionFactory())
-        tok = jwt.encode({"sub": receptionist.id, "org": "m5-org",
-                          "branch": None, "role": "org_admin",
-                          "exp": int((datetime.now(timezone.utc)
-                                      + timedelta(hours=1)).timestamp())},
-                         _SECRET, algorithm=_ALGO)
         r = client.post("/api/v1/queue/enqueue",
-                        headers=_auth(tok),
+                        headers=_auth(_token(admin, branch=None)),
                         json={"doctor_id": "m5-doc", "patient_id": p.id,
                               "entry_source": "walk_in",
                               "branch_id": "m5-branch-2"})

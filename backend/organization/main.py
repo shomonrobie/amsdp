@@ -123,6 +123,16 @@ except ImportError:
     from doctor_directory_config import router as doctor_directory_config_router
 app.include_router(doctor_directory_config_router)
 
+# VS-05 (`POB-05`) — reception as an optional role per organisation.  Reading
+# needs `facility.read` (every tenant role); writing the organization-wide
+# setting needs `org.manage`.  When it is off, `common.auth` refuses the
+# receptionist capability server-side for this tenant.
+try:
+    from .reception_config import router as reception_config_router
+except ImportError:
+    from reception_config import router as reception_config_router
+app.include_router(reception_config_router)
+
 # VS-03 — self-service organisation onboarding.  Deliberately mounted on the
 # service that owns organisations: the route is the one *unauthenticated* act in
 # the platform (its caller has no principal yet), and it provisions an

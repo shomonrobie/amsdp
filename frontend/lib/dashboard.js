@@ -16,7 +16,9 @@
 export const BRANCH_WIDE_ROLES = Object.freeze(['org_admin', 'super_admin']);
 
 /** Roles that live in the queue rather than in scheduling or registration. */
-export const QUEUE_ROLES = Object.freeze(['doctor', 'assistant']);
+export const QUEUE_ROLES = Object.freeze([
+  'doctor', 'assistant', 'floor_assistant', 'doctor_assistant',
+]);
 
 export function mayChooseAnyBranch(user) {
   const role = String((user && user.role) || '');

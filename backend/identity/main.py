@@ -106,7 +106,29 @@ except ImportError:
 app.include_router(staff_admin_router)
 
 
-def _user_to_response(user: StaffUser) -> StaffUserResponse:
+def _user_to_response(user: StaffUser, session=None) -> StaffUserResponse:
+    """The login/session payload for *user*.
+
+    VS-05 (`POB-05`): for a receptionist the payload also states whether
+    reception is enabled for the organisation, so the interface can withhold
+    the receptionist surfaces the server would refuse while it is disabled.
+    The server remains the boundary: ``AuthContext.has_capability`` refuses
+    every receptionist capability in that state whatever the browser shows.
+    """
+    reception_enabled = None
+    if user.role == "receptionist":
+        from common.config import reception_enabled as reception_is_on
+        from common.models import Organization
+        own = session is None
+        probe = session or SessionFactory()
+        try:
+            org = probe.query(Organization).filter(
+                Organization.id == user.organization_id).first()
+            reception_enabled = reception_is_on(
+                org.config if org is not None else None)
+        finally:
+            if own:
+                probe.close()
     assigned = _assigned_doctor_ids(user.id)
     # Fall back to legacy single doctor_id only when the table does not exist
     # yet (pre-migration).  When the table exists but no active rows are found
@@ -128,6 +150,7 @@ def _user_to_response(user: StaffUser) -> StaffUserResponse:
         role=user.role,
         locale=user.locale or "en",
         status=user.status or "active",
+        reception_enabled=reception_enabled,
     )
 
 
@@ -354,7 +377,8 @@ def staff_login(data: StaffUserLogin, request: Request):
             "exp": int((datetime.now(timezone.utc) + timedelta(hours=_TOKEN_HOURS)).timestamp()),
         }
         token = jwt.encode(payload, _SECRET, algorithm=_ALGO)
-        return TokenResponse(token=token, user=_user_to_response(user))
+        return TokenResponse(token=token,
+                             user=_user_to_response(user, session=session))
     finally:
         session.close()
 
@@ -444,7 +468,7 @@ def switch_session_branch(
             )
             session.commit()
         return BranchSwitchResponse(
-            token=token, user=_user_to_response(user),
+            token=token, user=_user_to_response(user, session=session),
             active_branch_id=target, permitted_branches=permitted)
     finally:
         session.close()

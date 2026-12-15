@@ -95,7 +95,10 @@ test('the backend publishes the same decision it enforces', () => {
   assert.match(fn, /auth\.may_read_doctor\(entry\.doctor_id\)/);
   assert.match(fn, /may_print_slip\(auth, entry\.branch_id\)/);
   // The slip routes keep their own scope check: the UI never becomes the boundary.
-  assert.match(SLIP_API, /if auth\.role in \("doctor", "assistant"\) and not auth\.can_access_doctor\(entry\.doctor_id\)/);
+  // VS-05: the literal role pair was replaced by the shared `doctor_scope()` rule,
+  // which covers every doctor-scoped role (`DOCTOR_SCOPED_ROLES`) — the assertion
+  // still pins that the slip route's own check is present.
+  assert.match(SLIP_API, /if auth\.doctor_scope\(\) is not None and not auth\.can_access_doctor\(entry\.doctor_id\)/);
 });
 
 test('the slip URL for a row is still built from the entry id', () => {

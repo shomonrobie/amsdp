@@ -1139,7 +1139,7 @@ def create_appointment(
         # F-05: the doctor must be this tenant's before anything is written.
         _tenant_doctor(session, auth, data.doctor_id)
         # Q3: a doctor or assistant books only for the doctor(s) they work for.
-        if auth.role in ("doctor", "assistant") and not auth.can_access_doctor(data.doctor_id):
+        if auth.doctor_scope() is not None and not auth.can_access_doctor(data.doctor_id):
             raise HTTPException(404, "doctor not found")
         # F-01: hold the doctor's row for the whole count-then-insert so two
         # receptionists cannot both take the last seat; Q2 adds the database
@@ -1921,7 +1921,7 @@ def check_in_appointment(appointment_id: str, data: AppointmentStatusUpdate,
         # Q3: doctor/assistant ownership.  ``can_access_doctor`` fails closed when
         # the caller has no active assignment, so an unassigned doctor cannot
         # check in anybody — not even a patient of the doctor they used to cover.
-        if auth.role in ("doctor", "assistant") and not auth.can_access_doctor(appt.doctor_id):
+        if auth.doctor_scope() is not None and not auth.can_access_doctor(appt.doctor_id):
             raise HTTPException(404, "appointment not found")
         # Idempotent check-in: the same patient can be checked in from the
         # appointments page or from the queue page, so a second click must not
@@ -2123,7 +2123,7 @@ def register_walk_in(data: WalkInCreate,
         # daily serial is allocated, so two walk-ins cannot share a token.
         _tenant_doctor(session, auth, data.doctor_id)
         # Q3: a doctor or assistant may register only their own patients' visits.
-        if auth.role in ("doctor", "assistant") and not auth.can_access_doctor(data.doctor_id):
+        if auth.doctor_scope() is not None and not auth.can_access_doctor(data.doctor_id):
             raise HTTPException(404, "doctor not found")
         _lock_doctor(session, data.doctor_id)
 

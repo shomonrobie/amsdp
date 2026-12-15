@@ -19,12 +19,13 @@
 /** The roles this slice assigns — the mirror of `identity.staff_admin.OPERATIONAL_ROLES`. */
 export const OPERATIONAL_ROLES = Object.freeze([
   'receptionist', 'branch_admin', 'assistant', 'doctor',
+  'floor_assistant', 'doctor_assistant',
 ]);
 
 /** The ladder, mirroring `ROLE_HIERARCHY`. Pinned against the Python by the test. */
 export const ROLE_LEVEL = Object.freeze({
-  assistant: 1, doctor: 2, receptionist: 3, branch_admin: 4,
-  org_admin: 5, super_admin: 6,
+  assistant: 1, floor_assistant: 1, doctor_assistant: 1, doctor: 2,
+  receptionist: 3, branch_admin: 4, org_admin: 5, super_admin: 6,
 });
 
 /** The translation key for each assignment state. */

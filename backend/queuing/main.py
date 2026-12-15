@@ -290,7 +290,7 @@ def get_queue(doctor_id: str = Query(...), date: str = Query(...),
         # doctor's queue.  A caller-supplied doctor_id must match their
         # staff_user.doctor_id assignment; it cannot be used to expand access.
         # When auth.doctor_id is unset (no doctor assignment), fail closed.
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             if not auth.can_access_doctor(doctor_id):
                 raise HTTPException(404, "not found")
         q = session.query(QueueEntry).filter(
@@ -397,7 +397,7 @@ def check_in_appointment(data: CheckInRequest,
             raise HTTPException(404, "not found")
         # C2 / Q3: a doctor or assistant may check in only their own assigned
         # doctor's appointments.  Fail closed when no assignment exists.
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             if not auth.can_access_doctor(appt.doctor_id):
                 raise HTTPException(404, "appointment not found")
         # Q3: the current appointment state is validated before anything is
@@ -510,7 +510,7 @@ def enqueue_patient(data: QueueEnqueueRequest,
         if not doctor: raise HTTPException(422, "doctor not found")
         # C2: a doctor or assistant may enqueue only for their own assigned
         # doctor.  Fail closed when no assignment exists.
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             if not auth.can_access_doctor(data.doctor_id):
                 raise HTTPException(404, "doctor not found")
         # RBAC-R1: enforce the caller's branch scope.  A caller-supplied
@@ -674,7 +674,7 @@ def queue_action(entry_id: str, data: QueueAction,
         # doctor's queue entries.  When auth.doctor_id is unset (no doctor
         # assignment), fail closed.  Applies to all actions, not just
         # consultation.
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             if not auth.can_access_doctor(entry.doctor_id):
                 raise HTTPException(404, "queue entry not found")
         allowed = _TRANSITIONS.get(entry.status, ())
@@ -761,7 +761,7 @@ def reorder_queue(data: QueueReorder,
                 raise HTTPException(404, "queue entry not found")
             # C2: a doctor or assistant may reorder only their own assigned
             # doctor's entries.
-            if auth.role in ("doctor", "assistant"):
+            if auth.doctor_scope() is not None:
                 if not auth.can_access_doctor(entry.doctor_id):
                     raise HTTPException(404, "queue entry not found")
             key = (entry.branch_id, entry.doctor_id, entry.date)
@@ -821,7 +821,7 @@ def queue_history(doctor_id: str = Query(...), date: str = Query(...),
         # RBAC-R3: doctor/assistant may only view their own assigned doctor's
         # queue history.  When auth.doctor_id is unset (no doctor assignment),
         # fail closed.
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             if not auth.can_access_doctor(doctor_id):
                 raise HTTPException(404, "not found")
         q = session.query(QueueEntry).filter(

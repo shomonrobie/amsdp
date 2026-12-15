@@ -153,7 +153,7 @@ def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
         raise HTTPException(404, "queue entry not found")
     if not branch_accessible(auth, entry.branch_id):
         raise HTTPException(404, "queue entry not found")
-    if auth.role in ("doctor", "assistant") and not auth.can_access_doctor(entry.doctor_id):
+    if auth.doctor_scope() is not None and not auth.can_access_doctor(entry.doctor_id):
         raise HTTPException(404, "queue entry not found")
     return entry
 
@@ -227,7 +227,7 @@ def report_announcement_outcome(delivery_id: str, data: AnnouncementOutcome,
             raise HTTPException(404, "announcement delivery not found")
         if delivery.branch_id and not branch_accessible(auth, delivery.branch_id):
             raise HTTPException(404, "announcement delivery not found")
-        if auth.role in ("doctor", "assistant"):
+        if auth.doctor_scope() is not None:
             # O-MP33-7: this row may have outlived its queue entry, and then
             # there is no doctor left to scope the report against. That answers
             # the same non-disclosing 404 as an entry the caller may not see —

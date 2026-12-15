@@ -118,6 +118,11 @@ class StaffUserResponse(BaseModel):
     # read-modify-write round trip.  Optional for older callers.
     email: Optional[str] = None
     mobile: Optional[str] = None
+    # VS-05 (`POB-05`): for a receptionist, whether reception is enabled for
+    # this organisation.  ``False`` tells the browser not to offer receptionist
+    # surfaces — the server refuses the capability either way.  ``None`` for
+    # every other role (the setting does not apply to them).
+    reception_enabled: Optional[bool] = None
 
 
 class TokenResponse(BaseModel):

@@ -687,7 +687,7 @@ function EditStaffDialog({
         )}
       </div>
 
-      {state.role === 'assistant' && (
+      {(state.role === 'assistant' || state.role === 'doctor_assistant') && (
         <div style={{ marginTop: '1rem' }}>
           <h3 className="text-sm font-semibold">{t('assignDoctors')}</h3>
           <p className="muted text-xs">{t('doctorAssignmentHint')}</p>

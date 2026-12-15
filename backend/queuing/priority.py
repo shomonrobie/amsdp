@@ -332,7 +332,7 @@ def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
         _denied(session, auth, status_code=404,
                 reason="queue entry not found",
                 detail="queue entry not found", entry_id=entry_id)
-    if auth.role in ("doctor", "assistant"):
+    if auth.doctor_scope() is not None:
         if not auth.can_access_doctor(entry.doctor_id):
             _denied(session, auth, status_code=404,
                     reason="queue entry not found",

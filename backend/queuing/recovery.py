@@ -97,7 +97,7 @@ def _scoped_entry(session, auth: AuthContext, entry_id: str) -> QueueEntry:
             raise HTTPException(404, "queue entry not found")
     # C2: a doctor or assistant may recover only their own assigned doctor's
     # entries.  Fail closed when no assignment exists.
-    if auth.role in ("doctor", "assistant"):
+    if auth.doctor_scope() is not None:
         if not auth.can_access_doctor(entry.doctor_id):
             raise HTTPException(404, "queue entry not found")
     return entry

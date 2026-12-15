@@ -891,5 +891,63 @@ def merge_doctor_name_announcement_config(config, value, *, scope, actor=None,
     return merged
 
 
+# ---------------------------------------------------------------------------
+# Reception — optional per organisation (VS-05, POB-05)
+# ---------------------------------------------------------------------------
+# `POB-05` makes the receptionist an **optional** role: an organisation may
+# hold zero receptionist accounts and no branch is invalid without one.
+# VS-05 criterion 1 carries the other half of "optional": an organisation may
+# **disable reception**, and then the receptionist capability is refused
+# server-side for that organisation (``common.auth.AuthContext.has_capability``)
+# and the UI does not offer it.
+#
+# Stored on the existing ``organizations.config`` JSON — no new table, no
+# migration, the same mechanism every other tenant setting uses:
+#
+#     { "reception": { "enabled": false, "updated_at": "...", "updated_by": "..." } }
+#
+# The default is **enabled**: every existing tenant already has receptionist
+# accounts and existing behaviour must not be withdrawn by a missing key.
+# Disabling is the explicit administrative act; it is prospective only and
+# touches no staff row, assignment or history (an existing receptionist simply
+# holds no capability while it is off).
+
+#: The key inside ``organizations.config``.
+RECEPTION_CONFIG_KEY = "reception"
+
+#: The default when the organisation has never set the block.
+DEFAULT_RECEPTION_CONFIG = {"enabled": True}
+
+
+def get_reception_config(org_config=None) -> dict:
+    """Read the reception block; malformed or missing values resolve to the default."""
+    if not isinstance(org_config, dict):
+        org_config = {}
+    block = org_config.get(RECEPTION_CONFIG_KEY)
+    if not isinstance(block, dict):
+        block = {}
+    config = dict(DEFAULT_RECEPTION_CONFIG)
+    value = block.get("enabled")
+    if isinstance(value, bool):
+        config["enabled"] = value
+    return config
+
+
+def reception_enabled(org_config=None) -> bool:
+    """Whether receptionist capabilities are in force for this organisation."""
+    return bool(get_reception_config(org_config)["enabled"])
+
+
+def merge_reception_config(org_config, updates: dict) -> dict:
+    """Return a copy of *org_config* with the reception block updated."""
+    current = get_reception_config(org_config)
+    for key, value in (updates or {}).items():
+        if key == "enabled" and isinstance(value, bool):
+            current[key] = value
+    merged = dict(org_config or {})
+    merged[RECEPTION_CONFIG_KEY] = current
+    return merged
+
+
 
 

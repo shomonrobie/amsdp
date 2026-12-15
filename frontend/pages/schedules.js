@@ -60,7 +60,8 @@ export default function Schedules() {
   // does not filter for that — it cannot widen a scope it never receives — but it
   // says whose list this is, so a doctor reading it is not left wondering whether
   // colleagues are missing by accident.
-  const scopedToSelf = ['doctor', 'assistant'].includes(String(user.role || ''));
+  const scopedToSelf = ['doctor', 'assistant', 'floor_assistant',
+    'doctor_assistant'].includes(String(user.role || ''));
 
   const [branches, setBranches] = React.useState([]);
   const [branchId, setBranchId] = React.useState('');

@@ -46,12 +46,15 @@ from common.audit import record_audit
 from common.auth import AuthContext, get_current_user, require_permission
 from common.database import SessionFactory
 from common.models import (
-    Branch, StaffInvitation, StaffMembership, StaffRoleAssignment,
-    StaffRoleAssignmentHistory, StaffUser,
+    Branch, Doctor, FacilityFloor, StaffInvitation, StaffMembership,
+    StaffRoleAssignment, StaffRoleAssignmentHistory, StaffUser,
 )
 from common import role_resolution
-from common.permissions import PERMISSIONS, can_grant_role
-from common.role_resolution import RoleResolutionError, resolve_effective_role
+from common.permissions import (
+    BRANCH_REQUIRED_ROLES, FLOOR_SCOPED_ROLES, PERMISSIONS, can_grant_role,
+)
+from common.role_resolution import (RoleResolutionError,
+                                    resolve_effective_scope)
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +63,8 @@ router = APIRouter(tags=["staff-admin"])
 #: The roles this slice assigns.  ``org_admin``/``super_admin`` are
 #: *memberships*, created by onboarding or platform provisioning, never by a role
 #: change — assigning them here would be a second path to tenant authority.
-OPERATIONAL_ROLES = ("receptionist", "branch_admin", "assistant", "doctor")
+OPERATIONAL_ROLES = ("receptionist", "branch_admin", "assistant", "doctor",
+                     "floor_assistant", "doctor_assistant")
 
 INVITATION_DAYS = 7
 #: One sentence for every "not available" invitation refusal, so an administrator
@@ -260,6 +264,10 @@ class InvitationCreate(BaseModel):
     display_name: str
     role: str
     branch_id: Optional[str] = None
+    #: VS-05: the scope the first assignment will carry for a floor-scoped or
+    #: doctor-scoped role (`POB-06`…`POB-08`).
+    floor_id: Optional[str] = None
+    doctor_id: Optional[str] = None
     mobile: Optional[str] = None
     email: Optional[str] = None
     locale: str = "bn"
@@ -275,6 +283,8 @@ class AssignmentCreate(BaseModel):
     role: str
     branch_id: Optional[str] = None
     doctor_id: Optional[str] = None
+    #: VS-05: required for ``floor_assistant`` and ``doctor_assistant``.
+    floor_id: Optional[str] = None
     effective_from: Optional[datetime] = None
     reason: str = ""
 
@@ -324,6 +334,55 @@ def _branch_for(auth: AuthContext, session, branch_id: Optional[str]) -> Optiona
     return branch.id
 
 
+def _scoped_role_scope(session, auth: AuthContext, *, role: str,
+                       branch_id: Optional[str], floor_id: Optional[str],
+                       doctor_id: Optional[str]):
+    """Resolve and validate the scope *role* requires (VS-05, Architecture §F.4).
+
+    Returns ``(branch_id, floor_id, doctor_id)``.  The rules are the approved
+    scope table, enforced server-side before any row is written:
+
+    * ``receptionist``, ``branch_admin``, ``floor_assistant``,
+      ``doctor_assistant`` require a **branch** (`POB-05`, `POB-18`);
+    * ``floor_assistant`` and ``doctor_assistant`` require a **floor**, and the
+      floor must belong to that branch and to the caller's organization — a
+      floor in another tenant is the non-disclosing ``404`` an unknown id gets;
+    * ``doctor_assistant`` requires the **one doctor** it supports, active in
+      the same organization (`POB-07`);
+    * a ``floor_assistant``'s scope is branch + floor only: any ``doctor_id``
+      is dropped rather than stored as a second, contradictory scope.
+    """
+    if floor_id:
+        floor = session.query(FacilityFloor).filter(
+            FacilityFloor.id == floor_id,
+            FacilityFloor.organization_id == auth.organization_id).first()
+        if floor is None:
+            raise HTTPException(404, "not found")
+        if branch_id is None:
+            branch_id = floor.branch_id
+        elif floor.branch_id != branch_id:
+            raise HTTPException(422, "floor does not belong to branch")
+    if role in BRANCH_REQUIRED_ROLES and not branch_id:
+        raise HTTPException(422, f"branch_id is required for role {role}")
+    if role in FLOOR_SCOPED_ROLES and not floor_id:
+        raise HTTPException(422, f"floor_id is required for role {role}")
+    if role == "doctor_assistant":
+        if not doctor_id:
+            raise HTTPException(
+                422, "doctor_id is required for role doctor_assistant")
+        doctor = session.query(Doctor).filter(
+            Doctor.id == doctor_id,
+            Doctor.organization_id == auth.organization_id,
+            Doctor.status == "active").first()
+        if doctor is None:
+            raise HTTPException(
+                422, f"doctor_id {doctor_id} must reference an active doctor "
+                     f"in the same organization")
+    if role == "floor_assistant":
+        doctor_id = None
+    return branch_id, floor_id, doctor_id
+
+
 # ---------------------------------------------------------------------------
 # Invitations
 # ---------------------------------------------------------------------------
@@ -355,6 +414,12 @@ def create_invitation(
     session = SessionFactory()
     try:
         branch_id = _branch_for(auth, session, data.branch_id)
+        # VS-05: branch / floor / doctor scope required by the role is resolved
+        # and validated here (Architecture §F.4) — a missing or foreign scope is
+        # refused before the invitation row exists.
+        branch_id, floor_id, doctor_id = _scoped_role_scope(
+            session, auth, role=data.role, branch_id=branch_id,
+            floor_id=data.floor_id, doctor_id=data.doctor_id)
         # staff_users.username is unique platform-wide.  A collision is refused
         # with a sentence that does not say *where* the name exists, so an
         # administrator cannot probe another tenant (`.clinerules` §3).
@@ -372,6 +437,8 @@ def create_invitation(
             username=username,
             display_name=data.display_name.strip(),
             role=data.role,
+            floor_id=floor_id,
+            doctor_id=doctor_id,
             mobile=(data.mobile or "").strip() or None,
             email=(data.email or "").strip() or None,
             locale=(data.locale or "bn"),
@@ -389,6 +456,8 @@ def create_invitation(
             target_id=invitation.id, actor_id=auth.user_id,
             actor_role=auth.role, branch_id=branch_id or "",
             after={"username": invitation.username, "role": invitation.role,
+                   "branch_id": branch_id, "floor_id": floor_id,
+                   "doctor_id": doctor_id,
                    "delivery_status": "channel_unavailable"},
             reason="invitation recorded; no messaging channel is configured",
         )
@@ -398,6 +467,8 @@ def create_invitation(
             "username": invitation.username,
             "role": invitation.role,
             "branch_id": branch_id,
+            "floor_id": floor_id,
+            "doctor_id": doctor_id,
             "expires_at": invitation.expires_at.isoformat(),
             "delivery": "channel_unavailable",
             "detail": (
@@ -451,6 +522,9 @@ def accept_invitation(data: InvitationAccept):
                 data.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8"),
             display_name=invitation.display_name,
             role=invitation.role,
+            # VS-05: the legacy single doctor field mirrors the invitation's
+            # scope for a doctor-scoped role (none for every other role).
+            doctor_id=invitation.doctor_id,
             email=invitation.email,
             mobile=invitation.mobile,
             locale=invitation.locale or "bn",
@@ -473,7 +547,12 @@ def accept_invitation(data: InvitationAccept):
             staff_user_id=user.id,
             organization_id=invitation.organization_id,
             branch_id=invitation.branch_id,
-            scope_type="branch" if invitation.branch_id else "organization",
+            scope_type=("doctor" if invitation.doctor_id
+                        else "floor" if invitation.floor_id
+                        else "branch" if invitation.branch_id
+                        else "organization"),
+            doctor_id=invitation.doctor_id,
+            floor_id=invitation.floor_id,
             role=invitation.role,
             effective_from=moment,
             status="active",
@@ -507,6 +586,8 @@ def accept_invitation(data: InvitationAccept):
             "organization_id": user.organization_id,
             "branch_id": user.branch_id,
             "role": user.role,
+            "floor_id": assignment.floor_id,
+            "doctor_id": assignment.doctor_id,
             "assignment_id": assignment.id,
         }
     except HTTPException:
@@ -530,6 +611,7 @@ def _assignment_dict(row) -> dict:
         "branch_id": row.branch_id,
         "scope_type": row.scope_type,
         "doctor_id": row.doctor_id,
+        "floor_id": row.floor_id,
         "effective_from": row.effective_from.isoformat() if row.effective_from else None,
         "effective_to": row.effective_to.isoformat() if row.effective_to else None,
         "status": row.status,
@@ -599,17 +681,24 @@ def list_role_assignments(
             StaffRoleAssignmentHistory.staff_user_id == user.id,
         ).order_by(StaffRoleAssignmentHistory.recorded_at).all()
         try:
-            effective_role, effective_branch_id, _source = resolve_effective_role(
+            effective_role, effective_branch_id, effective_floor_id = (
+                None, None, None)
+            scope = resolve_effective_scope(
                 session, staff_user_id=user.id,
                 organization_id=user.organization_id,
                 fallback_role=user.role,
                 fallback_branch_id=user.branch_id)
+            effective_role = scope.role
+            effective_branch_id = scope.branch_id
+            effective_floor_id = scope.floor_id
         except RoleResolutionError:
-            effective_role, effective_branch_id = None, None
+            effective_role, effective_branch_id, effective_floor_id = (
+                None, None, None)
         return {
             "user_id": user.id,
             "effective_role": effective_role,
             "effective_branch_id": effective_branch_id,
+            "effective_floor_id": effective_floor_id,
             "assignments": [_assignment_dict(row) for row in assignments],
             "history": [_history_dict(row) for row in history],
         }
@@ -640,6 +729,12 @@ def create_role_assignment(
     try:
         user = _managed_user(session, auth, user_id)
         branch_id = _branch_for(auth, session, data.branch_id)
+        # VS-05: the scope the role requires (branch / floor / doctor) is
+        # validated before anything is written.  A floor assistant or doctor
+        # assistant row can therefore never carry a partial scope.
+        branch_id, floor_id, doctor_id = _scoped_role_scope(
+            session, auth, role=data.role, branch_id=branch_id,
+            floor_id=data.floor_id, doctor_id=data.doctor_id)
         moment = _now()
         start = _as_utc(data.effective_from, default=moment)
         settle_assignments(session, organization_id=user.organization_id,
@@ -651,9 +746,11 @@ def create_role_assignment(
             staff_user_id=user.id,
             organization_id=user.organization_id,
             branch_id=branch_id,
-            scope_type=("doctor" if data.doctor_id
+            scope_type=("doctor" if doctor_id
+                        else "floor" if floor_id
                         else "branch" if branch_id else "organization"),
-            doctor_id=data.doctor_id,
+            doctor_id=doctor_id,
+            floor_id=floor_id,
             role=data.role,
             effective_from=start,
             status="scheduled",
@@ -690,7 +787,8 @@ def create_role_assignment(
             target_id=user.id, actor_id=auth.user_id, actor_role=auth.role,
             branch_id=branch_id or "",
             after={"assignment_id": assignment.id, "role": data.role,
-                   "branch_id": branch_id, "status": assignment.status,
+                   "branch_id": branch_id, "floor_id": floor_id,
+                   "doctor_id": doctor_id, "status": assignment.status,
                    "effective_from": start.isoformat()},
             reason=assignment.reason,
         )

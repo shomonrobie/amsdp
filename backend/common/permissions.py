@@ -258,6 +258,54 @@ PERMISSIONS: dict[str, list[str]] = {
         # queue.manage (cancel / no-show) or queue.reorder (bulk reorder).
         "queue.recover", "queue.reposition",
     ],
+    # VS-05 — the two distinct operational assisting roles (`POB-06`, `POB-07`,
+    # `POB-08`; Architecture V1.3.3 §F.2–§F.3).  A Floor Assistant and a Doctor
+    # Assistant are different jobs with different scopes and different baskets:
+    #
+    # * ``floor_assistant`` — branch + floor.  Reads and acts for the doctors
+    #   operating on that floor: appointment read / check-in / outside-session
+    #   intake, queue view / reorder / check-in / recover, schedule read.
+    # * ``doctor_assistant`` — one assigned doctor at a branch and floor.  The
+    #   narrower basket: appointment read / check-in, queue view / recover,
+    #   schedule read.  No unscheduled intake and no queue reorder.
+    #
+    # Neither carries any clinical-record capability: `patient.clinical.*` is a
+    # different namespace and `check()` denies everything unlisted, so no
+    # combination of these grants produces clinical access (`POB-08`, F-I5).
+    # Neither holds `patient.create`, `patient.update`, `appointment.modify`,
+    # `appointment.create`, `queue.manage`, `schedule.session.create`,
+    # `schedule.manage`, `staff.*` or `audit.read`.
+    #
+    # ``doctor.read`` is granted to both, exactly as the legacy ``assistant``
+    # role holds it: WPA-1 finding F-5 gated the five doctor *directory reads*
+    # on ``doctor.read`` and the assistant worklist resolves its assigned
+    # doctor's record through them.  It is a read, confined by ``doctor_scope``
+    # (floor doctors / the assigned doctor); ``doctor.manage`` stays withheld.
+    #
+    # The legacy ``assistant`` role below is **unchanged**.  Its legatee mapping
+    # to one of the two roles is `M-12` / `Q-C`, a Product Owner data decision
+    # that is still open; nothing here re-maps or removes it.
+    "floor_assistant": [
+        "patient.read", "patient.search",
+        "facility.read",
+        "symptom.read",
+        "branch.read",
+        "doctor.read",
+        "schedule.read",
+        "appointment.read", "appointment.check_in",
+        "appointment.create_unscheduled",
+        "queue.view", "queue.reorder", "queue.checkin", "queue.recover",
+    ],
+    "doctor_assistant": [
+        "patient.read", "patient.search",
+        "facility.read",
+        "symptom.read",
+        "branch.read",
+        "doctor.read",
+        "schedule.read",
+        "appointment.read", "appointment.check_in",
+        "queue.view", "queue.recover",
+    ],
     "assistant": [
         "patient.read", "patient.search",
         "facility.read",
@@ -391,12 +439,32 @@ PLATFORM_ROLES: dict[str, list[str]] = {
 # Platform roles are a separate authorization domain (not compared in hierarchy).
 ROLE_HIERARCHY: dict[str, int] = {
     "assistant": 1,
+    "floor_assistant": 1,
+    "doctor_assistant": 1,
     "doctor": 2,
     "receptionist": 3,
     "branch_admin": 4,
     "org_admin": 5,
     "super_admin": 6,
 }
+
+#: Roles whose doctor-scope confinement applies (BR §7.4–§7.5, `POB-06`…`POB-08`).
+#:
+#: One tuple, several readers (`common.auth.AuthContext.can_access_doctor`,
+#: ``doctor_scope``, the appointment / queue / directory routes).  A role in
+#: this tuple never sees another doctor's records: its scope is the assigned
+#: doctor(s) — for a ``floor_assistant``, the doctors operating on its floor.
+DOCTOR_SCOPED_ROLES: tuple[str, ...] = (
+    "doctor", "assistant", "floor_assistant", "doctor_assistant",
+)
+
+#: Roles that require a branch **and** a floor on their assignment (VS-05, §F.4).
+FLOOR_SCOPED_ROLES: tuple[str, ...] = ("floor_assistant", "doctor_assistant")
+
+#: Roles that require a branch on their assignment (VS-05, §F.4).
+BRANCH_REQUIRED_ROLES: tuple[str, ...] = (
+    "receptionist", "branch_admin", "floor_assistant", "doctor_assistant",
+)
 
 
 def role_level(role: str) -> int:

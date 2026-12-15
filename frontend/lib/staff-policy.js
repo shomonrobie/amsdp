@@ -14,6 +14,8 @@
 
 export const ROLE_LEVEL = Object.freeze({
   assistant: 1,
+  floor_assistant: 1,
+  doctor_assistant: 1,
   doctor: 2,
   receptionist: 3,
   branch_admin: 4,
@@ -27,11 +29,14 @@ export const ROLE_ORDER = Object.freeze(
 
 /** Roles whose scope comes from a branch; the others are organization-wide. */
 export const BRANCH_SCOPED_ROLES = Object.freeze(
-  ['receptionist', 'doctor', 'assistant', 'branch_admin']);
+  ['receptionist', 'doctor', 'assistant', 'floor_assistant',
+    'doctor_assistant', 'branch_admin']);
 
 /** i18n keys for the role names, so no screen hard-codes an English label. */
 export const ROLE_KEYS = Object.freeze({
   assistant: 'roleAssistant',
+  floor_assistant: 'roleFloorAssistant',
+  doctor_assistant: 'roleDoctorAssistant',
   doctor: 'roleDoctor',
   receptionist: 'roleReceptionist',
   branch_admin: 'roleBranchAdmin',

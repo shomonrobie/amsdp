@@ -93,14 +93,16 @@ def scope_ids(session, auth, org_config=None) -> Optional[list[str]]:
     row (the directory list does, once); otherwise it is read here — and only
     for a doctor, because no other role's answer depends on the policy.
     """
+    from common.permissions import DOCTOR_SCOPED_ROLES
     role = getattr(auth, "role", "")
-    if role not in ("doctor", "assistant"):
+    if role not in DOCTOR_SCOPED_ROLES:
         return None
 
     own = own_doctor_ids(auth)
-    if role == "assistant":
+    if role in ("assistant", "floor_assistant", "doctor_assistant"):
         # P-DRS-3: unchanged.  The mode decides what a *doctor* may browse; an
-        # assistant's reach is the doctor(s) they were assigned to, full stop.
+        # assistant's reach is the doctor(s) in its scope — the assigned
+        # doctor(s), or (VS-05) the doctors operating on the floor — full stop.
         return own
 
     if not own:

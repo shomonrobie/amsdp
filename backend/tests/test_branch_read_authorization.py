@@ -74,7 +74,7 @@ USERS = {
 }
 
 TENANT_ROLES = ("super_admin", "org_admin", "branch_admin", "receptionist",
-                "doctor", "assistant")
+                "doctor", "assistant", "floor_assistant", "doctor_assistant")
 
 SOURCE = "organization/main.py"
 LIST_ROUTE = "/api/v1/orgs/{org_id}/branches"
@@ -125,8 +125,13 @@ def test_every_tenant_role_holds_the_branch_read():
     assert missing == [], f"{missing} would lose a branch read they have today"
 
 
-def test_the_branch_read_is_held_by_exactly_the_six_tenant_roles():
-    """An unrecorded seventh grant would be an authorization change of its own."""
+def test_the_branch_read_is_held_by_exactly_the_tenant_roles():
+    """An unrecorded grant would be an authorization change of its own.
+
+    VS-05 (`POB-06`…`POB-08`, Architecture V1.3.3 §F.3) adds the two distinct
+    assisting roles to the tenant set with ``branch.read`` only — the pinned
+    list grows by exactly those two and nothing else.
+    """
     holders = {role for role in PERMISSIONS if check("branch.read", role)}
     assert holders == set(TENANT_ROLES)
 
@@ -134,7 +139,8 @@ def test_the_branch_read_is_held_by_exactly_the_six_tenant_roles():
 #: The three recipients for whom the grant must be a **read only**.  ``org_admin``
 #: is the fourth recipient and is deliberately excluded here: it already held
 #: ``branch.manage`` before `POB-30`, and the grant changed nothing about that.
-NEWLY_GRANTED_READ_ONLY = ("receptionist", "doctor", "assistant")
+NEWLY_GRANTED_READ_ONLY = ("receptionist", "doctor", "assistant",
+                           "floor_assistant", "doctor_assistant")
 
 
 @pytest.mark.parametrize("role", NEWLY_GRANTED_READ_ONLY)

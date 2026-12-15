@@ -29,8 +29,10 @@ import jwt
 from .audit import record_audit
 from .branch_scope import branch_permitted
 from .database import SessionFactory
-from .models import Branch, StaffUser
-from .role_resolution import RoleResolutionError, resolve_effective_role
+from .models import Branch, Organization, StaffUser
+from .permissions import DOCTOR_SCOPED_ROLES
+from .role_resolution import (SOURCE_ASSIGNMENT, RoleResolutionError,
+                              resolve_effective_scope)
 
 logger = logging.getLogger(__name__)
 
@@ -149,8 +151,46 @@ def _session_branch(session, *, payload: dict, role: str, organization_id: str,
     return claim
 
 
+def _floor_doctor_ids(session, *, organization_id: str, branch_id: Optional[str],
+                      floor_id: Optional[str]) -> list[str]:
+    """VS-05 (`POB-06`): the doctors operating on one floor of one branch.
+
+    A ``floor_assistant``'s doctor scope is exactly this set — the doctors with
+    an active ``schedule_sessions`` row on that floor at that branch, inside
+    the caller's own organisation.  Empty when the floor, the branch or the
+    table is missing: the caller fails closed rather than reading the floor
+    above it or the whole branch.
+    """
+    from sqlalchemy import inspect as sa_inspect
+    if not organization_id or not branch_id or not floor_id:
+        return []
+    if not sa_inspect(session.get_bind()).has_table("schedule_sessions"):
+        return []
+    rows = session.execute(
+        sa.text("""
+            SELECT DISTINCT doctor_id FROM schedule_sessions
+            WHERE organization_id = :org AND branch_id = :branch
+              AND floor_id = :floor AND status = 'active'
+        """),
+        {"org": organization_id, "branch": branch_id, "floor": floor_id},
+    ).scalars().all()
+    return list(rows)
+
+
+def _reception_enabled(session, organization_id: str) -> bool:
+    """VS-05 (`POB-05`): whether receptionist capabilities are in force here.
+
+    Read from ``organizations.config["reception"]``; a missing or malformed
+    block resolves to **enabled** (``common.config.reception_enabled``).
+    """
+    from .config import reception_enabled
+    org = session.query(Organization).filter(
+        Organization.id == organization_id).first()
+    return reception_enabled(org.config if org is not None else None)
+
+
 def _resolve_principal(session, user, payload: dict):
-    """The principal's effective role and branch, and the per-request loads.
+    """The principal's effective role, scope, and the per-request loads.
 
     ``VS-04-FU-01`` option C, with the Product Owner's C1 answer: the role and
     the branch come from ``staff_role_assignments`` for
@@ -162,9 +202,25 @@ def _resolve_principal(session, user, payload: dict):
     :func:`get_optional_user`, so the two dependencies cannot disagree about
     the same person (the reasoning that produced ``is_organization_wide``).
 
-    Returns ``(role, branch_id, assigned_doctor_ids, capability_grants)``.
-    Raises ``HTTPException(403)`` when the role cannot be resolved or a switched
-    branch is no longer permitted — never a wider claim.
+    VS-05 adds the operational scope fields (`POB-06`…`POB-08`, Architecture
+    V1.3.3 §F.4):
+
+    * ``floor_id`` — the effective assignment's floor (``None`` when it carries
+      none);
+    * ``floor_assistant`` — ``assigned_doctor_ids`` is the set of doctors with
+      an active session on that floor at that branch; no floor, no doctors,
+      nothing readable;
+    * ``doctor_assistant`` — ``assigned_doctor_ids`` is the assignment's one
+      doctor (falling back to ``staff_doctor_assignments`` only on the
+      no-history path); empty fails closed;
+    * ``reception_enabled`` — ``POB-05``: false when the organisation has
+      disabled reception, and :meth:`AuthContext.has_capability` then refuses
+      every receptionist capability.
+
+    Returns ``(role, branch_id, assigned_doctor_ids, capability_grants,
+    floor_id, reception_enabled)``.  Raises ``HTTPException(403)`` when the
+    role cannot be resolved or a switched branch is no longer permitted —
+    never a wider claim.
     """
     organization_id = payload.get("org")
     # PO-RBAC-01: explicit doctor assignments, loaded per request.
@@ -178,7 +234,7 @@ def _resolve_principal(session, user, payload: dict):
     # AMSDP-APPT-OWNER-DECISIONS-01: explicit capability grants (Q1/Q4).
     grants = _load_capability_grants(session, user.id)
     try:
-        role, resolved_branch, _source = resolve_effective_role(
+        scope = resolve_effective_scope(
             session, staff_user_id=user.id, organization_id=organization_id,
             fallback_role=user.role, fallback_branch_id=user.branch_id)
     except RoleResolutionError:
@@ -186,10 +242,27 @@ def _resolve_principal(session, user, payload: dict):
         # to the staff record's stale role, and never to the token's claim.
         logger.warning("effective role could not be resolved; request refused")
         raise HTTPException(403, "role could not be resolved")
+    role, resolved_branch = scope.role, scope.branch_id
+    floor_id = scope.floor_id
     branch = _session_branch(
         session, payload=payload, role=role, organization_id=organization_id,
         resolved_branch=resolved_branch, assigned=assigned)
-    return role, branch, assigned, grants
+    if role == "floor_assistant":
+        # Branch + floor decide the doctor set, never the role name alone.
+        assigned = _floor_doctor_ids(
+            session, organization_id=organization_id,
+            branch_id=resolved_branch, floor_id=floor_id)
+    elif role == "doctor_assistant":
+        # The assignment names the one doctor this tenure supports; when the
+        # tenure came from a row that carries one, it is the only answer.  On
+        # the no-history path the loaded staff_doctor_assignments list stands
+        # (empty fails closed).
+        if scope.source == SOURCE_ASSIGNMENT and scope.doctor_id:
+            assigned = [scope.doctor_id]
+    reception_enabled = True
+    if role == "receptionist":
+        reception_enabled = _reception_enabled(session, organization_id)
+    return role, branch, assigned, grants, floor_id, reception_enabled
 
 
 
@@ -257,7 +330,9 @@ class AuthContext:
                  locale: str, status: str, token_payload: dict,
                  doctor_id: Optional[str] = None,
                  assigned_doctor_ids: Optional[list[str]] = None,
-                 capability_grants: Optional[list[dict]] = None):
+                 capability_grants: Optional[list[dict]] = None,
+                 floor_id: Optional[str] = None,
+                 reception_enabled: bool = True):
         self.user_id = user_id
         self.organization_id = organization_id
         self.branch_id = branch_id
@@ -267,6 +342,11 @@ class AuthContext:
         self.status = status
         self.token_payload = token_payload
         self.doctor_id = doctor_id
+        # VS-05 (`POB-06`…`POB-08`): the floor the effective assignment is
+        # confined to (None when it carries none), and whether the
+        # organisation has reception in force (`POB-05`).
+        self.floor_id = floor_id
+        self.reception_enabled = bool(reception_enabled)
         # AMSDP-APPT-OWNER-DECISIONS-01 (Q1/Q4): explicit capability grants held
         # by this staff member, loaded per request so a revocation takes effect
         # on the very next call.  Empty for every caller without a grant.
@@ -299,7 +379,7 @@ class AuthContext:
         unrestricted doctor access.  For all other roles, no doctor
         restriction applies.
         """
-        if self.role in ("doctor", "assistant"):
+        if self.role in DOCTOR_SCOPED_ROLES:
             if not self.assigned_doctor_ids:
                 return False
             return doctor_id in self.assigned_doctor_ids
@@ -327,7 +407,7 @@ class AuthContext:
         Reads must never *widen* from this: a request-supplied ``doctor_id`` can
         only narrow the list, and one outside it is a non-disclosing 404.
         """
-        if self.role in ("doctor", "assistant"):
+        if self.role in DOCTOR_SCOPED_ROLES:
             return list(self.assigned_doctor_ids or [])
         return None
 
@@ -352,7 +432,17 @@ class AuthContext:
 
         A revoked grant is absent from ``capability_grants`` (they are loaded
         with ``status = 'active'`` only), so revocation needs no cache to clear.
+
+        **VS-05 (`POB-05`) — reception can be disabled.**  When the
+        organisation has turned reception off, a ``receptionist`` holds no
+        capability at all, whatever the matrix or a grant says: the refusal is
+        server-side and applies to every route that asks this question or uses
+        :func:`require_permission`.  Turning it off is prospective only — the
+        person's row, assignment and history are untouched, and re-enabling
+        restores exactly the role's authority.
         """
+        if self.role == "receptionist" and not self.reception_enabled:
+            return False
         from .permissions import check_granted
         granted = [
             row["capability"] for row in self.capability_grants
@@ -418,7 +508,8 @@ class AuthContext:
 
     @property
     def is_staff(self) -> bool:
-        return self.role in ("receptionist", "branch_admin", "assistant")
+        return self.role in ("receptionist", "branch_admin", "assistant",
+                             "floor_assistant", "doctor_assistant")
 
 
 # ---------------------------------------------------------------------------
@@ -449,8 +540,8 @@ def get_current_user(
         # get_optional_user() cannot disagree).  The token's role/branch claims
         # are advisory; a switched session's chosen branch is re-validated here
         # on every request (DR-WORK-03).
-        role, branch, assigned, grants = _resolve_principal(
-            session, user, payload)
+        (role, branch, assigned, grants, floor_id,
+         reception_enabled) = _resolve_principal(session, user, payload)
     finally:
         session.close()
     return AuthContext(
@@ -464,6 +555,8 @@ def get_current_user(
         # empty list, never None: ``list(None)`` would raise.
         assigned_doctor_ids=list(assigned or []),
         capability_grants=grants,
+        floor_id=floor_id,
+        reception_enabled=reception_enabled,
     )
 def get_optional_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
@@ -487,8 +580,8 @@ def get_optional_user(
             # refusal (unresolvable history, revoked switched branch) becomes
             # "no authenticated principal" here, which is the fail-closed answer
             # for the optional-auth routes.
-            role, branch, assigned, grants = _resolve_principal(
-                session, user, payload)
+            (role, branch, assigned, grants, floor_id,
+             reception_enabled) = _resolve_principal(session, user, payload)
         finally:
             session.close()
         return AuthContext(
@@ -501,6 +594,8 @@ def get_optional_user(
             # table is absent (pre-migration), so an empty list is carried.
             assigned_doctor_ids=list(assigned or []),
             capability_grants=grants,
+            floor_id=floor_id,
+            reception_enabled=reception_enabled,
         )
     except (jwt.PyJWTError, HTTPException):
         return None
@@ -521,8 +616,9 @@ def require_permission(resource: str):
     from .permissions import check_granted
 
     def _dependency(auth: AuthContext = Depends(get_current_user)) -> AuthContext:
-        granted = [row["capability"] for row in auth.capability_grants]
-        if not check_granted(resource, auth.role, granted):
+        # VS-05: one gate for every caller — role matrix, explicit grant, and
+        # the reception setting of the organisation (`AuthContext.has_capability`).
+        if not auth.has_capability(resource):
             raise HTTPException(403, "insufficient permissions")
         return auth
 
@@ -573,8 +669,7 @@ def require_self_or_permission(resource: str, param: str = "user_id"):
         target = request.path_params.get(param)
         if target is not None and target == auth.user_id:
             return auth
-        granted = [row["capability"] for row in auth.capability_grants]
-        if not check_granted(resource, auth.role, granted):
+        if not auth.has_capability(resource):
             raise HTTPException(403, "insufficient permissions")
         return auth
 
@@ -604,9 +699,7 @@ def require_any_permission(*resources: str):
     from .permissions import check_granted
 
     def _dependency(auth: AuthContext = Depends(get_current_user)) -> AuthContext:
-        granted = [row["capability"] for row in auth.capability_grants]
-        if not any(check_granted(resource, auth.role, granted)
-                   for resource in resources):
+        if not any(auth.has_capability(resource) for resource in resources):
             raise HTTPException(403, "insufficient permissions")
         return auth
 

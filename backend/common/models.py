@@ -447,6 +447,10 @@ class StaffInvitation(Base):
     username        = Column(String(100), nullable=False)
     display_name    = Column(String(200), nullable=False)
     role            = Column(String(30), nullable=False)
+    #: VS-05: the scope the first assignment will carry for a floor-scoped or
+    #: doctor-scoped role (`POB-06`…`POB-08`).  Nullable for every other role.
+    floor_id        = Column(String, ForeignKey("facility_floors.id"))
+    doctor_id       = Column(String, ForeignKey("doctors.id"))
     mobile          = Column(String(30))
     email           = Column(String(200))
     locale          = Column(String(10), default="bn")
@@ -512,9 +516,15 @@ class StaffRoleAssignment(Base):
     staff_user_id   = Column(String, ForeignKey("staff_users.id"), nullable=False)
     organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
     branch_id       = Column(String, ForeignKey("branches.id"))
-    #: ``organization`` | ``branch`` | ``doctor`` — how the scope is read.
+    #: ``organization`` | ``branch`` | ``floor`` | ``doctor`` — how the scope is read.
     scope_type      = Column(String(20), default="organization", nullable=False)
     doctor_id       = Column(String, ForeignKey("doctors.id"))
+    #: VS-05 (`POB-06`…`POB-08`, Architecture V1.3.3 §F.4): the floor a
+    #: ``floor_assistant`` / ``doctor_assistant`` tenure is confined to.  It
+    #: must belong to ``branch_id``; ``common.auth`` derives a floor assistant's
+    #: doctor scope from the active ``schedule_sessions`` on it.  Nullable for
+    #: every other role (a floor is optional for them).
+    floor_id        = Column(String, ForeignKey("facility_floors.id"))
     role            = Column(String(30), nullable=False)
     effective_from  = Column(DateTime(timezone=True), nullable=False)
     effective_to    = Column(DateTime(timezone=True))

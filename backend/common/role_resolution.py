@@ -36,6 +36,7 @@ Product Owner's answers recorded in the decision record:
   tenant key is ``organization_id`` and nothing else (`.clinerules` §3).
 """
 
+from collections import namedtuple
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -136,20 +137,52 @@ def effective_assignment(session, *, staff_user_id: str, organization_id: str,
     )
 
 
-def resolve_effective_role(session, *, staff_user_id: str, organization_id: str,
-                           fallback_role: str,
-                           fallback_branch_id: Optional[str],
-                           now: Optional[datetime] = None):
-    """``(role, branch_id, source)`` — the one rule every reader shares.
+#: The resolved scope tuple — what a caller's tenure says, and where it says it.
+ResolvedScope = namedtuple(
+    "ResolvedScope",
+    ["role", "branch_id", "floor_id", "doctor_id", "source"],
+)
+
+
+def resolve_effective_scope(session, *, staff_user_id: str, organization_id: str,
+                            fallback_role: str,
+                            fallback_branch_id: Optional[str],
+                            now: Optional[datetime] = None) -> ResolvedScope:
+    """The effective tenure's role, branch, floor and doctor — one shared rule.
 
     ``fallback_role`` / ``fallback_branch_id`` are the staff record's own
     projection, used **only** when the pair has no assignment rows at all.
     A pair whose history exists but no interval applies raises
     :class:`RoleResolutionError`; the staff record is never substituted for it.
+
+    ``floor_id`` and ``doctor_id`` (VS-05, `POB-06`…`POB-08`) come from the
+    decisive row; they are ``None`` on the fallback path because the staff
+    record carries no floor, and a doctor-scoped caller with no doctor fails
+    closed rather than widening.
     """
     row = effective_assignment(
         session, staff_user_id=staff_user_id, organization_id=organization_id,
         now=now)
     if row is None:
-        return fallback_role, fallback_branch_id, SOURCE_STAFF_RECORD
-    return row.role, row.branch_id, SOURCE_ASSIGNMENT
+        return ResolvedScope(fallback_role, fallback_branch_id, None, None,
+                             SOURCE_STAFF_RECORD)
+    return ResolvedScope(row.role, row.branch_id,
+                         getattr(row, "floor_id", None),
+                         getattr(row, "doctor_id", None),
+                         SOURCE_ASSIGNMENT)
+
+
+def resolve_effective_role(session, *, staff_user_id: str, organization_id: str,
+                           fallback_role: str,
+                           fallback_branch_id: Optional[str],
+                           now: Optional[datetime] = None):
+    """``(role, branch_id, source)`` — the original three-field view.
+
+    Kept for the readers that only need the role and branch; the scope fields
+    are available through :func:`resolve_effective_scope`.
+    """
+    scope = resolve_effective_scope(
+        session, staff_user_id=staff_user_id, organization_id=organization_id,
+        fallback_role=fallback_role, fallback_branch_id=fallback_branch_id,
+        now=now)
+    return scope.role, scope.branch_id, scope.source
