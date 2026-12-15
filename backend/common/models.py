@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Column, String, Integer, Float, Text, DateTime, Date, Boolean,
-    ForeignKey, JSON, UniqueConstraint, Index, CheckConstraint, text,
+    ForeignKey, ForeignKeyConstraint, JSON, UniqueConstraint, Index,
+    CheckConstraint, text,
 )
 from sqlalchemy.orm import relationship
 
@@ -40,6 +41,11 @@ class Organization(Base):
     facility_type   = Column(String(50), default="hospital")
     address         = Column(Text, default="")
     config          = Column(JSON, default=dict)
+    # VS-08 / Architecture V1.3.3 §I.7.3 (M-13): the organisation switch for
+    # patient accounts and self-service.  A real authorisation column (default
+    # off), never an editable ``config`` key; read on every patient request.
+    patient_self_service_enabled = Column(
+        Boolean, nullable=False, default=False, server_default=text("false"))
     status          = Column(String(20), default="active")
     created_at      = Column(DateTime(timezone=True), default=_utcnow)
 
@@ -759,6 +765,77 @@ class Patient(Base):
     __table_args__ = (
         Index("idx_patient_org", "organization_id"),
         Index("idx_patient_org_mobile", "organization_id", "mobile"),
+        # M-13: target of patient_accounts' composite tenant FK.
+        UniqueConstraint("organization_id", "id", name="uq_patients_org_id"),
+    )
+
+
+class PatientAccount(Base):
+    """VS-08 patient principal — separate from every staff principal.
+
+    Architecture V1.3.3 §I.7.2/§I.7.6.  One account per patient record per
+    organisation (partial unique index) and one account per canonical mobile
+    per organisation.  ``patient_id`` is NULL until linkage is resolved; an
+    ``active`` row is impossible without a verified mobile, a linked patient
+    record and the linkage confirmation timestamp (``ck_patient_active_requires_link``).
+    """
+    __tablename__ = "patient_accounts"
+    __service__ = "patient"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    patient_id = Column(String)
+    identifier_kind = Column(String(20), nullable=False, default="mobile",
+                             server_default=text("'mobile'"))
+    identifier_normalised = Column(String(40), nullable=False)
+    password_hash = Column(Text, nullable=False)
+    contact_verified_at = Column(DateTime(timezone=True))
+    patient_link_confirmed_at = Column(DateTime(timezone=True))
+    patient_link_source = Column(String(40))
+    status = Column(String(32), nullable=False,
+                    default="pending_verification",
+                    server_default=text("'pending_verification'"))
+    token_version = Column(Integer, nullable=False, default=1,
+                           server_default=text("1"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    last_login_at = Column(DateTime(timezone=True))
+    disabled_at = Column(DateTime(timezone=True))
+    disabled_by = Column(String)
+    last_link_attempt_at = Column(DateTime(timezone=True))
+
+    organization = relationship("Organization")
+    # The composite FK shares organization_id with the organization relationship;
+    # mark the overlap so SQLAlchemy does not warn about both writing that column.
+    patient = relationship("Patient", overlaps="organization")
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "patient_id"],
+            ["patients.organization_id", "patients.id"],
+            name="fk_patient_accounts_org_patient", ondelete="RESTRICT"),
+        UniqueConstraint("organization_id", "identifier_kind",
+                         "identifier_normalised",
+                         name="uq_patient_accounts_identifier"),
+        CheckConstraint("identifier_kind = 'mobile'",
+                        name="ck_patient_identifier_kind"),
+        CheckConstraint(
+            "(patient_id IS NULL AND patient_link_confirmed_at IS NULL "
+            "AND patient_link_source IS NULL) OR (patient_id IS NOT NULL "
+            "AND patient_link_confirmed_at IS NOT NULL "
+            "AND patient_link_source IS NOT NULL)",
+            name="ck_patient_link_facts_together"),
+        CheckConstraint(
+            "status <> 'active' OR (contact_verified_at IS NOT NULL "
+            "AND patient_id IS NOT NULL "
+            "AND patient_link_confirmed_at IS NOT NULL)",
+            name="ck_patient_active_requires_link"),
+        CheckConstraint(
+            "status IN ('pending_verification','pending_patient_link',"
+            "'active','disabled','locked')",
+            name="ck_patient_status"),
+        Index("uq_patient_accounts_patient", "organization_id", "patient_id",
+              unique=True, postgresql_where=text("patient_id IS NOT NULL")),
+        Index("idx_patient_accounts_org", "organization_id"),
     )
 
 

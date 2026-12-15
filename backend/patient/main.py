@@ -31,6 +31,16 @@ install_health(app, "patient")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "patient")
 
+# VS-08 — patient accounts, organisation setting and the patient plane.
+try:
+    from .accounts import router as patient_accounts_router
+    from .self_service import router as self_service_router
+except ImportError:
+    from accounts import router as patient_accounts_router
+    from self_service import router as self_service_router
+app.include_router(patient_accounts_router)
+app.include_router(self_service_router)
+
 #: Sortable patient columns, by the name the API accepts.
 #:
 #: A closed mapping rather than a column name from the query string: the sort key

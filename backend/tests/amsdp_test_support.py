@@ -49,6 +49,7 @@ from common.database import SessionFactory                        # noqa: E402
 from common import test_safety                                    # noqa: E402
 from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
                            DoctorBranch, Notification, Organization, Patient,
+                           PatientAccount,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
                            ScheduleChangeRequest, ScheduleSession,
                            StaffCapabilityGrant,
@@ -426,6 +427,11 @@ def purge_org(org_id: str) -> None:
             s.query(DoctorBranch).filter(
                 DoctorBranch.doctor_id.in_(doctor_ids)).delete(
                 synchronize_session=False)
+        # VS-08: patient accounts reference patients (composite FK, ON DELETE
+        # RESTRICT), so they go before the patient rows they are linked to.
+        s.query(PatientAccount).filter(
+            PatientAccount.organization_id == org_id).delete(
+            synchronize_session=False)
         s.query(Patient).filter(Patient.organization_id == org_id).delete(
             synchronize_session=False)
         # The symptom catalogue is seeded reference data for each test

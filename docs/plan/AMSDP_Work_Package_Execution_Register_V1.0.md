@@ -10798,3 +10798,40 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 
 
 
+## §142 — 2026-12-15 — `VS-08` implemented and tested on `amsdp_test`: patient accounts, organisation setting, separate patient principal, migration `c6f2a9d4e7b1`; six criteria evidenced
+
+- **Authority.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-08 (P1–P13).
+- **Delivered.** Organisation setting `organizations.patient_self_service_enabled` (default off) with
+  `GET/PUT /api/v1/orgs/{org_id}/patient-accounts-config`; staff link confirmation
+  `POST /api/v1/patient-accounts/{account_id}/link` (masked identifier, audited); separate patient
+  principal in `common/patient_auth.py` with `require_patient` checking active status, verified
+  contact, linked patient, confirmed link and the database-re-read organisation flag on every
+  request; fail-closed `POST /api/v1/self/login`; own-record routes `/api/v1/self/me`,
+  `/api/v1/self/patients/{id}`, `/api/v1/self/appointments/{id}`; `common/sms.py` truthfully reports
+  no SMS channel.
+- **Migration.** `c6f2a9d4e7b1_add_patient_accounts.py` forward-only idempotent, applied to
+  **`amsdp_test` only** (verified revision `c6f2a9d4e7b1`, `patient_accounts` 16 columns / 8
+  constraints / 4 indexes, `organizations.patient_self_service_enabled` boolean NOT NULL default
+  false). `amsdp` remains `d1a4c7e92b38` with no `patient_accounts`.
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs08_patient_accounts.py`: **7 passed** in 20.33s (1 warning, pre-existing Starlette).
+  Regression batch `scheduling/tests`, `appointment/tests`, `test_schedule_read_authorization.py`,
+  `test_schedule_request_contract.py`, `test_doctor_directory_scope.py`,
+  `test_doctor_read_authorization.py`, `test_announcement_delivery_reference_contract.py`:
+  **451 passed**, 8 warnings in 746.94s (0:12:26), exit 0. The two contract head pins were moved to
+  the new single head `c6f2a9d4e7b1` (test-only).
+- **Post-run state.** `amsdp`: revision and counts unchanged (`422 / 2,994 / 2,403 / 21,310`);
+  `amsdp_test`: `patient_accounts` rows `0`; runner least-privilege probe passed.
+- **Status.** `VS-08`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`. `VS-06` / `VS-07` reassessed with the regression batch executed; both remain
+  `IMPLEMENTED · TESTED`, not `VERIFIED`, not `ACCEPTED`. `VS-08-OPEN-01` added: SMS OTP channel
+  absent (`GATE-MSG`, `WPA-13` deferred to VS-12), enable refused 409, login stops at 503
+  `CHANNEL_NOT_CONFIGURED`, no token minted by production login.
+- **Report.** `docs/implementation/AMSDP_VS-08_Patient_Accounts_and_Self_Service_Setting_Implementation_Report_V1.0.md`
+  (17,133 B / 215 lines / `C4DF98AD3CEA86B667419D511E0A403DEDD997C5355B3D38A939CF9E048F03D4`).
+- **Docs Index.** Revision 197 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change; no browser /
+  live API verification.
+
+
