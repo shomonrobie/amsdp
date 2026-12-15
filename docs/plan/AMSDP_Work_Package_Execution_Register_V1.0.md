@@ -10835,3 +10835,27 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   live API verification.
 
 
+## §143 — 2026-12-15 — `VS-08` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`6a4ddf2961306551efb1e4aa1bf80f195d2fce62`** — `feat(vs-08): patient accounts,
+  configurable self-service setting and separate patient principal`.
+- **Files in the commit (14):** `backend/alembic/versions/c6f2a9d4e7b1_add_patient_accounts.py` (new);
+  `backend/common/{models,patient_auth,sms}.py` (`patient_auth.py` and `sms.py` new);
+  `backend/patient/{accounts,self_service,main}.py` (`accounts.py` and `self_service.py` new);
+  `backend/tests/amsdp_test_support.py`; `backend/tests/test_vs08_patient_accounts.py` (new);
+  `backend/tests/test_announcement_delivery_reference_contract.py`;
+  `backend/tests/test_schedule_request_contract.py`;
+  `docs/implementation/AMSDP_VS-08_Patient_Accounts_and_Self_Service_Setting_Implementation_Report_V1.0.md`
+  (new); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§142); `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (implementation table row, Revision 197). Not committed: `_tools/wpa1_routes.tsv` and the stray
+  PowerShell-fragment-named file (both pre-existing untracked).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `6a4ddf2961306551efb1e4aa1bf80f195d2fce62 refs/heads/hackathon-mvp`, equal to local `HEAD` at
+  publication; push reported `9a557fa..6a4ddf2 hackathon-mvp -> hackathon-mvp`.
+- **This §143 entry** is committed and pushed in the follow-up publication-record commit (§14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential
+  change; `amsdp` / `amsdp_demo` untouched; migration `c6f2a9d4e7b1` remains applied to `amsdp_test`
+  only; `VS-08` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, **not `VERIFIED`**, **not
+  `ACCEPTED`**; `VS-06` / `VS-07` remain `IMPLEMENTED · TESTED`, not `VERIFIED`, not `ACCEPTED`.
+
