@@ -1446,6 +1446,13 @@ class QueueEntry(Base):
     __table_args__ = (
         Index("idx_queue_doctor_date", "doctor_id", "date"),
         Index("idx_queue_org", "organization_id"),
+        # VS-10 P10: one active queue entry per appointment, enforced by the
+        # database.  Terminal entries remain as history and do not block a later
+        # legitimate active entry.
+        Index("uq_queue_active_appointment", "organization_id", "appointment_id",
+              unique=True, postgresql_where=text(
+                  "appointment_id IS NOT NULL AND status IN "
+                  "('waiting','called','in_consultation','skipped')")),
     )
 
 

@@ -1418,6 +1418,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-07_Availability_Slots_and_Double_Booking_Implementation_Report_V1.0.md` | **16,887 B / 199 lines / `CBBC2675CBF9ED8652121304A45360E4352C137B3EB55B2227DF3A1B67AECEFA`** (Amendment A-1 added 2026-12-15: interrupted batch re-executed — 290 passed + 161 passed; stale head pins updated) | **Before reviewing or accepting `VS-07`** — the implementation report: what was delivered on the existing scheduling core (§1–§2); the additive migration `a3f7c1d9e5b2` applied to `amsdp_test` only (§3); the six criteria with their named tests and results, plus the one-off extra session and expiring-hold tests (§4); files changed (§5); every run with its real result — VS-07 suite **9**, five-module regression **140** after a `getattr` fix, broader batch **168**, one batch **interrupted by host unreachability, reported unexecuted** (§6); frontend unchanged (§7); governance and skill compliance (§8); gates, `VS-07-OPEN-01`, `VS-07-OPEN-02` and carried items (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-08_Patient_Accounts_and_Self_Service_Setting_Implementation_Report_V1.0.md` | **17,133 B / 215 lines / `C4DF98AD3CEA86B667419D511E0A403DEDD997C5355B3D38A939CF9E048F03D4`** | **Before reviewing or accepting `VS-08`** — the implementation report: setting endpoints and default off (§1); pre-existing registration/auth/denial-audit foundation (§2); additive idempotent migration `c6f2a9d4e7b1` applied to `amsdp_test` only, verified schema and `amsdp` unchanged (§3); acceptance criteria 1–6 with their named tests and results (§4); files changed (§5); tests and real results — VS-08 suite **7 passed**, regression batch **451 passed** in 746.94s, DB state verified (§6); frontend unchanged (§7); governance and skill compliance (§8); gates, `VS-08-OPEN-01` (SMS provider absent, `GATE-MSG` / VS-12), carried opens, VS-06/VS-07 reassessment (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-09_Patient_Self_Service_Discovery_and_Booking_Implementation_Report_V1.0.md` | **16,780 B / 238 lines / `71C43DE8006282375140D2655CD96757F98C20B05CB51A16A5BB5F6F524F77D7`** | **Before reviewing or accepting `VS-09`** — the implementation report: patient discovery, shared authoritative availability, booking through the existing write path, own-appointment list/cancel, rate limiting and the `/patient` page (§1–§2); prerequisites and gates checked (§3); criteria 1–6 with named tests and real results (§4); files changed (§5); tests and results — VS-09 suite **6 passed**, regression batch **108 passed** in 311.74s, frontend **1,128 tests / 1,126 passed / 2 skipped** (§6); mobile/bilingual page (§7); governance and skill compliance (§8); gates, `VS-09-OPEN-01..03`, carried opens, VS-09 MVP inclusion OPEN (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md` | **11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`** | **Before reviewing or accepting `VS-10`** — the implementation report: the existing check-in/queue/cancel foundation and the gaps closed (§1); criteria 1–6 with named tests and results (§2); migration `e9b4c2f7a1d3` applied to `amsdp_test` only (§3); files changed (§4); tests and real results — VS-10 suite **6 passed**, regression first **94 passed / 1 failed** then the two contract modules **55 passed** after following the shared availability definition (§5); frontend unchanged (§6); governance and skill compliance (§7); `VS-10-OPEN-01`, `GATE-MIG` and carried opens (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+
 
 
 
@@ -11080,6 +11082,39 @@ appointment/tests/test_appointment_reliability.py appointment/tests/test_capacit
 `backend/common/{availability,slots,capacity,patient_auth,config}.py`, `backend/scheduling/main.py`,
 `backend/appointment/{main,holds,cancellation,self_booking}.py`, `backend/doctor/main.py`,
 `frontend/{pages/patient/index.js,lib/i18n.js,next.config.js}`.
+
+
+## Revision 199 — 2026-12-15 — `VS-10` implemented and tested: one active queue entry per appointment, concurrent check-in serialisation, idempotent staff cancellation
+
+**Trigger.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6 VS-10
+(P1–P13).
+
+**What changed.** New migration `e9b4c2f7a1d3` (`uq_queue_active_appointment` partial unique index on
+`queue_entries`) applied to `amsdp_test` only; `QueueEntry` model declaration; appointment-row lock and
+IntegrityError→422 in `queuing/main.py`; IntegrityError handling and idempotent repeated cancel in
+`appointment/main.py`; new `backend/tests/test_vs10_queue_and_appointment_operations.py` (6 tests); contract
+head pins moved to `e9b4c2f7a1d3`, occupying-status contract follows the shared `common/availability.py`.
+No frontend file changed; no protected file changed; `amsdp` / `amsdp_demo` untouched.
+
+**Status.** `VS-10`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not `ACCEPTED`**.
+New open item `VS-10-OPEN-01` (active-entry index; terminal history rows multiple by design). Register §146.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md` | **11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`** | **new**, registered in the `implementation/` table and register §146 |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §146 added | implementation entry for the slice |
+
+**Evidence this revision.** `test_vs10_queue_and_appointment_operations.py` **6 passed** (26.44 s); regression
+batch first run **94 passed / 1 failed** (contract sourced old location of `ACTIVE_BOOKING_STATUSES`), contract
+modules after fix **55 passed** (0.77 s); migration applied to `amsdp_test` only, runner probe confirmed
+`e9b4c2f7a1d3` and least privilege. Not run: remainder of `backend/tests`, browser/e2e, mutation checks.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-10; VS-09 report;
+`backend/appointment/main.py`, `backend/queuing/{main,placement,recovery}.py`,
+`backend/common/models.py`, `backend/tests/test_vs10_queue_and_appointment_operations.py`,
+`appointment/tests/test_check_in_permissions.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 

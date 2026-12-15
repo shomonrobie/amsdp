@@ -47,6 +47,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 SERVICE = BACKEND / "scheduling" / "requests.py"
 SCHEDULING_MAIN = BACKEND / "scheduling" / "main.py"
 APPOINTMENT_MAIN = BACKEND / "appointment" / "main.py"
+COMMON_AVAILABILITY = BACKEND / "common" / "availability.py"
 MODEL = BACKEND / "common" / "models.py"
 MIGRATION = (BACKEND / "alembic" / "versions"
              / "d1a4c7e92b38_add_schedule_change_requests.py")
@@ -102,10 +103,15 @@ def test_the_occupying_statuses_match_both_services_that_define_them():
     """One definition of "this booking still occupies a slot" (BR §23.7)."""
     assert OCCUPYING_STATUSES == ("BOOKED", "AWAITING_CONFIRMATION",
                                   "CONFIRMED", "CHECKED_IN", "IN_QUEUE")
-    for path, name in ((SCHEDULING_MAIN, "ACTIVE_BOOKING_STATUSES"),
+    for path, name in ((COMMON_AVAILABILITY, "ACTIVE_BOOKING_STATUSES"),
                        (APPOINTMENT_MAIN, "APPOINTMENT_ACTIVE_STATUSES")):
         assert tuple_after(path.read_text(encoding="utf-8"), name) \
             == OCCUPYING_STATUSES, path.name
+    # VS-09 moved the availability calculation to common/availability.py; the
+    # scheduling route must re-export that one definition, never re-declare it.
+    scheduling_source = SCHEDULING_MAIN.read_text(encoding="utf-8")
+    assert "from common.availability import ACTIVE_BOOKING_STATUSES" in scheduling_source
+    assert "ACTIVE_BOOKING_STATUSES = (" not in scheduling_source
 
 
 # ---------------------------------------------------------------------------
@@ -558,11 +564,11 @@ def test_the_new_revision_is_the_single_head_of_the_chain():
             revisions.add(match.group(1))
         referenced.update(down_revisions(text))
     heads = revisions - referenced
-    # Pin the repository's *current* head set; VS-08 chained c6f2a9d4e7b1
+    # Pin the repository's *current* head set; VS-10 chained e9b4c2f7a1d3
     # (patient_accounts) onto VS-07's a3f7c1d9e5b2, so this module's own
     # d1a4c7e92b38 has not been the head for some time. Moving the pin is a
     # one-line act; merging or re-basing the chain is a migration decision.
-    assert heads == {"c6f2a9d4e7b1"}, heads
+    assert heads == {"e9b4c2f7a1d3"}, heads
 
 
 def test_the_model_and_the_migration_declare_the_same_table_once():

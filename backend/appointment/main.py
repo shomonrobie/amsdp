@@ -10,6 +10,7 @@ from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, text
+from sqlalchemy.exc import IntegrityError
 
 from common.database import SessionFactory
 from common.models import (Appointment, Branch, Doctor, Schedule,
@@ -1779,6 +1780,13 @@ def cancel_appointment(appointment_id: str, data: AppointmentReasonRequest,
     session = SessionFactory()
     try:
         appt = _scoped_write_appointment(session, auth, appointment_id)
+        if (appt.status or "") == "CANCELLED":
+            # VS-10 criterion 6: re-running a cancellation is idempotent.  The
+            # seat was released once by the first transition; returning the
+            # current record writes no second audit row and releases nothing.
+            recorded = symptoms_by_appointment(
+                [appt.id], session=session).get(appt.id, [])
+            return _appt_to_dict(appt, recorded)
         policy = get_cancellation_config(_org_config(session, auth.organization_id))
         now = operational_now(session, auth.organization_id)
         state = cancellation_state(appointment_date=appt.appointment_date,
@@ -2039,6 +2047,9 @@ def check_in_appointment(appointment_id: str, data: AppointmentStatusUpdate,
     except HTTPException:
         session.rollback()
         raise
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(422, "appointment is already queued")
     except Exception:
         session.rollback()
         logger.exception("check-in failed for appointment %s", appointment_id)

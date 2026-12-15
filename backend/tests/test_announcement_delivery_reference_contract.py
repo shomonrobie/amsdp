@@ -126,7 +126,7 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
 
 
 #: The head set the repository is expected to carry. One head today: VS-08's
-#: ``c6f2a9d4e7b1`` is chained onto VS-07's ``a3f7c1d9e5b2`` ->
+#: ``e9b4c2f7a1d3`` (VS-10) is chained onto VS-08's ``c6f2a9d4e7b1`` ->
 #: ``d5b9e3f1a742`` -> ``c4e7a1b93f28`` -> ``b7f3c1a90d24`` ->
 #: ``d1a4c7e92b38`` -> ``c9a2f4b8d1e7``, so this module's own revision stopped
 #: being the head on 2026-12-04 and an assertion pinned to
@@ -134,7 +134,7 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
 #: missing head or a re-pointed ``down_revision`` all fail. Moving it is a
 #: one-line act; merging or re-basing the chain is a migration decision (D-2),
 #: never a side effect of a test change.
-EXPECTED_HEADS = {"c6f2a9d4e7b1"}
+EXPECTED_HEADS = {"e9b4c2f7a1d3"}
 
 
 def test_the_chain_has_exactly_one_head():

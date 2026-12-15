@@ -10917,3 +10917,34 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   REVIEW`**, not `VERIFIED`, not `ACCEPTED`; `VS-06`/`VS-07`/`VS-08` remain `IMPLEMENTED · TESTED`,
   not `VERIFIED`, not `ACCEPTED`.
 
+
+
+## §146 — 2026-12-15 — `VS-10` implemented and tested on `amsdp_test`: active queue-entry uniqueness, concurrent check-in serialisation, idempotent staff cancellation
+
+- **Authority.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-10 (P1–P13).
+- **Delivered.** New forward-only idempotent migration `e9b4c2f7a1d3` adding partial unique index
+  `uq_queue_active_appointment` on `queue_entries (organization_id, appointment_id)` for active statuses;
+  matching `QueueEntry` model index; `queuing.main.check_in_appointment` appointment-row lock and
+  deterministic 422 on `IntegrityError`; `appointment.main` check-in IntegrityError handling; repeated staff
+  cancellation returns the cancelled record idempotently without a second audit/release; contract head pins
+  moved to `e9b4c2f7a1d3`; occupying-status contract follows shared `common/availability.py`.
+- **Migration.** `e9b4c2f7a1d3_add_active_queue_entry_uniqueness.py` applied to **`amsdp_test` only**
+  using the migration role; least-privilege runner probe confirmed revision and role. `amsdp` untouched.
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs10_queue_and_appointment_operations.py`: **6 passed** in 26.44 s.
+  Regression batch `appointment/tests/test_check_in_permissions.py tests/test_wave3_queue_lifecycle.py
+  tests/test_vs09_patient_self_service.py tests/test_schedule_request_contract.py
+  tests/test_announcement_delivery_reference_contract.py`: first run **94 passed / 1 failed** (contract
+  still parsed old location of `ACTIVE_BOOKING_STATUSES`); after updating the contract to check
+  `common/availability.py` and no re-declaration, the two contract modules **55 passed** in 0.77 s.
+- **Status.** `VS-10`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not `ACCEPTED`.
+  New open item `VS-10-OPEN-01` (active-entry index; terminal history rows remain multiple by design).
+  Carried opens unchanged (`VS-09-OPEN-01`..`03`, `VS-07-OPEN-01`/02, `VS-06-OPEN-01`, `VS-04-FU-02`,
+  `M-12`/`Q-C`, `Q-3`, `Q-5`, `D-PICK-1`, `GATE-PROTECTED-FE`, `GATE-CRED`, `GATE-MSG`).
+- **Report.** `docs/implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md`
+  (11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`).
+- **Docs Index.** Revision 199 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change; no browser / live API
+  verification.
+

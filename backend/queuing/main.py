@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, Depends
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date as date_type, datetime, timezone
+from sqlalchemy.exc import IntegrityError
 
 import logging
 
@@ -375,9 +376,13 @@ def check_in_appointment(data: CheckInRequest,
     import uuid
     session = SessionFactory()
     try:
+        # VS-10: hold the appointment row for the whole check-in, so two staff
+        # clicking at once are serialised before the duplicate-entry check.  The
+        # partial unique index is the independent database guarantee behind it.
         appt = session.query(Appointment).filter(
             Appointment.id == data.appointment_id,
-            Appointment.organization_id == auth.organization_id).first()
+            Appointment.organization_id == auth.organization_id,
+        ).with_for_update().first()
         if not appt:
             raise HTTPException(404, "appointment not found")
         if appt.status in ("CANCELLED", "NO_SHOW", "COMPLETED"):
@@ -455,7 +460,11 @@ def check_in_appointment(data: CheckInRequest,
                      actor_id=auth.user_id, actor_role=auth.role,
                      after={"status": "waiting", "position": pos, "token": token},
                      reason="check-in from appointment")
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(422, "appointment is already queued")
         result = _entry_to_dict(entry, room_payload(appt),
                                 policy_for_entry(session, entry), auth=auth)
         result["patient_name"] = ""
