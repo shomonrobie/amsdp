@@ -10593,5 +10593,18 @@ F-5 gated the directory reads the worklist uses — read-only, confined by `doct
 **7 — Publication.** Report: `docs/implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md`;
 Docs Index Revision 192. Commits and SHAs recorded in **§134** after the §14 push.
 
+---
+
+## §134 — 2026-12-15 — `VS-05` publication record
+
+| Commit | Contents |
+|---|---|
+| `8f86356` | `feat(vs-05)` — the two new role baskets and scope rules, optional reception, migration `d5b9e3f1a742`, backend and frontend tests |
+| `ae9ca71` | `docs(vs-05)` — the implementation report, register §133 and Docs Index Revision 192 |
+
+`git ls-remote origin hackathon-mvp` = `ae9ca712d5061c148e4f28dd70c99a5ba704c732` = local `HEAD` at the time of
+publication. Not deployed (no host change, no `amsdp` change). `VS-05` remains `IMPLEMENTED · TESTED — READY FOR PO
+REVIEW`; **not `VERIFIED`**, **not `ACCEPTED`**.
+
 
 
