@@ -1097,6 +1097,14 @@ class Appointment(Base):
     # not say").  The free short note is the receptionist's own wording.
     symptom_onset_code    = Column(String(30))
     symptom_onset_note    = Column(Text)
+    # --- Expiring booking hold (VS-07) ---------------------------------------
+    # An appointment in ``AWAITING_CONFIRMATION`` may carry the instant its hold
+    # lapses.  Until then it occupies its seat like any active booking; once the
+    # instant passes the hold no longer counts against capacity and the expiry
+    # sweep moves the row to ``CANCELLED`` with ``hold_expired`` in its history.
+    # Nullable and additive: every pre-existing appointment behaves as before,
+    # and only a hold ever sets it (and a transition out of the hold clears it).
+    hold_expires_at       = Column(DateTime(timezone=True))
     created_at            = Column(DateTime(timezone=True), default=_utcnow)
 
     organization          = relationship("Organization")
@@ -1110,6 +1118,8 @@ class Appointment(Base):
         Index("idx_appt_doctor_date", "doctor_id", "appointment_date"),
         Index("idx_appt_patient", "patient_id"),
         Index("idx_appt_session", "session_id"),
+        # VS-07: the expiry sweep reads (status, hold_expires_at) only.
+        Index("idx_appt_hold_expiry", "status", "hold_expires_at"),
     )
 
 

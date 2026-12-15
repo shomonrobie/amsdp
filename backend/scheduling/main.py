@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Depends
 from pydantic import BaseModel, field_validator, model_validator
 from typing import Optional
 from datetime import date, datetime, timezone
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from common.database import SessionFactory
 from common.models import Schedule, Branch, Doctor, DoctorBranch, ScheduleBlock
@@ -468,7 +468,7 @@ def get_available_slots(schedule_id: str, date_str: str = Query(...),
     """
     from common.models import Appointment, Organization
     from common.config import get_queue_config, reserved_for_capacity
-    from common.slots import slot_starts, templates_for_day
+    from common.slots import slot_starts, templates_for_date
     session = SessionFactory()
     try:
         sched = session.query(Schedule).filter(Schedule.id == schedule_id,
@@ -509,10 +509,16 @@ def get_available_slots(schedule_id: str, date_str: str = Query(...),
         if sched.effective_to and target > sched.effective_to:
             return payload
 
+        # VS-07: a booking hold whose instant has passed no longer occupies a
+        # seat, even before the expiry sweep has moved its row to CANCELLED.
+        now_utc = datetime.now(timezone.utc)
         occupancy = session.query(Appointment.start_time, func.count()).filter(
             Appointment.doctor_id == sched.doctor_id,
             Appointment.appointment_date == target,
             Appointment.status.in_(ACTIVE_BOOKING_STATUSES),
+            or_(Appointment.status != "AWAITING_CONFIRMATION",
+                Appointment.hold_expires_at.is_(None),
+                Appointment.hold_expires_at > now_utc),
             Appointment.start_time.isnot(None)).group_by(Appointment.start_time).all()
         occupancy = [(row[0], row[1]) for row in occupancy if row[0]]
 
@@ -540,7 +546,7 @@ def get_available_slots(schedule_id: str, date_str: str = Query(...),
         # publishes nothing, and a template without ``day_of_week`` still applies
         # to every day.
         blocked_slots = 0
-        for t in templates_for_day(sched.slot_templates or [], target.weekday()):
+        for t in templates_for_date(sched.slot_templates or [], target):
             maxp = t["max_patients"]
             for st, et in slot_starts(t):
                 booked = _booked_between(st, et)

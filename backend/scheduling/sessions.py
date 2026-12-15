@@ -396,14 +396,33 @@ def resolve_chamber(session, org_id: str, branch_id: str, floor_id=None,
     return (floor_id, department_id, None)
 
 
+def _date_ranges_overlap(a_from, a_to, b_from, b_to) -> bool:
+    """Whether two effective date ranges can be in force on a common day.
+
+    ``None`` on a side means unbounded on that side (the caller inherited no
+    range), so it can only widen the intersection.  VS-07: without this a
+    date-limited or one-off session collided with a weekly session that had
+    already ended — or had not yet begun.
+    """
+    if a_to is not None and b_from is not None and a_to < b_from:
+        return False
+    if b_to is not None and a_from is not None and b_to < a_from:
+        return False
+    return True
+
+
 def overlapping_session(session, *, org_id: str, doctor_id: str,
                         room_id=None, day_of_week: int, start_time: str,
-                        end_time: str, exclude_id=None):
+                        end_time: str, exclude_id=None,
+                        effective_from=None, effective_to=None):
     """The first active session that collides with the proposed window.
 
     Two windows overlap when ``start < other_end and end > other_start`` — the
     zero-padded ``HH:MM`` strings compare chronologically.  Touching windows
     (09:00–12:00 and 12:00–15:00) do not overlap.
+
+    When the caller supplies the proposed session's own effective range, a row
+    whose effective range cannot meet it is not a collision (VS-07).
     """
     query = session.query(ScheduleSession).filter(
         ScheduleSession.organization_id == org_id,
@@ -414,6 +433,9 @@ def overlapping_session(session, *, org_id: str, doctor_id: str,
     if exclude_id:
         query = query.filter(ScheduleSession.id != exclude_id)
     for row in query.all():
+        if not _date_ranges_overlap(row.effective_from, row.effective_to,
+                                    effective_from, effective_to):
+            continue
         if row.doctor_id == doctor_id:
             return ("doctor", row)
         if room_id and row.room_id == room_id:
@@ -438,7 +460,8 @@ def _conflict_message(kind: str, row, day_of_week: int) -> str:
 
 def assert_no_conflict(session, *, org_id: str, doctor_id: str,
                        branch_id: str, room_id=None, day_of_week: int,
-                       start_time: str, end_time: str, exclude_id=None) -> None:
+                       start_time: str, end_time: str, exclude_id=None,
+                       effective_from=None, effective_to=None) -> None:
     """Refuse a double-booking, serialising concurrent attempts on a row lock.
 
     The lock is taken *before* the overlap read so that a second transaction
@@ -457,7 +480,8 @@ def assert_no_conflict(session, *, org_id: str, doctor_id: str,
     kind, row = overlapping_session(
         session, org_id=org_id, doctor_id=doctor_id, room_id=room_id,
         day_of_week=day_of_week, start_time=start_time, end_time=end_time,
-        exclude_id=exclude_id)
+        exclude_id=exclude_id, effective_from=effective_from,
+        effective_to=effective_to)
     if kind in ("doctor", "chamber"):
         raise HTTPException(409, _conflict_message(kind, row, day_of_week))
 
@@ -489,6 +513,14 @@ def sync_slot_templates(session, schedule: Schedule) -> None:
         "max_patients": row.max_patients or 1,
         "session_id": row.id,
         "room_id": row.room_id,
+        # VS-07: the projection must stay date-scoped.  Without these the
+        # availability read and the booking guard republished a date-limited
+        # (or one-off) session on every matching weekday.  ``getattr`` keeps the
+        # light-weight session doubles the audit tests use working unchanged.
+        "effective_from": (str(getattr(row, "effective_from", None))
+                           if getattr(row, "effective_from", None) else ""),
+        "effective_to": (str(getattr(row, "effective_to", None))
+                         if getattr(row, "effective_to", None) else ""),
     } for row in rows]
     covered = {(t["day_of_week"], t["start_time"], t["end_time"])
                for t in from_sessions}
@@ -647,7 +679,8 @@ def _preview_verdict(session, *, auth: AuthContext, doctor: Doctor, schedule,
     payload["room_id"] = room_id or ""
     kind, conflict = overlapping_session(
         session, org_id=auth.organization_id, doctor_id=doctor.id,
-        room_id=room_id, day_of_week=day, start_time=start, end_time=end)
+        room_id=room_id, day_of_week=day, start_time=start, end_time=end,
+        effective_from=effective_from, effective_to=effective_to)
     if kind:
         identical = (conflict.doctor_id == doctor.id
                      and conflict.day_of_week == day
@@ -662,6 +695,10 @@ def _preview_verdict(session, *, auth: AuthContext, doctor: Doctor, schedule,
 
     for other in simulated:
         if other["day_of_week"] != day:
+            continue
+        if not _date_ranges_overlap(other.get("effective_from"),
+                                    other.get("effective_to"),
+                                    effective_from, effective_to):
             continue
         if not (start < other["end_time"] and end > other["start_time"]):
             continue
@@ -702,7 +739,9 @@ def _preview_verdict(session, *, auth: AuthContext, doctor: Doctor, schedule,
             verdict = judge("ok", 201)
 
     simulated.append({"doctor_id": doctor.id, "room_id": room_id,
-                      "day_of_week": day, "start_time": start, "end_time": end})
+                      "day_of_week": day, "start_time": start, "end_time": end,
+                      "effective_from": effective_from,
+                      "effective_to": effective_to})
     return verdict
 
 
@@ -772,10 +811,22 @@ def create_session(
         floor_id, department_id, room_id = resolve_chamber(
             session, auth.organization_id, schedule.branch_id,
             data.floor_id, data.department_id, data.room_id)
+        # VS-07: the effective range is computed before the conflict check so a
+        # date-limited (one-off) session is compared with rows it can actually
+        # meet in time, not with every same-weekday session that ever existed.
+        effective_from = (_effective_from(data.effective_from, "effective_from",
+                                          session, auth.organization_id)
+                          or schedule.effective_from)
+        effective_to = (_date(data.effective_to, "effective_to")
+                        or schedule.effective_to)
+        if effective_from and effective_to and effective_to < effective_from:
+            raise HTTPException(
+                422, "effective_to must not be earlier than effective_from")
         assert_no_conflict(
             session, org_id=auth.organization_id,
             doctor_id=schedule.doctor_id, branch_id=schedule.branch_id,
-            room_id=room_id, day_of_week=day, start_time=start, end_time=end)
+            room_id=room_id, day_of_week=day, start_time=start, end_time=end,
+            effective_from=effective_from, effective_to=effective_to)
         row = ScheduleSession(
             organization_id=auth.organization_id,
             branch_id=schedule.branch_id,
@@ -786,11 +837,8 @@ def create_session(
             slot_duration_minutes=_bounded(
                 data.slot_duration_minutes, "slot_duration_minutes", 5, 480),
             max_patients=_bounded(data.max_patients, "max_patients", 1, 500),
-            effective_from=(_effective_from(data.effective_from, "effective_from",
-                                            session, auth.organization_id)
-                            or schedule.effective_from),
-            effective_to=(_date(data.effective_to, "effective_to")
-                          or schedule.effective_to),
+            effective_from=effective_from,
+            effective_to=effective_to,
             status="active",
         )
         session.add(row)
@@ -954,12 +1002,18 @@ def update_session(
                     422, "status must be one of " + ", ".join(SESSION_STATUSES))
             row.status = status
         if (row.status or "active") == "active":
+            if (row.effective_from and row.effective_to
+                    and row.effective_to < row.effective_from):
+                raise HTTPException(
+                    422, "effective_to must not be earlier than effective_from")
             _require_branch_assignment(session, row.doctor_id, row.branch_id)
             assert_no_conflict(
                 session, org_id=row.organization_id, doctor_id=row.doctor_id,
                 branch_id=row.branch_id, room_id=row.room_id,
                 day_of_week=row.day_of_week, start_time=row.start_time,
-                end_time=row.end_time, exclude_id=row.id)
+                end_time=row.end_time, exclude_id=row.id,
+                effective_from=row.effective_from,
+                effective_to=row.effective_to)
         session.flush()
         audit_template_projection(session, row.schedule, auth, "session updated")
         after = session_dict(row)

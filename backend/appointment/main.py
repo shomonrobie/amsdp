@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, text
+from sqlalchemy import func, or_, text
 
 from common.database import SessionFactory
 from common.models import (Appointment, Branch, Doctor, Schedule,
@@ -35,7 +35,7 @@ from common.denial_audit import install_denial_audit
 # installed *before* the denial-audit wrapper so that refusal is recorded.
 from common.operating_branch import install_operating_branch_guard
 # AMSDP-APPT-RELIABILITY — the slot arithmetic scheduling publishes (F-02/F-03).
-from common.slots import (HHMM_PATTERN, slot_for, templates_for_day)
+from common.slots import (HHMM_PATTERN, slot_for, templates_for_date)
 
 # AMSDP-CALENDAR-FILTER-01 — one predicate set for every appointment read.
 # The grid used to apply no branch scope and no search while the list applied
@@ -118,8 +118,24 @@ except ImportError:
                           symptom_record_payload, symptoms_by_appointment,
                           validate_onset)
 
+def _import_holds():
+    """VS-07 hold helpers — package import first, top-level module fallback."""
+    try:
+        from .holds import (HOLD_STATUS, HoldSweep, expire_due_holds,
+                            hold_deadline)
+    except ImportError:  # pragma: no cover — top-level module execution
+        from holds import (HOLD_STATUS, HoldSweep, expire_due_holds,  # type: ignore
+                           hold_deadline)
+    return HOLD_STATUS, HoldSweep, expire_due_holds, hold_deadline
+
+
+HOLD_STATUS, HoldSweep, expire_due_holds, hold_deadline = _import_holds()
+
 app = FastAPI(title="AMSDP Appointment Service")
 install_health(app, "appointment")
+# VS-07: the expiring-hold sweep — one guarded loop per process, like the
+# VS-04-FU-01 role-settlement sweep.
+hold_sweep = HoldSweep()
 install_operating_branch_guard(app, "appointment")
 # Q-2: every 403/404/422 answered by this service is written to the audit trail.
 install_denial_audit(app, "appointment")
@@ -158,8 +174,14 @@ QUEUE_ACTIVE_STATUSES = ("waiting", "called", "in_consultation", "skipped")
 
 
 @app.on_event("startup")
-def _install_security_filters():
+async def _install_security_filters():
     install_token_redaction()
+    hold_sweep.start()
+
+
+@app.on_event("shutdown")
+async def _stop_hold_sweep():
+    await hold_sweep.stop()
 
 
 # Token-bearing public paths must never be cached by any intermediary —
@@ -281,6 +303,10 @@ class AppointmentStatusUpdate(BaseModel):
     status: str
     reason: str = ""
     actor: str = ""
+    #: VS-07: when moving into ``AWAITING_CONFIRMATION``, how long the hold
+    #: lasts.  Server default is applied when omitted; the value is bounded in
+    #: ``holds.hold_deadline`` and the computed instant is returned on the row.
+    hold_minutes: Optional[int] = None
 
 class AppointmentReasonRequest(BaseModel):
     """The body of ``POST …/no-show`` and ``POST …/cancel``.
@@ -395,6 +421,9 @@ def _appt_to_dict(a, symptoms):
         "symptoms": [symptom_record_payload(row) for row in (symptoms or [])],
         "symptom_onset": a.symptom_onset_code or "",
         "symptom_onset_note": a.symptom_onset_note or "",
+        # VS-07: the instant this booking hold lapses ("" when not a hold).
+        "hold_expires_at": (str(a.hold_expires_at)
+                            if getattr(a, "hold_expires_at", None) else ""),
         "created_at": str(a.created_at) if a.created_at else "",
 
     }
@@ -634,7 +663,9 @@ def _published_templates(schedule, clinic, appointment_date) -> list:
         })
     if schedule is not None:
         templates.extend(schedule.slot_templates or [])
-    return templates_for_day(templates, appointment_date.weekday())
+    # VS-07: date-aware — a session-derived template carries its effective
+    # range, so a date-limited (one-off) session is not published on other days.
+    return templates_for_date(templates, appointment_date)
 
 
 
@@ -744,6 +775,11 @@ def _guard_slot(session, *, auth, doctor_id, appointment_date, start_time,
     capacity = slot["max_patients"]
     count = count.filter(Appointment.start_time >= slot["start_time"],
                          Appointment.start_time < slot["end_time"])
+    # VS-07: a lapsed hold does not count against capacity even if the sweep
+    # has not yet cancelled its row — the read and the write path agree.
+    count = count.filter(or_(Appointment.status != HOLD_STATUS,
+                             Appointment.hold_expires_at.is_(None),
+                             Appointment.hold_expires_at > datetime.now(timezone.utc)))
     booked = count.scalar() or 0
 
     org_row = session.query(Organization).filter(
@@ -976,7 +1012,8 @@ def _scoped_write_appointment(session, auth, appointment_id: str):
 
 
 def _apply_status_transition(session, appt, *, new_status: str, auth,
-                             reason: str = "", actor: str = "", detail=None):
+                             reason: str = "", actor: str = "", detail=None,
+                             hold_minutes: Optional[int] = None):
     """The one status write (F-07).
 
     Hoisted out of the route so no route can reach a transition without having
@@ -993,13 +1030,30 @@ def _apply_status_transition(session, appt, *, new_status: str, auth,
     """
     previous = appt.status
     _validate_transition(previous, new_status)
+    # VS-07: entering AWAITING_CONFIRMATION places a booking hold whose instant
+    # is computed here (never read from a client date); the bounds are checked
+    # before any field is mutated, so a bad value is a clean 422.
+    deadline = None
+    if new_status == HOLD_STATUS:
+        try:
+            deadline = hold_deadline(hold_minutes)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, str(exc))
     history = list(appt.status_history or [])
     history.append({"from": previous, "to": new_status, "reason": reason,
                     "actor": actor or auth.user_id,
                     "at": str(datetime.now(timezone.utc))})
     appt.status_history = history
     appt.status = new_status
+    # VS-07: a hold carries its expiry while it lives; confirming, cancelling or
+    # rescheduling it clears the field (the history row keeps the fact).
+    if deadline is not None:
+        appt.hold_expires_at = deadline
+    elif previous == HOLD_STATUS:
+        appt.hold_expires_at = None
     after = {"status": new_status}
+    if deadline is not None:
+        after["hold_expires_at"] = str(deadline)
     if detail:
         after.update({str(key): value for key, value in dict(detail).items()})
     record_audit(session, service="appointment", org_id=appt.organization_id,
@@ -1020,7 +1074,8 @@ def _apply_status_transition(session, appt, *, new_status: str, auth,
 
 
 def _write_status(session, auth, appointment_id: str, *, status: str,
-                  reason: str = "", actor: str = "", detail=None):
+                  reason: str = "", actor: str = "", detail=None,
+                  hold_minutes: Optional[int] = None):
     """Scope + lock + the one transition, for a route that checked its own gates.
 
     F-07's contract is that *no* transition happens without the route having
@@ -1032,7 +1087,8 @@ def _write_status(session, auth, appointment_id: str, *, status: str,
     """
     appt = _scoped_write_appointment(session, auth, appointment_id)
     _apply_status_transition(session, appt, new_status=status, auth=auth,
-                             reason=reason, actor=actor, detail=detail)
+                             reason=reason, actor=actor, detail=detail,
+                             hold_minutes=hold_minutes)
     return appt
 
 
@@ -1145,6 +1201,11 @@ def create_appointment(
         # receptionists cannot both take the last seat; Q2 adds the database
         # constraint on top of this lock.
         _lock_doctor(session, data.doctor_id)
+        # VS-07: lapsed holds for this doctor stop occupying seats now, inside
+        # the same transaction as this booking (committed with it, or rolled
+        # back with a refused booking, so no stale expiry survives a failure).
+        expire_due_holds(session, organization_id=auth.organization_id,
+                         doctor_id=data.doctor_id)
 
         # Resolve the schedule and the clinic session.  The session is the
         # authority on *where* this doctor sits at this hour, so it is resolved
@@ -1673,7 +1734,8 @@ def update_appointment_status(appointment_id: str, data: AppointmentStatusUpdate
         # F-08: branch scope + row lock in one place; F-07: the status write lives
         # in one helper so check-in cannot skip the permission dependency.
         a = _write_status(session, auth, appointment_id, status=data.status,
-                          reason=data.reason, actor=data.actor)
+                          reason=data.reason, actor=data.actor,
+                          hold_minutes=data.hold_minutes)
         return _finish_status_change(session, a, data.status)
     except HTTPException:
         raise

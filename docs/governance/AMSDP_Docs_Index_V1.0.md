@@ -1415,6 +1415,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **36,838 B / 412 lines / `0ED54B8CD5B0A5400158DE9B3AE5C50F7DA162FFD127A81E4B346000FA55C392`** (revised 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11 of the report: `active` and `scheduled` rows gated alike on `effective_from <= now`, one controlled instant, never-early kept; module **36 passed**, auth regression **345 passed**, service suites **356 passed / 1 skipped**, two mutations detected) | **Before accepting `VS-04-FU-01`, and before editing the two protected frontend files** — the implementation report: what was built (§1); the resolver and its rules (§2); the auth-boundary change and C1 (§3); the sweep and its staleness signal (§4); the cancel route and the GET's resolved role (§5); the permitted frontend and the **exact required changes** for `AppShell.js` and `pages/public/index.js`, not made (§6); every test with its real result (§7 — **34** + **48** + **356 passed / 1 skipped** + **345 passed**; frontend **1,113 tests, 1,111 passed, 2 skipped, 0 failed**), the one superseded `V1-OPEN-1` test updated to the decision, and what was not run; the evidence levels — `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); and the governance and skill compliance statement (§9). No schema, migration, seed, credential or deployment change; protected files untouched | Product Owner |
 | `implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **21,725 B / 276 lines / `2FF70079709492C479A04D56B919D01ACE127DCAB61860BE39F777A4232901ED`** (was 17,064 B / 216 lines / `966B2385…492B2259`; **§11** added 2026-12-15 for `AMSDP-PO-VS05-CLOSURE-01`: `POB-36`, `POB-37`, `POB-38`, closure verification — **11 passed**, **227 passed**, **21 passed** — status `IMPLEMENTED · TESTED · PO-ACCEPTED`; §1–§10 unchanged) | **Before reviewing or accepting `VS-05`** — the implementation report: what was delivered and the two new role baskets plus optional reception (§1); the scope table enforced server-side (§2); reception optionality, its refusal and its default (§3); files changed (§4); the additive migration `d5b9e3f1a742` applied to `amsdp_test` only (§5); the permitted frontend and the protected files not edited (§6); every test with its real result — VS-05 suite **9**, identity + branch-read **127**, appointment + queue **331 passed / 3 pre-existing failures** (reproduced on `c002d87`; fixture fixed, `test_queue.py` **103 passed**), doctor/patient/audit/scheduling **175**, combined regression **640 passed / 1 skipped**, frontend **1,119 tests / 1,117 passed / 2 skipped / 0 failed** (§7); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); governance, deviations for PO review and carried open items (§9) | Product Owner |
 | `implementation/AMSDP_VS-06_Doctor_Profile_BMDC_Proofing_Implementation_Report_V1.0.md` | **15,799 B / 224 lines / `346AF0FCB4BAA19EF339285E3C97DCD1CD2C0DCCBAAE227F201218892E088848`** | **Before reviewing or accepting `VS-06`** — the implementation report: what was delivered on top of the existing doctor foundation (§1–§2); the canonical BMDC format rule and its one deterministic `422` (§3); the tenant-scoped duplicate `409` and the named open item `VS-06-OPEN-01` for the cross-organisation policy (§4); the verification record (append-only audit row with actor, timestamp, `verification_method`, bounded `evidence_ref`) and the provider-independent `BmdcRegistryAdapter` with `performs_lookup = False` (§5); truthfulness — a changed number drops a stale `verified` (§6); the criteria 3–5 evidence already in tree (§7); the frontend mirror, both locales, protected files untouched (§8); files changed (§9); every run with its real result — focused **8**, module **45**, regression **119** + **56**, frontend **1,124 tests / 1,122 passed / 2 skipped / 0 failed** (§10); governance and skill compliance (§11); gates, limits and carried open items (§12); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-07_Availability_Slots_and_Double_Booking_Implementation_Report_V1.0.md` | **14,168 B / 171 lines / `2E1E1F705211BB4A4E3957F2DF9501CCE6EB9C6612DAECF5BBE9EAE261BCF7F5`** | **Before reviewing or accepting `VS-07`** — the implementation report: what was delivered on the existing scheduling core (§1–§2); the additive migration `a3f7c1d9e5b2` applied to `amsdp_test` only (§3); the six criteria with their named tests and results, plus the one-off extra session and expiring-hold tests (§4); files changed (§5); every run with its real result — VS-07 suite **9**, five-module regression **140** after a `getattr` fix, broader batch **168**, one batch **interrupted by host unreachability, reported unexecuted** (§6); frontend unchanged (§7); governance and skill compliance (§8); gates, `VS-07-OPEN-01`, `VS-07-OPEN-02` and carried items (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 
 
 
@@ -10941,6 +10942,42 @@ deployment change; `amsdp` / `amsdp_demo` untouched.
 `backend/tests/test_facility_doctor.py`, `backend/tests/test_doctor_directory_scope.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+## Revision 195 — 2026-12-15 — `VS-07` implemented and tested: date-scoped availability (one-off extra sessions), expiring booking holds, additive migration `a3f7c1d9e5b2` on `amsdp_test`, six criteria evidenced
+
+**Trigger.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6 VS-07
+(P1–P13).
+
+**What changed.** `common/slots.py` date-aware template filter; `scheduling/sessions.py` date-scoped
+projection + date-aware overlap; `scheduling/main.py` date-aware availability and lapsed-hold predicate;
+`appointment/holds.py` (new) + `appointment/main.py` hold deadline/set/clear, capacity predicate, expiry in
+the booking transaction, sweep on startup/shutdown; `common/models.py` `hold_expires_at` + index; new
+migration `a3f7c1d9e5b2` applied to `amsdp_test` only (via the documented `-DbUser amsdp` migration role);
+new `backend/tests/test_vs07_availability_holds.py` (9 tests). Register §139. New open items:
+`VS-07-OPEN-01`, `VS-07-OPEN-02`. No frontend change; `amsdp` / `amsdp_demo` untouched.
+
+**Status.** `VS-07`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not `ACCEPTED`**.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-07_Availability_Slots_and_Double_Booking_Implementation_Report_V1.0.md` | **14,168 B / 171 lines / `2E1E1F705211BB4A4E3957F2DF9501CCE6EB9C6612DAECF5BBE9EAE261BCF7F5`** | **new**, registered in the `implementation/` table |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §139 added | register entry for the slice |
+
+**Evidence this revision.** `test_vs07_availability_holds.py` **9 passed**; five-module regression **140 green**
+(first run 136 passed / 4 failed on the audit-test session doubles; fixed with `getattr`,
+`test_schedule_audit_coverage.py` **17 passed**); broader batch **168 passed**
+(`scheduling_front_desk`, `wave2_scheduling_window`, `wave2_seat_allocation`, `overbooking_api`,
+`overbooking_contract`, `operational_role_surfaces`). One batch (`scheduling/tests`, `appointment/tests`, four
+`tests/` modules) was **interrupted by the Ubuntu host `192.168.68.108` becoming unreachable** and is recorded
+as unexecuted, not passed (`.clinerules` §13.6). Not run: the rest of `backend/tests`, browser/e2e, mutation checks.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-07;
+`backend/scheduling/{main,sessions}.py`, `backend/appointment/main.py`,
+`backend/common/{models,slots,capacity,timeutil}.py`, `backend/alembic/env.py`,
+`backend/tests/test_facility_doctor.py`, `backend/tests/test_wave2_seat_allocation.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
 
 
 

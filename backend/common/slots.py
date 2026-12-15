@@ -18,6 +18,7 @@ relies on throughout the two services.
 """
 
 import re
+from datetime import date, datetime
 from typing import Optional
 
 #: ``HH:MM`` in 24-hour form.  Zero-padded, so string order is time order.
@@ -115,6 +116,62 @@ def templates_for_day(templates, weekday: int) -> list:
             continue
         out.append(normal)
     return out
+
+
+def _template_bound(value):
+    """A ``date`` for an ISO bound (or ``date``), ``None`` when absent, or
+    ``False`` when the stored bound cannot be read."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return False
+
+
+def template_covers_date(template, on_date) -> bool:
+    """Whether *template* is in force on calendar day *on_date* (VS-07).
+
+    Session-derived templates carry ``effective_from``/``effective_to`` ISO
+    dates (a weekly session is date-scoped, and a *one-off extra session* is a
+    session whose effective range is a single day).  Declared schedule-level
+    templates carry neither and are covered by the schedule's own range, which
+    its readers already check.
+
+    An unreadable bound covers nothing — the closed direction
+    :mod:`common.schedule_blocks` uses: never advertise a slot the write path
+    would refuse.
+    """
+    if not isinstance(template, dict) or on_date is None:
+        return True
+    for key in ("effective_from", "effective_to"):
+        bound = _template_bound(template.get(key))
+        if bound is False:
+            return False
+        if bound is None:
+            continue
+        if key == "effective_from" and on_date < bound:
+            return False
+        if key == "effective_to" and on_date > bound:
+            return False
+    return True
+
+
+def templates_for_date(templates, on_date) -> list:
+    """The normalised templates in force on calendar day *on_date*.
+
+    The date-aware form of :func:`templates_for_day`: it keeps every weekday
+    rule and adds the per-template effective range where one is stored.
+    """
+    if on_date is None:
+        return []
+    in_force = [t for t in (templates or [])
+                if template_covers_date(t, on_date)]
+    return templates_for_day(in_force, on_date.weekday())
 
 
 def slot_starts(template) -> list:

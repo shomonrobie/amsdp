@@ -10718,6 +10718,36 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   credential change; `amsdp` / `amsdp_demo` untouched; `VS-06` remains **not `VERIFIED`**, **not `ACCEPTED`**.
 
 
+## §139 — 2026-12-15 — `VS-07` implemented and tested: date-scoped availability (one-off extra sessions), expiring booking holds, and the six acceptance-criteria evidence runs
+
+- **Authority.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6 VS-07
+  (P1–P13). Status: **IMPLEMENTED · TESTED — READY FOR PO REVIEW** (not `VERIFIED`, not `ACCEPTED`).
+- **Added.** `common/slots.py` `template_covers_date` / `templates_for_date`; `scheduling/sessions.py`
+  date-scoped projection keys and date-aware overlap (`_date_ranges_overlap`, effective ranges on
+  create/update/preview); `scheduling/main.py` available-slots date-aware and excluding lapsed holds;
+  `appointment/holds.py` (new: `hold_deadline`, `expire_due_holds`, `sweep_once`, `HoldSweep`);
+  `appointment/main.py` (`hold_minutes`, `hold_expires_at` in the payload, hold set/cleared in
+  `_apply_status_transition`, capacity count predicate, booking write expires due holds, sweep wired to
+  startup/shutdown); `common/models.py` `Appointment.hold_expires_at` + `idx_appt_hold_expiry`; migration
+  `a3f7c1d9e5b2` applied to **`amsdp_test` only** (`d5b9e3f1a742 -> a3f7c1d9e5b2`, via the documented
+  `-DbUser amsdp` migration role).
+- **Open items created.** `VS-07-OPEN-01` (recurring multi-month templates beyond the bookable horizon, P5);
+  `VS-07-OPEN-02` (same-weekday/same-start partial unique indexes refuse date-disjoint sessions — conservative,
+  needs a `GATE-MIG` index redesign).
+- **Tests.** `tests/test_vs07_availability_holds.py` **9 passed** (criteria 1/3/4/5/6, one-off session, hold
+  lifecycle/confirm/expiry, sweep wrapper). Five-module regression **140 green** after a `getattr` fix for the
+  audit-test session doubles (first run 136 passed / 4 failed; `test_schedule_audit_coverage.py` **17 passed**
+  on re-run). Broader batch (`scheduling_front_desk`, `wave2_scheduling_window`, `wave2_seat_allocation`,
+  `overbooking_api`, `overbooking_contract`, `operational_role_surfaces`) **168 passed**. One batch
+  (`scheduling/tests`, `appointment/tests`, four `tests/` modules) was **interrupted by the Ubuntu host
+  becoming unreachable** and is reported as unexecuted, not passed (`.clinerules` §13.6). Frontend unchanged.
+- **Report.** `docs/implementation/AMSDP_VS-07_Availability_Slots_and_Double_Booking_Implementation_Report_V1.0.md`
+  (14,168 B / 171 lines / `2E1E1F705211BB4A4E3957F2DF9501CCE6EB9C6612DAECF5BBE9EAE261BCF7F5`).
+- **Docs Index.** Revision 195 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change.
+
+
+
 
 
 
