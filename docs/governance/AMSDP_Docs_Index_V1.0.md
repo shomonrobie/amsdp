@@ -1409,6 +1409,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | 17,074 B / 177 lines / `945638A6D78899776A3594461947B9E726742B6656376CFF40E70711A7D8945D` | **Before accepting `VS-03`, and before starting `VS-04`** — the acceptance-facing completion report: the five criteria, each against the named test that proves it (§2); the two new tables and the `POB-21` partial unique index, read back from the database rather than described (§3, §6 row 6); the security and audit argument including the deliberate coarseness of the two duplicate refusals (§4); the frontend helpers that keep one key per form (§5); every run with its real result, including the migration **refused** by the least-privilege test role and the frontend proxy rule the existing scan caught (§6); the six things **not** claimed — `GATE-MIG` for `amsdp` first among them (§7); and the governance and skill compliance statement (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | 27,250 B / 300 lines / `99804CB1ADAF2276CFB46B3FDD07068F3A75E8165C29F5D787760B0EC07FEDFD` (was 16,762 B / 180 lines / `E6532886…518376` before Amendment A-1) | **Before accepting `VS-04`** — the acceptance-facing completion report: the seven criteria against the named tests (§2); the three new tables and *why* the state machine and the append-only history are separate, with the partial unique index read back from the database (§3, §6 row 3); the security and audit argument, including the single-use token and its hash-only storage (§4); **`VT-OPEN-3`** — the branch-administrator staff question — **closed on 2026-12-14 by `POB-34`**, with the ruling, the three gaps the inspection found and the re-run evidence in **§12 Amendment A-1**; the four failures the work produced and what each changed (§7); and the six things **not** claimed, `GATE-MIG` for `amsdp` and the missing settle-on-timer among them (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **36,838 B / 412 lines / `0ED54B8CD5B0A5400158DE9B3AE5C50F7DA162FFD127A81E4B346000FA55C392`** (revised 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11 of the report: `active` and `scheduled` rows gated alike on `effective_from <= now`, one controlled instant, never-early kept; module **36 passed**, auth regression **345 passed**, service suites **356 passed / 1 skipped**, two mutations detected) | **Before accepting `VS-04-FU-01`, and before editing the two protected frontend files** — the implementation report: what was built (§1); the resolver and its rules (§2); the auth-boundary change and C1 (§3); the sweep and its staleness signal (§4); the cancel route and the GET's resolved role (§5); the permitted frontend and the **exact required changes** for `AppShell.js` and `pages/public/index.js`, not made (§6); every test with its real result (§7 — **34** + **48** + **356 passed / 1 skipped** + **345 passed**; frontend **1,113 tests, 1,111 passed, 2 skipped, 0 failed**), the one superseded `V1-OPEN-1` test updated to the decision, and what was not run; the evidence levels — `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); and the governance and skill compliance statement (§9). No schema, migration, seed, credential or deployment change; protected files untouched | Product Owner |
+| `implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **17,064 B / 216 lines / `966B238519289933D64DAA7F1861D1758173D63A3234D5730E6DE152949B2259`** | **Before reviewing or accepting `VS-05`** — the implementation report: what was delivered and the two new role baskets plus optional reception (§1); the scope table enforced server-side (§2); reception optionality, its refusal and its default (§3); files changed (§4); the additive migration `d5b9e3f1a742` applied to `amsdp_test` only (§5); the permitted frontend and the protected files not edited (§6); every test with its real result — VS-05 suite **9**, identity + branch-read **127**, appointment + queue **331 passed / 3 pre-existing failures** (reproduced on `c002d87`; fixture fixed, `test_queue.py` **103 passed**), doctor/patient/audit/scheduling **175**, combined regression **640 passed / 1 skipped**, frontend **1,119 tests / 1,117 passed / 2 skipped / 0 failed** (§7); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); governance, deviations for PO review and carried open items (§9) | Product Owner |
+
 
 
 
@@ -10791,5 +10793,51 @@ open; `Q-3` and `Q-5` carried, not closed; the frontend suite was not re-run (no
 `backend/tests/test_staff_invitations_and_roles.py`, `_tools/amsdp_test_db_env.ps1`.
 
 **Skills: none installed** (`.clinerules` §5, re-verified); none claimed.
+
+
+## Revision 192 — 2026-12-15 — `VS-05` implemented and tested: receptionist (optional, branch-scoped), floor assistant and doctor assistant as distinct server-enforced roles, no clinical capability for any of them
+
+**Trigger.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01` (implement VS-05 … VS-16),
+Task List §6 VS-05, Architecture V1.3.3 §F.2–§F.4, `POB-03`…`POB-08`, `POB-18`.
+
+**No document added, moved, renamed or deleted — no migration-manifest entry** (`.clinerules` §11). One new report
+registered in the `implementation/` table; register §133 added.
+
+### A — What changed
+
+1. **Roles** — `floor_assistant` and `doctor_assistant` added to `PERMISSIONS` and `ROLE_HIERARCHY`
+   (`common/permissions.py`); `DOCTOR_SCOPED_ROLES`, `FLOOR_SCOPED_ROLES`, `BRANCH_REQUIRED_ROLES`. Legacy
+   `assistant` unchanged (`M-12` / `Q-C` still open).
+2. **Scope** — `common/auth.py`: `AuthContext.floor_id`, `reception_enabled`; doctor scope from
+   `DOCTOR_SCOPED_ROLES`; floor assistant's doctor set from active `schedule_sessions` on its floor; doctor
+   assistant confined to its assignment's doctor; `identity/staff_admin.py::_scoped_role_scope` validates branch,
+   floor (ownership, branch membership, 404 for foreign) and doctor on invitation and assignment.
+3. **Reception optional (`POB-05`)** — `organizations.config["reception"]` (`common/config.py`), new router
+   `organization/reception_config.py` (`GET/PUT /api/v1/orgs/{org_id}/reception-config`), refusal in
+   `AuthContext.has_capability`, `reception_enabled` on the login payload, mirror gate in `frontend/lib/auth.js`.
+4. **Schema** — migration `d5b9e3f1a742` (additive, idempotent) applied to `amsdp_test` only.
+5. **Frontend** — role mirror/ladder/labels, `lib/role-surface.js`, `pages/workspace.js`; protected files untouched.
+6. **Tests** — new `backend/tests/test_operational_role_surfaces.py` (9) and
+   `frontend/tests/operational-role-surfaces.test.mjs`; pre-existing `TestQueueEnqueueBranchOwnership` fixture
+   defect (reproduced on `c002d87`) fixed without weakening assertions.
+
+### B — Evidence
+
+**640 passed, 1 skipped** (13 `backend/tests` modules + `organization/tests`); `appointment/tests queuing/tests`
+**331 passed** after the fixture fix (`test_queue.py` **103 passed**); doctor/patient/audit/scheduling **175 passed**;
+frontend **1,119 tests — 1,117 passed, 0 failed, 2 skipped**. Evidence level `IMPLEMENTED · TESTED — READY FOR PO
+REVIEW`; **not `VERIFIED`**, **not `ACCEPTED`**.
+
+### C — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **17,064 B / 216 lines / `966B238519289933D64DAA7F1861D1758173D63A3234D5730E6DE152949B2259`** | **new**; registered in the `implementation/` table and in register §133 |
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-05; Architecture V1.3.3 §F;
+the 10 December baseline (`POB-03`…`POB-08`, `POB-18`); `backend/common/{permissions,config,auth,role_resolution,models}.py`,
+`backend/identity/{staff_admin,main,models}.py`, `organization/{main,doctor_directory_config}.py`, register §132.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
 
 

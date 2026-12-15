@@ -10528,5 +10528,70 @@ is verified with `git ls-remote origin hackathon-mvp`.
 | `4786902` | `fix(vs-04-fu-01)` — the resolver gate, the shared clock and the tests (the correction) |
 | `114ef78` | `docs(vs-04-fu-01)` — the report §11, register §132 and Docs Index Revision 191 |
 
+---
+
+## §133 — 2026-12-15 — `VS-05` implemented and tested: receptionist (optional, branch-scoped), floor assistant and doctor assistant as distinct server-enforced roles, and no clinical capability for any of them
+
+**1 — Authority and scope.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`
+(implementation of VS-05 … VS-16), Task List `docs/plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md`
+§6 VS-05 (P1–P13), Architecture V1.3.3 §F.2–§F.4, decisions `POB-03`…`POB-08`, `POB-18`. Standing
+authority is not authority to make Product Owner decisions; none was made.
+
+**2 — What was built.** `floor_assistant` (branch + floor; doctor scope = doctors with an active
+`schedule_sessions` row on that floor) and `doctor_assistant` (one assigned doctor + branch + floor)
+added to `PERMISSIONS` with their own baskets; `DOCTOR_SCOPED_ROLES` is the one doctor-scope rule
+and the literal `role in ("doctor", "assistant")` checks in appointment/queue code were replaced by
+`auth.doctor_scope() is not None`. Reception optionality (`POB-05`): `organizations.config["reception"]`
+with GET/PUT `/api/v1/orgs/{org_id}/reception-config` (`org.manage` write, 404 foreign tenant,
+audited); when disabled, `AuthContext.has_capability` refuses every receptionist capability and the
+login payload carries `reception_enabled: false` so the mirror withholds the controls. Scope is
+validated by `identity.staff_admin._scoped_role_scope` on invitation and assignment (branch
+required; floor required for the two assistants, must belong to the branch and the caller's
+organisation — foreign is 404; doctor required for `doctor_assistant`). `resolve_effective_scope`
+returns role/branch/floor/doctor; `AuthContext` carries `floor_id` and `reception_enabled`. New
+migration `d5b9e3f1a742` (additive, idempotent: `staff_role_assignments.floor_id`,
+`staff_invitations.floor_id`, `staff_invitations.doctor_id`). Frontend: permission mirror, role
+ladder/labels, a landing surface (`lib/role-surface.js`, `pages/workspace.js`), reception gate in
+`hasPermission`. `AppShell.js`, `pages/public/index.js` and `pages/login.js` untouched
+(`GATE-PROTECTED-FE`).
+
+**3 — What was NOT done.** No deployment, no live API call, no browser run. `amsdp` was not
+touched — the migration was applied to the dedicated test database `amsdp_test` only (DDL through
+the script's documented `-DbUser amsdp -Database amsdp_test` fallback because the least-privilege
+runner holds DML only; revision read back as `amsdp_test_runner` = `d5b9e3f1a742`). The legacy
+`assistant` role is unchanged; its mapping is `M-12` / `Q-C` (`B-9`), still open. `Q-3`, `Q-5`,
+`D-PICK-1`, `VS-04-FU-02` remain open exactly as recorded. Remaining `backend/tests` modules outside
+the 13 named in the report, the browser suite and mutation checks were not run.
+
+**4 — Tests and real results** (all on `amsdp_test` via `_tools/amsdp_test_db_env.ps1`,
+`amsdp_test_runner`, alembic `d5b9e3f1a742`). `tests/test_operational_role_surfaces.py` **9 passed**
+(16.58 s). `tests/test_branch_read_authorization.py identity/tests` **127 passed** (123.04 s).
+`appointment/tests queuing/tests` **331 passed, 3 failed** — the 3 were
+`queuing/tests/test_queue.py::TestQueueEnqueueBranchOwnership` and reproduce identically on a clean
+worktree of `c002d87` (pre-VS-05): the fixtures forged a token `role` the DB-decided role supersedes
+since `VS-04-FU-01`; fixtures rebuilt on the staff row, assertions unchanged, `test_queue.py`
+**103 passed** (118.35 s). `doctor/tests patient/tests audit/tests scheduling/tests` **175 passed**
+(509.22 s). Final combined run (13 `backend/tests` modules + `organization/tests`) **640 passed,
+1 skipped** (2706.33 s). Frontend `npm test` **1,119 tests — 1,117 passed, 0 failed, 2 skipped**
+(5,962 ms). Pinned expectations updated without weakening: `test_branch_read_authorization.py`
+(tenant set + the two new roles), `frontend/tests/staff-policy.test.mjs`,
+`queue-announcement-pack-read.test.mjs`, `queue-slip-visibility.test.mjs`.
+
+**5 — Evidence level.** `IMPLEMENTED · TESTED — READY FOR PO REVIEW`. Not `VERIFIED` (no deployment,
+live call or browser). Not `ACCEPTED` — acceptance is the Product Owner's act.
+
+**6 — Governance and skill compliance.** Domains applied (`.clinerules` §4): authentication/RBAC;
+multi-tenant data; backend API; schema/migrations; frontend; audit; documentation. Non-negotiables:
+no secret read/printed/written; tenant from the token only; non-disclosing 404; denials recorded;
+`organization_id` the only tenant key; no clinical capability; protected files untouched; `amsdp` not
+touched; no claim beyond measured. **Skills: none installed, none claimed.** Stated deviations for PO
+review: (a) `doctor.read` granted to the two new roles (Architecture §F.3 shows “—”) because WPA-1
+F-5 gated the directory reads the worklist uses — read-only, confined by `doctor_scope`;
+(b) reception defaults to **enabled** (`POB-05` sets no default; preserves existing behaviour);
+(c) `/workspace` not linked from the protected `AppShell.js`.
+
+**7 — Publication.** Report: `docs/implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md`;
+Docs Index Revision 192. Commits and SHAs recorded in **§134** after the §14 push.
+
 
 
