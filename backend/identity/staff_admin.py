@@ -49,6 +49,7 @@ from common.models import (
     Branch, StaffInvitation, StaffMembership, StaffRoleAssignment,
     StaffRoleAssignmentHistory, StaffUser,
 )
+from common import role_resolution
 from common.permissions import PERMISSIONS, can_grant_role
 from common.role_resolution import RoleResolutionError, resolve_effective_role
 
@@ -68,7 +69,14 @@ _INVITE_REFUSED = "this invitation cannot be created with the details supplied"
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    """The one clock settlement and effective-role resolution share.
+
+    Delegates to :func:`common.role_resolution.now_utc` rather than reading its
+    own clock, so the instant a settlement is driven with and the instant the
+    resolver applies are the same one — a test can pin it once (Product Owner
+    correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`).
+    """
+    return role_resolution.now_utc()
 
 
 def _as_utc(value: Optional[datetime], *, default: datetime) -> datetime:

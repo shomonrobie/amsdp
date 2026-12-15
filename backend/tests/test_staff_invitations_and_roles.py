@@ -345,12 +345,23 @@ def test_two_concurrent_immediate_assignments_admit_exactly_one():
 # Criterion 2 — a change never activates early
 # ---------------------------------------------------------------------------
 
-def test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t():
+def test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t(monkeypatch):
+    """Criterion 2 — never early, in the record and at the boundary.
+
+    One controlled instant: ``common.role_resolution.now_utc`` is the clock the
+    resolver reads and ``identity.staff_admin._now`` delegates to it, so the
+    settlement at *t−1s* / *t* and the effective-role read at the same instant
+    cannot disagree because two clocks were consulted (Product Owner correction
+    `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`).  The published assertions are
+    unchanged; the boundary read is added beside them.
+    """
+    from common import role_resolution
     from identity.staff_admin import settle_assignments
 
     staff = _new_staff("receptionist")
     moment = (datetime.now(timezone.utc) + timedelta(seconds=90)).replace(
         microsecond=0)
+    before = moment - timedelta(seconds=1)
 
     response = identity_client.post(
         f"/api/v1/staff/users/{staff['user_id']}/role-assignments",
@@ -367,10 +378,11 @@ def test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t():
             StaffUser.id == staff["user_id"]).one().role == "receptionist", (
             "POB-10: the personal role must not move before the instant")
 
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: before)
     with db_session() as s:
         assert settle_assignments(
             s, organization_id=ORG, staff_user_id=staff["user_id"],
-            now=moment - timedelta(seconds=1)) == 0
+            now=before) == 0
     with db_session() as s:
         assert s.query(StaffUser).filter(
             StaffUser.id == staff["user_id"]).one().role == "receptionist"
@@ -380,6 +392,18 @@ def test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t():
         assert scheduled.status == "scheduled"
         assert scheduled.occupies_slot is False
 
+    # The resolver agrees at t−1s: the predecessor still governs, and the read
+    # that reports it settles nothing either.
+    early = identity_client.get(
+        f"/api/v1/staff/users/{staff['user_id']}/role-assignments",
+        headers=headers(ADMIN))
+    assert early.status_code == 200, early.text
+    assert early.json()["effective_role"] == "receptionist", (
+        "never early: at t−1s the predecessor role is still the effective one")
+    assert [row["status"] for row in early.json()["assignments"]] == [
+        "active", "scheduled"]
+
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: moment)
     with db_session() as s:
         assert settle_assignments(
             s, organization_id=ORG, staff_user_id=staff["user_id"],
@@ -404,6 +428,63 @@ def test_a_scheduled_change_is_inactive_at_t_minus_one_second_and_active_at_t():
         headers=headers(ADMIN)).json()
     assert reported["effective_role"] == "assistant"
     assert [row["status"] for row in reported["assignments"]] == ["ended", "active"]
+
+
+def test_a_future_dated_active_row_does_not_apply_and_the_predecessor_stands(monkeypatch):
+    """PO correction — the instant gates an ``active`` row as well.
+
+    The row below is ``active`` with its ``effective_from`` still ahead — the
+    state a settlement driven with a supplied future instant, or any bad write,
+    would leave behind.  It must decide nothing until that instant: the
+    predecessor keeps governing, and at the exact instant the successor does.
+    """
+    from common import role_resolution
+    from common.role_resolution import (SOURCE_ASSIGNMENT,
+                                        resolve_effective_role)
+
+    staff = _new_staff("receptionist")
+    bearer = {"Authorization": f"Bearer {token(staff['username'])}"}
+    instant = (datetime.now(timezone.utc) + timedelta(minutes=30)).replace(
+        microsecond=0)
+    before = instant - timedelta(seconds=1)
+    with db_session() as s:
+        s.add(StaffRoleAssignment(
+            id=str(uuid.uuid4()), staff_user_id=staff["user_id"],
+            organization_id=ORG, branch_id=B1, scope_type="branch",
+            role="assistant", effective_from=instant, status="active",
+            occupies_slot=False, created_by="test"))
+        s.commit()
+
+    with db_session() as s:
+        assert resolve_effective_role(
+            s, staff_user_id=staff["user_id"], organization_id=ORG,
+            fallback_role="receptionist", fallback_branch_id=B1,
+            now=before) == ("receptionist", B1, SOURCE_ASSIGNMENT), (
+            "an active row whose instant has not arrived must not decide")
+        assert resolve_effective_role(
+            s, staff_user_id=staff["user_id"], organization_id=ORG,
+            fallback_role="receptionist", fallback_branch_id=B1,
+            now=instant) == ("assistant", B1, SOURCE_ASSIGNMENT), (
+            "at the exact effective instant the successor applies")
+
+    # The authorisation boundary, at the same two instants: the predecessor role
+    # is not prematurely replaced, and the successor is in force exactly at t.
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: before)
+    still = identity_client.get("/api/v1/staff/me/context", headers=bearer)
+    assert still.status_code == 200, still.text
+    assert still.json()["active_role"] == "receptionist", (
+        "the predecessor is not replaced before the successor's instant")
+
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: instant)
+    at_instant = identity_client.get("/api/v1/staff/me/context", headers=bearer)
+    assert at_instant.status_code == 200, at_instant.text
+    assert at_instant.json()["active_role"] == "assistant", (
+        "at the exact effective instant the successor role applies")
+
+    with db_session() as s:
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().role == "receptionist", (
+            "resolution reads the rows; it does not rewrite the staff record")
 
 
 # ---------------------------------------------------------------------------
@@ -747,14 +828,18 @@ def test_a_person_in_two_organisations_is_shown_the_active_one():
 # VS-04-FU-01 — the effective role at the authorisation boundary
 # ---------------------------------------------------------------------------
 
-def test_a_scheduled_change_is_effective_for_an_existing_token_at_t():
+def test_a_scheduled_change_is_effective_for_an_existing_token_at_t(monkeypatch):
     """Criterion 1 at the auth boundary: the token is not the authority.
 
     The token is minted *before* the change and is never re-issued.  Before the
     instant the session reports the old role; once the instant has arrived — and
     with no sweep having run and ``staff_users.role`` untouched — the same token
-    reports the new one.
+    reports the new one.  Both reads are taken on one controlled instant
+    (`common.role_resolution.now_utc`), not on the wall clock racing the row's
+    ``effective_from`` (`AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`).
     """
+    from common import role_resolution
+
     staff = _new_staff("receptionist")
     old_token = token(staff["username"])
     old_headers = {"Authorization": f"Bearer {old_token}"}
@@ -762,24 +847,66 @@ def test_a_scheduled_change_is_effective_for_an_existing_token_at_t():
         microsecond=0)
     row = _schedule(staff["user_id"], role="assistant", when=moment)
 
+    monkeypatch.setattr(role_resolution, "now_utc",
+                        lambda: moment - timedelta(seconds=1))
     before = identity_client.get("/api/v1/staff/me/context", headers=old_headers)
     assert before.status_code == 200, before.text
     assert before.json()["active_role"] == "receptionist", (
         "POB-10: before the instant the change is not in force")
 
-    with db_session() as s:
-        stored = s.query(StaffRoleAssignment).filter(
-            StaffRoleAssignment.id == row["id"]).one()
-        stored.effective_from = datetime.now(timezone.utc)
-        s.commit()
-        assert s.query(StaffUser).filter(
-            StaffUser.id == staff["user_id"]).one().role == "receptionist", (
-            "the sweep has not run and the staff record has not moved")
-
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: moment)
     after = identity_client.get("/api/v1/staff/me/context", headers=old_headers)
     assert after.status_code == 200, after.text
     assert after.json()["active_role"] == "assistant", (
         "a due assignment is the truth from its instant, for a token already issued")
+
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.id == row["id"]).one()
+        assert stored.status == "scheduled" and stored.occupies_slot is False, (
+            "the sweep has not run: the resolver read the row, it did not settle it")
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().role == "receptionist", (
+            "the sweep has not run and the staff record has not moved")
+
+
+def test_a_due_unsettled_scheduled_row_applies_at_its_instant_without_the_sweep(monkeypatch):
+    """A due-but-unsettled ``scheduled`` row decides from its instant.
+
+    One controlled instant: at *t−1s* the predecessor governs; at exactly *t*
+    the successor does, with the row still ``scheduled`` and the staff record
+    untouched — no sweep and no read-route settlement in between.
+    """
+    from common import role_resolution
+
+    staff = _new_staff("receptionist")
+    bearer = {"Authorization": f"Bearer {token(staff['username'])}"}
+    instant = (datetime.now(timezone.utc) + timedelta(minutes=2)).replace(
+        microsecond=0)
+    _schedule(staff["user_id"], role="assistant", when=instant)
+
+    monkeypatch.setattr(role_resolution, "now_utc",
+                        lambda: instant - timedelta(seconds=1))
+    before = identity_client.get("/api/v1/staff/me/context", headers=bearer)
+    assert before.status_code == 200, before.text
+    assert before.json()["active_role"] == "receptionist", (
+        "the predecessor is not replaced before the instant")
+
+    monkeypatch.setattr(role_resolution, "now_utc", lambda: instant)
+    at_instant = identity_client.get("/api/v1/staff/me/context", headers=bearer)
+    assert at_instant.status_code == 200, at_instant.text
+    assert at_instant.json()["active_role"] == "assistant", (
+        "a due-but-unsettled row is the truth from its instant")
+
+    with db_session() as s:
+        stored = s.query(StaffRoleAssignment).filter(
+            StaffRoleAssignment.staff_user_id == staff["user_id"],
+            StaffRoleAssignment.role == "assistant").one()
+        assert stored.status == "scheduled" and stored.occupies_slot is False, (
+            "the resolver read the row; it did not settle it")
+        assert s.query(StaffUser).filter(
+            StaffUser.id == staff["user_id"]).one().role == "receptionist", (
+            "the staff record does not move until settlement runs")
 
 
 def test_the_effective_role_falls_back_when_no_assignment_exists():

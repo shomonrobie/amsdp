@@ -10,13 +10,15 @@ late — and for a person who never signed in again, never effective at all.
 The rule here is Option C of the `VS-04-FU-01` preparation package, with the
 Product Owner's answers recorded in the decision record:
 
-* **Effectiveness is read from the state machine on every request.**  The row
-  that decides is the one with the greatest ``effective_from`` among the
-  applicable rows for ``(staff_user_id, organization_id)``: an ``active`` row
-  (the settled record of a tenure that has begun) and a ``scheduled`` row whose
-  instant has arrived (``effective_from <= now``) — a due-but-unsettled row is
-  the truth from its instant, before any sweep runs.  The token's ``role`` claim
-  is advisory only.
+* **The instant decides, not the status column.**  The row that decides is the
+  one with the greatest ``effective_from`` among the applicable rows for
+  ``(staff_user_id, organization_id)``.  A row is applicable only when its own
+  instant has arrived (``effective_from <= now``) — an ``active`` row is gated
+  exactly like a ``scheduled`` one, so an assignment can never become effective
+  before its ``effective_from``, whatever the row says (Product Owner correction
+  `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, 2026-12-15).  A due-but-unsettled
+  ``scheduled`` row is the truth from its instant, before any sweep runs.  The
+  token's ``role`` claim is advisory only.
 * **A cancelled or ended row never applies.**  An ended tenure is not
   resurrected and a cancelled schedule never activates.
 * **The fallback is load-bearing and narrow.**  ``staff_users.role`` is used
@@ -45,6 +47,10 @@ from .models import StaffRoleAssignment
 SOURCE_ASSIGNMENT = "assignment"
 SOURCE_STAFF_RECORD = "staff_record"
 
+#: The row statuses that may ever apply.  Both are gated on
+#: ``effective_from <= now``; ``ended`` and ``cancelled`` never apply.
+LIVE_STATUSES = ("active", "scheduled")
+
 
 class RoleResolutionError(RuntimeError):
     """Assignment history exists for the pair, but no interval applies now.
@@ -53,6 +59,18 @@ class RoleResolutionError(RuntimeError):
     happen is a silent fall back to ``staff_users.role`` for a person whose
     tenure ended or whose schedule was cancelled.
     """
+
+
+def now_utc() -> datetime:
+    """The one clock effective-role resolution and settlement share.
+
+    ``identity.staff_admin._now`` delegates here, so a test can pin a single
+    instant and neither half of the promise — *settled* and *effective* — can
+    read a different clock (Product Owner correction
+    `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`).  No clock library, no
+    process-wide patching: one function.
+    """
+    return datetime.now(timezone.utc)
 
 
 def _as_utc(value: Optional[datetime], *, default: datetime) -> datetime:
@@ -77,25 +95,30 @@ def effective_assignment(session, *, staff_user_id: str, organization_id: str,
     * raises :class:`RoleResolutionError` when rows exist but none applies at
       *now*.
 
-    Applicability, per row status:
+    Applicability — the instant decides, and the status must be live:
 
-    * ``active`` — the settled record of a tenure that has begun.  It applies:
-      ``settle_assignments`` is the only writer of ``active`` and it never
-      activates a row before its instant, so re-gating a settled row on this
-      process's clock could only lock a person out when two hosts' clocks
-      differ.  (The `VS-04` *t−1s / t* test settles with a supplied instant; the
-      row it records must be the answer afterwards.)
-    * ``scheduled`` — applies **only** from its own instant
-      (``effective_from <= now``).  This is the "never early" rule, and it is
-      what makes a due-but-unsettled change effective before any sweep runs.
+    * ``active`` — applies **only** from its own instant
+      (``effective_from <= now``).  *Never early* is a property of the instant,
+      not of the status column: a row whose ``effective_from`` is still ahead of
+      *now* does not decide, even when its status says ``active`` (Product Owner
+      correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`).
+    * ``scheduled`` — the same rule: applicable from ``effective_from <= now``.
+      That is what makes a due-but-unsettled change effective before any sweep
+      runs.
     * ``ended`` / ``cancelled`` — never apply.
+
+    Consequence, stated rather than hidden: eligibility is read on this process's
+    clock, so a settled row whose instant is ahead of that clock does not apply
+    until the clock reaches it.  The AMSDP services run on one host and read one
+    clock; the alternative — trusting ``active`` — is the hole this correction
+    closes.
 
     A database error propagates: the caller fails closed rather than granting a
     claim it could not check.
     """
     if not sa_inspect(session.get_bind()).has_table("staff_role_assignments"):
         return None
-    moment = _as_utc(now, default=datetime.now(timezone.utc))
+    moment = _as_utc(now, default=now_utc())
     rows = session.query(StaffRoleAssignment).filter(
         StaffRoleAssignment.staff_user_id == staff_user_id,
         StaffRoleAssignment.organization_id == organization_id,
@@ -103,11 +126,10 @@ def effective_assignment(session, *, staff_user_id: str, organization_id: str,
     if not rows:
         return None
     for row in rows:
-        if row.status == "active":
+        if row.status not in LIVE_STATUSES:
+            continue
+        if _as_utc(row.effective_from, default=moment) <= moment:
             return row
-        if row.status == "scheduled":
-            if _as_utc(row.effective_from, default=moment) <= moment:
-                return row
     raise RoleResolutionError(
         "no effective assignment interval for staff "
         f"{staff_user_id} at {moment.isoformat()}"
