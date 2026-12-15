@@ -10747,6 +10747,28 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Not done.** No deployment; no migration on `amsdp`; no seed; no credential change.
 
 
+## §140 — 2026-12-15 — `VS-07` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push, no force-push, no history rewrite).
+- **Published commit:** **`16562fca557c32232002e604acade5018263c8f9`** — `feat(vs-07): date-scoped availability
+  (one-off extra sessions), expiring booking holds, additive migration a3f7c1d9e5b2 on amsdp_test`.
+- **Files in the commit (11):** `backend/common/slots.py`; `backend/scheduling/{main,sessions}.py`;
+  `backend/appointment/main.py`; `backend/appointment/holds.py` (new);
+  `backend/alembic/versions/a3f7c1d9e5b2_add_appointment_hold_expires_at.py` (new); `backend/common/models.py`;
+  `backend/tests/test_vs07_availability_holds.py` (new);
+  `docs/implementation/AMSDP_VS-07_Availability_Slots_and_Double_Booking_Implementation_Report_V1.0.md` (new);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§139); `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (implementation table row, Revision 195). Not committed: `_tools/wpa1_routes.tsv` (pre-existing untracked).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `16562fca557c32232002e604acade5018263c8f9 refs/heads/hackathon-mvp`, equal to local `HEAD` at publication.
+- **This §140 entry** is committed and pushed in the follow-up publication-record commit (§14.1 step 9).
+- **Not done by this publication:** no deployment, no seed, no database write beyond the already-applied
+  `amsdp_test` migration `a3f7c1d9e5b2`, no `.env` or credential change; `amsdp` / `amsdp_demo` untouched;
+  `VS-07` remains **not `VERIFIED`**, **not `ACCEPTED`**; the interrupted regression batch remains
+  unexecuted (Ubuntu host `192.168.68.108` unreachable at the time of writing).
+
+
+
 
 
 
