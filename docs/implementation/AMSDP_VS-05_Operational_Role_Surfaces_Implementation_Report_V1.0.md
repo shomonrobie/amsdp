@@ -214,3 +214,63 @@ module re-ran **103 passed**.
 * `docs/implementation/AMSDP_VS-04_Implementation_Report_V1.0.md`,
   `docs/implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` (§11 correction)
 * `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §133
+
+## 11. PO closure decisions and acceptance (2026-12-15, `AMSDP-PO-VS05-CLOSURE-01`)
+
+§1–§10 above stand as issued on 2026-12-15 and are **not rewritten**. This section records what the Product
+Owner decided afterwards, the evidence produced for the closure, and the resulting status.
+
+### 11.1 The decisions recorded
+
+| Decision | Identifier | Record |
+|---|---|---|
+| `doctor.read` approved for `floor_assistant` and `doctor_assistant`, restricted by the existing `doctor_scope()` boundary — settles the §9 deviation (a) | **`POB-36`** | `docs/decisions/AMSDP_POB-36_Doctor_Read_For_Assistant_Roles_Decision_Record_V1.0.md` |
+| Reception enabled by default for an organisation; an authorised organisation administrator (`org.manage`) may disable it — settles the §9 deviation (b) | **`POB-37`** | `docs/decisions/AMSDP_POB-37_Reception_Default_Enabled_Decision_Record_V1.0.md` |
+| `VS-05` accepted; `GATE-PO-ACCEPT` PASSED for `VS-05` | **`POB-38`** | `docs/decisions/AMSDP_POB-38_VS-05_Acceptance_Decision_Record_V1.0.md` |
+
+Deviations (c) (legacy `assistant` unmapped; `M-12` / `Q-C`) and (d) (`/workspace` unlinked;
+`GATE-PROTECTED-FE`) are **not** settled by this closure and remain open.
+
+### 11.2 What was verified for the closure
+
+* **`doctor.read` is confined by `doctor_scope()`, read-only.** Code inspection: `doctor.read` is in both baskets
+  (`common/permissions.py`); the five routes declaring it (`doctor/main.py` list + detail, `doctor/profile.py` three
+  reads) resolve through `doctor/directory.py::scope_ids` / `may_view_doctor` (`scoped_doctor`), which take the
+  assistant's scope from `AuthContext.doctor_scope()` — `[]` fail-closed when unassigned, one doctor for
+  `doctor_assistant`, the floor's active-session doctors for `floor_assistant`. No route declares `doctor.read` on
+  clinical data; `patient.clinical.*`, `doctor.manage` and `doctor.*` remain denied.
+* **Reception default and disable.** `common/config.py::DEFAULT_RECEPTION_CONFIG = {"enabled": True}` (missing or
+  malformed block resolves to enabled); `organization/reception_config.py` `PUT` requires `org.manage` (organisation
+  administrator; branch administrator/receptionist/assistants refused `403`), foreign organisation `404`, changes
+  audited (`reception_config.updated`). Disable behaviour is unchanged from `POB-05`: server-side refusal of every
+  receptionist capability, `reception_enabled: false` on the login payload, prospective only.
+* **New closure tests** added to `backend/tests/test_operational_role_surfaces.py`:
+  `test_pob36_doctor_read_is_granted_to_both_assistant_roles_within_doctor_scope` and
+  `test_pob37_reception_defaults_enabled_and_the_org_admin_can_disable_it`.
+
+### 11.3 Test results (2026-12-15, `amsdp_test`, `amsdp_test_runner`, alembic `d5b9e3f1a742`)
+
+| Run | Result |
+|---|---|
+| `backend/tests/test_operational_role_surfaces.py` (9 → **11** tests) | **11 passed** (22.02 s) |
+| `tests/test_doctor_read_authorization.py`, `test_doctor_directory_scope.py`, `test_doctor_scope_isolation.py`, `test_role_coverage.py`, `test_read_gate_declarations.py`, `test_branch_read_authorization.py`, `test_vs01_tenant_authorization.py` | **227 passed** (24.43 s) |
+| `organization/tests/test_organization.py` | **21 passed** (34.55 s) |
+
+No existing assertion was removed or weakened; the two closure tests are additive.
+
+### 11.4 Status after closure and limitations carried
+
+**Status: `IMPLEMENTED · TESTED · PO-ACCEPTED (2026-12-15, POB-38)`.** The evidence level stays
+`IMPLEMENTED · TESTED` — **not `VERIFIED`**: nothing was deployed and no browser was driven. Carried, not waived:
+`VERIFIED` (deployment + browser run), `GATE-PROTECTED-FE` (`AppShell.js`; `/workspace` unlinked),
+`VS-04-FU-02` (`GATE-MIG` for `amsdp`; `d5b9e3f1a742` on `amsdp_test` only), `M-12` / `Q-C` (legacy `assistant`),
+`Q-3`, `Q-5`, `D-PICK-1`. Not run for this closure: remaining `backend/tests` modules outside the named set, the
+browser/e2e suite, mutation checks.
+
+### 11.5 Governance and skill compliance
+
+Applicable governance (`.clinerules` §4): authentication/RBAC, multi-tenant isolation, documentation (§11, §12).
+**Skills: none installed; none claimed.** Non-negotiables held: no secret read or written; tenant from the token
+only; non-disclosing `404`; denials recorded; no clinical capability; `amsdp` untouched; every test named was run in
+this session and reported at its real result; no capability or level claimed beyond the evidence. Document folder
+follows §11 (`docs/decisions/` for the three records, this report amended in place); Docs Index Revision 193.

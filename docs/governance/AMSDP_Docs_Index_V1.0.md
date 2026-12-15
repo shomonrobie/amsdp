@@ -1323,6 +1323,10 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_POB-33_Alembic_Head_Reconciliation_Decision_Record_V1.0.md` | 11,072 B / 138 lines | **Before adding a revision to `backend/alembic/versions/`, and before repeating the claim that the chain has two heads** — the recorded Product Owner decision of **2026-12-13** (**`POB-33`**): the head is a **single one**, `d1a4c7e92b38`. Records that `f8a2b3c4d5e6` is one of the two parents of the applied merge revision `a9c4e1f7b2d8` (`Revises: b3d7e91f6a24, f8a2b3c4d5e6`), the `get_heads()` result over 23 revisions, the read-only database evidence (both databases at `d1a4c7e92b38`, `platform_audit_events` present), the live in-repo guard (`EXPECTED_HEADS`), **why no merge revision was prepared — none is possible and none is needed**, the validation and rollback checklist a future schema change must satisfy, and the correction of the false two-heads claim in the VS-02 report §8, register §125.7 and Docs Index Revision 184. **RECORDED · INSPECTED · NOTHING EXECUTED · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-34_Branch_Administrator_Staff_Management_Decision_Record_V1.0.md` | 14,986 B / 119 lines | **Before changing who may create, view, edit or promote staff, and before granting any capability to a branch-scoped role** — the recorded Product Owner decision of **2026-12-14** (**`POB-34`**), resolving `VS-04` `VT-OPEN-3`: a **branch administrator manages its own branch's staff** and nothing outside it. Records why the grant alone is not the boundary (scope is a route property: `_branch_for`, `_managed_user`, the roster filter, `create_staff_user`'s branch check), the three gaps the inspection found (creation took the branch from the **body**; the roster was organization-wide; the capability-grant read was not branch-scoped), the act left deliberately at organization authority (capability grants), the role-ladder boundary, the per-file changes, the evidence (**17 passed** module, **65 passed**, the **1 failed / 224 passed** set and the corrected **12 passed** class, **338 passed / 0 failed** on the published tree, **1109 frontend tests / 0 failed**), the one failure the `POB-32` matrix pin produced and how it was updated to the decision, and what the record does not authorise. **RECORDED · IMPLEMENTED · TESTED · NOT VERIFIED live · NOT ACCEPTED** | Product Owner |
 | `AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md` | 11,713 B / 111 lines | **Before treating `VS-02`, `VS-03` or `VS-04` as accepted, before starting any of their follow-ups, and before reading a follow-up identifier as an authorisation** — the recorded Product Owner act of **2026-12-14** (**`POB-35`**): the three slices are **ACCEPTED** (`GATE-PO-ACCEPT` passed per slice, criteria 5/5, 5/5, 7/7), and **every outstanding limitation is logged as a named follow-up** rather than waived — `VS-04-FU-01` (scheduled role operations and staff workflow integration — **PREPARATION ONLY**, no code/schema/migration/DB/build/deploy), `VS-04-FU-02` (`GATE-MIG` for `amsdp`: `b7f3c1a90d24` + `c4e7a1b93f28` applied to `amsdp_test` only), `VS-03-FU-01` (`GATE-MSG`), `VS-03-FU-02` (pre-existing `alembic check` drift), `VS-02-FU-01` (owner decision D), and `VS-02-FU-02` / `VS-03-FU-03` / `VS-04-FU-03` (`VERIFIED` not reached — one deployment closes all three). States what acceptance is **not** (not an evidence upgrade, not a gate closure, does not authorise `VS-05`, no amendment of any published report) and what it does not authorise. **RECORDED · ACCEPTANCE OF THREE SLICES · FOLLOW-UPS LOGGED · NOTHING IMPLEMENTED BY THIS RECORD** | Product Owner |
+| `AMSDP_POB-36_Doctor_Read_For_Assistant_Roles_Decision_Record_V1.0.md` | 4,723 B / 55 lines | **Before changing `doctor.read` for `floor_assistant` or `doctor_assistant`, and before treating the VS-05 §9 deviation (a) as open** — the recorded Product Owner decision of **2026-12-15** (**`POB-36`**), issued to the delegation loop (`AMSDP-PO-VS05-CLOSURE-01` item 1): `doctor.read` is approved for both assistant roles, restricted by the existing `doctor_scope()` boundary, read-only, no clinical access. Records what it settles (grant stands as implemented; confinement is `doctor_scope()` / `scope_ids` / `may_view_doctor`; five routes inspected), the verification tests (closure test + **11 passed** module + **227 passed** + **21 passed**), what it does not authorise, and the compliance statement. **RECORDED · APPROVED BY PRODUCT OWNER (2026-12-15) · NOTHING CHANGED IN THE MATRIX BY THIS RECORD** | Product Owner |
+| `AMSDP_POB-37_Reception_Default_Enabled_Decision_Record_V1.0.md` | 4,643 B / 56 lines | **Before changing the reception default or who may switch reception off** — the recorded Product Owner decision of **2026-12-15** (**`POB-37`**), issued to the delegation loop (`AMSDP-PO-VS05-CLOSURE-01` item 2): reception is enabled by default for an organisation; an authorised organisation administrator (`org.manage`) may disable it. Records the default in `common/config.py`, the `org.manage` gate on `PUT /api/v1/orgs/{org_id}/reception-config` (`403` for branch admin/receptionist/assistants, `404` foreign tenant, audited), the unchanged `POB-05` disable behaviour, the verification tests, and what it does not authorise. **RECORDED · APPROVED BY PRODUCT OWNER (2026-12-15) · NOTHING CHANGED IN THE CODE BY THIS RECORD** | Product Owner |
+| `AMSDP_POB-38_VS-05_Acceptance_Decision_Record_V1.0.md` | 6,049 B / 68 lines | **Before citing `VS-05` as accepted, and before continuing past it** — the recorded Product Owner act of **2026-12-15** (**`POB-38`**), issued to the delegation loop (`AMSDP-PO-VS05-CLOSURE-01` item 3): `VS-05` accepted, `GATE-PO-ACCEPT` **PASSED 2026-12-15** for `VS-05`, relying on `POB-36` and `POB-37`; the closure actions and their outcomes; the limitations carried and not waived (not `VERIFIED`, `GATE-PROTECTED-FE`, `VS-04-FU-02`, `M-12`/`Q-C`, `Q-3`, `Q-5`, `D-PICK-1`; remaining `backend/tests` modules, browser suite and mutation checks not run); what it does not authorise; continuation under `AMSDP-PO-STANDING-VS05-16-AUTH-01`. **RECORDED · VS-05 PO-ACCEPTED (2026-12-15) · NOTHING DEPLOYED** | Product Owner |
+
 
 
 
@@ -1409,7 +1413,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-03_Completion_Report_V1.0.md` | 17,074 B / 177 lines / `945638A6D78899776A3594461947B9E726742B6656376CFF40E70711A7D8945D` | **Before accepting `VS-03`, and before starting `VS-04`** — the acceptance-facing completion report: the five criteria, each against the named test that proves it (§2); the two new tables and the `POB-21` partial unique index, read back from the database rather than described (§3, §6 row 6); the security and audit argument including the deliberate coarseness of the two duplicate refusals (§4); the frontend helpers that keep one key per form (§5); every run with its real result, including the migration **refused** by the least-privilege test role and the frontend proxy rule the existing scan caught (§6); the six things **not** claimed — `GATE-MIG` for `amsdp` first among them (§7); and the governance and skill compliance statement (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | 27,250 B / 300 lines / `99804CB1ADAF2276CFB46B3FDD07068F3A75E8165C29F5D787760B0EC07FEDFD` (was 16,762 B / 180 lines / `E6532886…518376` before Amendment A-1) | **Before accepting `VS-04`** — the acceptance-facing completion report: the seven criteria against the named tests (§2); the three new tables and *why* the state machine and the append-only history are separate, with the partial unique index read back from the database (§3, §6 row 3); the security and audit argument, including the single-use token and its hash-only storage (§4); **`VT-OPEN-3`** — the branch-administrator staff question — **closed on 2026-12-14 by `POB-34`**, with the ruling, the three gaps the inspection found and the re-run evidence in **§12 Amendment A-1**; the four failures the work produced and what each changed (§7); and the six things **not** claimed, `GATE-MIG` for `amsdp` and the missing settle-on-timer among them (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **36,838 B / 412 lines / `0ED54B8CD5B0A5400158DE9B3AE5C50F7DA162FFD127A81E4B346000FA55C392`** (revised 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11 of the report: `active` and `scheduled` rows gated alike on `effective_from <= now`, one controlled instant, never-early kept; module **36 passed**, auth regression **345 passed**, service suites **356 passed / 1 skipped**, two mutations detected) | **Before accepting `VS-04-FU-01`, and before editing the two protected frontend files** — the implementation report: what was built (§1); the resolver and its rules (§2); the auth-boundary change and C1 (§3); the sweep and its staleness signal (§4); the cancel route and the GET's resolved role (§5); the permitted frontend and the **exact required changes** for `AppShell.js` and `pages/public/index.js`, not made (§6); every test with its real result (§7 — **34** + **48** + **356 passed / 1 skipped** + **345 passed**; frontend **1,113 tests, 1,111 passed, 2 skipped, 0 failed**), the one superseded `V1-OPEN-1` test updated to the decision, and what was not run; the evidence levels — `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); and the governance and skill compliance statement (§9). No schema, migration, seed, credential or deployment change; protected files untouched | Product Owner |
-| `implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **17,064 B / 216 lines / `966B238519289933D64DAA7F1861D1758173D63A3234D5730E6DE152949B2259`** | **Before reviewing or accepting `VS-05`** — the implementation report: what was delivered and the two new role baskets plus optional reception (§1); the scope table enforced server-side (§2); reception optionality, its refusal and its default (§3); files changed (§4); the additive migration `d5b9e3f1a742` applied to `amsdp_test` only (§5); the permitted frontend and the protected files not edited (§6); every test with its real result — VS-05 suite **9**, identity + branch-read **127**, appointment + queue **331 passed / 3 pre-existing failures** (reproduced on `c002d87`; fixture fixed, `test_queue.py` **103 passed**), doctor/patient/audit/scheduling **175**, combined regression **640 passed / 1 skipped**, frontend **1,119 tests / 1,117 passed / 2 skipped / 0 failed** (§7); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); governance, deviations for PO review and carried open items (§9) | Product Owner |
+| `implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **21,725 B / 276 lines / `2FF70079709492C479A04D56B919D01ACE127DCAB61860BE39F777A4232901ED`** (was 17,064 B / 216 lines / `966B2385…492B2259`; **§11** added 2026-12-15 for `AMSDP-PO-VS05-CLOSURE-01`: `POB-36`, `POB-37`, `POB-38`, closure verification — **11 passed**, **227 passed**, **21 passed** — status `IMPLEMENTED · TESTED · PO-ACCEPTED`; §1–§10 unchanged) | **Before reviewing or accepting `VS-05`** — the implementation report: what was delivered and the two new role baskets plus optional reception (§1); the scope table enforced server-side (§2); reception optionality, its refusal and its default (§3); files changed (§4); the additive migration `d5b9e3f1a742` applied to `amsdp_test` only (§5); the permitted frontend and the protected files not edited (§6); every test with its real result — VS-05 suite **9**, identity + branch-read **127**, appointment + queue **331 passed / 3 pre-existing failures** (reproduced on `c002d87`; fixture fixed, `test_queue.py` **103 passed**), doctor/patient/audit/scheduling **175**, combined regression **640 passed / 1 skipped**, frontend **1,119 tests / 1,117 passed / 2 skipped / 0 failed** (§7); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); governance, deviations for PO review and carried open items (§9) | Product Owner |
 
 
 
@@ -10837,6 +10841,68 @@ REVIEW`; **not `VERIFIED`**, **not `ACCEPTED`**.
 **Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-05; Architecture V1.3.3 §F;
 the 10 December baseline (`POB-03`…`POB-08`, `POB-18`); `backend/common/{permissions,config,auth,role_resolution,models}.py`,
 `backend/identity/{staff_admin,main,models}.py`, `organization/{main,doctor_directory_config}.py`, register §132.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+
+## Revision 193 — 2026-12-15 — `VS-05` PO closure (`AMSDP-PO-VS05-CLOSURE-01`): `POB-36`, `POB-37` and `POB-38` recorded, two closure tests added, `VS-05` PO-ACCEPTED
+
+**Trigger.** Product Owner instruction `AMSDP-PO-VS05-CLOSURE-01` (2026-12-15), items 1–3 (record decisions with the
+next valid identifiers; update the report and register; verify `doctor.read` confinement and the reception
+default/disable; run the relevant tests; publish; then record `VS-05` as PO-accepted).
+
+**No document moved, renamed or deleted — no migration-manifest entry** (`.clinerules` §11). Three new decision
+records in `docs/decisions/`; the VS-05 report amended in place (§11); register §135 added.
+
+### A — Decisions recorded (next valid identifiers after `POB-35`; none reused)
+
+| Identifier | Decision |
+|---|---|
+| **`POB-36`** | `doctor.read` approved for `floor_assistant` and `doctor_assistant`, restricted by the existing `doctor_scope()` boundary; read-only; no clinical access |
+| **`POB-37`** | Reception enabled by default for an organisation; an authorised organisation administrator (`org.manage`) may disable it |
+| **`POB-38`** | `VS-05` accepted; `GATE-PO-ACCEPT` **PASSED 2026-12-15** for `VS-05`; limitations carried, not waived |
+
+### B — Verification (no application code changed; two additive tests)
+
+- **`doctor.read` confinement confirmed by inspection and test.** Five routes declare `doctor.read` (`doctor/main.py`
+  list + detail, `doctor/profile.py` ×3); all resolve through `doctor/directory.py::scope_ids` / `may_view_doctor`
+  (`scoped_doctor`), taking the assistant scope from `AuthContext.doctor_scope()`. `patient.clinical.*`,
+  `doctor.manage`, `doctor.*` denied for both roles.
+- **Reception default/disable confirmed.** `DEFAULT_RECEPTION_CONFIG = {"enabled": True}`;
+  `PUT /api/v1/orgs/{org_id}/reception-config` requires `org.manage`; foreign tenant `404`; changes audited;
+  `POB-05` disable behaviour unchanged.
+- **New closure tests** in `backend/tests/test_operational_role_surfaces.py`:
+  `test_pob36_doctor_read_is_granted_to_both_assistant_roles_within_doctor_scope` (capability probes; floor directory
+  = `{DOC_A, DOC_C}`; out-of-scope `404`; doctor-assistant directory = `{DOC_A}`; `PATCH` `403`) and
+  `test_pob37_reception_defaults_enabled_and_the_org_admin_can_disable_it` (default true; `403` for receptionist,
+  floor assistant, doctor assistant; org admin disable `200`, `GET` reads false, restored).
+- **Runs (2026-12-15, `amsdp_test`, `amsdp_test_runner`, alembic `d5b9e3f1a742`):**
+  `tests/test_operational_role_surfaces.py` **11 passed** (22.02 s);
+  `tests/test_doctor_read_authorization.py test_doctor_directory_scope.py test_doctor_scope_isolation.py
+  test_role_coverage.py test_read_gate_declarations.py test_branch_read_authorization.py
+  test_vs01_tenant_authorization.py` **227 passed** (24.43 s);
+  `organization/tests/test_organization.py` **21 passed** (34.55 s). No existing assertion removed or weakened.
+
+### C — Status
+
+`VS-05`: **`IMPLEMENTED · TESTED · PO-ACCEPTED (2026-12-15, POB-38)`**. Evidence level unchanged — **not `VERIFIED`**
+(nothing deployed, no browser run). Carried: `VERIFIED`, `GATE-PROTECTED-FE`, `VS-04-FU-02`, `M-12`/`Q-C`, `Q-3`,
+`Q-5`, `D-PICK-1`. Continuation under `AMSDP-PO-STANDING-VS05-16-AUTH-01` (VS-06…VS-16) unchanged. Publication SHAs
+in register §136.
+
+### D — Documents registered and measured in this revision
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/decisions/AMSDP_POB-36_Doctor_Read_For_Assistant_Roles_Decision_Record_V1.0.md` | **4,723 B / 55 lines / `61C28CE50515FC6D1E1EA9F3E11957523C5C269ED0E4161DF79FCC4E227A5DCF`** | **new**, registered in the `decisions/` table |
+| `docs/decisions/AMSDP_POB-37_Reception_Default_Enabled_Decision_Record_V1.0.md` | **4,643 B / 56 lines / `2E4EE93C5A356144488E3C09B060F61D561CE444DEB2165D4C3031111918AD55`** | **new**, registered in the `decisions/` table |
+| `docs/decisions/AMSDP_POB-38_VS-05_Acceptance_Decision_Record_V1.0.md` | **6,049 B / 68 lines / `1FB519ACD89FB940FE5DE789C9138DD616371517510469C1144FDBFEA5D83881`** | **new**, registered in the `decisions/` table |
+| `docs/implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **21,725 B / 276 lines / `2FF70079709492C479A04D56B919D01ACE127DCAB61860BE39F777A4232901ED`** | **amended in place** — §11 added; §1–§10 unchanged; registered in the `implementation/` table |
+
+**Documents read this revision (`.clinerules` §12).** This index; `docs/decisions/AMSDP_POB-35_…` and
+`AMSDP_POB-34_…` (header/conventions); the VS-05 report; `backend/common/{permissions,config,auth}.py`,
+`backend/doctor/{directory,main,profile}.py`, `backend/organization/reception_config.py`,
+`backend/tests/test_operational_role_surfaces.py`, register §133–§134.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 

@@ -10606,5 +10606,48 @@ Docs Index Revision 192. Commits and SHAs recorded in **§134** after the §14 p
 publication. Not deployed (no host change, no `amsdp` change). `VS-05` remains `IMPLEMENTED · TESTED — READY FOR PO
 REVIEW`; **not `VERIFIED`**, **not `ACCEPTED`**.
 
+---
+
+## §135 — 2026-12-15 — `VS-05` PO closure (`AMSDP-PO-VS05-CLOSURE-01`): `POB-36`, `POB-37`, `POB-38` recorded; `VS-05` PO-ACCEPTED
+
+**1 — The instruction.** Product Owner instruction `AMSDP-PO-VS05-CLOSURE-01` (2026-12-15) decided: (1) `doctor.read`
+approved for `floor_assistant` and `doctor_assistant`, restricted by the existing `doctor_scope()` boundary; (2)
+reception enabled by default for an organisation, an authorised organisation administrator may disable it; (3) `VS-05`
+accepted subject to recording the decisions and completing documentation and evidence. Nothing outside that was done.
+
+**2 — Decisions recorded (next valid identifiers; none reused).**
+
+| Identifier | Decision | Document |
+|---|---|---|
+| `POB-36` | `doctor.read` approved for both assistant roles, confined by `doctor_scope()`, read-only, no clinical access | `docs/decisions/AMSDP_POB-36_Doctor_Read_For_Assistant_Roles_Decision_Record_V1.0.md` |
+| `POB-37` | Reception enabled by default; the holder of `org.manage` (organisation administrator) may disable it | `docs/decisions/AMSDP_POB-37_Reception_Default_Enabled_Decision_Record_V1.0.md` |
+| `POB-38` | `VS-05` accepted; `GATE-PO-ACCEPT` **PASSED 2026-12-15** for `VS-05`; limitations carried | `docs/decisions/AMSDP_POB-38_VS-05_Acceptance_Decision_Record_V1.0.md` |
+
+**3 — Verification (no application code changed by this closure; two additive tests added).** Code inspection: the
+five `doctor.read` routes (`doctor/main.py` ×2, `doctor/profile.py` ×3) all resolve through
+`doctor/directory.py::scope_ids` / `may_view_doctor` (`scoped_doctor`), taking the assistant's scope from
+`AuthContext.doctor_scope()`; `patient.clinical.*`, `doctor.manage`, `doctor.*` denied for both roles.
+`DEFAULT_RECEPTION_CONFIG = {"enabled": True}`; `PUT /api/v1/orgs/{org_id}/reception-config` gated on `org.manage`,
+foreign tenant 404, audited; disable behaviour unchanged from `POB-05`. Tests on `amsdp_test` (`amsdp_test_runner`,
+alembic `d5b9e3f1a742`): `tests/test_operational_role_surfaces.py` **11 passed** (was 9; +2 closure tests
+`test_pob36_…`, `test_pob37_…`) 22.02 s; `test_doctor_read_authorization.py test_doctor_directory_scope.py
+test_doctor_scope_isolation.py test_role_coverage.py test_read_gate_declarations.py test_branch_read_authorization.py
+test_vs01_tenant_authorization.py` **227 passed** 24.43 s; `organization/tests/test_organization.py` **21 passed**
+34.55 s. No existing assertion removed or weakened.
+
+**4 — Report and index.** VS-05 report amended in place with **§11** (§1–§10 stand as issued); Docs Index Revision
+193 registers the three decision records and the report's new measurement.
+
+**5 — Status.** `VS-05`: **`IMPLEMENTED · TESTED · PO-ACCEPTED (2026-12-15, POB-38)`** — evidence level unchanged,
+**not `VERIFIED`** (nothing deployed, no browser run). Carried, not waived: `VERIFIED` (deployment + browser),
+`GATE-PROTECTED-FE` (`/workspace` unlinked), `VS-04-FU-02` (`GATE-MIG` for `amsdp`), `M-12`/`Q-C` (legacy
+`assistant`), `Q-3`, `Q-5`, `D-PICK-1`. Not run: remaining `backend/tests` modules outside the named set, the
+browser/e2e suite, mutation checks.
+
+**6 — Governance and skill compliance.** Domains (`.clinerules` §4): authentication/RBAC, multi-tenant isolation,
+documentation (§11, §12). **Skills: none installed, none claimed.** Non-negotiables: no secret; tenant from token;
+non-disclosing 404; denials recorded; `amsdp` untouched; every test named was run and reported at its real result;
+acceptance recorded only after the evidence. Publication record in **§136**.
+
 
 

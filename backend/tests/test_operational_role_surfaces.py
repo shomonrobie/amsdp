@@ -471,3 +471,59 @@ def test_reassigning_any_of_the_three_keeps_the_prior_assignment_readable():
         actions = [row["action"] for row in body["history"]]
         assert "created" in actions and "activated" in actions, (role, actions)
         assert body["effective_role"] == role, "a future row is never early"
+
+
+# ---------------------------------------------------------------------------
+# PO closure — AMSDP-PO-VS05-CLOSURE-01 (2026-12-15): POB-36 and POB-37
+# ---------------------------------------------------------------------------
+
+def test_pob36_doctor_read_is_granted_to_both_assistant_roles_within_doctor_scope():
+    doctor_client = TestClient(load_app("doctor"))
+    for role in ("floor_assistant", "doctor_assistant"):
+        assert check("doctor.read", role) is True, role
+        assert check("doctor.manage", role) is False, role
+        assert check("doctor.*", role) is False, role
+        assert check("patient.clinical.read", role) is False, role
+
+    floor_ids = {row["id"] for row in doctor_client.get(
+        "/api/v1/doctors", headers=headers(FLOOR_ASST)).json()["items"]}
+    assert floor_ids == {DOC_A, DOC_C}, floor_ids
+    assert doctor_client.get(
+        f"/api/v1/doctors/{DOC_B}",
+        headers=headers(FLOOR_ASST)).status_code == 404
+
+    asst_ids = {row["id"] for row in doctor_client.get(
+        "/api/v1/doctors", headers=headers(DOC_ASST)).json()["items"]}
+    assert asst_ids == {DOC_A}, asst_ids
+    for hidden in (DOC_B, DOC_C):
+        assert doctor_client.get(
+            f"/api/v1/doctors/{hidden}",
+            headers=headers(DOC_ASST)).status_code == 404, hidden
+
+    # doctor.read is a read: the write route needs doctor.* and is refused
+    write = doctor_client.patch(
+        f"/api/v1/doctors/{DOC_A}", json={"name": "Changed"},
+        headers=headers(FLOOR_ASST))
+    assert write.status_code == 403, write.text
+
+
+def test_pob37_reception_defaults_enabled_and_the_org_admin_can_disable_it():
+    current = organization_client.get(
+        f"/api/v1/orgs/{ORG}/reception-config", headers=headers(FLOOR_ASST))
+    assert current.status_code == 200, current.text
+    assert current.json()["reception"]["enabled"] is True
+
+    # only an organisation administrator holds org.manage
+    for username in (RECP, FLOOR_ASST, DOC_ASST):
+        refused = organization_client.put(
+            f"/api/v1/orgs/{ORG}/reception-config",
+            json={"enabled": False}, headers=headers(username))
+        assert refused.status_code == 403, (username, refused.text)
+
+    try:
+        assert _set_reception(False)["reception"]["enabled"] is False
+        seen = organization_client.get(
+            f"/api/v1/orgs/{ORG}/reception-config", headers=headers(ADMIN))
+        assert seen.json()["reception"]["enabled"] is False
+    finally:
+        assert _set_reception(True)["reception"]["enabled"] is True
