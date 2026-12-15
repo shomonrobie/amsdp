@@ -10698,5 +10698,26 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Carried open items unchanged.** `VS-04-FU-02`, `M-12` / `Q-C`, `Q-3`, `Q-5`, `D-PICK-1`, `GATE-PROTECTED-FE`.
 
 
+## §138 — 2026-12-15 — `VS-06` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push, no force-push, no history rewrite).
+- **Published commit:** **`b261427303062f415f80e9c70add4e5dd540c56e`** — `feat(vs-06): BMDC format validation,
+  org-scoped duplicate conflict, truthful verification state, audited evidence and adapter boundary, frontend
+  mirror`.
+- **Files in the commit (11):** `backend/doctor/verification.py` (new); `backend/doctor/main.py`;
+  `backend/doctor/profile.py`; `backend/tests/test_facility_doctor.py`; `frontend/lib/facility.js`;
+  `frontend/lib/i18n.js`; `frontend/pages/doctors.js`; `frontend/tests/bmdc-proofing.test.mjs` (new);
+  `docs/implementation/AMSDP_VS-06_Doctor_Profile_BMDC_Proofing_Implementation_Report_V1.0.md` (new);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§137);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation table row, Revision 194). Not committed:
+  `_tools/wpa1_routes.tsv` (pre-existing untracked, left in place).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `b261427303062f415f80e9c70add4e5dd540c56e refs/heads/hackathon-mvp`, equal to local `HEAD` at publication.
+- **This §138 entry** is committed and pushed in the follow-up publication-record commit (§14.1 step 9).
+- **Not done by this publication:** no deployment, no migration, no seed, no database write, no `.env` or
+  credential change; `amsdp` / `amsdp_demo` untouched; `VS-06` remains **not `VERIFIED`**, **not `ACCEPTED`**.
+
+
+
 
 
