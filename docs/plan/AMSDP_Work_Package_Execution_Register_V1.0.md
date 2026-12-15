@@ -10518,8 +10518,10 @@ installed**, none claimed. Deviation 3 of the report §9 is **withdrawn** by thi
 document added, moved, renamed or deleted; no migration-manifest entry required. Revision 190's measurement of the
 report is preserved as history; Revision 191 records the new measurement.
 
-**8 — Publication.** Committed on `hackathon-mvp` under `.clinerules` §14. The SHA is recorded below by a follow-up
-docs commit (a commit cannot contain its own hash); the remote is verified with `git ls-remote origin hackathon-mvp`.
+**8 — Publication.** Committed on `hackathon-mvp` under `.clinerules` §14. The two main SHAs are recorded below; a
+small follow-up docs commit corrects the evidence-table wording in report §7.3 and re-records the report measurement in
+Docs Index Revision 191 (`git log -- docs/implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md`). The remote
+is verified with `git ls-remote origin hackathon-mvp`.
 
 | SHA | Subject |
 |---|---|
