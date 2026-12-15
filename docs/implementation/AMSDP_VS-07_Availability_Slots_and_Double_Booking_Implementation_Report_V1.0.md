@@ -168,4 +168,32 @@ compatible for existing clients.
 (`.clinerules` §11; new file, no collision, no migration manifest entry needed). Registered in
 `docs/governance/AMSDP_Docs_Index_V1.0.md` Revision 195.
 
+## Amendment A-1 — 15 December 2026 — the interrupted batch re-executed after the host recovered
+
+**Host and target verified before any test ran.** SSH to `192.168.68.108` succeeded; the host repository is
+`hackathon-mvp` at `90a081f`, which is an ancestor of the published `561baa0` (the host's `origin` SSH URL
+cannot fetch from the host, but HTTPS read-only `ls-remote` resolves the published branch); the three
+host-only untracked paths were present and untouched. From inside PostgreSQL: `current_database()` =
+`amsdp` on the development database at revision `d1a4c7e92b38`, and `amsdp_test` at revision
+`a3f7c1d9e5b2` with `hold_expires_at` present; `amsdp_test_runner` logged in with `rolsuper=f`,
+`rolcreatedb=f`, `rolcreaterole=f`, DML only on `amsdp_test`, **zero grants on `amsdp`**. The Windows
+environment probe (`_tools/amsdp_test_db_env.ps1 -Verify`) confirmed `connected database = amsdp_test;
+role = amsdp_test_runner; alembic revision = a3f7c1d9e5b2; least-privilege check` passed.
+
+**No migration was run in this recovery.**
+
+| Run | Result |
+|---|---|
+| `pytest scheduling/tests appointment/tests -q` | **290 passed, 7 warnings in 745.61 s** (12m25s) |
+| `pytest tests/test_schedule_read_authorization.py tests/test_schedule_request_contract.py tests/test_doctor_directory_scope.py tests/test_doctor_read_authorization.py -q` | first run **1 failed, 143 passed**: `test_the_new_revision_is_the_single_head_of_the_chain` still pinned `d1a4c7e92b38`. The chain itself is linear with a single head `a3f7c1d9e5b2` (checked with Alembic `ScriptDirectory.get_heads()`). The stale pin in `test_schedule_request_contract.py`, and the same stale `EXPECTED_HEADS` pin in `tests/test_announcement_delivery_reference_contract.py`, were moved to the current head — a test-only one-line pin update, no migration or chain change |
+| `pytest tests/test_schedule_read_authorization.py tests/test_schedule_request_contract.py tests/test_doctor_directory_scope.py tests/test_doctor_read_authorization.py tests/test_announcement_delivery_reference_contract.py -q` (after the pin update) | **161 passed, 5 warnings in 16.51 s** |
+
+**Post-test database check.** `amsdp`: revision still `d1a4c7e92b38`; organizations/patients/appointments
+`422 / 2,994 / 2,403` — identical to the pre-run baseline; `amsdp_test_runner` still has zero grants on
+`amsdp`. `amsdp_test`: revision still `a3f7c1d9e5b2`.
+
+**Effect on the evidence statement.** The batch recorded as "interrupted — not a result" in §6 is now
+executed, with real results above. This does not change the status: VS-07 remains `IMPLEMENTED · TESTED`,
+**not `VERIFIED`** (no deployment, no browser run) and **not `ACCEPTED`**.
+
 

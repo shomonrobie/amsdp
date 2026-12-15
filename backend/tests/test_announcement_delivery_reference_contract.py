@@ -125,14 +125,15 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
     assert (migration.TABLE, migration.COLUMN) == (TABLE, COLUMN)
 
 
-#: The head set the repository is expected to carry. One head today: DR-WORK-04
-#: (``d1a4c7e92b38``) is chained onto ``c9a2f4b8d1e7``, so this module's own
-#: revision stopped being the head on 2026-12-04 and an assertion pinned to it
-#: could never pass again. The pin stays strict — an unexpected extra head, a
+#: The head set the repository is expected to carry. One head today: VS-07's
+#: ``a3f7c1d9e5b2`` is chained onto ``d5b9e3f1a742`` -> ``c4e7a1b93f28`` ->
+#: ``b7f3c1a90d24`` -> ``d1a4c7e92b38`` -> ``c9a2f4b8d1e7``, so this module's
+#: own revision stopped being the head on 2026-12-04 and an assertion pinned to
+#: it could never pass again. The pin stays strict — an unexpected extra head, a
 #: missing head or a re-pointed ``down_revision`` all fail. Moving it is a
 #: one-line act; merging or re-basing the chain is a migration decision (D-2),
 #: never a side effect of a test change.
-EXPECTED_HEADS = {"d1a4c7e92b38"}
+EXPECTED_HEADS = {"a3f7c1d9e5b2"}
 
 
 def test_the_chain_has_exactly_one_head():

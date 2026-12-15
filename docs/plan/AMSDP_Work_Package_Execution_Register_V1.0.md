@@ -10768,6 +10768,31 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   unexecuted (Ubuntu host `192.168.68.108` unreachable at the time of writing).
 
 
+## §141 — 2026-12-15 — Host recovered: interrupted VS-07 batch executed on `amsdp_test`; stale Alembic-head pins updated; VS-06/VS-07 closure reassessed
+
+- **Infrastructure verified first.** SSH to `192.168.68.108` restored. Ubuntu repo `hackathon-mvp` at
+  `90a081f`, an ancestor of published `561baa0`; host `origin` SSH fetch fails (`Permission denied
+  (publickey)`) but HTTPS `ls-remote` resolves `561baa0`; host-only untracked docs preserved untouched.
+- **Database identity verified from the server before any test.** `amsdp`: `current_database()=amsdp`,
+  revision `d1a4c7e92b38`. `amsdp_test`: revision `a3f7c1d9e5b2`, `hold_expires_at` present.
+  `amsdp_test_runner`: login OK, `rolsuper=f/rolcreatedb=f/rolcreaterole=f`, DML only on `amsdp_test`,
+  **zero grants on `amsdp`**. Environment probe `-Verify` confirmed the same. **No migration ran.**
+- **VS-07 interrupted batch executed.** `scheduling/tests appointment/tests`: **290 passed** (745.61 s).
+  Four `tests/` modules first run: **1 failed, 143 passed** — both contract modules still pinned the old
+  Alembic head `d1a4c7e92b38`; the chain itself is linear with single head `a3f7c1d9e5b2`. Moved
+  `test_schedule_request_contract.py` and `test_announcement_delivery_reference_contract.py` head pins to
+  `a3f7c1d9e5b2` (test-only). Re-run of the four modules plus the announcement contract module:
+  **161 passed** (16.51 s).
+- **Post-run database state.** `amsdp` revision unchanged (`d1a4c7e92b38`); organizations/patients/appointments
+  `422 / 2,994 / 2,403` — unchanged from the pre-run baseline; runner grants on `amsdp` still 0.
+- **Closure reassessment.** `VS-06`: no closure evidence was invalidated; the stale head pin was a
+  chain-level contract test, not VS-06 behaviour — remains **IMPLEMENTED · TESTED, not `VERIFIED`, not
+  `ACCEPTED`** (`VS-06-OPEN-01` open). `VS-07`: interrupted batch is now executed; remains **IMPLEMENTED ·
+  TESTED, not `VERIFIED`, not `ACCEPTED`** (`VS-07-OPEN-01`, `VS-07-OPEN-02` open). Neither is PO-accepted.
+- **Docs.** VS-07 report Amendment A-1 appended; Docs Index Revision 196.
+
+
+
 
 
 
