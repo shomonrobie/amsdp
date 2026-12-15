@@ -10524,7 +10524,7 @@ docs commit (a commit cannot contain its own hash); the remote is verified with 
 | SHA | Subject |
 |---|---|
 | `4786902` | `fix(vs-04-fu-01)` — the resolver gate, the shared clock and the tests (the correction) |
-| _pending_ | `docs(vs-04-fu-01): record the PO review correction` — the report §11, register §132 and Docs Index Revision 191 |
+| `114ef78` | `docs(vs-04-fu-01)` — the report §11, register §132 and Docs Index Revision 191 |
 
 
 
