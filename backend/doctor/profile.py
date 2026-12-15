@@ -51,8 +51,10 @@ from common.phone import InvalidMobileNumber, normalize_bd_mobile
 
 try:                                                  # package import (service run)
     from .directory import may_view_doctor as _may_view_doctor
+    from .verification import get_bmdc_adapter as _get_bmdc_adapter
 except ImportError:                                   # script-mode import
     from directory import may_view_doctor as _may_view_doctor  # type: ignore
+    from verification import get_bmdc_adapter as _get_bmdc_adapter  # type: ignore
 
 router = APIRouter()
 
@@ -114,6 +116,10 @@ class BranchAssignmentUpdate(BaseModel):
 class BmdcVerificationUpdate(BaseModel):
     status: str
     note: str = ""
+    #: VS-06 P9/P10: an optional reference to the evidence a human checked
+    #: (a register entry, a letter).  Recorded in the append-only audit row;
+    #: bounded so it cannot become a free-text dump.
+    evidence_ref: str = ""
 
 
 class RegistrationPolicyUpdate(BaseModel):
@@ -939,6 +945,15 @@ def set_verification(
                 doctor.registration_number or "").strip():
             raise HTTPException(
                 422, "record the BMDC registration number before verification")
+        # VS-06 P9/P10: the verification record is the append-only audit row —
+        # actor, timestamp, transition, the method recorded through the
+        # provider-independent adapter (never a network lookup in this build)
+        # and the evidence reference.  The BMDC number itself is not echoed.
+        evidence_ref = (data.evidence_ref or "").strip()
+        if len(evidence_ref) > 200:
+            raise HTTPException(
+                422, "evidence_ref must be 200 characters or fewer")
+        adapter = _get_bmdc_adapter()
         before = {"bmdc_verification_status": current,
                   "bmdc_verified_at": (str(doctor.bmdc_verified_at)
                                        if doctor.bmdc_verified_at else "")}
@@ -947,7 +962,9 @@ def set_verification(
             datetime.now(timezone.utc) if target == "verified" else None)
         _audit(session, auth, "doctor.verification.update", doctor.id,
                doctor.organization_id, before=before,
-               after={"bmdc_verification_status": target},
+               after={"bmdc_verification_status": target,
+                      "verification_method": adapter.name,
+                      "evidence_ref": evidence_ref},
                reason=(data.note or "").strip())
         session.commit()
         return doctor_dict(doctor)

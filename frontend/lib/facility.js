@@ -615,6 +615,23 @@ export function bmdcTransitions(status) {
   return [current, ...(BMDC_TRANSITIONS[current] || [])];
 }
 
+/** BMDC number shape — mirror of `backend/doctor/verification.py`. */
+export const BMDC_MIN_LEN = 3;
+export const BMDC_MAX_LEN = 30;
+const BMDC_PATTERN = /^[A-Z0-9][A-Z0-9-]*[A-Z0-9]$/;
+
+/**
+ * Canonical BMDC registration number, `''` when blank, or `null` when
+ * malformed. The server still decides; this only spares an obvious round trip.
+ */
+export function normalizeBmdcNumber(value) {
+  const raw = String(value == null ? '' : value).trim().toUpperCase();
+  if (!raw) return '';
+  if (raw.length < BMDC_MIN_LEN || raw.length > BMDC_MAX_LEN) return null;
+  if (!BMDC_PATTERN.test(raw) || raw.includes('--') || !/[0-9]/.test(raw)) return null;
+  return raw;
+}
+
 /** A speciality's display name in the active locale, falling back to the other. */
 export function specialityName(specialty, locale = 'bn') {
   if (!specialty) return '';

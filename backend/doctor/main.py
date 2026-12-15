@@ -35,6 +35,7 @@ try:
         set_specialties,
     )
     from .profile import router as profile_router
+    from .verification import assert_bmdc_available, clean_bmdc_number
 except ImportError:                                   # script-mode import
     from directory import present as _present, scope_ids as _scope_ids  # type: ignore
     from profile import (                             # type: ignore
@@ -44,6 +45,8 @@ except ImportError:                                   # script-mode import
         set_specialties,
     )
     from profile import router as profile_router      # type: ignore
+    from verification import (                        # type: ignore
+        assert_bmdc_available, clean_bmdc_number)
 
 app = FastAPI(title="AMSDP Doctor Service")
 install_health(app, "doctor")
@@ -97,6 +100,9 @@ def create_doctor(
     if not name or not (data.mobile or "").strip():
         raise HTTPException(422, "name and mobile are required")
     mobile = clean_mobile(data.mobile)
+    # VS-06: the BMDC number is validated and canonicalised before any row is
+    # written; a malformed value is a deterministic 422.
+    registration_number = clean_bmdc_number(data.registration_number)
     session = SessionFactory()
     try:
         # BR §9.6–§9.8 (MP-17): one doctor per mobile number *within* the
@@ -107,12 +113,16 @@ def create_doctor(
         org = session.query(Organization).filter(
             Organization.id == auth.organization_id).first()
         assert_mobile_available(session, org, auth.organization_id, mobile)
+        # VS-06: one BMDC number per organization (409).  Cross-organization
+        # duplicates are the open item VS-06-OPEN-01 and are not checked.
+        assert_bmdc_available(session, auth.organization_id,
+                              registration_number)
         doctor = Doctor(
             organization_id=auth.organization_id,
             name=name, mobile=mobile,
             speciality=(data.speciality or "").strip(),
             qualification=(data.qualification or "").strip(),
-            registration_number=(data.registration_number or "").strip() or None,
+            registration_number=registration_number,
             consultation_fee=data.consultation_fee,
             locale=data.locale or "bn",
             status="active",
@@ -281,7 +291,18 @@ def update_doctor(
             if val is not None:
                 setattr(doctor, field, val.strip())
         if data.registration_number is not None:
-            doctor.registration_number = data.registration_number.strip() or None
+            number = clean_bmdc_number(data.registration_number)
+            assert_bmdc_available(session, doctor.organization_id, number,
+                                  exclude_doctor_id=doctor.id)
+            previous = ((doctor.registration_number or "").strip().upper()
+                        or None)
+            if number != previous:
+                # A changed number has not been checked: never leave a stale
+                # "verified" standing on a different registration (VS-06
+                # acceptance criterion 1 — the state shown is truthful).
+                doctor.bmdc_verification_status = "unverified"
+                doctor.bmdc_verified_at = None
+            doctor.registration_number = number
         if data.consultation_fee is not None:
             doctor.consultation_fee = data.consultation_fee
         activating = (data.status or "").strip() == "active"

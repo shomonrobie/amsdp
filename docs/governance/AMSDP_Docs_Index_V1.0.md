@@ -1414,6 +1414,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-04_Completion_Report_V1.0.md` | 27,250 B / 300 lines / `99804CB1ADAF2276CFB46B3FDD07068F3A75E8165C29F5D787760B0EC07FEDFD` (was 16,762 B / 180 lines / `E6532886…518376` before Amendment A-1) | **Before accepting `VS-04`** — the acceptance-facing completion report: the seven criteria against the named tests (§2); the three new tables and *why* the state machine and the append-only history are separate, with the partial unique index read back from the database (§3, §6 row 3); the security and audit argument, including the single-use token and its hash-only storage (§4); **`VT-OPEN-3`** — the branch-administrator staff question — **closed on 2026-12-14 by `POB-34`**, with the ruling, the three gaps the inspection found and the re-run evidence in **§12 Amendment A-1**; the four failures the work produced and what each changed (§7); and the six things **not** claimed, `GATE-MIG` for `amsdp` and the missing settle-on-timer among them (§8). Status **`READY FOR PO REVIEW`** — it accepts nothing and authorises nothing | Product Owner |
 | `implementation/AMSDP_VS-04-FU-01_Implementation_Report_V1.0.md` | **36,838 B / 412 lines / `0ED54B8CD5B0A5400158DE9B3AE5C50F7DA162FFD127A81E4B346000FA55C392`** (revised 2026-12-15 — PO review correction `AMSDP-PO-VS04FU01-REVIEW-CORRECTION-01`, §11 of the report: `active` and `scheduled` rows gated alike on `effective_from <= now`, one controlled instant, never-early kept; module **36 passed**, auth regression **345 passed**, service suites **356 passed / 1 skipped**, two mutations detected) | **Before accepting `VS-04-FU-01`, and before editing the two protected frontend files** — the implementation report: what was built (§1); the resolver and its rules (§2); the auth-boundary change and C1 (§3); the sweep and its staleness signal (§4); the cancel route and the GET's resolved role (§5); the permitted frontend and the **exact required changes** for `AppShell.js` and `pages/public/index.js`, not made (§6); every test with its real result (§7 — **34** + **48** + **356 passed / 1 skipped** + **345 passed**; frontend **1,113 tests, 1,111 passed, 2 skipped, 0 failed**), the one superseded `V1-OPEN-1` test updated to the decision, and what was not run; the evidence levels — `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); and the governance and skill compliance statement (§9). No schema, migration, seed, credential or deployment change; protected files untouched | Product Owner |
 | `implementation/AMSDP_VS-05_Operational_Role_Surfaces_Implementation_Report_V1.0.md` | **21,725 B / 276 lines / `2FF70079709492C479A04D56B919D01ACE127DCAB61860BE39F777A4232901ED`** (was 17,064 B / 216 lines / `966B2385…492B2259`; **§11** added 2026-12-15 for `AMSDP-PO-VS05-CLOSURE-01`: `POB-36`, `POB-37`, `POB-38`, closure verification — **11 passed**, **227 passed**, **21 passed** — status `IMPLEMENTED · TESTED · PO-ACCEPTED`; §1–§10 unchanged) | **Before reviewing or accepting `VS-05`** — the implementation report: what was delivered and the two new role baskets plus optional reception (§1); the scope table enforced server-side (§2); reception optionality, its refusal and its default (§3); files changed (§4); the additive migration `d5b9e3f1a742` applied to `amsdp_test` only (§5); the permitted frontend and the protected files not edited (§6); every test with its real result — VS-05 suite **9**, identity + branch-read **127**, appointment + queue **331 passed / 3 pre-existing failures** (reproduced on `c002d87`; fixture fixed, `test_queue.py` **103 passed**), doctor/patient/audit/scheduling **175**, combined regression **640 passed / 1 skipped**, frontend **1,119 tests / 1,117 passed / 2 skipped / 0 failed** (§7); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** (§8); governance, deviations for PO review and carried open items (§9) | Product Owner |
+| `implementation/AMSDP_VS-06_Doctor_Profile_BMDC_Proofing_Implementation_Report_V1.0.md` | **15,799 B / 224 lines / `346AF0FCB4BAA19EF339285E3C97DCD1CD2C0DCCBAAE227F201218892E088848`** | **Before reviewing or accepting `VS-06`** — the implementation report: what was delivered on top of the existing doctor foundation (§1–§2); the canonical BMDC format rule and its one deterministic `422` (§3); the tenant-scoped duplicate `409` and the named open item `VS-06-OPEN-01` for the cross-organisation policy (§4); the verification record (append-only audit row with actor, timestamp, `verification_method`, bounded `evidence_ref`) and the provider-independent `BmdcRegistryAdapter` with `performs_lookup = False` (§5); truthfulness — a changed number drops a stale `verified` (§6); the criteria 3–5 evidence already in tree (§7); the frontend mirror, both locales, protected files untouched (§8); files changed (§9); every run with its real result — focused **8**, module **45**, regression **119** + **56**, frontend **1,124 tests / 1,122 passed / 2 skipped / 0 failed** (§10); governance and skill compliance (§11); gates, limits and carried open items (§12); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 
 
 
@@ -10905,5 +10906,41 @@ in register §136.
 `backend/tests/test_operational_role_surfaces.py`, register §133–§134.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+## Revision 194 — 2026-12-15 — `VS-06` implemented and tested: BMDC format validation, org-scoped duplicate conflict, truthful verification state, audited evidence record, provider-independent adapter boundary, frontend mirror
+
+**Trigger.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01` (implement VS-06 … VS-16);
+Task List §6 VS-06 (P1–P13); `POB-15`, `POB-18`, `POB-02`.
+
+**What changed.** `backend/doctor/verification.py` added (format, tenant-scoped duplicate check, adapter boundary);
+`backend/doctor/main.py` create/update wired, stale verification reset on a changed registration number;
+`backend/doctor/profile.py` `evidence_ref` + `verification_method`/`evidence_ref` in the audit row;
+frontend `lib/facility.js::normalizeBmdcNumber`, `pages/doctors.js` validation + evidence field, i18n keys
+(bn + en). Five VS-06 tests added to `backend/tests/test_facility_doctor.py`; new
+`frontend/tests/bmdc-proofing.test.mjs`. Register §137 added. New open item **`VS-06-OPEN-01`**
+(cross-organisation BMDC duplicate policy — not invented). No migration, schema, seed, credential or
+deployment change; `amsdp` / `amsdp_demo` untouched.
+
+**Status.** `VS-06`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not `ACCEPTED`**.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-06_Doctor_Profile_BMDC_Proofing_Implementation_Report_V1.0.md` | **15,799 B / 224 lines / `346AF0FCB4BAA19EF339285E3C97DCD1CD2C0DCCBAAE227F201218892E088848`** | **new**, registered in the `implementation/` table |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §137 added | register entry for the slice |
+
+**Evidence this revision.** Focused VS-06 selection **8 passed**; `backend/tests/test_facility_doctor.py`
+**45 passed**; `test_doctor_directory_scope.py` + `test_synthetic_scenario_plan.py` +
+`test_doctor_read_authorization.py` **119 passed**; `test_doctor_multibranch.py` +
+`test_doctor_schedule_and_queue_scope.py` **56 passed** (all on `amsdp_test`); frontend `npm test`
+**1,124 tests — 1,122 passed, 2 pre-existing skips, 0 failed**; `node --test tests/bmdc-proofing.test.mjs`
+**5 passed**. Not run: the remainder of `backend/tests`, browser/e2e, mutation checks.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-06; the VS-05 report
+(header conventions); `backend/doctor/{main,profile}.py`, `backend/common/models.py`,
+`frontend/lib/{facility,i18n}.js`, `frontend/pages/doctors.js`,
+`backend/tests/test_facility_doctor.py`, `backend/tests/test_doctor_directory_scope.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
 
 

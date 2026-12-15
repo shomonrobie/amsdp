@@ -10670,4 +10670,33 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   change; `amsdp` untouched (`VS-04-FU-02` open); `VS-05` remains **not `VERIFIED`**.
 
 
+## §137 — 2026-12-15 — `VS-06` implemented and tested: BMDC format validation, org-scoped duplicate conflict, truthful verification state, audited evidence record and the provider-independent adapter boundary
+
+- **Authority.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6 VS-06
+  (P1–P13). Status of the slice: **IMPLEMENTED · TESTED — READY FOR PO REVIEW** (not `VERIFIED`, not `ACCEPTED`).
+- **Added.** `backend/doctor/verification.py` (canonical BMDC format with one deterministic `422`
+  `BMDC_FORMAT_MESSAGE`; tenant-scoped duplicate check → `409`; `BmdcRegistryAdapter` with
+  `performs_lookup = False` whose `lookup()` returns `not_configured` and makes no network call).
+  `backend/doctor/main.py` wires the rule into create/update and resets a stale `verified` to `unverified`
+  when the registration number changes (same number re-saved in another case keeps it).
+  `backend/doctor/profile.py` accepts `evidence_ref` (≤ 200 chars) and records `verification_method` and
+  `evidence_ref` in the append-only `doctor.verification.update` audit row (BMDC number not echoed).
+  `frontend/lib/facility.js::normalizeBmdcNumber` mirrors the rule; `frontend/pages/doctors.js` validates the
+  form and sends `evidence_ref`; `frontend/lib/i18n.js` adds `invalidBmdc` and `bmdcEvidenceRef` (bn + en).
+- **Open item created.** **`VS-06-OPEN-01`** — cross-organisation BMDC duplicate policy: not invented; the lookup
+  never leaves the tenant and the test records the current behaviour for a future PO decision.
+- **Not done.** No migration, no schema change, no DB-level unique index (deferred under `GATE-MIG`); no registry
+  credential; no seed; no deployment; no `.env` change; `amsdp` / `amsdp_demo` untouched.
+- **Tests (this session, `amsdp_test`).** Focused VS-06 selection **8 passed**; `tests/test_facility_doctor.py`
+  **45 passed**; `test_doctor_directory_scope.py` + `test_synthetic_scenario_plan.py` +
+  `test_doctor_read_authorization.py` **119 passed**; `test_doctor_multibranch.py` +
+  `test_doctor_schedule_and_queue_scope.py` **56 passed**; frontend `npm test` **1,124 tests — 1,122 passed,
+  2 pre-existing skips, 0 failed** (new `frontend/tests/bmdc-proofing.test.mjs`: **5 passed**).
+- **Report.** `docs/implementation/AMSDP_VS-06_Doctor_Profile_BMDC_Proofing_Implementation_Report_V1.0.md`
+  (15,799 B / 224 lines / `346AF0FCB4BAA19EF339285E3C97DCD1CD2C0DCCBAAE227F201218892E088848`).
+- **Docs Index.** Revision 194 (new `implementation/` table row).
+- **Carried open items unchanged.** `VS-04-FU-02`, `M-12` / `Q-C`, `Q-3`, `Q-5`, `D-PICK-1`, `GATE-PROTECTED-FE`.
+
+
+
 

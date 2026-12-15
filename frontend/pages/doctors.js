@@ -49,7 +49,8 @@ import { t, getLocale } from '../lib/i18n';
 import { validateMobile, formatMobile } from '../lib/phone';
 import { money } from '../lib/utils';
 import {
-  bmdcLabel, bmdcTransitions, specialityName, roomOptions, chamberText, activeOnly,
+  bmdcLabel, bmdcTransitions, normalizeBmdcNumber,
+  specialityName, roomOptions, chamberText, activeOnly,
 } from '../lib/facility';
 import {
   bannerKey as directoryBannerKey, configPath as directoryConfigPath,
@@ -575,6 +576,8 @@ export default function Doctors() {
       empty: t('mobileRequired'), invalid: t('invalidMobile'),
     });
     if (!mobile.ok) problems.mobile = mobile.error;
+    const registrationNumber = normalizeBmdcNumber(form.registration_number);
+    if (registrationNumber === null) problems.registration_number = t('invalidBmdc');
     setFormErrors(problems);
     if (Object.keys(problems).length) return;
 
@@ -582,7 +585,7 @@ export default function Doctors() {
     const payload = {
       name: form.name.trim(),
       mobile: mobile.value,
-      registration_number: form.registration_number.trim(),
+      registration_number: registrationNumber,
       qualification: form.qualification.trim(),
       consultation_fee: form.consultation_fee === '' ? null : Number(form.consultation_fee),
       specialty_ids: form.specialty_ids,
@@ -634,6 +637,7 @@ export default function Doctors() {
       options,
       status: options[0] || 'pending_verification',
       note: '',
+      evidence_ref: '',
     });
   };
 
@@ -644,7 +648,9 @@ export default function Doctors() {
     try {
       await apiFetch('/api/v1/doctors/' + verify.doctor.id + '/verification', {
         method: 'POST',
-        body: JSON.stringify({ status: verify.status, note: verify.note }),
+        body: JSON.stringify({
+          status: verify.status, note: verify.note, evidence_ref: verify.evidence_ref,
+        }),
       });
       setVerify(null);
       setNotice(t('savedOk'));
@@ -931,7 +937,7 @@ export default function Doctors() {
                   autoComplete="off"
                 />
               </Field>
-              <Field label={t('registrationNumber')}>
+              <Field label={t('registrationNumber')} error={formErrors.registration_number}>
                 <Input
                   name="registration_number"
                   value={form.registration_number}
@@ -1144,6 +1150,13 @@ export default function Doctors() {
                     value={verify.note}
                     onChange={(e) => setVerify({ ...verify, note: e.target.value })}
                     placeholder={t('bmdcNote')}
+                  />
+                </Field>
+                <Field label={t('bmdcEvidenceRef')}>
+                  <Input
+                    value={verify.evidence_ref}
+                    onChange={(e) => setVerify({ ...verify, evidence_ref: e.target.value })}
+                    placeholder={t('bmdcEvidenceRef')}
                   />
                 </Field>
               </div>

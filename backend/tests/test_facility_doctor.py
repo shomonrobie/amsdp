@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 from amsdp_test_support import (db_session, ensure_branch, ensure_org,
                                 ensure_patient, ensure_user, headers, load_app,
                                 purge_org, uniq)
+from common.models import AuditEvent
 from common.timeutil import operational_today
 
 ORG = "facility-doctor-org"
@@ -621,6 +622,143 @@ class TestDoctorProfile:
             svc.doctor.patch(policy, headers=headers(OWNER),
                              json={"bmdc_required": False,
                                    "bmdc_verification_required": False})
+
+    # ------------------------------------------------------------------
+    # VS-06 — BMDC proofing: format, duplicates, truthfulness, audit, adapter
+    # ------------------------------------------------------------------
+
+    def test_bmdc_number_format_is_validated_deterministically(self, svc):
+        url = "/api/v1/doctors"
+        base = {"branch_ids": [BR]}
+        for bad in ("A", "AB--12", "12 34", "-----", "ABCDEF",
+                    "BMDC-1234-5678-9012-3456-7890-1", "-12345", "12345-"):
+            r = svc.doctor.post(
+                url, headers=headers(OWNER),
+                json={**base, "name": f"Dr. Bad {uniq('doc')}",
+                      "mobile": _mobile(), "registration_number": bad})
+            assert r.status_code == 422, (bad, r.text)
+            assert "BMDC registration number must be" in r.text, (bad, r.text)
+
+        # A valid number is canonicalised (trimmed, upper-case); blank is none.
+        created = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={**base, "name": f"Dr. Good {uniq('doc')}",
+                  "mobile": _mobile(),
+                  "registration_number": f"  bmdc-{uniq('a1')}  "})
+        assert created.status_code == 201, created.text
+        stored = created.json()["registration_number"]
+        assert stored == stored.upper() and stored.startswith("BMDC-A1-")
+
+        blank = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={**base, "name": f"Dr. Blank {uniq('doc')}",
+                  "mobile": _mobile(), "registration_number": "   "})
+        assert blank.status_code == 201, blank.text
+        assert blank.json()["registration_number"] == ""
+
+    def test_duplicate_bmdc_number_conflicts_within_the_org_only(self, svc):
+        number = f"BMDC-DUP-{uniq('x').upper()}".replace(" ", "")
+        first = _create_doctor(svc, registration_number=number)
+        assert first["registration_number"] == number
+
+        dup = svc.doctor.post(
+            "/api/v1/doctors", headers=headers(OWNER),
+            json={"name": f"Dr. Dup {uniq('doc')}", "mobile": _mobile(),
+                  "registration_number": number.lower()})
+        assert dup.status_code == 409, dup.text
+
+        second = _create_doctor(svc)
+        crossed = svc.doctor.patch(
+            f"/api/v1/doctors/{second['id']}", headers=headers(OWNER),
+            json={"registration_number": number})
+        assert crossed.status_code == 409, crossed.text
+
+        # Re-saving a doctor's own number is not a duplicate of itself.
+        same = svc.doctor.patch(
+            f"/api/v1/doctors/{first['id']}", headers=headers(OWNER),
+            json={"registration_number": number})
+        assert same.status_code == 200, same.text
+
+        # The lookup never leaves the tenant: another organization may record
+        # the same number.  The cross-org policy is the open item VS-06-OPEN-01.
+        foreign = svc.doctor.post(
+            "/api/v1/doctors", headers=headers(FOREIGN),
+            json={"name": f"Dr. Foreign {uniq('doc')}", "mobile": _mobile(),
+                  "branch_ids": [OTHER_BR], "registration_number": number})
+        assert foreign.status_code == 201, foreign.text
+
+    def test_changing_the_registration_number_drops_a_stale_verification(
+            self, svc):
+        doctor = _create_doctor(
+            svc, registration_number=f"BMDC-OLD-{uniq('o').upper()}")
+        url = f"/api/v1/doctors/{doctor['id']}/verification"
+        verified = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={"status": "verified", "evidence_ref": "register-2026"})
+        assert verified.status_code == 200, verified.text
+        assert verified.json()["bmdc_verified_at"]
+
+        # Re-saving the same number (different case) keeps the verification.
+        again = svc.doctor.patch(
+            f"/api/v1/doctors/{doctor['id']}", headers=headers(OWNER),
+            json={"registration_number": doctor["registration_number"].lower()})
+        assert again.status_code == 200, again.text
+        assert again.json()["bmdc_verification_status"] == "verified"
+
+        # A different number has not been checked: never presented as verified.
+        moved = svc.doctor.patch(
+            f"/api/v1/doctors/{doctor['id']}", headers=headers(OWNER),
+            json={"registration_number": f"BMDC-NEW-{uniq('n').upper()}"})
+        assert moved.status_code == 200, moved.text
+        assert moved.json()["bmdc_verification_status"] == "unverified"
+        assert moved.json()["bmdc_verified_at"] == ""
+        reread = svc.doctor.get(
+            f"/api/v1/doctors/{doctor['id']}", headers=headers(OWNER)).json()
+        assert reread["bmdc_verification_status"] == "unverified"
+
+    def test_every_verification_decision_is_audited_with_method_and_evidence(
+            self, svc):
+        doctor = _create_doctor(
+            svc, registration_number=f"BMDC-AUD-{uniq('a').upper()}")
+        url = f"/api/v1/doctors/{doctor['id']}/verification"
+        pending = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={"status": "pending_verification", "note": "submitted",
+                  "evidence_ref": "register-2026-p11"})
+        assert pending.status_code == 200, pending.text
+        verified = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={"status": "verified", "note": "checked",
+                  "evidence_ref": "bmdc-portal-screenshot"})
+        assert verified.status_code == 200, verified.text
+        too_long = svc.doctor.post(
+            url, headers=headers(OWNER),
+            json={"status": "rejected", "evidence_ref": "x" * 201})
+        assert too_long.status_code == 422, too_long.text
+
+        with db_session() as session:
+            rows = session.query(AuditEvent).filter(
+                AuditEvent.action == "doctor.verification.update",
+                AuditEvent.target_id == doctor["id"]).order_by(
+                    AuditEvent.timestamp, AuditEvent.id).all()
+        assert [r.after["bmdc_verification_status"] for r in rows] == [
+            "pending_verification", "verified"]
+        assert all(r.after["verification_method"] == "manual-attestation"
+                   for r in rows)
+        assert rows[0].after["evidence_ref"] == "register-2026-p11"
+        assert rows[1].after["evidence_ref"] == "bmdc-portal-screenshot"
+        assert all(r.actor_id and r.timestamp for r in rows)
+        # The BMDC number itself is never echoed into the verification record.
+        assert all("registration_number" not in (r.after or {}) for r in rows)
+
+    def test_the_registry_adapter_boundary_performs_no_lookup(self):
+        from doctor.verification import get_bmdc_adapter
+        adapter = get_bmdc_adapter()
+        assert adapter.performs_lookup is False
+        assert adapter.name == "manual-attestation"
+        result = adapter.lookup("BMDC-A-12345")
+        assert result.outcome == "not_configured"
+        assert "human check" in result.detail
 
     def test_receptionist_cannot_manage_doctor_records(self, svc):
         doctor = _create_doctor(svc)
