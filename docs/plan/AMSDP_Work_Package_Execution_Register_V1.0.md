@@ -11100,3 +11100,32 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   no provider selected.
 
 
+
+## §151 — 2026-12-16 — `VS-12` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`0783072a551abcc0372eea218aaceedcd25a307a`** — `feat(vs-12): provider-independent
+  contact verification, shared challenge state machine and honest unconfigured channel`.
+- **Files in the commit (15):** `backend/alembic/versions/f4b2d8e6a1c9_add_account_verification_challenges.py`
+  (new); `backend/common/models.py`; `backend/common/verification/__init__.py` (new);
+  `backend/common/verification/challenges.py` (new); `backend/common/verification/channels.py` (new);
+  `backend/patient/main.py`; `backend/patient/verification.py` (new);
+  `backend/tests/amsdp_test_support.py`; `backend/tests/verification_channel_contract.py` (new);
+  `backend/tests/test_vs12_verification_adapter.py` (new);
+  `backend/tests/test_announcement_delivery_reference_contract.py`;
+  `backend/tests/test_schedule_request_contract.py`;
+  `docs/implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md`
+  (new); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§150);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation row, Revision 201). Not committed:
+  `_tools/wpa1_routes.tsv` and the pre-existing stray PowerShell-fragment-named file.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `0783072a551abcc0372eea218aaceedcd25a307a refs/heads/hackathon-mvp`; push reported
+  `d4b9e59..0783072 hackathon-mvp -> hackathon-mvp`.
+- **This §151 entry** is committed and pushed in the follow-up publication-record commit (`.clinerules`
+  §14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential
+  change; `amsdp` / `amsdp_demo` untouched; migration `f4b2d8e6a1c9` remains applied to `amsdp_test`
+  only; `VS-12` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`; no provider selected.
+
+
