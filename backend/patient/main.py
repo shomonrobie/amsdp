@@ -35,11 +35,20 @@ install_denial_audit(app, "patient")
 try:
     from .accounts import router as patient_accounts_router
     from .self_service import router as self_service_router
+    from .verification import router as verification_router
 except ImportError:
     from accounts import router as patient_accounts_router
     from self_service import router as self_service_router
+    from verification import router as verification_router
 app.include_router(patient_accounts_router)
 app.include_router(self_service_router)
+# VS-12 — provider-independent contact verification (Architecture §I.3).
+# The startup coherence check runs here, once: a misconfigured verification
+# channel refuses to start rather than failing per request.  The default
+# (`disabled`) is coherent and starts.
+from common.verification import assert_channel_coherent  # noqa: E402
+assert_channel_coherent()
+app.include_router(verification_router)
 
 #: Sortable patient columns, by the name the API accepts.
 #:

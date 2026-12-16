@@ -1849,6 +1849,77 @@ class PlatformSupportGrant(Base):
 
 
 # ---------------------------------------------------------------------------
+# Contact verification — VS-12 / architecture §I.3
+# ---------------------------------------------------------------------------
+
+
+class AccountVerificationChallenge(Base):
+    """One verification challenge for either plane — the shared state machine.
+
+    Architecture V1.3.2 §I.3: a staff identity and a patient account have the
+    same lifecycle (issue, expire, count attempts, consume once) and differ only
+    in what completion writes, so there is **one** table and the owner is a
+    database fact:
+
+    * ``ck_challenge_one_owner`` — exactly one of ``staff_user_id`` /
+      ``patient_account_id`` is populated and it matches ``owner_kind``.
+    * ``uq_challenge_live_owner`` — at most one live challenge per
+      ``(owner_kind, owner, purpose)``; the owner namespace leads the key so a
+      staff id and a patient id that happen to be the same string can never
+      collide.
+
+    The code is stored hashed with a per-challenge salt; the destination only as
+    a mask (``017****1234``) and a salted hash.  ``consumed_at`` is set once and
+    never cleared — that is what makes a replay refuse.
+    """
+
+    __tablename__ = "account_verification_challenges"
+    __service__ = "identity"
+
+    id                 = Column(String, primary_key=True, default=_new_id)
+    #: 'staff' | 'patient' — the owner namespace, and the leading key column.
+    owner_kind         = Column(String(16), nullable=False)
+    staff_user_id      = Column(String, ForeignKey("staff_users.id"))
+    patient_account_id = Column(String, ForeignKey("patient_accounts.id"))
+    organization_id    = Column(String, ForeignKey("organizations.id"))
+    #: 'registration' | 'contact_change'
+    purpose            = Column(String(32), nullable=False,
+                                default="registration")
+    channel            = Column(String(20), nullable=False)
+    destination_masked = Column(String(64), nullable=False)
+    destination_hash   = Column(String(64), nullable=False)
+    code_hash          = Column(String(64), nullable=False)
+    code_salt          = Column(String(32), nullable=False)
+    attempts           = Column(Integer, nullable=False, default=0,
+                                server_default=text("0"))
+    max_attempts       = Column(Integer, nullable=False, default=5,
+                                server_default=text("5"))
+    sent_at            = Column(DateTime(timezone=True), nullable=False)
+    expires_at         = Column(DateTime(timezone=True), nullable=False)
+    consumed_at        = Column(DateTime(timezone=True))
+    superseded_at      = Column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "(owner_kind = 'staff' AND staff_user_id IS NOT NULL "
+            "AND patient_account_id IS NULL) OR "
+            "(owner_kind = 'patient' AND patient_account_id IS NOT NULL "
+            "AND staff_user_id IS NULL)",
+            name="ck_challenge_one_owner"),
+        CheckConstraint("attempts >= 0 AND max_attempts >= 1",
+                        name="ck_challenge_attempts"),
+        # One live challenge per (owner namespace, owner, purpose).  The partial
+        # predicate is the "live" part: consumed and superseded rows stay as
+        # history and never block a new challenge.
+        Index("uq_challenge_live_owner", "owner_kind",
+              text("COALESCE(staff_user_id, patient_account_id)"), "purpose",
+              unique=True,
+              postgresql_where=text("consumed_at IS NULL AND superseded_at IS NULL")),
+        Index("idx_challenge_org", "organization_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Notifications — service: notifications (Sequence 3 / M9-D outbox)
 # ---------------------------------------------------------------------------
 

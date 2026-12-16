@@ -1420,6 +1420,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-09_Patient_Self_Service_Discovery_and_Booking_Implementation_Report_V1.0.md` | **16,780 B / 238 lines / `71C43DE8006282375140D2655CD96757F98C20B05CB51A16A5BB5F6F524F77D7`** | **Before reviewing or accepting `VS-09`** — the implementation report: patient discovery, shared authoritative availability, booking through the existing write path, own-appointment list/cancel, rate limiting and the `/patient` page (§1–§2); prerequisites and gates checked (§3); criteria 1–6 with named tests and real results (§4); files changed (§5); tests and results — VS-09 suite **6 passed**, regression batch **108 passed** in 311.74s, frontend **1,128 tests / 1,126 passed / 2 skipped** (§6); mobile/bilingual page (§7); governance and skill compliance (§8); gates, `VS-09-OPEN-01..03`, carried opens, VS-09 MVP inclusion OPEN (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md` | **11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`** | **Before reviewing or accepting `VS-10`** — the implementation report: the existing check-in/queue/cancel foundation and the gaps closed (§1); criteria 1–6 with named tests and results (§2); migration `e9b4c2f7a1d3` applied to `amsdp_test` only (§3); files changed (§4); tests and real results — VS-10 suite **6 passed**, regression first **94 passed / 1 failed** then the two contract modules **55 passed** after following the shared availability definition (§5); frontend unchanged (§6); governance and skill compliance (§7); `VS-10-OPEN-01`, `GATE-MIG` and carried opens (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md` | **23,993 B / 337 lines / `4775EEC7EA9A8793F53677DBA39E4553A8A3D35139BA89774CC8CFF5CA82F047`** | **Before reviewing or accepting `VS-11`** — the implementation report: the platform plane, the support-entry plane and the tenant plane, separated by capability rather than by role string (§1); the six acceptance criteria with their named tests and results (§2); migration `d7c1e9f4a2b6` applied to `amsdp_test` only, `amsdp` unchanged (§3); files changed (§4); every run with its real result — VS-11 suite **11 passed**, with the two contract modules **66**, `-m seed` **16**, `-m destructive` **0 selected**, and the full non-destructive selection **95 failed / 1,803 passed** shown to pre-date the slice by the same selection at the pre-VS-11 commit `30086c98` in a clean worktree (**96 failed / 1,791 passed**, identical set plus the test repaired here) (§5); the admin screens not built — `VS-11-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-11-OPEN-01`..`03`, and `VS-10-CARRY-01` closed test-only (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md` | **25,890 B / 335 lines / `8B66BBC6E75BEA132CEC63B5B36C447C7E50701851229FA68518AD259C3C143D`** | **Before reviewing or accepting `VS-12`** — the implementation report: the provider-independent channel layer (`disabled` default, development-only `console` sink, first concrete `smtp` e-mail channel, declared `http_api` SMS slot with no adapter, startup coherence check) and the shared challenge state machine over one table with `ck_challenge_one_owner` and the partial unique index `uq_challenge_live_owner` (§1); criteria 1–5 with named tests and real results (§2); migration `f4b2d8e6a1c9` applied to `amsdp_test` only, `amsdp` read back unchanged at `d1a4c7e92b38` (§3); files changed (§4); tests and real results — VS-12 suite **37 passed**, with the two Alembic-head contracts **92 passed**, contracts alone **55 passed**, `-m seed` **16 passed**, `-m destructive` **0 selected**, full non-destructive selection **95 failed / 1,840 passed / 16 deselected** in 965.56 s with the `FAILED` set **identical** to the VS-11 run and the pass count up by exactly 37, regression batch **54 passed** (§5); screens not built — `VS-12-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-12-OPEN-01`..`04` (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 
 
 
@@ -11162,4 +11163,58 @@ against **96 failed, 1,791 passed, 16 deselected** for the same selection at the
 `backend/conftest.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+
+
+## Revision 201 — 2026-12-16 — `VS-12` implemented and tested: provider-independent contact verification, the shared challenge state machine, and a channel that says plainly when it is not configured
+
+**What was added.** Package `backend/common/verification/` — `channels.py` (the one
+`VerificationChannel` interface, `DeliveryResult`, the `disabled` default, the development-only
+`console` sink that never logs a code, the first concrete e-mail channel `smtp`, the declared
+`http_api` SMS slot with **no adapter** because provider selection is open (`POB-15`),
+`resolve_channel`, `assert_channel_coherent`, `channel_status`) and `challenges.py` (the shared
+state machine over `account_verification_challenges`: salted code hash, constant-time compare,
+single use, TTL, bounded attempts, contact binding, per-contact and per-principal throttling
+through `common.rate_limit.hit`, audit on every event, the five shared state words). New
+patient-plane router `backend/patient/verification.py`, registered in `backend/patient/main.py`
+(lines 43–51) with the startup coherence check before it. New model
+`AccountVerificationChallenge`; forward-only idempotent migration
+`f4b2d8e6a1c9_add_account_verification_challenges.py`; reusable contract suite
+`backend/tests/verification_channel_contract.py`; new `backend/tests/test_vs12_verification_adapter.py`
+(37 tests). `purge_org` removes the organisation's verification challenges before its patient
+accounts and still preserves the audit trails; contract head pins moved to `f4b2d8e6a1c9`. No
+frontend file changed; no protected file changed; `amsdp` / `amsdp_demo` untouched; no provider
+selected and no credential added.
+
+**Status.** `VS-12`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not
+`ACCEPTED`**. Open items `VS-12-OPEN-01` (verification screens not built — `GATE-PROTECTED-FE`
+unpassed), `VS-12-OPEN-02` (no SMS adapter; `patient_accounts` carries a mobile identifier only),
+`VS-12-OPEN-03` (no staff-plane route or `staff_users.email_verified_at`; invitations stay
+`channel_unavailable`), `VS-12-OPEN-04` (patient login and the enable toggle still ask
+`common/sms.py`). Register §150.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md` | **25,890 B / 335 lines / `8B66BBC6E75BEA132CEC63B5B36C447C7E50701851229FA68518AD259C3C143D`** | **new**, registered in the `implementation/` table (line 1423) and register §150 |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §150 added | implementation entry for the slice |
+
+**Evidence this revision.** `test_vs12_verification_adapter.py` **37 passed** (23.19 s; with the two
+Alembic-head contract modules **92 passed**); contracts alone **55 passed** (0.64 s); `-m seed`
+**16 passed** (27.19 s); `-m destructive` **0 selected**; full non-destructive selection
+**95 failed, 1,840 passed, 16 deselected** in 965.56 s — the `FAILED` node-id list compares **equal**
+to the VS-11 run, so no new failure, and the pass count rises by **exactly 37**. Regression batch
+`test_vs08_patient_accounts.py test_staff_invitations_and_roles.py test_vs11_platform_console.py`
+**54 passed** (162.16 s). Migration applied to `amsdp_test` only (`f4b2d8e6a1c9`, DDL through the
+documented `-DbUser amsdp` fallback); `amsdp` read back unchanged at `d1a4c7e92b38`. Not run:
+browser/e2e, frontend tests (no frontend file changed), deployment.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-12 (and VS-13…VS-16);
+Architecture V1.3.2 §I.3, §I.3.1, §I.4, §I.5; the VS-11 report;
+`backend/common/verification/{channels,challenges}.py`, `backend/patient/verification.py`,
+`backend/common/{sms,rate_limit,audit,phone,denial_audit,models}.py`,
+`backend/common/notifications/{providers,config,outbox}.py`,
+`backend/tests/{amsdp_test_support,verification_channel_contract,test_vs12_verification_adapter}.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
 

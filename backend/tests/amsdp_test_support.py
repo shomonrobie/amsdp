@@ -47,7 +47,8 @@ import jwt                                                       # noqa: E402
 from common.auth import _ALGO, _SECRET                            # noqa: E402
 from common.database import SessionFactory                        # noqa: E402
 from common import test_safety                                    # noqa: E402
-from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
+from common.models import (AccountVerificationChallenge, Appointment,  # noqa: E402
+                           AppointmentSymptom, Branch, Doctor,
                            DoctorBranch, Notification, Organization, Patient,
                            PatientAccount, PlatformSupportGrant,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
@@ -435,6 +436,11 @@ def purge_org(org_id: str) -> None:
                 synchronize_session=False)
         # VS-08: patient accounts reference patients (composite FK, ON DELETE
         # RESTRICT), so they go before the patient rows they are linked to.
+        # VS-12: a verification challenge references the account, so it goes
+        # first — a challenge left behind would refuse the account delete.
+        s.query(AccountVerificationChallenge).filter(
+            AccountVerificationChallenge.organization_id == org_id).delete(
+            synchronize_session=False)
         s.query(PatientAccount).filter(
             PatientAccount.organization_id == org_id).delete(
             synchronize_session=False)

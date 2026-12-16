@@ -11045,3 +11045,58 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `ACCEPTED`.
 
 
+
+## §150 — 2026-12-16 — `VS-12` implemented and tested on `amsdp_test`: provider-independent contact verification, shared challenge state machine, honest unconfigured channel
+
+- **Authority.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-12 (P1–P13); Architecture V1.3.2 §I.3, §I.3.1, §I.4, §I.5.
+- **Delivered.** New package `backend/common/verification/`: `channels.py` (one `VerificationChannel`
+  interface, `DeliveryResult`, the `disabled` default, the development-only `console` sink, the
+  first concrete e-mail channel `smtp`, the declared `http_api` SMS slot with **no adapter**,
+  `resolve_channel`, `assert_channel_coherent`, `channel_status`) and `challenges.py` (the shared
+  challenge state machine over one table: masked destination, peppered destination hash, salted code
+  hash, constant-time compare, `issue_challenge`, `confirm_challenge`, `state_for`, the five shared
+  state words, per-contact and per-principal throttling through `common.rate_limit.hit`, audit on
+  every event). New patient-plane router `backend/patient/verification.py`, registered in
+  `backend/patient/main.py` (lines 43–51) with the startup coherence check before it:
+  `GET /api/v1/verification/channel`, `POST /api/v1/self/verification/challenges`,
+  `POST /api/v1/self/verification/challenges/confirm`. `AccountVerificationChallenge` model
+  (`account_verification_challenges`, `ck_challenge_one_owner`, `ck_challenge_attempts`,
+  `uq_challenge_live_owner`); migration `f4b2d8e6a1c9`; reusable contract suite
+  `backend/tests/verification_channel_contract.py`; `backend/tests/test_vs12_verification_adapter.py`
+  (**37 tests**); `purge_org` removes the organisation's verification challenges before its patient
+  accounts; Alembic head pins moved to `f4b2d8e6a1c9`.
+- **Migration.** `f4b2d8e6a1c9_add_account_verification_challenges.py` applied to **`amsdp_test`
+  only** (`d7c1e9f4a2b6 -> f4b2d8e6a1c9`) — the DDL step through the documented `-DbUser amsdp`
+  fallback of `_tools/amsdp_test_db_env.ps1`, because `amsdp_test_runner` holds DML only (the
+  script's own least-privilege probe then refuses the privileged role, exit 3, after the migration
+  has completed). Read back: `amsdp_test` at `f4b2d8e6a1c9` (`amsdp_test_runner`); `amsdp` unchanged
+  at `d1a4c7e92b38` (read only, through `docker compose exec -T db psql`).
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs12_verification_adapter.py`: **37 passed** (23.19 s); with the two Alembic-head
+  contract modules **92 passed**; contracts alone **55 passed** (0.64 s). `-m destructive`: **0
+  selected**. `-m seed`: **16 passed**, 1,935 deselected (27.19 s). Full non-destructive selection
+  `pytest -q tests -m "not seed"`: **95 failed, 1,840 passed, 16 deselected** in 965.56 s — the
+  `FAILED` node-id list compares **equal** to the VS-11 run (`var/vs11_backend_nondestructive_final.txt`),
+  so no new failure; the pass count rises by **exactly 37**. Regression batch
+  `test_vs08_patient_accounts.py test_staff_invitations_and_roles.py test_vs11_platform_console.py`:
+  **54 passed** (162.16 s).
+- **Status.** `VS-12`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`. New open items: `VS-12-OPEN-01` (verification screens not built — needs the
+  owner-authored `AppShell.js`, `GATE-PROTECTED-FE` unpassed), `VS-12-OPEN-02` (no SMS adapter —
+  provider selection open, `POB-15`; `patient_accounts.identifier_kind` is `mobile` only, so an
+  e-mail-only deployment answers a patient challenge `503 CHANNEL_NOT_APPLICABLE`),
+  `VS-12-OPEN-03` (no staff-plane route or `staff_users.email_verified_at` completion; invitations
+  still `channel_unavailable`), `VS-12-OPEN-04` (patient login and the enable toggle still ask
+  `common/sms.py`, not the new channel layer). Carried opens unchanged (`VS-11-OPEN-01`..`03` —
+  `VS-11-OPEN-03` unresolved with root cause **not** known — `VS-09-OPEN-01`..`03`,
+  `VS-07-OPEN-01`/02, `VS-06-OPEN-01`, `VS-04-FU-02`, `VS-03-FU-01`, `M-12`/`Q-C`, `Q-3`, `Q-5`,
+  `D-PICK-1`, `GATE-PROTECTED-FE`, `GATE-CRED`, `GATE-MSG`).
+- **Report.** `docs/implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md`
+  (25,890 B / 335 lines / `8B66BBC6E75BEA132CEC63B5B36C447C7E50701851229FA68518AD259C3C143D`).
+- **Docs Index.** Revision 201 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp` or `amsdp_demo`; no seed; no credential change;
+  no browser / live API verification; no frontend file changed; no message sent through any provider;
+  no provider selected.
+
+
