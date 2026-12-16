@@ -190,9 +190,9 @@ export default function PatientSelfService() {
         </div>
         <div className="flex items-center gap-2" role="group" aria-label={L('patientLanguage')}>
           <button type="button" className="min-h-[44px] rounded border px-3"
-                  onClick={() => setLocale('bn')} aria-pressed={locale === 'bn'}>বাংলা</button>
+                  onClick={() => setLocale('bn')} aria-pressed={locale === 'bn'}>{L('langBangla')}</button>
           <button type="button" className="min-h-[44px] rounded border px-3"
-                  onClick={() => setLocale('en')} aria-pressed={locale === 'en'}>English</button>
+                  onClick={() => setLocale('en')} aria-pressed={locale === 'en'}>{L('langEnglish')}</button>
         </div>
       </header>
 

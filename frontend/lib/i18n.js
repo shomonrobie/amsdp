@@ -996,6 +996,30 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     patientReasonPlaceholder: 'যেমন: রোগী অনুরোধ করেছেন',
     patientLoginHint: 'সাইন ইন করতে মোবাইল নম্বর ও পাসওয়ার্ড দিন। এসএমএস যাচাইকরণ কনফিগার না থাকলে সাইন ইন সম্পন্ন হবে না।',
     patientBookHint: 'একটি খালি সময় বেছে নিয়ে বুক করুন। একই সময়ে অন্য কেউ বুক করলে একটি অনুরোধই সফল হবে।',
+    /* VS-14 — the language toggle names each language in its own script in
+       both locales, and the remaining hard-coded English that the string sweep
+       found is here rather than in the page. */
+    langBangla: 'বাংলা', langEnglish: 'English',
+    loadFailed: 'তথ্য লোড করা যায়নি',
+    queueLoadFailed: 'কিউ তালিকা লোড করা যায়নি',
+    queueRefreshFailed: 'কিউ রিফ্রেশ করা যায়নি',
+    actionFailed: 'কাজটি সম্পন্ন হয়নি',
+    checkInFailed: 'চেক-ইন করা যায়নি',
+    walkInFailed: 'ওয়াক-ইন করা যায়নি',
+    missedTurnFailed: 'টার্ন মিস রেকর্ড করা যায়নি',
+    recoveryFailed: 'রোগী পুনরুদ্ধার করা যায়নি',
+    reorderFailed: 'ক্রম পরিবর্তন করা যায়নি',
+    priorityFailed: 'অগ্রাধিকার প্রয়োগ করা যায়নি',
+    cancelQueueTitle: 'কিউ এন্ট্রি বাতিল',
+    cancelQueueMsg: 'এই রোগীর কিউ এন্ট্রি বাতিল করবেন?',
+    auditLoadFailed: 'অডিট লগ লোড করা যায়নি',
+    clearSearch: 'অনুসন্ধান মুছুন',
+    search: 'খুঁজুন',
+    orgStatusActive: 'সক্রিয়', orgStatusInactive: 'নিষ্ক্রিয়',
+    docMobilePlaceholder: '01XXXXXXXXX',
+    docRegPlaceholder: 'A-12345',
+    docQualPlaceholder: 'এমবিবিএস, এফসিপিএস',
+    feeHint: '৳ টাকা',
   },
   en: {
     /* VS-03 — self-service onboarding. Every key the onboarding page asks for
@@ -1993,12 +2017,60 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     patientReasonPlaceholder: 'e.g. patient requested',
     patientLoginHint: 'Enter your mobile number and password. Sign-in cannot complete while SMS verification is unconfigured.',
     patientBookHint: 'Choose a free slot and book it. If someone else takes it at the same moment, only one request succeeds.',
+    /* VS-14 — mirrors the Bangla block above key for key. */
+    langBangla: 'বাংলা', langEnglish: 'English',
+    loadFailed: 'The page could not be loaded',
+    queueLoadFailed: 'The queue could not be loaded',
+    queueRefreshFailed: 'The queue could not be refreshed',
+    actionFailed: 'The action could not be completed',
+    checkInFailed: 'Check-in could not be completed',
+    walkInFailed: 'Walk-in could not be completed',
+    missedTurnFailed: 'The missed turn could not be recorded',
+    recoveryFailed: 'The patient could not be recovered',
+    reorderFailed: 'The order could not be changed',
+    priorityFailed: 'The priority could not be applied',
+    cancelQueueTitle: 'Cancel the queue entry',
+    cancelQueueMsg: 'Cancel this patient\u2019s queue entry?',
+    auditLoadFailed: 'The audit log could not be loaded',
+    clearSearch: 'Clear search',
+    search: 'Search',
+    orgStatusActive: 'Active', orgStatusInactive: 'Inactive',
+    docMobilePlaceholder: '01XXXXXXXXX',
+    docRegPlaceholder: 'A-12345',
+    docQualPlaceholder: 'MBBS, FCPS',
+    feeHint: 'BDT (Tk)',
   },
 };
 
+/* VS-14 — the language choice is a *preference*, not tab state.
+ *
+ * It used to live only in `sessionStorage`, so closing the browser forgot it and
+ * the operator chose Bangla again every morning. It is now written to
+ * `localStorage` as well and read from there first, with `sessionStorage` kept
+ * in step for a tab that had already set it. Storage can throw (private
+ * browsing, a full quota), so every access is guarded and the default stays
+ * `bn` — the locale the server renders. An unknown stored value is ignored
+ * rather than passed through to `DICT`.
+ */
+export const LOCALE_STORAGE_KEY = 'locale';
+const LOCALES = ['bn', 'en'];
+
+function normaliseLocale(value) {
+  return LOCALES.includes(value) ? value : null;
+}
+
+function storageGet(store) {
+  try { return window[store].getItem(LOCALE_STORAGE_KEY); } catch (e) { return null; }
+}
+
+function storageSet(store, value) {
+  try { window[store].setItem(LOCALE_STORAGE_KEY, value); } catch (e) { /* quota / private mode */ }
+}
+
 export function getLocale() {
   if (typeof window === 'undefined') return 'bn';
-  return sessionStorage.getItem('locale') || 'bn';
+  return normaliseLocale(storageGet('localStorage'))
+    || normaliseLocale(storageGet('sessionStorage')) || 'bn';
 }
 
 /* Locale subscribers — the shell's switch and every screen that renders `t()`.
@@ -2029,9 +2101,12 @@ function notifyLocale(locale) {
 
 export function setLocale(l) {
   if (typeof window === 'undefined') return;
-  const previous = sessionStorage.getItem('locale') || 'bn';
-  sessionStorage.setItem('locale', l);
-  if (previous !== l) notifyLocale(l);
+  const next = normaliseLocale(l);
+  if (!next) return;                 // an unknown locale never reaches storage
+  const previous = getLocale();
+  storageSet('localStorage', next);
+  storageSet('sessionStorage', next);
+  if (previous !== next) notifyLocale(next);
 }
 
 /** Translate a key for an explicit locale.
@@ -2051,10 +2126,90 @@ export function t(key) {
   return tIn(getLocale(), key);
 }
 
-export function fmtDate(iso) {
+/* VS-14 — locale-aware dates, times, numbers and currency.
+ *
+ * These are written out rather than delegated to `Intl`: the date is rendered
+ * once on the server (`tIn`) and again in the browser, and the two runtimes can
+ * carry different ICU data, so `Intl` can print Bangla digits on one and Latin
+ * digits on the other — a hydration mismatch, and a receipt that changes
+ * appearance after the page settles. The tables below are the same on both
+ * sides; Bangla numerals are the digits this file prints in the `bn` locale.
+ */
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+const MONTHS = {
+  bn: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট',
+    'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+
+/** ASCII digits as the locale's digits; anything that is not a digit passes through. */
+export function localizeDigits(value, locale = getLocale()) {
+  const text = String(value === null || value === undefined ? '' : value);
+  if (locale !== 'bn') return text;
+  return text.replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)]);
+}
+
+/** Thousands grouping: `en` groups in threes, `bn` uses the South Asian 2-2-3. */
+function groupInteger(digits, locale) {
+  if (locale !== 'bn') return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (digits.length <= 3) return digits;
+  const head = digits.slice(0, -3);
+  const tail = digits.slice(-3);
+  return `${head.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${tail}`;
+}
+
+/** A number in the locale's digits and grouping; '' when there is nothing to show. */
+export function fmtNumber(value, locale = getLocale()) {
+  if (value === null || value === undefined || value === '') return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  const abs = Math.abs(n);
+  const [whole, rawFraction = ''] = abs.toFixed(Number.isInteger(abs) ? 0 : 2).split('.');
+  const fraction = rawFraction.replace(/0+$/, '');   // only the fraction is trimmed
+  const grouped = groupInteger(whole, locale);
+  const body = fraction ? `${grouped}.${fraction}` : grouped;
+  return `${n < 0 ? '-' : ''}${localizeDigits(body, locale)}`;
+}
+
+/** Money from an integer number of minor units (poisha), VS-13's money type.
+ *
+ * Bangla screens show `৳ ১,২৫০.০০`, English screens `Tk 1,250.00` — the same
+ * convention `lib/utils.js` `money()` already uses, so one receipt cannot carry
+ * two currency prefixes. A non-integer or negative amount is not formatted: it
+ * is not a payment this system records.
+ */
+export function fmtCurrency(minorUnits, locale = getLocale()) {
+  if (minorUnits === null || minorUnits === undefined || minorUnits === '') return '';
+  const minor = Number(minorUnits);
+  if (!Number.isInteger(minor) || minor < 0) return '';
+  const major = (minor / 100).toFixed(2);
+  const [whole, fraction] = major.split('.');
+  const body = `${groupInteger(whole, locale)}.${fraction}`;
+  const prefix = locale === 'en' ? 'Tk ' : '৳ ';
+  return prefix + localizeDigits(body, locale);
+}
+
+function toDate(value) {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** `2026-01-05` → `৫ জানুয়ারি ২০২৬` (bn) / `5 Jan 2026` (en). */
+export function fmtDate(iso, locale = getLocale()) {
   if (!iso) return '';
-  try {
-    return new Intl.DateTimeFormat(getLocale() === 'bn' ? 'bn-BD' : 'en-GB',
-      { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(iso));
-  } catch (e) { return String(iso); }
+  const d = toDate(iso);
+  if (!d) return String(iso);
+  const lang = locale === 'en' ? 'en' : 'bn';
+  const month = MONTHS[lang][d.getMonth()];
+  return localizeDigits(`${d.getDate()} ${month} ${d.getFullYear()}`, lang);
+}
+
+/** A clock time in 24-hour form, in the locale's digits: `৯:০৭` / `9:07`. */
+export function fmtTime(iso, locale = getLocale()) {
+  if (!iso) return '';
+  const d = toDate(iso);
+  if (!d) return String(iso);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return localizeDigits(`${hh}:${mm}`, locale === 'en' ? 'en' : 'bn');
 }

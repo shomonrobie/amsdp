@@ -207,7 +207,7 @@ export default function Queue(){
         if (!quiet) setLoading(false);
       })
       .catch((e) => {
-        setError('Queue load failed: ' + (e.message || e));
+        setError(t('queueLoadFailed') + ': ' + (e.message || e));
         if (!quiet) {
           // DR-SCOPE-02: a *requested* board that could not be read must not be
           // replaced by the previous one. The live finding was a doctor's screen
@@ -297,7 +297,7 @@ export default function Queue(){
       refresh: () => loadQueueRef.current({ quiet: true }),
       document: typeof document === 'undefined' ? null : document,
       window,
-      onError: (e) => setError('Queue refresh failed: ' + ((e && e.message) || e)),
+      onError: (e) => setError(t('queueRefreshFailed') + ': ' + ((e && e.message) || e)),
     });
     refresher.start();
     return () => refresher.stop();
@@ -379,7 +379,7 @@ export default function Queue(){
     try {
       await apiFetch('/api/v1/queue/' + id, { method: 'PATCH', body: JSON.stringify({ action, reason: reason || '' }) });
       loadQueue();
-    } catch (e) { setError('Action failed: ' + e.message); }
+    } catch (e) { setError(t('actionFailed') + ': ' + e.message); }
   };
 
   const checkIn = async () => {
@@ -392,7 +392,7 @@ export default function Queue(){
       setSlipEntry(entry && entry.id ? entry : null);
       loadQueue();
     }
-    catch (e) { setError('Check-in failed: ' + e.message); }
+    catch (e) { setError(t('checkInFailed') + ': ' + e.message); }
   };
 
   const walkIn = async () => {
@@ -412,7 +412,7 @@ export default function Queue(){
       setSlipEntry(entry && entry.id ? entry : null);
       loadQueue();
     }
-    catch (e) { setError('Walk-in failed: ' + e.message); }
+    catch (e) { setError(t('walkInFailed') + ': ' + e.message); }
   };
 
   // MP-10 / BR §25 — read the facility's placement policy when the walk-in form
@@ -437,7 +437,7 @@ export default function Queue(){
       setNotice(t('missedTurnRecorded'));
       setMissedTarget(null);
       loadQueue();
-    } catch (e) { setError('Missed turn failed: ' + e.message); }
+    } catch (e) { setError(t('missedTurnFailed') + ': ' + e.message); }
     finally { setBusy(''); }
   };
 
@@ -461,7 +461,7 @@ export default function Queue(){
       setNotice(t('recoveredNotice'));
       setRecoverTarget(null); setRecoverReason(''); setRecoverMode('end_of_queue');
       loadQueue();
-    } catch (e) { setError('Recovery failed: ' + e.message); }
+    } catch (e) { setError(t('recoveryFailed') + ': ' + e.message); }
     finally { setBusy(''); }
   };
 
@@ -480,7 +480,7 @@ export default function Queue(){
       setAnnounce(t('movedTo') + ' ' + positionLabel(next.to, ids.length));
       loadQueue();
     }
-    catch (e) { setError('Reorder failed: ' + e.message); }
+    catch (e) { setError(t('reorderFailed') + ': ' + e.message); }
   };
 
   // MP-09 / BR §28 — assign or remove priority.  The reason is validated by the
@@ -500,7 +500,7 @@ export default function Queue(){
       setPriorityTarget(null);
       loadQueue();
     } catch (e) {
-      setError('Priority failed: ' + e.message);
+      setError(t('priorityFailed') + ': ' + e.message);
     } finally { setBusy(''); }
   };
 
@@ -707,7 +707,7 @@ return (
         )}
 
         {cancelTarget && (
-          <ConfirmDialog title="Cancel queue entry" message="Cancel this patient's queue entry?" requireReason
+          <ConfirmDialog title={t('cancelQueueTitle')} message={t('cancelQueueMsg')} requireReason
             onClose={() => setCancelTarget(null)}
             onConfirm={(reason) => { doAction(cancelTarget, 'cancel', reason); setCancelTarget(null); }} />
         )}

@@ -47,7 +47,7 @@ export default function Orgs(){
     {err&&<div className='error'>{err}</div>}
     {items.length===0?<div className='empty'>{t('orgNa')}</div>:
     <table><thead><tr><th>{t('orgN')}</th><th>{t('orgC')}</th><th>{t('orgTy')}</th><th>{t('orgS')}</th><th>{t('orgA')}</th>{canEdit&&<th>{t('actions')}</th>}</tr></thead><tbody>
-      {items.map(o=><tr key={o.id}><td>{o.name}</td><td>{o.code}</td><td data-testid="org-type">{orgTypeLabel(o.facility_type,locale)}</td><td><span className={'badge '+(o.status==='active'?'badge-active':'badge-inactive')}>{o.status}</span></td><td>{o.address}</td>{canEdit&&<td><button className='btn-outline' onClick={()=>openEdit(o)}>{t('orgE')}</button></td>}</tr>)}
+      {items.map(o=><tr key={o.id}><td>{o.name}</td><td>{o.code}</td><td data-testid="org-type">{orgTypeLabel(o.facility_type,locale)}</td><td><span className={'badge '+(o.status==='active'?'badge-active':'badge-inactive')}>{o.status==='active'?t('orgStatusActive'):t('orgStatusInactive')}</span></td><td>{o.address}</td>{canEdit&&<td><button className='btn-outline' onClick={()=>openEdit(o)}>{t('orgE')}</button></td>}</tr>)}
     </tbody></table>}
     {showForm&&<div className='modal-overlay' onClick={()=>setShowForm(false)}><div className='modal' onClick={e=>e.stopPropagation()}>
       <h3>{t('orgCr')}</h3>
@@ -69,7 +69,7 @@ export default function Orgs(){
         </select></div>
       <div className='form-group'><label>{t('orgS')}</label>
         <select value={f.status} onChange={e=>setF({...f,status:e.target.value})}>
-          <option value='active'>active</option><option value='inactive'>inactive</option>
+          <option value='active'>{t('orgStatusActive')}</option><option value='inactive'>{t('orgStatusInactive')}</option>
         </select></div>
       <div className='form-group'><label>{t('orgA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
       <div className='form-actions'><button className='btn-outline' onClick={()=>setEdit(null)}>{t('cancel')}</button><button className='btn' onClick={save}>{t('save')}</button></div>

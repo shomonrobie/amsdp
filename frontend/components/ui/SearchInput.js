@@ -8,6 +8,7 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { t } from '../../lib/i18n';
 
 export default function SearchInput({
   value = '',
@@ -29,7 +30,7 @@ export default function SearchInput({
         id={id}
         type="search"
         role="searchbox"
-        aria-label={label || placeholder || 'Search'}
+        aria-label={label || placeholder || t('search')}
         value={value}
         disabled={disabled}
         placeholder={placeholder}
@@ -42,7 +43,7 @@ export default function SearchInput({
       {value ? (
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={t('clearSearch')}
           onClick={() => onChange && onChange('')}
           className="absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
         >

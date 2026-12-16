@@ -25,7 +25,7 @@ export default function Audit(){
     if (branchId) params.set('branch_id', branchId);
     apiFetch('/api/v1/dashboard/audit?' + params.toString())
       .then((d) => { setEvents(d || []); setLoading(false); })
-      .catch((e) => { setError('Audit load failed: ' + (e.message || e)); setLoading(false); });
+      .catch((e) => { setError(t('auditLoadFailed') + ': ' + (e.message || e)); setLoading(false); });
   };
 
   React.useEffect(load, [branchId]);

@@ -933,7 +933,7 @@ export default function Doctors() {
                   value={form.mobile}
                   onChange={field('mobile')}
                   inputMode="tel"
-                  placeholder="01XXXXXXXXX"
+                  placeholder={t('docMobilePlaceholder')}
                   autoComplete="off"
                 />
               </Field>
@@ -942,7 +942,7 @@ export default function Doctors() {
                   name="registration_number"
                   value={form.registration_number}
                   onChange={field('registration_number')}
-                  placeholder="A-12345"
+                  placeholder={t('docRegPlaceholder')}
                   autoComplete="off"
                 />
               </Field>
@@ -951,11 +951,11 @@ export default function Doctors() {
                   name="qualification"
                   value={form.qualification}
                   onChange={field('qualification')}
-                  placeholder="MBBS, FCPS"
+                  placeholder={t('docQualPlaceholder')}
                   autoComplete="off"
                 />
               </Field>
-              <Field label={t('consultationFee')} hint={locale === 'en' ? 'BDT (Tk)' : '৳ টাকা'}>
+              <Field label={t('consultationFee')} hint={t('feeHint')}>
                 <Input
                   name="consultation_fee"
                   type="number"

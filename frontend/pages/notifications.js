@@ -49,7 +49,7 @@ export default function Notifications(){
         reminder_lead_minutes: cfg.reminder_lead_minutes,
       });
       setLoading(false);
-    }).catch((e) => { setError('Load failed: ' + (e.message || e)); setLoading(false); });
+    }).catch((e) => { setError(t('loadFailed') + ': ' + (e.message || e)); setLoading(false); });
   };
 
   React.useEffect(() => { load(); }, [orgId]);
@@ -66,7 +66,7 @@ export default function Notifications(){
       setNotice(t('savedChanges'));
       const st = await apiFetch(base + '/notification-status');
       setStatus(st);
-    } catch (e) { setError('Save failed: ' + e.message); }
+    } catch (e) { setError(t('saveFailed') + ': ' + e.message); }
     finally { setSaving(false); }
   };
 

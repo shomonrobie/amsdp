@@ -11213,3 +11213,53 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   selected.
 
 
+
+---
+
+## §154 — 2026-12-16 — `VS-14` — Bangla/English localisation, mobile-first behaviour and accessibility — **IMPLEMENTED · TESTED — PARTIAL, `GATE-PROTECTED-FE` OPEN**
+
+- **Scope delivered.** `frontend/lib/i18n.js` 1,288 → **1,310 keys** in each dictionary
+  (+22, both languages, none missing either side); locale persistence (`localStorage`,
+  `sessionStorage` mirror, `bn` default, unknown refused and not stored, throwing storage
+  tolerated, subscribers on real change); table-driven formatters `localizeDigits`,
+  `fmtNumber`, `fmtCurrency`, `fmtDate`, `fmtTime` (**no `Intl`**, so SSR and browser agree);
+  swept screens `pages/queue.js`, `doctors.js`, `audit.js`, `notifications.js`, `orgs.js`,
+  `patient/index.js` and `components/ui/SearchInput.js`.
+
+- **Contrast.** `styles/tokens.css` `--muted-foreground` → `#606d76` (5.32:1 card / 4.74:1
+  canvas), `--warning` → `#995c00` (5.40:1), status-waiting → `#b85300` (4.91:1);
+  `styles/global.css` `.crumb-sep` → `#5b6b77` (5.51:1); **control borders `#ccc` →
+  `#767676` (1.61:1 → 4.54:1)** for `input,select,textarea` and `.branch-select`, WCAG
+  1.4.11.
+- **Responsive.** `.modal` floor `min(400px, calc(100vw - 2rem))` (it was wider than a 375 px
+  phone); `.content table { display:block; overflow-x:auto; max-width:100% }` inside the
+  `max-width:768px` block — seven pages render a bare `<table>` into the page column.
+- **Tests added.** `vs14-localisation-sweep` (5), `vs14-locale-format` (12),
+  `vs14-contrast` (8), `vs14-responsive` (7) = **32 tests, all pass**. Whole frontend suite
+  **1160 tests / 1158 pass / 0 fail / 2 skipped** (the 2 skips are the pre-existing
+  `calendar-render` SWC run-order artefact, which passes when run alone).
+  `npx next build` **compiled, 29/29 static pages**; `<meta name="viewport"
+  content="width=device-width"/>` confirmed in the prerendered HTML.
+
+- **Out-of-scope repair, recorded as a deviation.** `frontend/pages/staff-roles.js:253` — a
+  trailing comma inside `ASSIGNMENT_STATUS_KEYS[ … ,]` broke `next build` at HEAD since
+  commit `9bc5ac2` (2026-12-14, VS-04-FU-01). One character removed; the build could not be
+  demonstrated otherwise. Two further test files had pinned English literals in `queue.js`
+  and one the `#ccc` border; their assertions now pin the `t()` call / `#767676` with the
+  same intent.
+- **Gates.** **`GATE-PROTECTED-FE` remains OPEN** — `components/AppShell.js` (2 `aria-label`s)
+  and `pages/login.js` (1 English demo hint, 2 `#ccc` borders) are unmodified. Change
+  request: `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` (per-act).
+  No migration, no seed, no credential, `amsdp` / `amsdp_demo` untouched.
+- **Open items.** `VS-14-OPEN-01` gate; `VS-14-OPEN-02` no live browser evidence (no
+  headless-browser package installed; the deployed `amsdp-frontend` image dates from
+  2026-12-09 and predates this work); `VS-14-OPEN-03` pre-existing `calendar-render` skip;
+  `VS-14-OPEN-04` stale Ubuntu frontend image (rebuild authorised by §15, not performed);
+  `VS-14-OPEN-05` `--border`/`--input` `#cccccc` card borders left as a design decision.
+- **Documents.** Implementation report
+  `docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md`
+  (new); change request `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`
+  (new); `docs/governance/AMSDP_Docs_Index_V1.0.md` Revision 203.
+- **Status.** `VS-14`: **`IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`**; not
+  `VERIFIED`, not `ACCEPTED`. Publication record in §155.
+

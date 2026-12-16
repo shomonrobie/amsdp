@@ -250,7 +250,7 @@ function StaffRolesBody({ user }) {
                   <td style={cell}>{t(ASSIGNMENT_STATUS_KEYS[
                     row.action === 'created' ? 'scheduled'
                       : row.action === 'activated' ? 'active'
-                      : row.action === 'ended' ? 'ended' : 'cancelled',
+                      : row.action === 'ended' ? 'ended' : 'cancelled'
                   ])}</td>
                   <td style={cell}>{t(ROLE_KEYS[row.role] || row.role)}</td>
                   <td style={cell}>

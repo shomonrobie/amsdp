@@ -27,7 +27,9 @@
   --secondary: 200 30% 94%;
   --secondary-foreground: 199 65% 25%;
   --muted: 200 16% 96%;
-  --muted-foreground: 205 10% 45%;    /* secondary text        #6b7a82 */
+  /* VS-14 — 45% was 4.23:1 on the canvas (`--background`, #f0f2f5), below AA
+     for body-size text. 42% is 4.74:1 on the canvas and 5.32:1 on a card. */
+  --muted-foreground: 205 10% 42%;    /* secondary text        #606d76 */
   --accent: 197 45% 92%;              /* hover wash            #e4f0f7 */
   --accent-foreground: 199 65% 25%;
   --destructive: 1 65% 47%;           /* #c62828 */
@@ -39,7 +41,9 @@
   /* --- semantic state (never colour alone: every state also has a label) -- */
   --success: 123 46% 33%;             /* #2e7d32 */
   --success-soft: 122 39% 93%;        /* #e8f5e9 */
-  --warning: 36 100% 35%;             /* #b26a00 */
+  /* VS-14 — 35% was 4.18:1 on a card and 3.85:1 on `--warning-soft`, and the
+     Badge `warning` tone prints it as body-size text. 30% is 5.40:1 / 4.97:1. */
+  --warning: 36 100% 30%;             /* #995c00 */
   --warning-soft: 34 100% 95%;        /* #fff4e5 */
   --danger-soft: 4 82% 95%;           /* #fbe9e7 */
   --info: 187 82% 27%;                /* #0b6b78 */
@@ -51,7 +55,8 @@
   --status-scheduled: 199 65% 29%;
   --status-confirmed: 123 46% 33%;
   --status-checked-in: 174 100% 20%;
-  --status-waiting: 27 100% 47%;      /* #ef6c00 */
+  /* VS-14 — 47% was 3.07:1 on a card; 36% is 4.91:1. */
+  --status-waiting: 27 100% 36%;      /* #b85300 */
   --status-in-consultation: 282 65% 35%;
   --status-completed: 200 11% 33%;
   --status-cancelled: 1 65% 47%;

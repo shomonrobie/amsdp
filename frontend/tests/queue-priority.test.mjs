@@ -121,7 +121,7 @@ test('the dialog collects a reason for both actions', () => {
   assert.ok(PAGE.includes('requireReason'));
   assert.ok(PAGE.includes('onConfirm={(reason) => setPriority(priorityTarget, reason)}'));
   // A refused write is surfaced, not swallowed.
-  assert.ok(PAGE.includes("'Priority failed: '"));
+  assert.ok(PAGE.includes("setError(t('priorityFailed') + ': ' + e.message)"));
 });
 
 test('the settings screen offers only the two approved policies', () => {

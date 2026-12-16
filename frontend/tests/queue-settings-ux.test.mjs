@@ -66,8 +66,10 @@ test('radios and checkboxes are exempt from the text-field width rule', () => {
   // The text-field chrome must not be drawn around a native control.
   assert.match(CSS,
     /input\[type="radio"\],\s*input\[type="checkbox"\] \{[\s\S]{0,400}?border:\s*0/);
-  // Text inputs keep the sizing they were meant to have.
-  assert.match(CSS, /input,select,textarea \{ width:100%; padding:0\.5rem; border:1px solid #ccc/);
+  // Text inputs keep the sizing they were meant to have. (The border colour moved
+  // from #ccc to #767676 in VS-14 for the 3:1 non-text contrast requirement —
+  // `tests/vs14-contrast.test.mjs` — while the width, padding and 1px border stay.)
+  assert.match(CSS, /input,select,textarea \{ width:100%; padding:0\.5rem; border:1px solid #767676/);
 });
 
 test('the control row does not depend on a Tailwind utility being generated', () => {

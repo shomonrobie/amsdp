@@ -437,7 +437,7 @@ test('W2 the refresh is a visible-tab timer that cannot blank the list', () => {
   assert.match(page, /createQueueRefresher\(\{/);
   assert.match(page, /refresh: \(\) => loadQueueRef\.current\(\{ quiet: true \}\)/,
     'a background refresh does not raise the spinner');
-  assert.match(page, /onError: \(e\) => setError\('Queue refresh failed: '/,
+  assert.match(page, /onError: \(e\) => setError\(t\('queueRefreshFailed'\) \+ ': '/,
     'a failed refresh is reported on the page error surface');
   assert.match(page, /return \(\) => refresher\.stop\(\)/,
     'leaving the page stops the timer and its listeners');
