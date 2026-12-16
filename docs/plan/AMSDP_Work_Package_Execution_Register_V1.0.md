@@ -11263,3 +11263,33 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Status.** `VS-14`: **`IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`**; not
   `VERIFIED`, not `ACCEPTED`. Publication record in §155.
 
+
+---
+
+## §155 — 2026-12-16 — `VS-14` publication record (`.clinerules` §14.1 step 9)
+
+- **Commit:** `3eaa0f8fa3fa01c329646324abf42930a29f7873` — `feat(vs-14): Bangla/English sweep,
+  locale persistence and formatting, contrast and the narrow screen`.
+- **Files in the commit (22):** `frontend/lib/i18n.js`; `frontend/components/ui/SearchInput.js`;
+  `frontend/pages/{queue,doctors,audit,notifications,orgs,patient/index,staff-roles}.js`;
+  `frontend/styles/{global,tokens}.css`; `frontend/tests/{queue-announcement-w2-integration,queue-priority,queue-settings-ux}.test.mjs`;
+  `frontend/tests/vs14-{contrast,locale-format,localisation-sweep,responsive}.test.mjs` (new);
+  `docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md`
+  (new); `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` (new);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 203, two registry rows);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§154). **Not committed:**
+  `_tools/wpa1_routes.tsv` and the pre-existing stray PowerShell-fragment-named file — both
+  untracked and unrelated.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `3eaa0f8fa3fa01c329646324abf42930a29f7873 refs/heads/hackathon-mvp`; push reported
+  `6e10adf..3eaa0f8 hackathon-mvp -> hackathon-mvp`.
+- **Protected files untouched:** `frontend/components/AppShell.js` and `frontend/pages/login.js`
+  are not in the commit and not in the working-tree diff — `GATE-PROTECTED-FE` remains **OPEN**;
+  the change request is the only act taken toward it.
+- **This §155 entry** is committed and pushed in the follow-up publication-record commit
+  (`.clinerules` §14.1 step 9).
+- **Not done by this publication:** no deployment, no rebuild of `amsdp-frontend`, no migration,
+  no seed, no credential change; `amsdp` / `amsdp_demo` untouched; no backend file changed;
+  `VS-14` remains **`IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`**, not `VERIFIED`,
+  not `ACCEPTED`; no headless-browser evidence exists (`VS-14-OPEN-02`).
+
