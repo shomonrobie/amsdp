@@ -11018,3 +11018,30 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   no browser / live API verification; no frontend file changed.
 
 
+
+## §149 — 2026-12-16 — `VS-11` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`18cbfcd017bb4460ef060f8c1d10ea6d0c36b597`** — `feat(vs-11): two-plane
+  platform console, consented support grants and tenant settings summary`.
+- **Files in the commit (12):** `backend/alembic/versions/d7c1e9f4a2b6_add_platform_support_grants.py`
+  (new); `backend/common/models.py`; `backend/organization/main.py`;
+  `backend/organization/platform_console.py` (new); `backend/tests/amsdp_test_support.py`;
+  `backend/tests/test_announcement_delivery_reference_contract.py`;
+  `backend/tests/test_queue_room_snapshot.py`; `backend/tests/test_schedule_request_contract.py`;
+  `backend/tests/test_vs11_platform_console.py` (new);
+  `docs/implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md`
+  (new); `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation row, Revision 200);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§148). Not committed: `_tools/wpa1_routes.tsv`
+  and the pre-existing stray PowerShell-fragment-named file (both pre-existing, as in §147).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `18cbfcd017bb4460ef060f8c1d10ea6d0c36b597 refs/heads/hackathon-mvp`; push reported
+  `30086c9..18cbfcd hackathon-mvp -> hackathon-mvp`.
+- **This §149 entry** is committed and pushed in the follow-up publication-record commit
+  (`.clinerules` §14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential
+  change; `amsdp` / `amsdp_demo` untouched; migration `d7c1e9f4a2b6` remains applied to `amsdp_test`
+  only; `VS-11` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`.
+
+
