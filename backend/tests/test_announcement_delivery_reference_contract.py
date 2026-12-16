@@ -125,10 +125,11 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
     assert (migration.TABLE, migration.COLUMN) == (TABLE, COLUMN)
 
 
-#: The head set the repository is expected to carry. One head today: VS-12's
-#: ``f4b2d8e6a1c9`` (account verification challenges) is chained onto VS-11's
-#: ``d7c1e9f4a2b6`` (platform support grants), which is chained onto VS-10's
-#: ``e9b4c2f7a1d3`` -> VS-08's ``c6f2a9d4e7b1`` ->
+#: The head set the repository is expected to carry. One head today: VS-13's
+#: ``a7c4f1e93b58`` (payments and refunds) is chained onto VS-12's
+#: ``f4b2d8e6a1c9`` (account verification challenges), which is chained onto
+#: VS-11's ``d7c1e9f4a2b6`` (platform support grants), which is chained onto
+#: VS-10's ``e9b4c2f7a1d3`` -> VS-08's ``c6f2a9d4e7b1`` ->
 #: ``d5b9e3f1a742`` -> ``c4e7a1b93f28`` -> ``b7f3c1a90d24`` ->
 #: ``d1a4c7e92b38`` -> ``c9a2f4b8d1e7``, so this module's own revision stopped
 #: being the head on 2026-12-04 and an assertion pinned to
@@ -136,7 +137,7 @@ def test_the_migration_is_chained_to_the_head_it_was_written_against(migration):
 #: missing head or a re-pointed ``down_revision`` all fail. Moving it is a
 #: one-line act; merging or re-basing the chain is a migration decision (D-2),
 #: never a side effect of a test change.
-EXPECTED_HEADS = {"f4b2d8e6a1c9"}
+EXPECTED_HEADS = {"a7c4f1e93b58"}
 
 
 def test_the_chain_has_exactly_one_head():

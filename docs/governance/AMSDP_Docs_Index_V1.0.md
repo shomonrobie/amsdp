@@ -1421,6 +1421,7 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md` | **11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`** | **Before reviewing or accepting `VS-10`** — the implementation report: the existing check-in/queue/cancel foundation and the gaps closed (§1); criteria 1–6 with named tests and results (§2); migration `e9b4c2f7a1d3` applied to `amsdp_test` only (§3); files changed (§4); tests and real results — VS-10 suite **6 passed**, regression first **94 passed / 1 failed** then the two contract modules **55 passed** after following the shared availability definition (§5); frontend unchanged (§6); governance and skill compliance (§7); `VS-10-OPEN-01`, `GATE-MIG` and carried opens (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md` | **23,993 B / 337 lines / `4775EEC7EA9A8793F53677DBA39E4553A8A3D35139BA89774CC8CFF5CA82F047`** | **Before reviewing or accepting `VS-11`** — the implementation report: the platform plane, the support-entry plane and the tenant plane, separated by capability rather than by role string (§1); the six acceptance criteria with their named tests and results (§2); migration `d7c1e9f4a2b6` applied to `amsdp_test` only, `amsdp` unchanged (§3); files changed (§4); every run with its real result — VS-11 suite **11 passed**, with the two contract modules **66**, `-m seed` **16**, `-m destructive` **0 selected**, and the full non-destructive selection **95 failed / 1,803 passed** shown to pre-date the slice by the same selection at the pre-VS-11 commit `30086c98` in a clean worktree (**96 failed / 1,791 passed**, identical set plus the test repaired here) (§5); the admin screens not built — `VS-11-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-11-OPEN-01`..`03`, and `VS-10-CARRY-01` closed test-only (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md` | **25,890 B / 335 lines / `8B66BBC6E75BEA132CEC63B5B36C447C7E50701851229FA68518AD259C3C143D`** | **Before reviewing or accepting `VS-12`** — the implementation report: the provider-independent channel layer (`disabled` default, development-only `console` sink, first concrete `smtp` e-mail channel, declared `http_api` SMS slot with no adapter, startup coherence check) and the shared challenge state machine over one table with `ck_challenge_one_owner` and the partial unique index `uq_challenge_live_owner` (§1); criteria 1–5 with named tests and real results (§2); migration `f4b2d8e6a1c9` applied to `amsdp_test` only, `amsdp` read back unchanged at `d1a4c7e92b38` (§3); files changed (§4); tests and real results — VS-12 suite **37 passed**, with the two Alembic-head contracts **92 passed**, contracts alone **55 passed**, `-m seed` **16 passed**, `-m destructive` **0 selected**, full non-destructive selection **95 failed / 1,840 passed / 16 deselected** in 965.56 s with the `FAILED` set **identical** to the VS-11 run and the pass count up by exactly 37, regression batch **54 passed** (§5); screens not built — `VS-12-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-12-OPEN-01`..`04` (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-13_Payment_Recording_Refunds_and_Provider_Boundary_Implementation_Report_V1.0.md` | **23,567 B / 279 lines / `A2F2072D322A9C688B94589090A58F56128DD6388212975A1C348B1783E1672F`** | **Before reviewing or accepting `VS-13`** — the implementation report: the provider-neutral boundary with an **empty adapter registry** and an honest `available: false` status, and the append-only money trail (`payments` / `payment_refunds` / `payment_reconciliation_refs`, integer minor units, `CHECK … > 0`, unique idempotency per organisation, SAVEPOINT race handling) (§1); criteria 1–9 with named tests and real results (§2); migration `a7c4f1e93b58` applied to `amsdp_test` only, `amsdp` read back unchanged at `d1a4c7e92b38` with zero payment tables (§3); files changed (§4); tests and real results — VS-13 suite **27 passed**, eight contract modules **236 passed**, full non-destructive selection **95 failed / 1,867 passed / 16 deselected** in 1009.54 s with the `FAILED` set **identical** to the VS-11 baseline and the pass count up by exactly 27, `-m seed` **16 passed**, `-m destructive` **0 selected** (§5); no frontend change, `VS-13-OPEN-02` (§6); governance and skill compliance (§7); gates, `VS-13-OPEN-01`..`04`, carried opens (§8); where the report is written (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 
 
 
@@ -11216,5 +11217,57 @@ Architecture V1.3.2 §I.3, §I.3.1, §I.4, §I.5; the VS-11 report;
 `backend/tests/{amsdp_test_support,verification_channel_contract,test_vs12_verification_adapter}.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+
+## Revision 202 — 2026-12-16 — `VS-13` implemented and tested: payment recording, appended refunds, reconciliation, and a provider boundary that says plainly there is no provider
+
+**What was added.** Package `backend/common/payments/` — `providers.py` (the neutral
+`PaymentProvider` contract, `ChargeResult`, an **empty adapter registry**, `provider_status()`,
+`online_payment_available()`, `get_provider()`, `CURRENCY = "BDT"`) and `ledger.py`
+(`record_capture`, `append_refund`, `totals_for`, `appointment_ledger`, `payment_ledger`,
+`organisation_totals`, `settlement_references`, `_insert_first_wins` for the concurrent-key
+race, audit on every record and every refusal). New router `backend/appointment/payments.py`
+registered in `backend/appointment/main.py` (lines 155–162): `GET /api/v1/payments/provider-status`,
+`POST|GET /api/v1/appointments/{id}/payments`, `POST /api/v1/payments/{id}/refunds`,
+`GET /api/v1/payments/reconciliation`, `GET /api/v1/payments/{id}` — gated on the **existing**
+`appointment.modify` / `appointment.read` / `org.manage`, no new capability; cross-tenant and
+cross-branch answer `404`. New models `Payment`, `PaymentRefund`, `PaymentReconciliationRef`;
+forward-only idempotent migration `a7c4f1e93b58_add_payments_and_refunds.py`; new
+`backend/tests/test_vs13_payments.py` (27 tests). `purge_org` removes payment rows before the
+appointments and patients they reference; contract head pins moved to `a7c4f1e93b58`. No
+frontend file changed; no protected file changed; `amsdp` / `amsdp_demo` untouched; no provider
+selected and no credential added.
+
+**Status.** `VS-13`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not
+`ACCEPTED`**. Open items `VS-13-OPEN-01` (no provider selected — online capture refused
+`503 ONLINE_PAYMENT_UNAVAILABLE` by design, `GATE-PAY` / `POB-15`), `VS-13-OPEN-02` (no payment
+screen; `GATE-PROTECTED-FE` unpassed), `VS-13-OPEN-03` (`payment_reconciliation_refs` has no
+writer and no route; reconciliation reports `settled_minor: 0`, `references: 0`),
+`VS-13-OPEN-04` (no refund-approval split — any `appointment.modify` holder may append a refund up
+to the remainder; a Product Owner decision). Register §152.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-13_Payment_Recording_Refunds_and_Provider_Boundary_Implementation_Report_V1.0.md` | **23,567 B / 279 lines / `A2F2072D322A9C688B94589090A58F56128DD6388212975A1C348B1783E1672F`** | **new**, registered in the `implementation/` table (line 1424) and register §152 |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §152 added | implementation entry for the slice |
+
+**Evidence this revision.** `test_vs13_payments.py` **27 passed** (76.51 s); the eight `*contract*.py`
+modules **236 passed** (2.90 s); `-m seed` **16 passed** (26.24 s); `-m destructive` **0 selected**;
+full non-destructive selection **95 failed, 1,867 passed, 16 deselected** in 1009.54 s — the
+`FAILED` node-id list compares **equal** to the VS-11 baseline
+(`var/vs11_backend_nondestructive_final.txt`), so no new failure, and the pass count rises by
+**exactly 27**. Migration applied to `amsdp_test` only (`a7c4f1e93b58`, DDL through the documented
+`-DbUser amsdp` fallback); `amsdp` read back unchanged at `d1a4c7e92b38` with zero `payment*`
+tables. Not run: browser/e2e, frontend tests (no frontend file changed), deployment.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-13 (and
+VS-14…VS-16); `backend/common/{permissions,auth,denial_audit,audit,models,database}.py`,
+`backend/appointment/{main,tracking,attendance,cancellation}.py`,
+`backend/common/payments/{providers,ledger,__init__}.py`,
+`backend/tests/{amsdp_test_support,test_vs12_verification_adapter,test_vs10_queue_and_appointment_operations}.py`,
+the `VS-12` implementation report and register §150/§151.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
 
 

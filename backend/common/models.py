@@ -1920,8 +1920,136 @@ class AccountVerificationChallenge(Base):
 
 
 # ---------------------------------------------------------------------------
-# Notifications — service: notifications (Sequence 3 / M9-D outbox)
+# Payments — VS-13 (append-only money trail)
 # ---------------------------------------------------------------------------
+
+
+class Payment(Base):
+    """One recorded capture against an appointment (VS-13 §P10).
+
+    **Never updated.**  A refund or a reversal is a new ``payment_refunds`` row
+    pointing here, so the original capture stays byte-identical and the totals
+    are re-derivable from the constituent rows (VS-13 §P7.3, §P7.6).
+
+    Amounts are integer minor units in a ``CHECK … > 0`` column; the currency is
+    the single MVP currency.  ``provider`` / ``provider_reference`` are NULL for
+    a cash capture and are the same columns a mobile-financial-service provider
+    would fill later — the record shape does not change (VS-13 §P2).
+
+    There is **no card column**: no number, no expiry, no CVV, no PIN.  A
+    request carrying one is refused by the schema (``extra="forbid"``).
+    """
+
+    __tablename__ = "payments"
+    __service__ = "appointment"
+
+    id                 = Column(String, primary_key=True, default=_new_id)
+    organization_id    = Column(String, ForeignKey("organizations.id"),
+                                nullable=False)
+    branch_id          = Column(String, ForeignKey("branches.id"))
+    appointment_id     = Column(String, ForeignKey("appointments.id"),
+                                nullable=False)
+    patient_id         = Column(String, ForeignKey("patients.id"))
+    #: 'cash' | 'online' — 'online' is refused while no provider is configured
+    method             = Column(String(20), nullable=False,
+                                server_default=text("'cash'"))
+    provider           = Column(String(60))
+    provider_reference = Column(String(120))
+    amount_minor       = Column(Integer, nullable=False)
+    currency           = Column(String(3), nullable=False,
+                                server_default=text("'BDT'"))
+    idempotency_key    = Column(String(120), nullable=False)
+    receipt_number     = Column(String(40), nullable=False, unique=True)
+    note               = Column(String(200), server_default=text("''"))
+    recorded_by        = Column(String, nullable=False)
+    recorded_role      = Column(String(30), nullable=False)
+    created_at         = Column(DateTime(timezone=True), default=_utcnow)
+
+    organization = relationship("Organization")
+
+    __table_args__ = (
+        CheckConstraint("amount_minor > 0", name="ck_payment_amount_positive"),
+        CheckConstraint("currency = 'BDT'", name="ck_payment_currency_bdt"),
+        CheckConstraint("method IN ('cash','online')", name="ck_payment_method"),
+        UniqueConstraint("organization_id", "idempotency_key",
+                         name="uq_payment_org_idempotency"),
+        Index("idx_payment_org_created", "organization_id", "created_at"),
+        Index("idx_payment_appointment", "appointment_id"),
+        Index("idx_payment_branch", "branch_id"),
+    )
+
+
+class PaymentRefund(Base):
+    """An appended refund or reversal — the only way money goes back (VS-13 §P7.3)."""
+
+    __tablename__ = "payment_refunds"
+    __service__ = "appointment"
+
+    id              = Column(String, primary_key=True, default=_new_id)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False)
+    payment_id      = Column(String, ForeignKey("payments.id"), nullable=False)
+    amount_minor    = Column(Integer, nullable=False)
+    currency        = Column(String(3), nullable=False,
+                             server_default=text("'BDT'"))
+    #: 'refund' | 'reversal'
+    kind            = Column(String(20), nullable=False,
+                             server_default=text("'refund'"))
+    reason          = Column(String(200), server_default=text("''"))
+    idempotency_key = Column(String(120), nullable=False)
+    recorded_by     = Column(String, nullable=False)
+    recorded_role   = Column(String(30), nullable=False)
+    created_at      = Column(DateTime(timezone=True), default=_utcnow)
+
+    payment = relationship("Payment")
+
+    __table_args__ = (
+        CheckConstraint("amount_minor > 0", name="ck_refund_amount_positive"),
+        CheckConstraint("kind IN ('refund','reversal')", name="ck_refund_kind"),
+        UniqueConstraint("organization_id", "idempotency_key",
+                         name="uq_refund_org_idempotency"),
+        Index("idx_refund_payment", "payment_id"),
+        Index("idx_refund_org_created", "organization_id", "created_at"),
+    )
+
+
+class PaymentReconciliationRef(Base):
+    """A provider's statement that a reference settled (VS-13 §P10).
+
+    Written only by a provider integration, so it is empty while no provider is
+    configured — and the reconciliation endpoint says so instead of reporting a
+    settlement it never received.
+    """
+
+    __tablename__ = "payment_reconciliation_refs"
+    __service__ = "appointment"
+
+    id                   = Column(String, primary_key=True, default=_new_id)
+    organization_id      = Column(String, ForeignKey("organizations.id"),
+                                  nullable=False)
+    payment_id           = Column(String, ForeignKey("payments.id"),
+                                  nullable=False)
+    provider             = Column(String(60), nullable=False)
+    provider_reference   = Column(String(120), nullable=False)
+    settled_amount_minor = Column(Integer, nullable=False)
+    currency             = Column(String(3), nullable=False,
+                                  server_default=text("'BDT'"))
+    source               = Column(String(30), nullable=False,
+                                  server_default=text("'provider'"))
+    recorded_by          = Column(String, nullable=False,
+                                  server_default=text("''"))
+    created_at           = Column(DateTime(timezone=True), default=_utcnow)
+
+    payment = relationship("Payment")
+
+    __table_args__ = (
+        CheckConstraint("settled_amount_minor >= 0",
+                        name="ck_reconciliation_settled_non_negative"),
+        UniqueConstraint("provider", "provider_reference",
+                         name="uq_reconciliation_provider_reference"),
+        Index("idx_reconciliation_payment", "payment_id"),
+        Index("idx_reconciliation_org", "organization_id"),
+    )
+
 
 class Notification(Base):
     """Persistent notification outbox row (BR §35–§36, PQV §D, M9 §14).

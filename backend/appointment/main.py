@@ -152,6 +152,14 @@ try:
 except ImportError:  # pragma: no cover — top-level module execution
     from self_booking import router as self_booking_router  # type: ignore
 app.include_router(self_booking_router)
+# VS-13 — payment recording, appended refunds, reconciliation and the disabled
+# provider boundary.  No new capability: the routes gate on appointment.modify,
+# appointment.read and org.manage (see appointment/payments.py).
+try:
+    from .payments import router as payments_router
+except ImportError:  # pragma: no cover — top-level module execution
+    from payments import router as payments_router  # type: ignore
+app.include_router(payments_router)
 
 logger = logging.getLogger(__name__)
 

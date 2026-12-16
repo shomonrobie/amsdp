@@ -11129,3 +11129,62 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `ACCEPTED`; no provider selected.
 
 
+## §152 — 2026-12-16 — `VS-13` implemented and tested on `amsdp_test`: payment recording, appended refunds, reconciliation and a provider boundary that reports "no provider"
+
+- **Authority.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-13 (P1–P13).
+- **Delivered.** New package `backend/common/payments/`: `providers.py` (the neutral `PaymentProvider`
+  contract, `ChargeResult`, an **empty adapter registry**, `provider_status()`,
+  `online_payment_available()`, `get_provider()`, `CURRENCY = "BDT"`), `ledger.py` (`record_capture`,
+  `append_refund`, `totals_for`, `appointment_ledger`, `payment_ledger`, `organisation_totals`,
+  `settlement_references`, `_insert_first_wins` for the concurrent-key race, audit on every record and
+  every refusal) and `__init__.py`. New router `backend/appointment/payments.py`, registered in
+  `backend/appointment/main.py` (lines 155–162): `GET /api/v1/payments/provider-status`,
+  `POST|GET /api/v1/appointments/{appointment_id}/payments`, `POST /api/v1/payments/{payment_id}/refunds`,
+  `GET /api/v1/payments/reconciliation`, `GET /api/v1/payments/{payment_id}` — gated on the **existing**
+  `appointment.modify` / `appointment.read` / `org.manage` (no new capability); organisation from the token;
+  cross-tenant and cross-branch answer the non-disclosing `404`; `reconciliation` is registered before
+  `/payments/{payment_id}`. New models `Payment`, `PaymentRefund`, `PaymentReconciliationRef` (integer
+  minor units, `CHECK … > 0`, `ck_payment_currency_bdt`, `ck_payment_method`, `ck_refund_kind`, unique
+  `(organization_id, idempotency_key)` on both write tables, unique `receipt_number`; no card/CVV/PIN
+  column, no `updated_at`, no `deleted_at`); migration `a7c4f1e93b58`; `backend/tests/test_vs13_payments.py`
+  (**27 tests**); `purge_org` removes payment rows before the appointments and patients they reference;
+  Alembic head pins moved to `a7c4f1e93b58`.
+- **Behaviour, in one line each.** A cash capture is recorded once; the same idempotency key + payload
+  replays (`created=false`, `200`); the same key + a different payload is `409 IDEMPOTENCY_CONFLICT` and
+  records nothing. Refunds and reversals are **appended** rows — the capture row is never updated — and a
+  refund beyond `recorded − already refunded` is `409 REFUND_EXCEEDS_PAYMENT`, audited, with no row
+  appended. No provider is selected (`GATE-PAY`, `POB-15`): the online capture route does not exist and a
+  capture naming `online` is `503 ONLINE_PAYMENT_UNAVAILABLE`, audited, recording nothing. Refusals commit
+  their `payment.refused` audit before the error is answered. Money is an integer number of minor units;
+  `extra="forbid"` refuses `card_number`, `card_expiry`, `cvv`, `pin`.
+- **Migration.** `a7c4f1e93b58_add_payments_and_refunds.py` applied to **`amsdp_test` only**
+  (`f4b2d8e6a1c9 -> a7c4f1e93b58`) — DDL through the documented `-DbUser amsdp` fallback of
+  `_tools/amsdp_test_db_env.ps1`, because `amsdp_test_runner` holds DML only (the script's own
+  least-privilege probe then refuses the privileged role, exit 3, after the migration has completed). Read
+  back: `amsdp_test` at `a7c4f1e93b58` (`amsdp_test_runner`); `amsdp` unchanged at `d1a4c7e92b38` with
+  **zero** `payment*` tables (read only, through `docker compose exec -T db psql`).
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs13_payments.py`: **27 passed** (76.51 s); the eight `*contract*.py` modules **236 passed**
+  (2.90 s); `-m seed` (`AMSDP_TEST_MODE=seed`) **16 passed**, 1,962 deselected (26.24 s); `-m destructive`
+  **0 selected** (exit 5). Full non-destructive selection `pytest -q tests -m "not seed"`: **95 failed,
+  1,867 passed, 16 deselected** in 1009.54 s — the `FAILED` node-id list compares **equal** to the VS-11
+  baseline (`var/vs11_backend_nondestructive_final.txt`; `Compare-Object` empty), so no new failure, and the
+  pass count rises by **exactly 27**.
+- **Status.** `VS-13`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not `ACCEPTED`.
+  New open items: `VS-13-OPEN-01` (no provider selected — `GATE-PAY`/`POB-15`; online capture refused by
+  design), `VS-13-OPEN-02` (no payment screen — `GATE-PROTECTED-FE` unpassed, owner-authored `AppShell.js`),
+  `VS-13-OPEN-03` (`payment_reconciliation_refs` has no writer and no route; reconciliation reports
+  `available: false`, `settled_minor: 0`, `references: 0`), `VS-13-OPEN-04` (no refund-approval split — any
+  `appointment.modify` holder may append a refund up to the remainder; Product Owner decision). Carried opens
+  unchanged (`VS-12-OPEN-01`..`04`, `VS-11-OPEN-01`..`03`, `VS-09-OPEN-01`..`03`, `VS-07-OPEN-01`/`02`,
+  `VS-06-OPEN-01`, `VS-04-FU-02`, `VS-03-FU-01`, `M-12`/`Q-C`, `Q-3`, `Q-5`, `D-PICK-1`,
+  `GATE-PROTECTED-FE`, `GATE-CRED`, `GATE-MSG`, `GATE-PAY`).
+- **Report.** `docs/implementation/AMSDP_VS-13_Payment_Recording_Refunds_and_Provider_Boundary_Implementation_Report_V1.0.md`
+  (23,567 B / 279 lines / `A2F2072D322A9C688B94589090A58F56128DD6388212975A1C348B1783E1672F`).
+- **Docs Index.** Revision 202 (new `implementation/` table row, line 1424).
+- **Not done.** No deployment; no migration on `amsdp` or `amsdp_demo`; no seed; no credential change; no
+  browser / live API verification; no frontend file changed; no provider selected or adapter written.
+
+
+

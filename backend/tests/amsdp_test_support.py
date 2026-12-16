@@ -50,7 +50,8 @@ from common import test_safety                                    # noqa: E402
 from common.models import (AccountVerificationChallenge, Appointment,  # noqa: E402
                            AppointmentSymptom, Branch, Doctor,
                            DoctorBranch, Notification, Organization, Patient,
-                           PatientAccount, PlatformSupportGrant,
+                           PatientAccount, Payment, PaymentReconciliationRef,
+                           PaymentRefund, PlatformSupportGrant,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
                            ScheduleChangeRequest, ScheduleSession,
                            StaffCapabilityGrant,
@@ -404,6 +405,19 @@ def purge_org(org_id: str) -> None:
             s.query(TrackingToken).filter(
                 TrackingToken.appointment_id.in_(appointment_ids)).delete(
                 synchronize_session=False)
+        # VS-13: the money trail references the appointment and the patient,
+        # refunds reference the capture and reconciliation rows reference the
+        # capture — so they go first, in reverse of that chain.  Left behind, a
+        # payment would refuse both the appointment and the patient delete.
+        s.query(PaymentReconciliationRef).filter(
+            PaymentReconciliationRef.organization_id == org_id).delete(
+            synchronize_session=False)
+        s.query(PaymentRefund).filter(
+            PaymentRefund.organization_id == org_id).delete(
+            synchronize_session=False)
+        s.query(Payment).filter(
+            Payment.organization_id == org_id).delete(
+            synchronize_session=False)
         s.query(Appointment).filter(
             Appointment.organization_id == org_id).delete(
             synchronize_session=False)
