@@ -11188,3 +11188,28 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 
 
 
+## §153 — 2026-12-16 — `VS-13` publication record
+
+- **Branch:** `hackathon-mvp` (fast-forward push; no force-push, no history rewrite).
+- **Published commit:** **`e654e118a0fd47f185a2ed01a0f85b3f74837596`** — `feat(vs-13): payment recording,
+  appended refunds, reconciliation and the disabled provider boundary`.
+- **Files in the commit (14):** `backend/alembic/versions/a7c4f1e93b58_add_payments_and_refunds.py` (new);
+  `backend/appointment/main.py`; `backend/appointment/payments.py` (new);
+  `backend/common/payments/{__init__,ledger,providers}.py` (new); `backend/common/models.py`;
+  `backend/tests/amsdp_test_support.py`; `backend/tests/test_announcement_delivery_reference_contract.py`;
+  `backend/tests/test_schedule_request_contract.py`; `backend/tests/test_vs13_payments.py` (new);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (implementation row, Revision 202);
+  `docs/implementation/AMSDP_VS-13_Payment_Recording_Refunds_and_Provider_Boundary_Implementation_Report_V1.0.md`
+  (new); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§152). Not committed:
+  `_tools/wpa1_routes.tsv` and the pre-existing stray PowerShell-fragment-named file.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `e654e118a0fd47f185a2ed01a0f85b3f74837596 refs/heads/hackathon-mvp`; push reported
+  `5132d22..e654e11 hackathon-mvp -> hackathon-mvp`.
+- **This §153 entry** is committed and pushed in the follow-up publication-record commit (`.clinerules`
+  §14.1 step 9).
+- **Not done by this publication:** no deployment, no migration on `amsdp`, no seed, no credential change;
+  `amsdp` / `amsdp_demo` untouched; migration `a7c4f1e93b58` remains applied to `amsdp_test` only; `VS-13`
+  remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not `ACCEPTED`; no provider
+  selected.
+
+
