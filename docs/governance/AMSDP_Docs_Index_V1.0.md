@@ -1419,6 +1419,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-08_Patient_Accounts_and_Self_Service_Setting_Implementation_Report_V1.0.md` | **17,133 B / 215 lines / `C4DF98AD3CEA86B667419D511E0A403DEDD997C5355B3D38A939CF9E048F03D4`** | **Before reviewing or accepting `VS-08`** — the implementation report: setting endpoints and default off (§1); pre-existing registration/auth/denial-audit foundation (§2); additive idempotent migration `c6f2a9d4e7b1` applied to `amsdp_test` only, verified schema and `amsdp` unchanged (§3); acceptance criteria 1–6 with their named tests and results (§4); files changed (§5); tests and real results — VS-08 suite **7 passed**, regression batch **451 passed** in 746.94s, DB state verified (§6); frontend unchanged (§7); governance and skill compliance (§8); gates, `VS-08-OPEN-01` (SMS provider absent, `GATE-MSG` / VS-12), carried opens, VS-06/VS-07 reassessment (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-09_Patient_Self_Service_Discovery_and_Booking_Implementation_Report_V1.0.md` | **16,780 B / 238 lines / `71C43DE8006282375140D2655CD96757F98C20B05CB51A16A5BB5F6F524F77D7`** | **Before reviewing or accepting `VS-09`** — the implementation report: patient discovery, shared authoritative availability, booking through the existing write path, own-appointment list/cancel, rate limiting and the `/patient` page (§1–§2); prerequisites and gates checked (§3); criteria 1–6 with named tests and real results (§4); files changed (§5); tests and results — VS-09 suite **6 passed**, regression batch **108 passed** in 311.74s, frontend **1,128 tests / 1,126 passed / 2 skipped** (§6); mobile/bilingual page (§7); governance and skill compliance (§8); gates, `VS-09-OPEN-01..03`, carried opens, VS-09 MVP inclusion OPEN (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-10_Reception_and_Assistant_Appointment_Operations_Implementation_Report_V1.0.md` | **11,480 B / 151 lines / `8D629C969ADA29A7EE620CDDE76552C6CB9B9281F12B4E8D8A618BA9A1AF062A`** | **Before reviewing or accepting `VS-10`** — the implementation report: the existing check-in/queue/cancel foundation and the gaps closed (§1); criteria 1–6 with named tests and results (§2); migration `e9b4c2f7a1d3` applied to `amsdp_test` only (§3); files changed (§4); tests and real results — VS-10 suite **6 passed**, regression first **94 passed / 1 failed** then the two contract modules **55 passed** after following the shared availability definition (§5); frontend unchanged (§6); governance and skill compliance (§7); `VS-10-OPEN-01`, `GATE-MIG` and carried opens (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md` | **23,993 B / 337 lines / `4775EEC7EA9A8793F53677DBA39E4553A8A3D35139BA89774CC8CFF5CA82F047`** | **Before reviewing or accepting `VS-11`** — the implementation report: the platform plane, the support-entry plane and the tenant plane, separated by capability rather than by role string (§1); the six acceptance criteria with their named tests and results (§2); migration `d7c1e9f4a2b6` applied to `amsdp_test` only, `amsdp` unchanged (§3); files changed (§4); every run with its real result — VS-11 suite **11 passed**, with the two contract modules **66**, `-m seed` **16**, `-m destructive` **0 selected**, and the full non-destructive selection **95 failed / 1,803 passed** shown to pre-date the slice by the same selection at the pre-VS-11 commit `30086c98` in a clean worktree (**96 failed / 1,791 passed**, identical set plus the test repaired here) (§5); the admin screens not built — `VS-11-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-11-OPEN-01`..`03`, and `VS-10-CARRY-01` closed test-only (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+
 
 
 
@@ -11115,6 +11117,49 @@ modules after fix **55 passed** (0.77 s); migration applied to `amsdp_test` only
 `appointment/tests/test_check_in_permissions.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+
+## Revision 200 — 2026-12-16 — `VS-11` implemented and tested: two-plane platform console, consented support grants, tenant settings summary
+
+**Trigger.** Product Owner standing authorisation `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+VS-11 (P1–P13).
+
+**What changed.** New router `backend/organization/platform_console.py` (platform plane, support-entry
+plane, tenant settings summary), registered in `backend/organization/main.py`; `PlatformSupportGrant`
+model and the forward-only idempotent migration `d7c1e9f4a2b6` (`platform_support_grants`), applied to
+`amsdp_test` only; `purge_org` removes the organisation's support grants and preserves the audit
+trails; contract head pins moved to `d7c1e9f4a2b6`; `backend/tests/test_queue_room_snapshot.py`
+fixture adapted to VS-10's `uq_queue_active_appointment`; new
+`backend/tests/test_vs11_platform_console.py` (11 tests). No frontend file changed; no protected file
+changed; `amsdp` / `amsdp_demo` untouched.
+
+**Status.** `VS-11`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**; **not `VERIFIED`**, **not
+`ACCEPTED`**. Open items `VS-11-OPEN-01` (admin screens not built — `GATE-PROTECTED-FE` unpassed),
+`VS-11-OPEN-02` (pre-existing in-module failure in `test_scheduling_front_desk.py`), `VS-11-OPEN-03`
+(95 pre-existing, selection-order-dependent failures in the full non-destructive run, shown to
+pre-date the slice). `VS-10-CARRY-01` closed test-only. Register §148.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md` | **23,993 B / 337 lines / `4775EEC7EA9A8793F53677DBA39E4553A8A3D35139BA89774CC8CFF5CA82F047`** | **new**, registered in the `implementation/` table and register §148 |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §148 added | implementation entry for the slice |
+
+**Evidence this revision.** `test_vs11_platform_console.py` **11 passed** (with the two Alembic-head
+contract modules **66 passed** in 39.70 s); `-m seed` **16 passed** (30.89 s); `-m destructive`
+**0 selected**; full non-destructive selection **95 failed, 1,803 passed, 16 deselected** in 877.91 s,
+against **96 failed, 1,791 passed, 16 deselected** for the same selection at the pre-VS-11 commit
+`30086c98edbfc99d8aed027675c42496dbdbf585` in a clean worktree — the identical failure set plus the
+`test_queue_room_snapshot` test repaired here. Migration applied to `amsdp_test` only
+(`d7c1e9f4a2b6`); `amsdp` read back unchanged at `d1a4c7e92b38`. Not run: browser/e2e, frontend tests
+(no frontend file changed), deployment.
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §6 VS-11; VS-10 report;
+`backend/organization/{main,platform_console}.py`, `backend/common/models.py`,
+`backend/alembic/versions/d7c1e9f4a2b6_add_platform_support_grants.py`,
+`backend/tests/{amsdp_test_support,test_vs11_platform_console,test_queue_room_snapshot}.py`,
+`backend/conftest.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 

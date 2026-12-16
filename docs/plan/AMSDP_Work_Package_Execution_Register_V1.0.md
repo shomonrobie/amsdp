@@ -10974,3 +10974,47 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   only; `VS-10` remains **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
   `ACCEPTED`.
 
+
+## §148 — 2026-12-16 — `VS-11` implemented and tested on `amsdp_test`: two-plane platform console, consented support grants, tenant settings summary
+
+- **Authority.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §6
+  VS-11 (P1–P13).
+- **Delivered.** New router `backend/organization/platform_console.py`, registered in
+  `backend/organization/main.py` (lines 141–144): the platform plane (`/api/v1/platform/organizations`,
+  `…/business-summary`, `/api/v1/platform/health`, `/api/v1/platform/support-grants` GET and POST), the
+  support-entry plane (`orgs/{org_id}/support-grants`, `…/consent`, `…/revoke`) and the tenant plane
+  (`orgs/{org_id}/settings-summary`); the support-grant lifecycle with expiry, refusal of silent
+  renewal and audit on both trails; `PlatformSupportGrant` model (`platform_support_grants`); new
+  forward-only idempotent migration `d7c1e9f4a2b6`; `purge_org` in
+  `backend/tests/amsdp_test_support.py` now removes the organisation's support grants and deliberately
+  preserves `audit_events` / `platform_audit_events`; contract head pins moved to `d7c1e9f4a2b6`;
+  `backend/tests/test_queue_room_snapshot.py` fixture adapted to VS-10's `uq_queue_active_appointment`
+  (assertions unchanged — the `VS-10-CARRY-01` carry-over).
+- **Migration.** `d7c1e9f4a2b6_add_platform_support_grants.py` applied to **`amsdp_test` only**
+  (`e9b4c2f7a1d3 -> d7c1e9f4a2b6`); read back over SSH: `amsdp_test` at `d7c1e9f4a2b6`, `amsdp`
+  unchanged at `d1a4c7e92b38`.
+- **Tests executed (this session, `amsdp_test`, `amsdp_test_runner`).**
+  `tests/test_vs11_platform_console.py`: **11 passed**; with the two Alembic-head contract modules
+  **66 passed** in 39.70 s (contracts alone **55 passed**). `-m seed`: **16 passed** in 30.89 s.
+  `-m destructive`: **0 selected**. Full non-destructive selection `pytest -q tests -m "not seed"`:
+  **95 failed, 1,803 passed, 16 deselected** in 877.91 s — the same selection run in a clean worktree
+  at the pre-VS-11 commit `30086c98edbfc99d8aed027675c42496dbdbf585` returns **96 failed, 1,791 passed,
+  16 deselected**, the identical failure set plus the `test_queue_room_snapshot` test repaired here,
+  so none of the 95 is a VS-11 regression (`VS-11-OPEN-03`). Legacy modules run together
+  (`test_e2e`, `test_sequence3`, `test_sequence4`, `test_overbooking_api`, `test_tracking_tokens`):
+  **113 passed** in 174.40 s; `test_queue_room_snapshot.py` **15 passed**.
+- **Status.** `VS-11`: **`IMPLEMENTED · TESTED — READY FOR PO REVIEW`**, not `VERIFIED`, not
+  `ACCEPTED`. New open items: `VS-11-OPEN-01` (the admin screens are not built — needs the
+  owner-authored `AppShell.js`, `GATE-PROTECTED-FE` unpassed), `VS-11-OPEN-02` (pre-existing
+  in-module failure in `test_scheduling_front_desk.py`), `VS-11-OPEN-03` (95 pre-existing,
+  selection-order-dependent failures in the full non-destructive run). Closed here: `VS-10-CARRY-01`
+  (test-only). Carried opens unchanged (`VS-09-OPEN-01`..`03`, `VS-07-OPEN-01`/02, `VS-06-OPEN-01`,
+  `VS-04-FU-02`, `M-12`/`Q-C`, `Q-3`, `Q-5`, `D-PICK-1`, `GATE-PROTECTED-FE`, `GATE-CRED`,
+  `GATE-MSG`).
+- **Report.** `docs/implementation/AMSDP_VS-11_Tenant_and_Platform_Administration_Implementation_Report_V1.0.md`
+  (23,993 B / 337 lines / `4775EEC7EA9A8793F53677DBA39E4553A8A3D35139BA89774CC8CFF5CA82F047`).
+- **Docs Index.** Revision 200 (new `implementation/` table row).
+- **Not done.** No deployment; no migration on `amsdp` or `amsdp_demo`; no seed; no credential change;
+  no browser / live API verification; no frontend file changed.
+
+

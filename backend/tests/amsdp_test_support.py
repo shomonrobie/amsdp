@@ -49,7 +49,7 @@ from common.database import SessionFactory                        # noqa: E402
 from common import test_safety                                    # noqa: E402
 from common.models import (Appointment, AppointmentSymptom, Branch, Doctor,  # noqa: E402
                            DoctorBranch, Notification, Organization, Patient,
-                           PatientAccount,
+                           PatientAccount, PlatformSupportGrant,
                            QueueEntry, QueueSequence, Schedule, ScheduleBlock,
                            ScheduleChangeRequest, ScheduleSession,
                            StaffCapabilityGrant,
@@ -359,6 +359,12 @@ def purge_org(org_id: str) -> None:
         # left behind would silently widen the next test's authority.
         s.query(StaffCapabilityGrant).filter(
             StaffCapabilityGrant.organization_id == org_id).delete(
+            synchronize_session=False)
+        # VS-11: a platform support grant is an org-scoped row this suite owns.
+        # Left behind, an active grant would let a later test's platform caller
+        # read the tenant without asking for consent again.
+        s.query(PlatformSupportGrant).filter(
+            PlatformSupportGrant.organization_id == org_id).delete(
             synchronize_session=False)
         # O-MP33-6: so is an explicit doctor assignment, and this one was missed.
         # Since PO-RBAC-01 ``staff_doctor_assignments`` is authoritative and

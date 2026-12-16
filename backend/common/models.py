@@ -1795,6 +1795,60 @@ class PlatformAuditEvent(Base):
 
 
 # ---------------------------------------------------------------------------
+# Platform support grants — VS-11 / architecture §K.2
+# ---------------------------------------------------------------------------
+
+
+class PlatformSupportGrant(Base):
+    """A tenant-consented, time-boxed platform support entry.
+
+    A platform administrator may *request* access to one tenant module for a
+    stated purpose and at most 60 minutes; the tenant's own administrator must
+    consent before it becomes active.  The grant never impersonates a tenant
+    user and confers no tenant role.  Entry (consent), use, expiry and revocation
+    are audited in both the tenant trail and the platform trail.
+    """
+
+    __tablename__ = "platform_support_grants"
+    __service__ = "platform"
+
+    id                  = Column(String, primary_key=True, default=_new_id)
+    organization_id     = Column(String, ForeignKey("organizations.id"),
+                                 nullable=False)
+    module              = Column(String(50), nullable=False)
+    purpose             = Column(String(200), nullable=False)
+    #: pending_consent | active | revoked | expired
+    status              = Column(String(20), nullable=False,
+                                 default="pending_consent")
+    requested_by        = Column(String, nullable=False)
+    requested_by_role   = Column(String(30), nullable=False)
+    requested_at        = Column(DateTime(timezone=True), default=_utcnow)
+    proposed_minutes    = Column(Integer, nullable=False)
+    consented_by        = Column(String)
+    consented_by_role   = Column(String(30))
+    consented_at        = Column(DateTime(timezone=True))
+    expires_at          = Column(DateTime(timezone=True))
+    revoked_by          = Column(String)
+    revoked_at          = Column(DateTime(timezone=True))
+    ended_at            = Column(DateTime(timezone=True))
+    ended_reason        = Column(String(100), default="")
+    created_at          = Column(DateTime(timezone=True), default=_utcnow)
+
+    organization = relationship("Organization")
+
+    __table_args__ = (
+        Index("idx_support_grant_org_status", "organization_id", "status"),
+        Index("idx_support_grant_expiry", "expires_at"),
+        CheckConstraint(
+            "status IN ('pending_consent','active','revoked','expired')",
+            name="ck_support_grant_status"),
+        CheckConstraint(
+            "proposed_minutes >= 1 AND proposed_minutes <= 60",
+            name="ck_support_grant_minutes"),
+    )
+
+
+# ---------------------------------------------------------------------------
 # Notifications — service: notifications (Sequence 3 / M9-D outbox)
 # ---------------------------------------------------------------------------
 

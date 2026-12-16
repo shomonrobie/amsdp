@@ -564,11 +564,11 @@ def test_the_new_revision_is_the_single_head_of_the_chain():
             revisions.add(match.group(1))
         referenced.update(down_revisions(text))
     heads = revisions - referenced
-    # Pin the repository's *current* head set; VS-10 chained e9b4c2f7a1d3
-    # (patient_accounts) onto VS-07's a3f7c1d9e5b2, so this module's own
+    # Pin the repository's *current* head set; VS-11 chained d7c1e9f4a2b6
+    # (platform_support_grants) onto VS-10's e9b4c2f7a1d3, so this module's own
     # d1a4c7e92b38 has not been the head for some time. Moving the pin is a
     # one-line act; merging or re-basing the chain is a migration decision.
-    assert heads == {"e9b4c2f7a1d3"}, heads
+    assert heads == {"d7c1e9f4a2b6"}, heads
 
 
 def test_the_model_and_the_migration_declare_the_same_table_once():

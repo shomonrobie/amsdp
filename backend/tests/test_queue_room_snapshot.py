@@ -318,9 +318,13 @@ def test_each_entry_on_one_page_keeps_its_own_room():
 def test_a_page_of_entries_costs_one_appointments_query():
     """No N+1: the room snapshot is batch-resolved for the whole page."""
     _seed()
-    shared = _appointment(room="204")
+    # VS-10 (`uq_queue_active_appointment`) allows one active queue entry per
+    # appointment, so the page's three entries carry three distinct
+    # appointments.  The assertion is unchanged: the room snapshot is resolved
+    # for the whole page in **one** appointments SELECT, not one per entry.
     for index in range(1, 4):
-        _entry(index, f"T-F4-10{index}", appointment_id=shared)
+        _entry(index, f"T-F4-10{index}",
+               appointment_id=_appointment(room="204"))
 
     with _count_appointment_selects() as statements:
         page = _queue_page()

@@ -133,6 +133,16 @@ except ImportError:
     from reception_config import router as reception_config_router
 app.include_router(reception_config_router)
 
+# VS-11 — tenant settings summary, platform console, tenant-consented support
+# grants and the grant-gated business summary.  Two planes in one router: the
+# platform routes answer a tenant role with the non-disclosing 404 (criterion 2)
+# and the tenant routes are scoped to the token's own organisation.
+try:
+    from .platform_console import router as platform_console_router
+except ImportError:
+    from platform_console import router as platform_console_router
+app.include_router(platform_console_router)
+
 # VS-03 — self-service organisation onboarding.  Deliberately mounted on the
 # service that owns organisations: the route is the one *unauthenticated* act in
 # the platform (its caller has no principal yet), and it provisions an
