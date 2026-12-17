@@ -11503,3 +11503,34 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   section after the commit.
 
 
+
+---
+
+## §161 — 2026-12-17 — publication record for §159 and §160 (`.clinerules` §14.1 step 9)
+
+- **Commit:** `d30642af3791fb0b5d7a52310f6990dafe979787` — `test(vs-15): eight-service behavioural isolation sweep,
+  whole-log credential scan found clean, F-1 vacuous-test cause explained and test repaired; docs(vs-16):
+  per-migration review (D-1.a..D-1.i), deployment checklist, rollback and backup procedures; nothing deployed,
+  nine migrations not applied`.
+- **Files in the commit (11):** `backend/tests/test_vs15_behavioural_isolation_sweep.py` (new);
+  `backend/tests/test_tracking_tokens.py` (the vacuous `test_tracking_log_redaction` given a level and a count
+  assertion); `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` (new);
+  `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (new);
+  `docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md` (new);
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` (new);
+  `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` (new);
+  `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` (new);
+  `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` (new);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 206); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md`
+  (§159, §160). **Not committed:** the pre-existing untracked `_tools/wpa1_routes.tsv` and the stray
+  PowerShell-fragment-named file; the gitignored `var/` probes.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `d30642af3791fb0b5d7a52310f6990dafe979787
+  refs/heads/hackathon-mvp`; push reported `f1c5599..d30642a hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests before the commit (real results):** new sweep **5 passed**; sweep + reconciliation + denial audit
+  **18 passed** on `amsdp_test`; final combined selection with the repaired tracking-token test **11 passed,
+  24 deselected**; no-database VS-15 selection + collection purity **18 passed**. Full backend suite not run —
+  CI is its gate.
+- **Containment:** no deployment, no fetch/fast-forward on the host, no rebuild, no migration, no seed, no reset,
+  no volume operation, no credential change; `amsdp` and `amsdp_demo` untouched; protected frontend files untouched.
+- **This §161 entry** is committed and pushed in the follow-up publication-record commit.
+
