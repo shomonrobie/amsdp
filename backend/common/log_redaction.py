@@ -26,6 +26,19 @@ class TokenRedactionFilter(logging.Filter):
                     arg = _TRACK_PATH_RE.sub(r"\g<1>REDACTED", arg)
                 new_args.append(arg)
             record.args = tuple(new_args)
+        # Redacting the template and the arguments separately is not enough:
+        # when the prefix sits in the template and the raw token is the argument
+        # — ``logger.info("GET /api/v1/track/%s 200", raw)`` — neither part
+        # matches on its own and the token reaches the output (VS-15,
+        # 2026-12-17).  The rendered message is checked as well, and when a
+        # token survives there the record is replaced by its redacted text.
+        try:
+            rendered = record.getMessage()
+        except Exception:                              # pragma: no cover
+            return True                                # a malformed record is not ours
+        if isinstance(rendered, str) and _TRACK_PATH_RE.search(rendered):
+            record.msg = _TRACK_PATH_RE.sub(r"\g<1>REDACTED", rendered)
+            record.args = ()
         return True
 
 

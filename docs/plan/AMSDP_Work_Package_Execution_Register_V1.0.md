@@ -11293,3 +11293,60 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `VS-14` remains **`IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`**, not `VERIFIED`,
   not `ACCEPTED`; no headless-browser evidence exists (`VS-14-OPEN-02`).
 
+
+---
+
+## §156 — 2026-12-17 — `VS-15` security hardening, tenant-isolation verification and operational readiness
+
+- **Authority.** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01` (VS-05 … VS-16);
+  Task List `docs/plan/AMSDP_Numbered_Vertical_Slice_Task_List_V1.0.md` §VS-15; `.clinerules` §13, §14, §15.
+- **Gates.** `GATE-ARC` **PASS** (V1.3.3 approved 2026-12-11); `GATE-WPA1` **PASS** (`WPA-1` complete,
+  `docs/implementation/AMSDP_WPA-1_…_Report_V1.0.md`); `GATE-TESTDB` **PASS** (2026-12-11, least-privilege
+  role `amsdp_test_runner` on `amsdp_test`); `GATE-PROTECTED-FE` **not engaged** (no frontend file touched);
+  `GATE-MIG` **not engaged** (no schema change).
+- **Database used.** `amsdp_test` @ `192.168.68.108:5433`, role `amsdp_test_runner`, Alembic revision
+  `a7c4f1e93b58`, proved in-connection by `_tools/amsdp_test_db_env.ps1 -Verify`. `amsdp` and `amsdp_demo`
+  untouched; the suite's `conftest.py` refuses them by name before the first test.
+- **Built.**
+  - `backend/tests/test_vs15_authorisation_matrix_coverage.py` (new, 10 tests, no database) — AST
+    coverage measurement over every production route: **215 routes, 0 unclassified, 0 capabilities the
+    matrix cannot grant**. Classification: 162 `CAPABILITY`, 1 `SELF_OR`, 3 `ANY`, 5 `HELPER`
+    (platform console), 8 `IN_BODY`, 9 `PATIENT`, 9 `AUTH_ONLY` (reviewed allow-list), 1 `TOKEN_SELF`,
+    17 `PUBLIC` (reviewed allow-list incl. the 4-verb read-only display guard). Allow-lists are set
+    equality; a negative control proves a gate on one handler cannot satisfy its sibling.
+  - `backend/tests/test_vs15_cross_tenant_reconciliation.py` (new, 5 tests, database-backed) — four
+    foreign-identity attempts with verified tokens → **404** each, **+4** `request.denied` rows in the
+    caller's tenant and **+0** in the probed tenant; two positive controls (200, no denial row); an
+    identical 403 for a foreign id and a nonexistent id (no existence oracle); the same-tenant sibling
+    branch read pinned as the documented organisation-scope contract (WPA-1 `F-2.4`, `POB-30`).
+  - `backend/tests/test_vs15_health_and_secrets.py` (new, 6 tests, no database) — `/health` 200 without
+    touching the database; `/health/ready` **503** with dependencies down and no driver detail leaked;
+    ready 200 with a stub dependency; tracking-token log redaction; `safe_path`; `AMSDP_ENV=production`
+    without `AMSDP_JWT_SECRET` refuses to import (subprocess).
+  - `backend/common/log_redaction.py` — **fix (finding F-1)**: the filter now also redacts the rendered
+    message, closing the `logger.info("GET /api/v1/track/%s 200", raw)` case where the prefix and the
+    token were in different parts and the raw token reached the output. Malformed records are left alone.
+  - `docs/operations/AMSDP_Operational_Runbook_V1.0.md` (new) — start, stop, restart, rollback, log
+    location and escalation for the development/demo host, pointing at the documents of record.
+- **Tests run (real results).** 10 passed (coverage, 3.53 s) · 16 passed (coverage + health/secrets,
+  2.82 s) · 5 passed (cross-tenant reconciliation on `amsdp_test`, 5.12 s) · 13 passed (reconciliation +
+  `test_denial_audit.py`, 11.65 s) · 1 passed (`test_tracking_tokens.py -k redaction`, 1.87 s). The full
+  backend suite was **not** run — latency-bound over the LAN; CI remains its gate. No frontend file
+  changed, so the frontend suite was not re-run.
+- **Findings.** `F-1` log redaction gap — **FIXED** (above). `F-2` a capability refusal is 403 for any id
+  (identical body, no oracle) — recorded as by design. `F-3` no capability coverage defect found.
+- **Open items.** `VS-15-OPEN-01` criterion 6: no second operator has followed the runbook unaided.
+  `VS-15-OPEN-02` criterion 1: the behavioural sweep covers 4 tenant/branch attempts, not all 215 routes.
+  `VS-15-OPEN-03` criterion 4: no whole-repository/whole-log credential scan; the F-1 gap's earlier
+  "passing" record is unexplained. `VS-15-OPEN-04` criterion 5: readiness proven with stubs, not on the
+  running stack. Also open: `log_redaction.py` is copied into all eight backend images, so deploying the
+  fix needs `_tools/amsdp_rebuild.sh --all` — **not deployed**.
+- **Documents.** Implementation report
+  `docs/implementation/AMSDP_VS-15_Security_Hardening_and_Operational_Readiness_Implementation_Report_V1.0.md`
+  (new); `docs/operations/AMSDP_Operational_Runbook_V1.0.md` (new); `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  Revision 204 (two registry rows).
+- **Not done.** No deployment, no rebuild, no migration, no seed, no reset, no credential change; `amsdp`
+  and `amsdp_demo` untouched; no permission broadened; no existing test weakened.
+- **Status.** `VS-15`: **`IMPLEMENTED · TESTED — PARTIAL`**; not `VERIFIED`, not `ACCEPTED`. Publication
+  record in §157.
+

@@ -1425,6 +1425,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `implementation/AMSDP_VS-12_Provider_Independent_Contact_Verification_Implementation_Report_V1.0.md` | **25,890 B / 335 lines / `8B66BBC6E75BEA132CEC63B5B36C447C7E50701851229FA68518AD259C3C143D`** | **Before reviewing or accepting `VS-12`** — the implementation report: the provider-independent channel layer (`disabled` default, development-only `console` sink, first concrete `smtp` e-mail channel, declared `http_api` SMS slot with no adapter, startup coherence check) and the shared challenge state machine over one table with `ck_challenge_one_owner` and the partial unique index `uq_challenge_live_owner` (§1); criteria 1–5 with named tests and real results (§2); migration `f4b2d8e6a1c9` applied to `amsdp_test` only, `amsdp` read back unchanged at `d1a4c7e92b38` (§3); files changed (§4); tests and real results — VS-12 suite **37 passed**, with the two Alembic-head contracts **92 passed**, contracts alone **55 passed**, `-m seed` **16 passed**, `-m destructive` **0 selected**, full non-destructive selection **95 failed / 1,840 passed / 16 deselected** in 965.56 s with the `FAILED` set **identical** to the VS-11 run and the pass count up by exactly 37, regression batch **54 passed** (§5); screens not built — `VS-12-OPEN-01` (§6); governance and skill compliance (§7); gates, `VS-12-OPEN-01`..`04` (§8); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-13_Payment_Recording_Refunds_and_Provider_Boundary_Implementation_Report_V1.0.md` | **23,567 B / 279 lines / `A2F2072D322A9C688B94589090A58F56128DD6388212975A1C348B1783E1672F`** | **Before reviewing or accepting `VS-13`** — the implementation report: the provider-neutral boundary with an **empty adapter registry** and an honest `available: false` status, and the append-only money trail (`payments` / `payment_refunds` / `payment_reconciliation_refs`, integer minor units, `CHECK … > 0`, unique idempotency per organisation, SAVEPOINT race handling) (§1); criteria 1–9 with named tests and real results (§2); migration `a7c4f1e93b58` applied to `amsdp_test` only, `amsdp` read back unchanged at `d1a4c7e92b38` with zero payment tables (§3); files changed (§4); tests and real results — VS-13 suite **27 passed**, eight contract modules **236 passed**, full non-destructive selection **95 failed / 1,867 passed / 16 deselected** in 1009.54 s with the `FAILED` set **identical** to the VS-11 baseline and the pass count up by exactly 27, `-m seed` **16 passed**, `-m destructive` **0 selected** (§5); no frontend change, `VS-13-OPEN-02` (§6); governance and skill compliance (§7); gates, `VS-13-OPEN-01`..`04`, carried opens (§8); where the report is written (§9); `IMPLEMENTED · TESTED`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
 | `implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md` | **19,889 B / 207 lines / `C62E2507E98966071C3CA06C7A36CA59FF0FD36E697D845C7B5D383ADF102CDD`** | **Before reviewing or accepting `VS-14`** — the implementation report: the dictionary (+22 keys, 1,288 → 1,310 in both languages), locale persistence and the refusal rules, the table-driven formatters that keep SSR and browser byte-identical (§1); twelve criteria with named tests and real results (§2); files changed (§3); every run with its result — four VS-14 suites **32 tests**, whole frontend suite **1,160 / 1,158 pass / 0 fail / 2 skipped**, `npx next build` **29/29 pages**, viewport meta confirmed (§4); the pre-existing build blocker `staff-roles.js` and the stale `amsdp-frontend` image of 2026-12-09 (§5); governance and skill compliance (§6); `GATE-PROTECTED-FE` **OPEN** with `VS-14-OPEN-01`…`05` (§7); `IMPLEMENTED · TESTED — PARTIAL`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+| `implementation/AMSDP_VS-15_Security_Hardening_and_Operational_Readiness_Implementation_Report_V1.0.md` | **14,745 B / 203 lines / `27C2605B6104BE8AA0AED6F0C1F0CBAC7128ED0E8331B65D7A4CF0DEEF18E195`** | **Before reviewing or accepting `VS-15`** — the implementation report: the six criteria with their real states (§1); the four new/changed artefacts (§2 — coverage scanner **215 routes, 0 unclassified**, cross-tenant reconciliation on `amsdp_test`, health/secrets suite, the `log_redaction.py` fix, the operational runbook); every run with its result (§3 — 10, 16, 5, 13, 1 passed); what the reconciliation proved (§4); findings `F-1`…`F-3` (§5); `VS-15-OPEN-01`…`04` (§6); scope and deviations (§7); governance and skill compliance (§8); `IMPLEMENTED · TESTED — PARTIAL`, **not `VERIFIED`**, **not `ACCEPTED`** | Product Owner |
+
 
 
 
@@ -3318,6 +3320,8 @@ printer, the camera and PostgreSQL still unproven and stated as such.
 |---|---|---|
 | `implementation/AMSDP_Wave3_Token_Slip_and_QR_Implementation_Report_V1.0.md` | **27 738 B / 304 lines** | W3.1/W3.2/W3.3 item-by-item verdict, the slip's production chain, findings **F-W3-01** (fixed) and **F-W3-02** (open), exact test evidence including the failed first build, what is not verified and the governance section |
 | `operations/AMSDP_QR_Phone_Camera_Verification_Checklist_V1.0.md` | **9,056 B / 133 lines** | The manual procedure automated tests cannot replace: preconditions, thermal/A4 printing, a real phone camera, three-surface consistency, negative token cases, and an execution record that must stay empty until someone performs it. **§7.1 (30 November 2026) is the first partial execution** — owner-supplied, step 3 only: 3.2 and 3.3 pass, 3.1 (which medium was scanned), 3.4 (no patient identity), 3.5–3.7 and §§4–5 were not exercised, verdict *pass with gaps* |
+| `operations/AMSDP_Operational_Runbook_V1.0.md` | **7,821 B / 139 lines / `A7A0EFD4CD05DF8AF00BE528023DC15C073D18D4D42557A784A4387A90B95532`** | Operational entry point for the development/demo host (VS-15 criterion 6): start, stop, restart and redeploy, rollback (application code/images only — never a database restore), health/logs/restart counts, the escalation table, and what an operator must never do (`down -v`, migrations without approval). Points at the documents of record instead of restating them (§1); "a second person can follow it unaided" is **NOT VERIFIED** (`VS-15-OPEN-01`) | Product Owner |
+
 
 **Code changed (no schema, no migration, no new dependency, no deployed-demo edit):**
 
@@ -11327,6 +11331,57 @@ backend file changed), deployment.
 §5.1 (VS-14 row); register §152–§153; the `VS-13` implementation report (structure); the
 `MP-46` decision request (format); `frontend/lib/i18n.js`, `frontend/styles/{tokens,global}.css`,
 `frontend/components/ui/{SearchInput,Badge,DataTable}.js`, `frontend/pages/*`.
+
+
+---
+
+## Revision 204 — 2026-12-17 — `VS-15` security hardening, tenant-isolation verification and operational readiness
+
+Two documents registered: the `VS-15` implementation report (`implementation/`) and the operational
+runbook (`operations/`). Two new backend test modules, one backend test module, one fix, one new runbook.
+**No schema change, no migration, no seed, no credential change, no deployment.** `amsdp` and `amsdp_demo`
+untouched; the database-backed test ran only against `amsdp_test` (`GATE-TESTDB` **PASS**, 2026-12-11) with
+the least-privilege role `amsdp_test_runner`.
+
+**What was measured.**
+
+| Measurement | Result |
+|---|---|
+| Routes in the tree, by AST scan | **215** (162 `CAPABILITY`, 1 `SELF_OR`, 3 `ANY`, 5 `HELPER`, 8 `IN_BODY`, 9 `PATIENT`, 9 `AUTH_ONLY`, 1 `TOKEN_SELF`, 17 `PUBLIC`) |
+| Unclassified routes | **0** (`VS-15` criterion 3) |
+| Capabilities the matrix cannot grant | **0** |
+| Foreign-identity attempts / denial rows recorded | **4 / 4**, and **0** rows in the probed tenant's trail |
+| Allowed-read positive controls | **2 / 2**, **0** denial rows |
+| Tracking-token redaction | **FIXED** — the format-string/argument split no longer leaks the raw token |
+
+**Tests run (real results).** `test_vs15_authorisation_matrix_coverage.py` **10 passed**;
++ `test_vs15_health_and_secrets.py` **16 passed**; `test_vs15_cross_tenant_reconciliation.py` on `amsdp_test`
+**5 passed**; + `test_denial_audit.py` **13 passed**; `test_tracking_tokens.py -k redaction` **1 passed**.
+The full backend suite was **not** run (latency-bound over the LAN; CI is its gate). No frontend file
+changed, so the frontend suite was not re-run.
+
+**Status.** `VS-15`: **`IMPLEMENTED · TESTED — PARTIAL`**; **not `VERIFIED`**, **not `ACCEPTED`**. Open
+items `VS-15-OPEN-01` (no second operator has followed the runbook unaided), `VS-15-OPEN-02` (behavioural
+sweep covers 4 attempts, not all 215 routes), `VS-15-OPEN-03` (no whole-repository/whole-log credential
+scan; the F-1 gap's earlier "passing" record is unexplained), `VS-15-OPEN-04` (readiness proven with stubs,
+not on the running stack). Also open: `backend/common/log_redaction.py` is copied into all eight backend
+images, so deploying the fix needs `_tools/amsdp_rebuild.sh --all` — **not deployed**. Register §156.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/implementation/AMSDP_VS-15_Security_Hardening_and_Operational_Readiness_Implementation_Report_V1.0.md` | **14,745 B / 203 lines / `27C2605B6104BE8AA0AED6F0C1F0CBAC7128ED0E8331B65D7A4CF0DEEF18E195`** | new — implementation report |
+| `docs/operations/AMSDP_Operational_Runbook_V1.0.md` | **7,821 B / 139 lines / `A7A0EFD4CD05DF8AF00BE528023DC15C073D18D4D42557A784A4387A90B95532`** | new — operational runbook |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §156 added | implementation entry for the slice |
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §VS-15 (P4–P13) and the §4 gate
+table; register §155; `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inventory_and_Completion_Report_V1.0.md`
+(§B, §C totals, §F findings, §G.2 gates, §H.4 open items);
+`docs/testing/AMSDP_Local_Test_Database_Capability_and_Unexecuted_Module_Execution_Report_V1.0.md` (§2–§6);
+`docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` (§1, §5, §6);
+`backend/common/{auth,permissions,denial_audit,log_redaction,health}.py`; `backend/conftest.py`;
+`backend/tests/{amsdp_test_support,test_denial_audit,test_read_gate_declarations,test_tracking_tokens}.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 
