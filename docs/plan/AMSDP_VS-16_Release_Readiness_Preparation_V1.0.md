@@ -1,0 +1,161 @@
+# AMSDP — VS-16 Release-Readiness Preparation (V1.0)
+
+**Document ID:** `AMSDP_VS-16_Release_Readiness_Preparation_V1.0`
+**Version:** 1.0
+**Date:** 2026-12-17
+**Phase:** **VS-16** — release, deployment, monitoring, rollback and Product Owner acceptance (**preparation only**)
+**Authorisation:** Product Owner standing instruction `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §VS-16;
+`.clinerules` §14 (publication) and §15 (deployment authority and its limits)
+**Author:** Cline (agent), on the Windows development workstation
+**Status:** **PREPARATION ONLY — NOT DEPLOYED.** Nothing was rebuilt, migrated, seeded, restarted or changed on
+the Ubuntu host. No acceptance is claimed or requested yet.
+
+---
+
+## §1 — What this document is
+
+VS-16 asks for a verified deployment, monitoring, a rollback demonstration and the Product Owner's acceptance.
+Two of those are **not** this work package's to take: `GATE-DEPLOY` does not cover a migration, and
+`GATE-PO-ACCEPT` is per-act. This document is the preparation that makes the deployment a single reviewed
+act: the release candidate, the **measured** gap between the published tree and the running host, the
+checklist to execute, the evidence to capture, and the decisions the Product Owner must give first.
+
+It reports one fact that changes the shape of VS-16: **the demo host's database is nine migrations behind the
+published tree** (§3). A deployment of the published revision therefore needs a migration approval before it
+can be a routine deployment.
+
+---
+
+## §2 — The release candidate
+
+| Item | Value |
+|---|---|
+| Published revision | `8554caad01544b69acdb41fd4c42d9f473a7072e` on `hackathon-mvp` (`git ls-remote` verified; register §157) |
+| VS-15 code commit | `09d185b5ec0326f9a0f3846c633f3efa8f24644f` (route-coverage suite, reconciliation suite, health/secrets suite, `log_redaction.py` fix, runbook) |
+| VS-14 publication | `3eaa0f8fa3fa01c329646324abf42930a29f7873` (Bangla/English sweep, contrast, responsive CSS) |
+| Schema head in the tree | `a7c4f1e93b58` (`alembic heads`, read-only) |
+| Images affected by the pending changes | **all eight backend images** (`backend/common/log_redaction.py` is copied into every one) **and** `frontend` (VS-14 CSS/pages) |
+
+---
+
+## §3 — Current host state, read 2026-12-17 (read-only)
+
+| Fact | Value | How it was read |
+|---|---|---|
+| Host HEAD | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` | `git rev-parse HEAD` on the host |
+| Distance from the candidate | **67 commits behind**; `90a081fb` is an **ancestor** of HEAD | `git rev-list --count 90a081f..HEAD`; `git merge-base --is-ancestor` (exit 0) |
+| Reconciliation path | **fast-forward only** — no divergence, no rewrite needed (`.clinerules` §15.4 B) | same |
+| Host-only untracked material | `docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`; `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`; `docs/qwaiting/` | `git status --porcelain` on the host — **preserved, to be re-inspected, not assumed** (§15.4 B) |
+| Services | 10 / 10 **running** (`db`, 8 backends, `frontend`) | `docker compose -p amsdp ps` |
+| Host database `amsdp` revision | **`d1a4c7e92b38`** | `select version_num from alembic_version` in the `db` container |
+| Tree head | **`a7c4f1e93b58`** | `alembic heads` locally |
+| **Pending migrations** | **9** — see below | `alembic history -r d1a4c7e92b38:head` (10 entries, the last being the current revision) |
+
+The nine migrations between the host database and the published schema, oldest first:
+
+| # | Revision | Name |
+|---|---|---|
+| 1 | `b7f3c1a90d24` | `add_onboarding_requests_and_staff_memberships` |
+| 2 | `c4e7a1b93f28` | `add_staff_invitations_and_role_assignments` |
+| 3 | `d5b9e3f1a742` | `add_operational_role_floor_scope` |
+| 4 | `a3f7c1d9e5b2` | `add_appointment_hold_expires_at` |
+| 5 | `c6f2a9d4e7b1` | `add_patient_accounts` |
+| 6 | `e9b4c2f7a1d3` | `add_active_queue_entry_uniqueness` |
+| 7 | `d7c1e9f4a2b6` | `add_platform_support_grants` |
+| 8 | `f4b2d8e6a1c9` | `add_account_verification_challenges` |
+| 9 | `a7c4f1e93b58` | `add_payments_and_refunds` (head) |
+
+**What that means.** The published backend code writes to tables and columns that do not exist on the demo
+host yet. Deploying images first would produce runtime errors against a stale schema; running the migrations
+is a **separate, explicitly-approved act** (`.clinerules` §15.3: *"A routine deployment must never silently
+run a migration or a seed"*; `GATE-MIG` is per migration). The dedicated test database `amsdp_test` is
+already at head, so the chain itself is exercised; the demo database is not.
+
+The host was **not modified** in this work package — no fetch, no fast-forward, no rebuild, no restart, no
+migration. Everything above is a read.
+
+---
+
+## §4 — The deployment checklist to execute (`.clinerules` §15.4 A–F)
+
+| Step | Act | Concrete check |
+|---|---|---|
+| **A — Verify the source** | confirm Windows repo root/branch; fetch; verify the exact SHA | `git rev-parse HEAD` = `8554caa…`; no tracked modification in `git status --porcelain`; `git ls-remote origin hackathon-mvp` |
+| **B — Inspect and preserve the host** | re-read host HEAD and local changes; confirm fast-forward | `git rev-parse HEAD`; `git status --porcelain` (expect the three host-only paths); `git merge-base --is-ancestor` |
+| **C — Back up** | confirm `current_database()`, run `_tools/pg_backup.sh`, verify the archive | record size and SHA-256; keep outside the working tree; **if verification fails, do not deploy** |
+| **D — Deploy** | **migrations first (approval D-1)**, then rebuild the affected images | the nine migrations on `amsdp` (`alembic upgrade head`), then `_tools/amsdp_rebuild.sh --all` and the `frontend` image; **no seed, no reset, `.env` untouched** |
+| **E — Verify** | SHA on host = `8554caa…`; health + readiness 10/10; restart counts stable; logs free of error-level entries; `alembic_version = a7c4f1e93b58`; business-record counts unchanged by the deployment | the ladder in `docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` §5, plus `docs/operations/AMSDP_Operational_Runbook_V1.0.md` §7 |
+| **F — Roll back** | demonstrate **once**: `git revert` the released commit(s), rebuild affected services, verify health; **never** a database restore | transcript recorded; the failure and the recovery both written down |
+
+---
+
+## §5 — Evidence to capture (Task List P8)
+
+Published SHA and `git ls-remote` output · host `rev-parse HEAD` · `/health` and `/health/ready` responses for
+all eight backends · restart counts before/after · a log excerpt showing no error-level entry attributable to
+the deployment · pre/post business-record counts and `alembic_version` · the backup archive's size and SHA-256
+(never a credential or connection string) · the rollback transcript · the limitations statement (§7) · the
+acceptance record **only if the Product Owner signs**.
+
+---
+
+## §6 — Monitoring and alerting: what exists, what does not
+
+| Exists (implemented) | Does not exist (VS-16 work, not done here) |
+|---|---|
+| `/health` liveness (no database) and `/health/ready` readiness (`SELECT 1`, 503 when down) on all eight backends | an **alert** on a failing probe — nothing pages or notifies anyone |
+| Compose healthchecks and `docker compose ps` health status | a dashboard or a metrics export beyond `docker inspect` restart counts |
+| `audit_events` denial rows (`request.denied`) for 403/404/422 | alerting on denial-rate spikes |
+| container restart counts readable via `docker inspect` | a defined observation window with a recorded baseline |
+
+A monitoring *configuration* is a change to the running stack; it is proposed here, not applied.
+
+---
+
+## §7 — Limitations statement
+
+The existing statement of record is `docs/demo/AMSDP_Limitations_Report_V1.0.md` (Product Owner-controlled —
+**not modified**). The demo accompanies it with these items from the most recent slices, all **implemented
+but not verified** or deferred:
+
+- **No live browser evidence for VS-14** (`VS-14-OPEN-02`) — no headless-browser package is installed and the
+  deployed `amsdp-frontend` image (2026-12-09) predates the VS-14 changes.
+- **`GATE-PROTECTED-FE` open** (`VS-14-OPEN-01`) — two English `aria-label`s and one English demo hint remain
+  in `AppShell.js` / `login.js`; the change request is unanswered.
+- **The behavioural isolation sweep covers four attempts, not 215 routes** (`VS-15-OPEN-02`); the capability
+  coverage measurement over all 215 routes is static and passes with 0 uncovered.
+- **The operational runbook has not been followed by a second person** (`VS-15-OPEN-01`).
+- **No whole-log credential scan** (`VS-15-OPEN-03`); readiness fail-closed is proven with stubs, not on the
+  running stack (`VS-15-OPEN-04`).
+- **The demo host is 67 commits and 9 migrations behind the published tree** (§3) — the running demo is an
+  older revision than the repository.
+- Pre-existing: `calendar-render` skips when run inside the whole frontend suite; the full backend suite is
+  run in CI, not locally (LAN latency).
+
+---
+
+## §8 — Decisions required from the Product Owner (exact, numbered)
+
+| ID | Decision | Why it is needed before anything else happens |
+|---|---|---|
+| **D-1** | **Approve the nine migrations** in §3 on `amsdp` (`GATE-MIG`, per migration), **or** direct that the demo host stays on `90a081fb` | `GATE-DEPLOY` is standing for *routine* deployment; a migration is excluded (§15.3). Without D-1 the published revision cannot be deployed to the demo host |
+| **D-2** | Confirm the deployment window and that the §15.4 C backup and the §15.4 F rollback demonstration are to be performed | the deployment act itself is authorised by §15 once D-1 exists; the window and the rollback act are recorded, not assumed |
+| **D-3** | Answer, or leave open, the `VS-14` `GATE-PROTECTED-FE` change request (`docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`) | two lines of frontend copy and two borders stay English/undersized until it is answered |
+| **D-4** | `GATE-PO-ACCEPT` — sign, or decline to sign, the VS-16 deliverable **after** the deployment evidence exists | acceptance is per-act and cannot be prepared on the Product Owner's behalf |
+
+---
+
+## §9 — Governance and skill compliance (`.clinerules` §6)
+
+- **Governance applied:** `.clinerules` §13 (environment, database access), §14 (publication), §15
+  (deployment authority, §15.3 reserved acts, §15.4 A–F), §3 (no secret in any transcript), §7 (evidence
+  standard), §11 and §12 (document placement and registration); Task List §VS-16 (P4–P8, P12);
+  `docs/operations/AMSDP_Operational_Runbook_V1.0.md`;
+  `docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md`;
+  `docs/implementation/AMSDP_Windows_Ubuntu_Development_and_Deployment_Runbook_V1.0.md`.
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **What was *not* done:** no fetch, fast-forward, rebuild, restart, migration, seed, reset, volume operation,
+  credential change or deployment on the host; the host was read only.
+- **Written to:** `docs/plan/` (`.clinerules` §11 — plans and preparation packages), registered in
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 205) and in
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §158.

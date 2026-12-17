@@ -10659,6 +10659,8 @@ and are dispositioned **carried, not closed**. The `D-PICK-1` branch proposal is
 |---|---|---|
 | `docs/decisions/AMSDP_POB-35_VS-02_VS-03_VS-04_Acceptance_and_Follow_Ups_Decision_Record_V1.0.md` | **11,713 B / 111 lines / `9DD747EB071CC403FA197476B621B8DD203D56F083A4CC5D94FBAE775E6C6E83`** | **new**, registered in the `decisions/` table above |
 | `docs/plan/AMSDP_VS-04-FU-01_Scheduled_Role_Operations_and_Staff_Workflow_Integration_Preparation_Package_V1.0.md` | **57,249 B / 586 lines / `38D10CAB6B97F839560EE6EE5D7ECDD398B36D84FD8936DE63596BE993FE05D1`** | **new**, the preparation package; registered here and in register §130 (`docs/plan/` is ratified for work-package planning material) |
+| `plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **11,560 B / 161 lines / `3592534ED2FF03094166DEB2CC743962431C27DB0C794B14A227D15FF86BA583`** | **Before starting `VS-16` deployment** — preparation only, nothing deployed: the release candidate (`8554caa…`), the measured host gap (host `90a081fb` = 67 commits behind and an ancestor; database at `d1a4c7e92b38` vs head `a7c4f1e93b58` → **9 migrations pending**), the §15.4 A–F checklist, the evidence list, the monitoring gap, the limitations statement and the four decisions owed (`D-1` migrations, `D-2` window/backup/rollback, `D-3` `GATE-PROTECTED-FE`, `D-4` `GATE-PO-ACCEPT`) | Product Owner |
+
 
 The docs commit records its own SHA in register §130.9 (a commit cannot contain its own hash), in the same way
 Revision 188's follow-up did. Neither document measured above changes, so those figures stand.
@@ -11382,6 +11384,47 @@ table; register §155; `docs/implementation/AMSDP_WPA-1_Route_and_Capability_Inv
 `backend/tests/{amsdp_test_support,test_denial_audit,test_read_gate_declarations,test_tracking_tokens}.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+
+---
+
+## Revision 205 — 2026-12-17 — `VS-16` release-readiness preparation (read-only; nothing deployed)
+
+One document registered: the `VS-16` release-readiness preparation under `plan/`. **No code, no test, no
+configuration, no deployment.** The Ubuntu host was read only: `git rev-parse HEAD`, `git status --porcelain`,
+`docker compose -p amsdp ps`, and `select version_num from alembic_version` on `amsdp`.
+
+**The two facts that decide what VS-16 can be.**
+
+| Measurement | Value |
+|---|---|
+| Published revision | `8554caad01544b69acdb41fd4c42d9f473a7072e` (`hackathon-mvp`, `git ls-remote` verified) |
+| Host HEAD | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` — **67 commits behind**, and an **ancestor** (fast-forward possible) |
+| Host database `amsdp` revision | `d1a4c7e92b38` |
+| Tree head | `a7c4f1e93b58` → **9 migrations pending** on the demo host |
+| Services | 10 / 10 running |
+| Host-only untracked paths | the two `docs/deployment/…` documents and `docs/qwaiting/` — preserved, not assumed |
+
+A migration is outside `GATE-DEPLOY` (`.clinerules` §15.3), so the published revision cannot be deployed to the
+demo host until the Product Owner decides `D-1` (approve the nine migrations, or direct that the host stays on
+`90a081fb`). `D-2` (window, backup, rollback demonstration), `D-3` (the VS-14 `GATE-PROTECTED-FE` change
+request) and `D-4` (`GATE-PO-ACCEPT`, after the evidence exists) are recorded in the preparation document §8.
+
+**Status.** `VS-16`: **`PREPARATION ONLY — NOT DEPLOYED`**, blocked on `D-1`. **No acceptance claimed or
+requested.** Register §158.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **11,560 B / 161 lines / `3592534ED2FF03094166DEB2CC743962431C27DB0C794B14A227D15FF86BA583`** | new — release-readiness preparation |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §158 added | preparation entry for the phase |
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §VS-16 (P4–P13) and the §4 gate
+table (`GATE-PUB`, `GATE-DEPLOY`, `GATE-PO-ACCEPT`); register §156–§157;
+`docs/demo/AMSDP_Limitations_Report_V1.0.md` (headings only — owner-controlled, read-only);
+`docs/operations/AMSDP_Operational_Runbook_V1.0.md`;
+`docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 

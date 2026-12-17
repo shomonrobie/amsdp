@@ -11381,3 +11381,34 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `_tools/amsdp_rebuild.sh --all` (all eight backend images) — **not performed**. `VS-15` remains
   **`IMPLEMENTED · TESTED — PARTIAL`**, not `VERIFIED`, not `ACCEPTED`; `VS-15-OPEN-01`…`04` remain open.
 
+
+---
+
+## §158 — 2026-12-17 — `VS-16` release-readiness preparation (no deployment)
+
+- **Authority.** `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §VS-16; `.clinerules` §14, §15.
+- **What was done — read-only preparation only.** `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`
+  (new, 11,560 B / 161 lines): the release candidate, the measured host gap, the §15.4 A–F checklist, the
+  evidence list, the monitoring gap, the limitations statement and the four decisions the Product Owner owes.
+- **Host state read (not modified).** Host HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` is **67 commits
+  behind** the published `8554caad…` and an **ancestor** of it (`git merge-base --is-ancestor` exit 0 → a
+  fast-forward reconciliation is possible). Ten services running. The three host-only untracked paths
+  (`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`,
+  `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) are
+  still present and must be preserved.
+- **The blocking finding.** Host database `amsdp` is at Alembic **`d1a4c7e92b38`**; the tree head is
+  **`a7c4f1e93b58`** — **9 migrations pending** (`add_onboarding_requests_and_staff_memberships`,
+  `add_staff_invitations_and_role_assignments`, `add_operational_role_floor_scope`,
+  `add_appointment_hold_expires_at`, `add_patient_accounts`, `add_active_queue_entry_uniqueness`,
+  `add_platform_support_grants`, `add_account_verification_challenges`, `add_payments_and_refunds`).
+  `GATE-DEPLOY` is standing for routine deployment; a migration is excluded (§15.3). The published revision
+  therefore **cannot be deployed to the demo host without `GATE-MIG` approval for those nine migrations**.
+- **Decisions requested (exact).** `D-1` approve the nine migrations on `amsdp` or direct that the host stays
+  on `90a081fb`; `D-2` confirm the deployment window, the §15.4 C backup and the §15.4 F rollback
+  demonstration; `D-3` answer or leave open the VS-14 `GATE-PROTECTED-FE` change request; `D-4`
+  `GATE-PO-ACCEPT` after deployment evidence exists.
+- **Not done.** No fetch, fast-forward, rebuild, restart, migration, seed, reset, volume or credential act;
+  the host was read only. No monitoring configuration applied. No acceptance claimed or requested.
+- **Status.** `VS-16`: **`PREPARATION ONLY — NOT DEPLOYED`**; blocked on `D-1`. Register `§159` records the
+  publication when it happens.
+
