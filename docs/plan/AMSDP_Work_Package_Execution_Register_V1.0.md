@@ -11723,4 +11723,37 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   workstation; the only host contact was the `amsdp_test` sweep; `amsdp` untouched.
 - **Docs index.** Revision 209. Publication record follows in §168 after the commit/push.
 
+---
+
+## §168 — 2026-12-17 — publication record for §167 (`.clinerules` §14.1 step 9)
+
+- **Commit:** `0bfe08aa0f133d0b336eeb9e6234d44d6cda629c` — `fix(vs-14): D-5 contrast follow-up implemented
+  (#ccc -> #767676 on six inline field borders, new 3:1 contrast test; docs: D-6 recorded in POB-40 - foreign
+  branch-session read retained, regression test retained; VS-15 closure record §13; register §167; docs index
+  Rev 209; nothing deployed)`.
+- **Files in the commit (9):** `frontend/pages/onboarding.js`, `frontend/pages/staff-roles.js`,
+  `frontend/tests/vs14-contrast.test.mjs`;
+  `docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`
+  (new); `docs/implementation/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Implementation_Report_V1.0.md` (new);
+  `docs/decisions/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md` (§7 answer);
+  `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` (§13 addendum);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 209);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§167). **Not committed:** the pre-existing
+  untracked `_tools/wpa1_routes.tsv` and the stray PowerShell-fragment-named file; the gitignored `var/` captures
+  and `.next/` build output.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `0bfe08aa0f133d0b336eeb9e6234d44d6cda629c
+  refs/heads/hackathon-mvp`; push reported `5a37471..0bfe08a hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests before the commit (real results):** new contrast test against the **unmodified** pages **failed**
+  (catches the `#ccc` defect); `frontend/tests/vs14-contrast.test.mjs` after the edits **10 pass, 0 fail**;
+  whole frontend suite `npm test` **1,163 tests — 1,161 pass, 0 fail, 2 skipped**; `vs14-localisation-sweep`
+  **6 pass, 0 fail**; `npx next build` **Compiled successfully, 29/29 static pages**; backend sweep on
+  `amsdp_test` (`amsdp_test_runner`, identity and least-privilege verified, test-database revision
+  `a7c4f1e93b58`) **6 passed** (21.01 s), including the retained
+  `test_the_branch_session_read_is_scoped_rather_than_refused`.
+- **Containment:** no deployment, no fetch/fast-forward on the host, no rebuild, no restart, no migration, no
+  seed, no reset, no volume operation, no credential change, no dependency-down drill; `amsdp` untouched; the
+  only host contact was the `amsdp_test` sweep; `D-1.f` remains held and `D-2` remains unscheduled.
+- **This §168 entry** is committed and pushed in the follow-up publication-record commit.
+
+
 
