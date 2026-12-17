@@ -239,5 +239,16 @@ prerendered `.next/server/pages/login.html` contains the Bangla hint and not the
 **OPEN**. Status after this section: **`IMPLEMENTED · TESTED`**, not `VERIFIED`, not `ACCEPTED`. No release or
 deployment is authorised by the gate answer.
 
+**Observation recorded while verifying the act — NOT fixed (outside `D-3`'s exact-change scope).** Two
+**non-protected** pages carry their own inline control border at the old grey: `frontend/pages/onboarding.js`
+line 28 (`field = { …, border: '1px solid #ccc', … }`, applied to every onboarding input at line 43) and
+`frontend/pages/staff-roles.js` line 36 (`field = { …, border: '1px solid #ccc', … }`). An inline style
+overrides the `#767676` rule in `styles/global.css`, so those inputs are still at 1.61:1 (WCAG 1.4.11) — the
+statement in the change request §5 that "no input in the product is left below 3:1" is therefore **not true of
+these two pages**. Neither file was edited: `D-3` approved exact changes to `AppShell.js` and `login.js` only,
+and the VS-14 sweep is a literal scan that does not look at colour values. Proposed follow-up for a separate
+PO decision: change both to `#767676` (or `var(--border)` once `VS-14-OPEN-05` is decided) and add both files
+to the contrast test's control-border check.
+
 
 

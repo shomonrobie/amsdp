@@ -11607,3 +11607,19 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `amsdp_demo` untouched; `D-1.f` remains held and `D-2` remains unscheduled.
 - **This §163 entry** is committed and pushed in the follow-up publication-record commit.
 
+---
+
+## §164 — 2026-12-17 — observation on two non-protected inline `#ccc` control borders (not fixed)
+
+- While verifying the `D-3` act, two **non-protected** pages were found to set their own inline field border at
+  the old grey: `frontend/pages/onboarding.js:28` and `frontend/pages/staff-roles.js:36`
+  (`field = { …, border: '1px solid #ccc', … }`). An inline style overrides the `#767676` rule in
+  `styles/global.css`, so those inputs remain at 1.61:1 (WCAG 1.4.11) — the change request's "no input left
+  below 3:1" is not true of these two pages.
+- **Not edited.** `D-3` (`AMSDP-PO-VS16-DECISIONS-01`) approved exact changes to `AppShell.js` and `login.js`
+  only; the VS-14 site sweep is a literal scan and does not test colour values. Recorded in the VS-14 report
+  §9 as an observation for a separate Product Owner decision (change both to `#767676` or to `var(--border)`
+  once `VS-14-OPEN-05` is decided, and add both files to the contrast test).
+- **Docs-only** change: the VS-14 implementation report §9 observation paragraph and this §164 entry, committed
+  and pushed together in this publication-record commit. No code change; no deployment; host untouched.
+
