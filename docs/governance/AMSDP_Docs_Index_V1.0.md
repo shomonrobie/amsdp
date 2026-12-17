@@ -11738,3 +11738,35 @@ OPEN — narrowed to 65 attempts; `-03` closed for its two named gaps; `-04` OPE
 **Skills: none installed** (`.clinerules` §5); none claimed.
 
 **No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
+
+---
+
+## Revision 211 — 2026-12-17 (later) — Product Owner's host session recorded (`restart audit`, stack stop/up, host HEAD confirmed `90a081fb…`); `VS-15-OPEN-01` still OPEN; `VS-16` still NOT DEPLOYED
+
+**Trigger.** The Product Owner pasted a host terminal session of 2026-12-17 (`docker compose -p amsdp ps`, identity
+`/health`, `_tools/amsdp_rebuild.sh --verify`, `logs`, `docker inspect` restart count, `restart audit`,
+`docker compose -p amsdp stop`, `_tools/amsdp_stack.sh up`, `git rev-parse HEAD` → `90a081fb…`). Docs only; no code
+change.
+
+| Document | Change | Measurement now |
+|---|---|---|
+| `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` | **§9 addendum** — the session item by item (§9.1), what it evidences against W1–W9 and what is still missing (§9.2), host state confirmed read-only afterwards (§9.3), status (§9.4). **`VS-15-OPEN-01` stays OPEN** — W2 one of eight backends, W5 one service, W6 without the W3 re-run, W7/W8 answers absent, §6 unsigned | **18,478 B / 260 lines / `D14EB2D9EAECF6FA7C5A3E63BED20AD14AA01436B19F81AF0F6F84B9E8C59CA0`** (was 13,158 B / 188 lines) |
+| `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **§13 addendum** — host state re-read read-only after the stop/up: HEAD unmoved, 10/10 healthy, containers not recreated, images unchanged, `RestartCount` 0, `amsdp` revision `d1a4c7e92b38` unchanged, `_tools/amsdp_rebuild.sh --verify` exit 0; prerequisites unchanged (`D-1.f` HELD, `D-2` NOT SCHEDULED, `D-4` DEFERRED) | **24,534 B / 319 lines / `CBA3EDA611B1B46E12D6549DC7DC98214A075D15BAC6039CD22F60BDAEB42086`** (was 20,653 B / 274 lines) |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§171** — the work-package entry | 1,109,537 B / 11,870 lines |
+
+**Facts (author's read-only SSH confirmation, 2026-12-17).** HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` on
+`hackathon-mvp`; the three host-only untracked paths only; 10/10 `Up (healthy)`, started
+`2026-12-17T13:27:14Z`–`13:27:30Z`; `Created` unchanged (db 2026-11-15, backends 2026-12-08, frontend 2026-12-09);
+images unchanged; `RestartCount` 0 on `audit` / `identity` / `db` / `frontend`; `amsdp` revision `d1a4c7e92b38`;
+`_tools/amsdp_rebuild.sh --verify` → 10 × `ok`, exit 0.
+
+**Who did what.** The `restart audit` and the `stop` / `up` were the **Product Owner's own** acts. The agent ran one
+read-only SSH session; **no mutation, no deployment, no migration, no window**.
+
+**Findings recorded, not fixed.** `_tools/amsdp_rebuild.sh` is repository-relative (fails from another directory);
+a manual `docker compose restart` does not increment `RestartCount`.
+
+**Documents opened this revision.** This index; the worksheet (§3, §8, §9); the readiness preparation (§12); the
+register (§170, §171); search excerpts from `_tools/amsdp_rebuild.sh` (header) and `README.md` §3.
+
+**Skills: none installed** (`.clinerules` §5); none claimed. **No document was moved or renamed** (§11).

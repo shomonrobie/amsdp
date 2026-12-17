@@ -11841,5 +11841,30 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `D-1.f` held; `D-2` not scheduled; `D-4` deferred.
 - **This §170 entry** is committed and pushed in the follow-up publication-record commit.
 
+## §171 — 2026-12-17 (later) — Product Owner's host session recorded (`restart audit`, stack stop/up, HEAD confirmation); `VS-15-OPEN-01` still OPEN; `VS-16` still NOT DEPLOYED
+
+- **What prompted it.** The Product Owner pasted the host terminal session of 2026-12-17: `docker compose -p amsdp ps`,
+  `curl …:8110/health`, `_tools/amsdp_rebuild.sh --verify`, `docker compose -p amsdp logs --tail=50 identity`,
+  `docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' amsdp-identity-1`, `docker compose -p amsdp
+  restart audit`, `docker compose -p amsdp stop`, `_tools/amsdp_stack.sh up`, `git rev-parse HEAD` → `90a081fb…`.
+- **Recorded in:** `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` **§9** (what the session
+  evidences against W1–W9 and what `VS-15-OPEN-01` still needs) and
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` **§13** (host state re-read read-only after the
+  stop/up; prerequisites unchanged).
+- **Who did what.** The `restart audit` and the `stop` / `up` were the **Product Owner's own** acts on their host. The
+  agent's own activity was one read-only SSH session: `git rev-parse`, `git status --porcelain`,
+  `docker compose -p amsdp ps`, `docker inspect` (Created / StartedAt / RestartCount), `docker image ls`,
+  `select version_num from alembic_version`, `_tools/amsdp_rebuild.sh --verify` (exit 0). No mutation.
+- **Facts recorded:** host HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` (unmoved; confirmed by the owner);
+  10/10 `Up (healthy)`; containers **not** recreated (`Created` 2026-11-15 / 12-08 / 12-09); images unchanged (no
+  rebuild); `RestartCount` 0 (a manual restart does not increment it); `amsdp` revision `d1a4c7e92b38` unchanged
+  (volume survived the stop); `_tools/amsdp_rebuild.sh --verify` → 10 × `ok`, exit 0.
+- **Findings recorded, not fixed:** `_tools/amsdp_rebuild.sh` is repository-relative (fails from another
+  directory); `RestartCount` does not move on a manual `docker compose restart`.
+- **State:** `VS-15` = IMPLEMENTED · TESTED — PARTIAL (`VS-15-OPEN-01` **OPEN** — W1, W3, W4 evidenced, W2 partial
+  (one of eight), W5 partial, W6 without the W3 re-run, W7/W8 answers absent, §6 unsigned); `VS-14` unchanged;
+  `VS-16` = PREPARATION ONLY — NOT DEPLOYED (`D-1.f` HELD, `D-2` NOT SCHEDULED, `D-4` DEFERRED). No code change in
+  this work package; docs index Revision 211.
+
 
 

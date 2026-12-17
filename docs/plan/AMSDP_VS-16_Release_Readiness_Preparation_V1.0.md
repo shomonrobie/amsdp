@@ -272,3 +272,48 @@ or `ACCEPTED`.
 - **Skills:** none installed (`.clinerules` §5); none claimed.
 - **Written to:** `docs/plan/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210) and
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169).
+
+---
+
+## §13 — Addendum, 2026-12-17 (later): after the Product Owner's stack restart and stop/up — host state re-read read-only
+
+**What happened and who did it.** In a host session the Product Owner ran on 2026-12-17 (recorded item by item in
+`docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` §9.1) the `audit` service was restarted, then the
+whole stack was stopped (`docker compose -p amsdp stop`) and resumed with `_tools/amsdp_stack.sh up`. **Both acts were
+the Product Owner's own.** The agent only read the result (one read-only SSH session). This addendum adds no
+authority and schedules nothing.
+
+### 13.1 Host state afterwards — read-only, 2026-12-17
+
+| Fact | Value | How it was read |
+|---|---|---|
+| Host HEAD / branch | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` / `hackathon-mvp` — unmoved (also confirmed by the Product Owner's `git rev-parse HEAD`) | host `git rev-parse` |
+| Working tree | the three host-only untracked paths only | host `git status --porcelain` |
+| Services | 10 / 10 `Up (healthy)`, started `2026-12-17T13:27:14Z`–`13:27:30Z` | host `docker compose -p amsdp ps`, `docker inspect` |
+| Containers recreated? | **no** — `Created` unchanged: `amsdp-db-1` 2026-11-15, backends 2026-12-08, `frontend` 2026-12-09 | host `docker inspect` |
+| Images | unchanged from §12.1 — `latest` tags 2026-12-08 18:07–18:08 (+06), `appointment` 2026-12-09 10:52, `frontend` 2026-12-09 18:00; **no rebuild took place** | host `docker image ls` |
+| `RestartCount` | `0` on `audit`, `identity`, `db`, `frontend` — a manual `docker compose restart` does not increment it | host `docker inspect` |
+| `amsdp` revision | `d1a4c7e92b38` — unchanged; the row read after the stop/up also shows the data volume survived | host `select version_num from alembic_version` |
+| Readiness | `_tools/amsdp_rebuild.sh --verify` → 10 × `ok`, exit **0**; 401 / 200 probes as before | host run of the read-only tool |
+| Tools | `_tools/pg_backup.sh`, `_tools/amsdp_rebuild.sh`, `_tools/amsdp_stack.sh` present; the rebuild tool is repository-relative (fails if called from another directory) | host session + host `ls` |
+
+### 13.2 What it does and does not change for `VS-16`
+
+- **Unchanged:** the §12.2 prerequisite table. `D-1.f` **HELD**, `D-2` **NOT SCHEDULED**, `D-4` **DEFERRED**; the
+  backup gate and the rollback demonstration remain **unexercised** — a stop/up cycle is neither.
+- **What it does show:** the stack stops and resumes cleanly from its existing images (no `AMSDP_BUILD=1`), all
+  services return healthy, the database volume survives, and the Alembic revision is where it was. That is
+  rollback-adjacent operational evidence — **not** a deployment, **not** a rollback, **not** a backup — and it does
+  not advance any candidate revision: host HEAD is still `90a081fb…`, 77 commits behind `e143016…`.
+- **Status:** `VS-16` remains **PREPARATION ONLY — NOT DEPLOYED**; nothing here is `VERIFIED` or `ACCEPTED`.
+
+### 13.3 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** §7 (evidence standard — the session output is the owner's artefact; the author read only),
+  §13.3/§13.4 (read-only SSH; names confirmed not assumed), §15.2–§15.4 (a restart of one service and a stop/up on
+  unchanged images are inside routine authority — and were the Product Owner's own acts), §15.3 (no migration,
+  seed, reset, restore, volume or credential act), §3 (no secret), §11/§12 (placement, registration).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Not done by the agent:** no restart, no stop/up, no fetch, no rebuild, no migration, no window.
+- **Written to:** `docs/plan/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 211) and
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§171).

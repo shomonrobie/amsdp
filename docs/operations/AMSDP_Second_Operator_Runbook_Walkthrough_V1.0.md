@@ -186,3 +186,75 @@ nothing was walked and nothing was signed.**
 - **Not done:** no walk, no signature; no fetch, rebuild, restart, migration or restart window on the host.
 - **Written to:** `docs/operations/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210)
   and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169).
+
+---
+
+## §9 — Addendum, 2026-12-17 (later): the Product Owner's host session — what it evidences against W1–W9, and what `VS-15-OPEN-01` still needs
+
+**Source.** A terminal session pasted by the Product Owner from `shomonrobie@shomonrobie-H81M-DS2`
+(`~/amsdp`; one command was run from `~/projects/carbontally-crewai`) on 2026-12-17, plus a read-only SSH
+confirmation by the author immediately afterwards (HEAD, `docker compose -p amsdp ps`, `docker inspect`
+Created / StartedAt / RestartCount, `select version_num from alembic_version`, `_tools/amsdp_rebuild.sh --verify`,
+`docker image ls`). The session was the Product Owner's own; **nothing in this addendum was performed by the
+agent**, which only read.
+
+### 9.1 What the session did, as pasted
+
+| # | Command as run | Observed result |
+|---|---|---|
+| 1 | `docker compose -p amsdp ps` (from `~/projects/carbontally-crewai`) | 10 services, all `Up 7 hours (healthy)` — the `-p amsdp` project flag works from any directory |
+| 2 | `curl -s http://127.0.0.1:8110/health` | `{"status":"ok","service":"identity"}` |
+| 3 | `_tools/amsdp_rebuild.sh --verify` (first attempt, from `~/projects/carbontally-crewai`) | `bash: _tools/amsdp_rebuild.sh: No such file or directory` — the tool is repository-relative; it runs from `~/amsdp` |
+| 4 | `_tools/amsdp_rebuild.sh --verify` (from `~/amsdp`) | 10 × `ok`; `appointments/list` without a token → HTTP 401; `http://127.0.0.1:3100/appointments` → HTTP 200 |
+| 5 | `docker inspect --format '{{.RestartCount}} {{.State.Health.Status}}' amsdp-identity-1` | `0 healthy` |
+| 6 | `docker compose -p amsdp restart audi` | `no such service: audi` — typographical, no effect |
+| 7 | `docker compose -p amsdp restart audit` | `amsdp-audit-1 Started` (4.0 s) |
+| 8 | `docker compose -p amsdp stop` | 10/10 stopped (includes `amsdp-db-1`) |
+| 9 | `_tools/amsdp_stack.sh up` | 10/10 started; `db` Healthy; "all services ready after 2 probe(s)"; status table 10 × healthy |
+| 10 | `git rev-parse HEAD` (from `~/amsdp`) | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` |
+
+### 9.2 What it evidences, item by item
+
+| Step | Evidenced by the session | Still missing for the sheet |
+|---|---|---|
+| W1 | yes — 10 services `(healthy)` | §6 signature |
+| W2 | **part only** — `identity` (8110) only | the `/health` bodies of the other seven backends (8111–8117) |
+| W3 | yes — 10 × `ok`, from `~/amsdp` | the operator did not print the exit code; the author's read-only re-run returned **0** |
+| W4 | yes — `logs --tail=50 identity` printed log lines on stdout | the walker's recorded "first line" |
+| W5 | part — `identity` = `0 healthy` (one service, not two) | a second service's number |
+| W6 | `restart audit` succeeded; no `--verify` was run between it and the stop | the W3 re-run *straight after* the restart |
+| W7 | — | the two paper answers, in the walker's own words |
+| W8 | — | the two paper answers |
+| W9 | **performed** — `stop` then `_tools/amsdp_stack.sh up`; 10 × healthy after; the author's read-only `_tools/amsdp_rebuild.sh --verify` afterwards → exit 0 | the walker's recorded observation |
+
+### 9.3 Host state after the session — author's read-only confirmation, 2026-12-17
+
+| Fact | Value |
+|---|---|
+| Host HEAD / branch | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` on `hackathon-mvp` — unmoved |
+| Working tree | the three host-only untracked paths only |
+| Services | 10 / 10 `Up (healthy)`, started `2026-12-17T13:27:14Z`–`13:27:30Z` (≈19:27 +06) |
+| Containers recreated? | **no** — `Created` unchanged (`amsdp-db-1` 2026-11-15; backends 2026-12-08; `frontend` 2026-12-09) |
+| Images | unchanged — `latest` tags 2026-12-08 18:07–18:08, `appointment` 2026-12-09 10:52, `frontend` 2026-12-09 18:00 (+06) |
+| `RestartCount` | `0` on `audit`, `identity`, `db`, `frontend` — a manual `docker compose restart` does not increment it; only a restart-policy restart does |
+| `amsdp` revision | `d1a4c7e92b38` — unchanged; no migration ran |
+| Readiness | `_tools/amsdp_rebuild.sh --verify` → 10 × `ok`, exit **0** |
+
+### 9.4 Status
+
+`VS-15-OPEN-01` remains **OPEN**: the sheet is unsigned (§6), W2 is one backend of eight, W5 is one service, the
+W6 → W3 re-run and the W7/W8 answers are absent. Two observations for the runbook, for a separate edit if the
+Product Owner adopts them: the rebuild tool is repository-relative (§9.1 item 3), and `RestartCount` does not move on
+a manual restart (§9.3) — a walker reading W5/W6 may expect it to.
+
+### 9.5 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** §7 (evidence standard — the session output is the owner's artefact; the author read only),
+  §13.3/§13.4 (read-only SSH; names read, not assumed), §15.3 (the `restart audit` and the `stop`/`up` were the
+  Product Owner's own acts; the agent changed nothing on the host), §3 (no secret), §11/§12 (placement,
+  registration).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Not done:** no walk authored or signed by the agent; no host mutation by the agent.
+- **Written to:** `docs/operations/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 211) and
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§171).
+
