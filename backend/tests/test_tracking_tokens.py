@@ -381,6 +381,17 @@ def test_tracking_log_redaction(caplog):
     assert "/api/v1/track/REDACTED" in redacted_qr
 
     # 2. Verify the filter object redacts log records
+    #
+    # VS-15 F-1 (2026-12-17): this block used to be **vacuous**.  pytest's
+    # `caplog` leaves the root logger at WARNING and a child logger with level
+    # NOTSET inherits it, so `logger.info(...)` never built a record: the loop
+    # below ran zero times and the assertions never executed.  The filter
+    # therefore leaked the raw token in the split-argument shape
+    # (`"GET /api/v1/track/%s 200", raw`) while this test was recorded passing.
+    # Evidence: var/vs15_f1_probe.txt, var/vs15_caplog_probe.txt.  The level is
+    # now set explicitly and the record count asserted, so the test can only
+    # pass when the filter actually ran.
+    caplog.set_level(logging.INFO, logger="test_redaction")
     filt = TokenRedactionFilter()
     logger = logging.getLogger("test_redaction")
 
@@ -392,10 +403,16 @@ def test_tracking_log_redaction(caplog):
     logger.info('GET /api/v1/track/%s HTTP/1.1 200', raw)
     logger.info('GET /api/v1/track/%s/qr HTTP/1.1 200', raw)
 
+    seen = 0
     for record in caplog.records:
         if record.name == "test_redaction":
+            seen += 1
             msg = record.getMessage()
             assert raw not in msg, \
                 f"Raw token leaked through filter: {msg}"
             assert "REDACTED" in msg, \
                 f"Expected REDACTED placeholder in filtered log: {msg}"
+    assert seen == 3, (
+        "the redaction assertions did not run: caplog captured "
+        f"{seen} of 3 records — the logger level is too high to exercise "
+        "TokenRedactionFilter")

@@ -11428,3 +11428,63 @@ table (`GATE-PUB`, `GATE-DEPLOY`, `GATE-PO-ACCEPT`); register §156–§157;
 
 **Skills: none installed** (`.clinerules` §5); none claimed.
 
+
+---
+
+## Revision 206 — 2026-12-17 — `VS-15` closure evidence and `VS-16` migration review / deployment procedures (preparation only)
+
+Seven documents registered: three under `testing/` and `operations/` for the `VS-15` closure work, four under
+`plan/` and `deployment/` for `VS-16`. One new backend test module, one repaired test. **No deployment, no
+migration, no seed, no reset, no credential change; the Ubuntu host was read only** (git/SHA, `docker ps`,
+container logs, `alembic_version`, record counts).
+
+**What was measured.**
+
+| Measurement | Result |
+|---|---|
+| Behavioural isolation attempts (new sweep) | **17 across eight services** — every one 404, **17 = 17** denial rows in the caller's tenant, **0** in the probed tenant, **7 / 7** own-tenant controls 200 |
+| Behavioural attempts in total (`VS-15-OPEN-02`) | **21** (17 + the 4 of the reconciliation module) — still not a per-route sweep of 215 |
+| Running-stack log scan (ten containers, read-only) | **321,440 lines / 21,488,183 B — 0 hits** on jwt, bearer, DSN-with-password, tracking token, private key, named secret assignment, AWS key, password assignment |
+| `var/` + tracked-repository scan | **0 literal-looking values**; 3 tracked hits, all synthetic test fixtures (located, masked) |
+| F-1 root cause | the old test was **vacuous** (`caplog` root level WARNING → 0 records captured); with INFO enabled the pre-fix filter leaks; test repaired (`set_level` + `seen == 3`), proven to fail against the pre-fix filter, passes against the fix |
+| Pending migrations reviewed | **9**, each with its own decision `D-1.a` … `D-1.i`; chain linear; all additive; `D-1.f` is the only one with an existing-data precondition |
+| Host ↔ candidate | host `90a081fb…`, candidate `f1c55997…`, **68 commits behind**, ancestor (fast-forward only); `alembic_version = d1a4c7e92b38` → `a7c4f1e93b58` (9 pending) |
+
+**Tests run (real results).** new sweep **5 passed**; sweep + reconciliation + denial audit on `amsdp_test`
+**18 passed**; coverage + health/secrets + collection purity **18 passed**; `test_tracking_tokens.py -k redaction`
+**1 passed**; three `var/` probes, one of them an expected-failure proof. Full backend suite not run (LAN
+latency; CI is its gate). No frontend file changed.
+
+**Status preserved.** `VS-14` `IMPLEMENTED · TESTED — PARTIAL` (`GATE-PROTECTED-FE` open — both protected files
+verified unmodified: `AppShell.js` 228/229, `login.js` 32/34/39). `VS-15` `IMPLEMENTED · TESTED — PARTIAL`
+(`VS-15-OPEN-03` closed for its two named gaps; `01`, `02`, `04` open). `VS-16` `PREPARATION ONLY — NOT DEPLOYED`.
+**Nothing is claimed VERIFIED or ACCEPTED.** Register §159 (VS-15) and §160 (VS-16).
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` | **16,353 B / 235 lines / `B67C50DC03BEE73D591D30DF5B9C06E0BF70C272F5458B33128E623FD2758BE6`** | new — the closure evidence: sweep, scans, F-1, open-item states |
+| `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` | **8,145 B / 124 lines / `02567C899C0343B437E012C29CF46AF1CD9E91B3E96CFDB208D3BB8AEE16DCD7`** | new — the `VS-15-OPEN-01` instrument (prepared, not executed) |
+| `docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md` | **7,010 B / 113 lines / `4518D944817374D9FCAB117A4FB78DBABD735B95C3AFA93B234017FFDD5A000B`** | new — the `VS-15-OPEN-04` procedure (drill needs the `D-2` window) |
+| `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` | **21,138 B / 245 lines / `9E624EF9AEBC0ADF661F39E211D3CA63F113BD605F3D709279EB330758864657`** | new — nine migrations, nine decisions `D-1.a`…`D-1.i` |
+| `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` | **14,935 B / 206 lines / `E9F1FD84070ADBC5FD242A7919FECEEED103B30CEDE58FFC7FCBE531187013EC`** | new — §15.4 A–F with commands, gates and evidence |
+| `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` | **8,176 B / 115 lines / `5319C9A080460713AF7896CACCC03DA22BF3645EF6E701CE83EF642EF2CB8A61`** | new — rollback, separately documented |
+| `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` | **7,642 B / 99 lines / `98D30DCF8EC52E7221245B611B34E2D3AD7DB262A00826D9921F80E2C4124EC0`** | new — the §15.4 C gate and its evidence |
+| `backend/tests/test_vs15_behavioural_isolation_sweep.py` | new, 5 tests | code — the expanded behavioural sweep |
+| `backend/tests/test_tracking_tokens.py` | `test_tracking_log_redaction` repaired | code — the vacuous test given a level and a count assertion |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §159, §160 added | the two work-package entries |
+
+**Documents read this revision (`.clinerules` §12).** This index; Task List §VS-15 and §VS-16 (P1–P13);
+`docs/implementation/AMSDP_VS-15_Security_Hardening_and_Operational_Readiness_Implementation_Report_V1.0.md`;
+`docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md`;
+`docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`;
+`docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`; `docs/operations/AMSDP_Operational_Runbook_V1.0.md`;
+`docs/deployment/AMSDP_Platform_Restart_and_Redeploy_Runbook_V1.0.md` (headings, §5, §6);
+`docs/deployment/AMSDP_DR_WORK_04_Migration_d1a4c7e92b38_Deployment_and_Live_Verification_Record_V1.0.md` (§2–§4);
+the nine pending migration files in `backend/alembic/versions/`; `backend/common/{denial_audit,log_redaction}.py`;
+`backend/conftest.py`; `backend/tests/{amsdp_test_support,test_vs15_cross_tenant_reconciliation,test_tracking_tokens}.py`;
+`_tools/{amsdp_test_db_env.ps1,pg_backup.sh,amsdp_rebuild.sh}`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+**No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
+

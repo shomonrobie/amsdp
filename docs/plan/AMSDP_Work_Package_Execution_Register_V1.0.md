@@ -11412,3 +11412,94 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Status.** `VS-16`: **`PREPARATION ONLY — NOT DEPLOYED`**; blocked on `D-1`. Register `§159` records the
   publication when it happens.
 
+
+---
+
+## §159 — 2026-12-17 — `VS-15` closure evidence work (no deployment)
+
+- **Authority.** `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §VS-15 P7/P8; `.clinerules` §13, §15. The Product
+  Owner directed: close the remaining evidence gaps where possible without a deployment or a protected-file
+  change; do not claim closure until evidence supports it.
+- **What was done.**
+  - **Expanded behavioural isolation sweep** — `backend/tests/test_vs15_behavioural_isolation_sweep.py` (new,
+    5 tests, database-backed): two-tenants resource graph (org, branch, doctor, patient, schedule, session,
+    appointment, queue entry); **17 verified-token foreign attempts across eight services**; every attempt 404;
+    attempted 17 = recorded 17 in the caller's tenant, 0 in the probed tenant; 7 own-tenant positive controls
+    (200, no denial row); unknown-id oracle test; the documented non-404 `GET /api/v1/audit/{target_id}` pinned.
+    `VS-15-OPEN-02` narrowed from 4 attempts to **21 attempts over eight services** (still not a per-route sweep).
+  - **Whole-log / whole-repository credential scan** — safe, counts only: all ten containers on the Ubuntu host
+    (321,440 lines / 21,488,183 B) **0 hits on every pattern**; `var/` (344 files) 0 literal-looking values;
+    tracked repository (1,157 files) 3 hits, all synthetic test fixtures (`ai_factory/tests/unit/test_logging_redaction.py:27`,
+    `:41`, `backend/tests/test_announcement_attestation.py:203`), 0 real credentials.
+  - **F-1 explained** — the earlier "pass" of `test_tracking_tokens.py::test_tracking_log_redaction` was
+    **vacuous**: pytest's `caplog` leaves the root logger at WARNING and a NOTSET child inherits it, so
+    `logger.info(...)` built no record and the assertion loop ran zero times (`captured=0` in-pytest probe); with
+    INFO enabled the pre-fix filter leaks (`raw_present=True`). The test was **repaired**:
+    `caplog.set_level(logging.INFO, logger="test_redaction")` + `seen == 3`; the strengthened assertion was
+    proved to **fail** against the pre-fix filter; the real run is **1 passed**. `VS-15-OPEN-03` **CLOSED** for
+    its two named gaps. Criterion 4 is still not claimed VERIFIED (no scan covers a full contact address in a
+    response body).
+  - **Second-operator runbook walkthrough prepared** — `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md`
+    (steps W1–W9, findings table, sign-off). `VS-15-OPEN-01` stays **OPEN** (the author cannot be the second person).
+  - **Live readiness verification prepared** — `docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md`
+    (up-state checks; dependency-down drill needing the `D-2` window). `VS-15-OPEN-04` stays **OPEN**.
+- **Tests run (real results).** 5 passed (new sweep, 8.01 s) · 18 passed (sweep + reconciliation + denial audit on
+  `amsdp_test`, 55.13 s) · 18 passed (coverage + health/secrets + collection purity, no database, 17.23 s) ·
+  1 passed (`test_tracking_tokens.py -k redaction`, 2.70 s) · three `var/` probes (one expected-failure proof).
+  Full backend suite not run (LAN latency; CI is its gate). No frontend file changed.
+- **Database.** `amsdp_test` only, role `amsdp_test_runner` (`-Verify`: revision `a7c4f1e93b58`). `amsdp` and
+  `amsdp_demo` untouched. The host stack was read only (log scan, counts).
+- **Documents.** `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` (new);
+  `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (new);
+  `docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md` (new); docs index Revision 206.
+- **Not done.** No deployment, no rebuild, no migration, no seed, no reset, no credential change; no permission
+  broadened; protected frontend files untouched.
+- **Status.** `VS-15`: **`IMPLEMENTED · TESTED — PARTIAL`** (unchanged); not `VERIFIED`, not `ACCEPTED`.
+  Publication record follows in the next register section after the commit.
+
+---
+
+## §160 — 2026-12-17 — `VS-16` migration review, deployment checklist, rollback and backup procedures (no deployment)
+
+- **Authority.** `AMSDP-PO-STANDING-VS05-16-AUTH-01`; Task List §VS-16 P4/P5/P6/P8; `.clinerules` §15.3, §15.4.
+  Product Owner direction: present each migration for an individual decision; do not request blanket migration
+  approval; do not deploy, migrate `amsdp`, rebuild services or modify host data; keep `GATE-PROTECTED-FE` open.
+- **Migration review — nine individual decisions.** `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`
+  (new): each of the nine pending revisions (`b7f3c1a90d24`, `c4e7a1b93f28`, `d5b9e3f1a742`, `a3f7c1d9e5b2`,
+  `c6f2a9d4e7b1`, `e9b4c2f7a1d3`, `d7c1e9f4a2b6`, `f4b2d8e6a1c9`, `a7c4f1e93b58`) with parent, schema effect,
+  data effect, dependencies, risk and rollback limitation, and its own decision line **`D-1.a` … `D-1.i`**.
+  Findings from the source: the chain is linear (a declined revision stops the ones above it); **all nine are
+  additive** (new tables, nullable columns, one `NOT NULL DEFAULT` column) so the running old images stay
+  compatible — migrations first, images second; **`D-1.f`** is the only one that can fail on existing data
+  (duplicate active queue entries) — a read-only pre-check query is in the review §2; **`D-1.c` does not
+  re-map any role value** (`M-12` not included).
+- **Host / candidate relationship verified read-only.** Host `90a081fb…` on `hackathon-mvp`; candidate
+  `f1c55997…` = local HEAD = `origin/hackathon-mvp`; **68 commits behind**, `90a081fb` is an ancestor
+  (`merge-base --is-ancestor` exit 0 → fast-forward only); the host does **not** hold the candidate object yet
+  (a `git fetch` is needed at deployment time); host tracked tree clean; the three host-only untracked paths
+  preserved; 10/10 containers healthy; `alembic_version = d1a4c7e92b38`; business-record baseline recorded
+  (`organizations=422`, `branches=268`, `staff_users=1749`, `doctors=605`, `patients=2994`, `appointments=2407`,
+  `queue_entries=49`, `audit_events=21310`).
+- **Procedures written (prepared, not executed).**
+  - `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` — §15.4 A–F with concrete commands, the gates
+    (`D-1.x`, `D-2`), the record table and the evidence list.
+  - `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` — separately documented; code/images only, `git revert`
+    → rebuild → re-verify; never a restore, a downgrade or `down -v`; the one-off demonstration steps under `D-2`.
+  - `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` — the §15.4 C gate:
+    identity check, `_tools/pg_backup.sh`, `gzip -t`, completion marker, table/`COPY` counts, pre-migration proof,
+    SHA-256, off-host copy; stop conditions; what must never be recorded.
+- **VS-14 — protected files unchanged, gate open.** `frontend/components/AppShell.js` (last touched 2026-12-13)
+  still carries `aria-label="Menu"` (line 228) and `aria-label="Breadcrumb"` (229);
+
+  `frontend/pages/login.js` still carries the two `#ccc` borders (lines 32, 34) and the English demo hint (39).
+  The change request `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` stands unaltered and
+  unanswered; **no protected file was edited**; `VS-14` remains `IMPLEMENTED · TESTED — PARTIAL`.
+- **Decisions outstanding (unchanged + split).** `D-1.a` … `D-1.i` (was `D-1`); `D-2` (window, backup, rollback
+  demonstration — now also covering the readiness dependency-down drill); `D-3` (`GATE-PROTECTED-FE`);
+  `D-4` (`GATE-PO-ACCEPT`, after evidence exists).
+- **Not done.** No fetch, fast-forward, rebuild, restart, migration, seed, reset, volume or credential act; the
+  host was read only. Nothing deployed; no acceptance claimed.
+- **Status.** `VS-16`: **`PREPARATION ONLY — NOT DEPLOYED`**. Publication record follows in the next register
+  section after the commit.
+
+
