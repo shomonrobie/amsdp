@@ -11959,3 +11959,55 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 
 
 
+
+---
+
+## §175 — 2026-12-17 (later) — deployment executed under `AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01`; host at `8c3ed17…`; nine migrations applied; nine images rebuilt; **halted on F-1; not accepted**
+
+- **Instruction:** `AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01` — the Product Owner opened the window, named Cline the
+  operator, and answered the six conditions: C1 window open · C2 use the verified bundle, do not touch GitHub
+  credentials or the host remote · C3 only `amsdp_restore_test` may be created/used/dropped · C4 rollback
+  demonstration deferred · C5 keep the development JWT key and `.env`; no credential change · C6 Product Owner
+  runs W1–W16; SMS, payment-provider and VS-11/12/13 screens not delivered.
+- **Executed (host `/home/shomonrobie/amsdp`):** G.1–G.3 bundle transfer (`scp`, SHA-256 match, `git bundle
+  verify` ok, `FETCH_HEAD`, `merge-base --is-ancestor` 0) and `git merge --ff-only 8c3ed174757c1fccbc0025d109e208b76deed099`
+  (exit 0); the three host-only untracked paths preserved unchanged. G.4 snapshot `d1a4c7e92b38`, 35 tables,
+  counts 422/268/1749/605/2994/2407/49/21310, dup-active-queue 0. G.5 `_tools/pg_backup.sh` →
+  `backups/amsdp_amsdp_20261217-220212.sql.gz`, 1,829,848 B, SHA-256
+  `e170ac9a7d6fb38db755dabfa407da30a1fd0a9a7d9650db25003a408fa2e565`, `gzip -t` OK, 35 `COPY` blocks, off-host copy
+  in `E:\amsdp\var\` hash-equal. G.6 `_tools/pg_restore_test.sh` → `RESTORE VERIFIED — temp database dropped.`
+  G.7 nine `alembic upgrade` steps from the host `.venv`, one at a time, `alembic current` + `psql` after each:
+  `b7f3c1a90d24`, `c4e7a1b93f28`, `d5b9e3f1a742`, `a3f7c1d9e5b2`, `c6f2a9d4e7b1`, `e9b4c2f7a1d3`, `d7c1e9f4a2b6`,
+  `f4b2d8e6a1c9`, `a7c4f1e93b58`; tables 35 → 37 → 40 → 40 → 40 → 41 → 41 → 42 → 43 → 46; `D-1.f` precondition
+  **0** immediately before `e9b4c2f7a1d3`; index `uq_queue_active_appointment` present. G.8 rebuild of the nine
+  services (`appointment audit doctor frontend identity organization patient queuing scheduling`); images
+  created 2026-12-17T22:09:14–22:10:27 (+06:00); nine containers recreated; `db` image 2026-11-05 untouched.
+- **F-1 (failure, stopped on it):** `_tools/amsdp_rebuild.sh` exited **1** — `ERROR: not ready within 240s.
+  Not ready: frontend`; `--verify` exits 1 with `frontend … FAILED`. Cause: the release's `frontend/pages/index.js`
+  (commit `65fc68e`) redirects `/` → `/login` (HTTP 307); the probe's `curl` does not follow redirects and
+  demands 200; the compose healthcheck's `fetch` follows the redirect so the container is healthy. All other
+  probes green: 10/10 healthy, `RestartCount` 0, eight `/health/ready` = 200, `/login` = 200, `/appointments` =
+  200, unauthenticated `appointments/list` = 401. The script was **not** changed.
+- **Other findings:** **F-2** report §G.9 #6 expects `/health`/`/ready` on the frontend — no such route exists;
+  **F-3** the rebuild script reads changed paths from the working tree only, so a clean fast-forward reports
+  "nothing to rebuild"; **D-1** workstation HEAD `c1a415a…` is two docs-only commits past the release commit —
+  the bundle delivered exactly `8c3ed17…`; **D-2** the host `.env` has no `AMSDP_DATABASE_URL`, so `alembic
+  current` refused to start until the operator script derived the DSN host-side from `POSTGRES_PASSWORD` (never
+  echoed, mirroring `_tools/pg_restore_test.sh`); **D-3** one detached rebuild invocation lost its target list
+  and ran only the read-only verify (nothing rebuilt).
+- **Post-deployment state verified:** host HEAD `8c3ed174757c1fccbc0025d109e208b76deed099`; `alembic_version`
+  `a7c4f1e93b58`; 46 tables; all eight business counts and `audit_events` (21310) identical to the §G.4
+  snapshot; duplicate-active-queue 0; 10/10 healthy; `RestartCount` 0.
+- **NOT done:** G.10 rollback demonstration (C4 deferred); W1–W16 (Product Owner, C6); browser smoke; the
+  dependency-down drill; any seed, reset, downgrade, `.env`/credential change or `PO-10` change.
+- **Produced:** `docs/deployment/AMSDP_Release_8c3ed17_Ubuntu_Deployment_Execution_Record_V1.0.md` — **31,599 B /
+  419 lines / `1F4BF7945E1A36CC84F5683957363025FEF9A6F76177FD84DF730D2CAD00B240`**; Docs Index Revision 213;
+  checklist §3 record and §13 addendum. `var/amsdp_amsdp_20261217-220212.sql.gz` is gitignored and uncommitted.
+- **Status words (§7):** transport, backup, restore verification, nine migrations, nine rebuilt images and the
+  health/data checks **VERIFIED**; the G.8 readiness gate **FAILED (F-1)**; rollback demonstration **NOT
+  DEMONSTRATED**; **NOT ACCEPTED**.
+- **Skills:** none installed (`.clinerules` §5); none claimed. **Where written:** `docs/deployment/` (§11); no
+  document moved or renamed.
+- **This §175 entry** is committed and pushed in the publication commit that follows; the publication record is
+  §176.
+

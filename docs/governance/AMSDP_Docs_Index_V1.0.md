@@ -11815,3 +11815,50 @@ window.
 `_tools/amsdp_rebuild.sh`; `backend/common/auth.py` (lines 288–330); `backend/common/permissions.py`.
 
 **Skills: none installed** (`.clinerules` §5); none claimed. **No document was moved or renamed** (§11).
+
+---
+
+## Revision 213 — 2026-12-17 (later) — deployment executed under `AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01`: host at `8c3ed17…`, nine migrations applied (`d1a4c7e92b38` → `a7c4f1e93b58`), nine images rebuilt; **halted on the `_tools/amsdp_rebuild.sh` frontend readiness probe (F-1); not accepted**
+
+**Trigger.** Product Owner instruction `AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01` — window **OPEN**, Cline operator, C1–C6
+answered. The operator executed readiness report §G, steps G.1–G.9. Docs only on the workstation; no code, test,
+migration file or `_tools/` script changed.
+
+| Document | Change | Measurement now |
+|---|---|---|
+| `docs/deployment/AMSDP_Release_8c3ed17_Ubuntu_Deployment_Execution_Record_V1.0.md` | **New** — §0 outcome table, §1 G.1–G.3, §2 G.4–G.6, §3 G.7 nine migrations, §4 G.8 rebuild + F-1, §5 G.9 fourteen checks, §6 not-done/rollback/findings, §7 status words, §8 handover, §9 compliance | **31,599 B / 419 lines / `1F4BF7945E1A36CC84F5683957363025FEF9A6F76177FD84DF730D2CAD00B240`** |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§175** — the work-package entry | grows with §175 |
+| `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` | **§3 record filled in** + **§13 addendum** — outcome, evidence, the frontend-probe finding | grows with §13 |
+
+**What was executed on the host.** Bundle delivered and verified, fast-forward `90a081fb…` → **`8c3ed174757c1fccbc0025d109e208b76deed099`**;
+fresh backup `backups/amsdp_amsdp_20261217-220212.sql.gz` (1,829,848 B, SHA-256 `e170ac9a…8fa2e565`, `gzip -t` OK,
+35 `COPY` blocks, off-host copy hash-equal); `RESTORE VERIFIED — temp database dropped.`; nine migrations one at a
+time (35 → 37 → 40 → 40 → 40 → 41 → 41 → 42 → 43 → 46; `D-1.f` precondition **0** immediately before
+`e9b4c2f7a1d3`); nine images rebuilt and nine containers recreated (`db` untouched); 10 / 10 healthy;
+`RestartCount` **0**; `alembic_version` **`a7c4f1e93b58`**; business counts identical to the §G.4 snapshot.
+
+**Findings.** **F-1** `_tools/amsdp_rebuild.sh` exited 1 — `not ready within 240s. Not ready: frontend` — because
+the release redirects `/` → `/login` (**307**, release commit `65fc68e`), the probe's `curl` does not follow
+redirects and demands **200**; the compose healthcheck uses `fetch` (follows) and is healthy; `--verify` shows
+only `frontend FAILED`. **F-2** report §G.9 #6 expects `/health` + `/ready` on the frontend — no such route
+exists. **F-3** the rebuild script's change detection reads the working tree only, so a clean fast-forward
+reports "nothing to rebuild". **D-1** workstation HEAD is two docs-only commits past the release commit; the
+bundle delivered exactly `8c3ed17…`. **D-2** host `.env` carries no `AMSDP_DATABASE_URL`; the DSN was derived
+host-side from `POSTGRES_PASSWORD` (never echoed), mirroring `_tools/pg_restore_test.sh`. **D-3** one detached
+rebuild invocation lost its target list and ran only the read-only verify — nothing rebuilt by that run.
+
+**Stopped, per the instruction.** The rebuild script was **not** edited; no check was re-run to look green; no
+downgrade, seed, reset, credential or `.env` change; no `PO-10` change. **Not done and not to be read as done:**
+G.10 rollback demonstration (C4 deferred), W1–W16 (Product Owner, C6), browser smoke (G.9 #12), dependency-down
+drill. **Nothing is marked PO-ACCEPTED.**
+
+**Status words (`.clinerules` §7).** Transport, backup, restore verification, the nine migrations, the nine
+rebuilt images and the post-deployment health/data checks are **VERIFIED** by independent artefacts; the G.8
+readiness gate is **FAILED (F-1)**; the rollback demonstration **NOT DEMONSTRATED**; acceptance **NOT ACCEPTED**.
+
+**Documents opened this revision.** This index; the readiness report §G–§I; `_tools/amsdp_rebuild.sh`;
+`_tools/pg_backup.sh`; `_tools/pg_restore_test.sh`; `backend/alembic/env.py` lines 1–70;
+`frontend/pages/index.js`; `docker-compose.yml` (frontend service); the execution register §173–§174.
+
+**Skills: none installed** (`.clinerules` §5); none claimed. **No document was moved or renamed** (§11).
+

@@ -60,14 +60,16 @@ a migration).
 
 | Slot | Value |
 |---|---|
-| Date / operator | |
-| `CANDIDATE` (SHA from Step A) | |
-| `HOST_BEFORE` (SHA from Step B) | |
-| Backup file, size, SHA-256 | |
-| Migrations approved and applied (`D-1.x` list) | |
-| `alembic_version` before → after | |
-| Images rebuilt | |
-| Evidence file names written | |
+| Date / operator | 2026-12-17 · Cline (agent), operator under `AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01` |
+| `CANDIDATE` (SHA from Step A) | `8c3ed174757c1fccbc0025d109e208b76deed099` — delivered as the verified bundle `var/amsdp_release_8c3ed17.bundle` (2,276,570 B, SHA-256 `c5055e25…dca014d`), per §12 row B3 |
+| `HOST_BEFORE` (SHA from Step B) | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` |
+| Backup file, size, SHA-256 | `backups/amsdp_amsdp_20261217-220212.sql.gz` · 1,829,848 B · `e170ac9a7d6fb38db755dabfa407da30a1fd0a9a7d9650db25003a408fa2e565` |
+| Migrations approved and applied (`D-1.x` list) | `D-1.a` … `D-1.i` — all nine applied, one revision at a time |
+| `alembic_version` before → after | `d1a4c7e92b38` → `a7c4f1e93b58` (35 → 46 tables) |
+| Images rebuilt | nine: appointment, audit, doctor, frontend, identity, organization, patient, queuing, scheduling (`db` **not** rebuilt) |
+| Evidence file names written | `docs/deployment/AMSDP_Release_8c3ed17_Ubuntu_Deployment_Execution_Record_V1.0.md`; host backup above; off-host copy `var/amsdp_amsdp_20261217-220212.sql.gz` (gitignored) |
+
+*Filled in during the 2026-12-17 window — see §13 for the outcome.*
 
 ---
 
@@ -269,3 +271,31 @@ before §G begins. The decision register's §8 records the same lift
 
 **Status preserved: nothing has been applied.** `amsdp` remains on `d1a4c7e92b38`; the host was read, never
 mutated; no window is open.
+
+---
+
+## §13 — Addendum 2026-12-17 (later): the window **was** opened and the release was deployed — outcome (`AMSDP-PO-DEPLOY-EXECUTE-2026-12-17-01`)
+
+**This addendum supersedes the "nothing applied / no window" status of §12.** The §12 text stands as history;
+nothing above was rewritten (`.clinerules` §11). The execution record is
+`docs/deployment/AMSDP_Release_8c3ed17_Ubuntu_Deployment_Execution_Record_V1.0.md`.
+
+| Checklist step | Outcome |
+|---|---|
+| Step A (source) | **PASS** — bundle SHA-256 matched (`c5055e25…dca014d`); `git bundle verify` ok; `FETCH_HEAD` import; ancestry gate exit 0; `--ff-only` to `8c3ed17…` |
+| Step B (host preserved) | **PASS** — the same three host-only untracked paths before and after; no reset/clean/rebase; `origin` remote untouched (C2) |
+| Step C (backup + restore) | **PASS** — `amsdp_amsdp_20261217-220212.sql.gz` 1,829,848 B, SHA-256 `e170ac9a…8fa2e565`, `gzip -t` OK, off-host copy hash-equal; `RESTORE VERIFIED — temp database dropped.` (C3) |
+| Migrations `D-1.a` … `D-1.i` | **PASS** — nine revisions, one at a time, `alembic current` + `psql` after each; 35 → 46 tables; `D-1.f` precondition **0** before `e9b4c2f7a1d3` |
+| Step D (rebuild) | **IMAGES REBUILT, NINE CONTAINERS RECREATED — script exit 1 on the frontend readiness probe (F-1)**; `db` not rebuilt |
+| Step E (verify) | **12 of 14 checks PASS**; check 6 `/health` on the frontend **not met (F-2 — the route does not exist)**; check 12 browser smoke **not run** (Product Owner, C6) |
+| Step F (rollback) | **not exercised** — C4 deferred; the documented revert-and-rebuild procedure is preserved |
+
+**Finding F-1.** `_tools/amsdp_rebuild.sh` probes the frontend with `curl` (no `-L`) against `/` and demands
+200; the release's `frontend/pages/index.js` (commit `65fc68e`) redirects `/` → `/login` with **307**. The
+container healthcheck (`fetch`, follows redirects) is healthy; `--verify` reports only `frontend FAILED`. The
+script was **not** changed in the window; whether to accept the deployed state and whether to amend the probe
+is a Product Owner decision.
+
+**Status words (`.clinerules` §7).** Deployed content, backup, restore verification, the nine migrations, the
+nine rebuilt images and the health/data checks are **VERIFIED**; the G.8 gate is **FAILED (F-1)**; the release
+is **NOT ACCEPTED**.
