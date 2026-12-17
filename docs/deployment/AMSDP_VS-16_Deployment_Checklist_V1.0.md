@@ -9,6 +9,7 @@
 | **Author** | Cline (agent), on the Windows development workstation |
 | **Status** | **PREPARED — NOT EXECUTED.** Nothing was fetched, fast-forwarded, rebuilt, restarted, migrated or changed on the Ubuntu host to produce this document. |
 | **Blocking decisions** | Every `D-1.a` … `D-1.i` in `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`; **`D-2`** (window, backup, rollback demonstration) |
+| **PO answers (2026-12-17)** | `D-1.a`–`D-1.e` **APPROVED** · `D-1.f` **HOLD** · `D-1.g`–`D-1.i` **APPROVED but unreachable** · `D-2` **NOT SCHEDULED** · `D-3` approved and implemented · `D-4` deferred. **Nothing in this checklist is runnable today** — see §11 |
 
 ---
 
@@ -204,3 +205,35 @@ procedure of its own. Two rules restated here so they cannot be missed:
   host was read only. Nothing in this document has been executed.
 - **Written to:** `docs/deployment/`, registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 206)
   and in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§160).
+
+---
+
+## §11 — Reconciliation with the Product Owner decisions of 2026-12-17 (`AMSDP-PO-VS16-DECISIONS-01`)
+
+**Record:** `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`.
+
+| Gate / decision | State after 2026-12-17 | Effect on this checklist |
+|---|---|---|
+| `D-1.a` `b7f3c1a90d24` | **APPROVED** | part of the executable set **if a window is scheduled** |
+| `D-1.b` `c4e7a1b93f28` | **APPROVED** | same |
+| `D-1.c` `d5b9e3f1a742` | **APPROVED** | same |
+| `D-1.d` `a3f7c1d9e5b2` | **APPROVED** | same |
+| `D-1.e` `c6f2a9d4e7b1` | **APPROVED** | same — **the last reachable approved revision** |
+| `D-1.f` `e9b4c2f7a1d3` | **HOLD** | **not executed**; its §2 duplicate-active-entry query stays its precondition if it is ever approved |
+| `D-1.g` `d7c1e9f4a2b6` | APPROVED, **unreachable** | its parent is the held `D-1.f` — must not be skipped to |
+| `D-1.h` `f4b2d8e6a1c9` | APPROVED, **unreachable** | same |
+| `D-1.i` `a7c4f1e93b58` | APPROVED, **unreachable** | same — head is **not** a permitted target while `D-1.f` is held |
+| **`D-2`** | **NOT SCHEDULED** | **Steps A–F below do not run.** No fetch or fast-forward, no migration, no rebuild or restart, no dependency-down drill. The §15.4 C backup gate and §15.4 F rollback demonstration are mandatory prerequisites of any later window |
+| `GATE-PROTECTED-FE` (`D-3`) | approved, implemented, tested | the candidate now carries the two `VS-14` files — **no effect** on this checklist: they are ordinary frontend files, and `frontend` was already in the affected image set |
+| `GATE-PO-ACCEPT` (`D-4`) | deferred | unchanged |
+
+**How §6.2 is to be read now.** It said "evaluated only if at least one `D-1.x` is answered *yes*". That is no
+longer the whole test: the list is fixed to the five approved revisions, in chain order, and the run
+**stops at `c6f2a9d4e7b1`** — `alembic upgrade c6f2a9d4e7b1` as the last permitted step, never `head`. `D-1.g`,
+`D-1.h` and `D-1.i` are **not** in the executable set. An `alembic upgrade head` on the host today would cross
+the held `D-1.f` and is a **prohibited** act.
+
+**What may run today: nothing beyond read-only inspection.** Step A (read-only source verification) and the
+read-only rows of Step B are harmless; every state-changing row (B3 fetch, B10 fast-forward, §6 backup, §6.2
+migration, §6.3 rebuild, §8 rollback, §7 verification against a deployment) waits for a `D-2` window. The
+deployment evidence itself (Step E) has **not** been produced, so `D-4` cannot be signed.

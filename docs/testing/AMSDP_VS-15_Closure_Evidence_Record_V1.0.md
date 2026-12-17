@@ -233,3 +233,43 @@ No production code changed; no schema, no migration, no seed, no reset, no crede
   no permission was broadened.
 - **Written to:** `docs/testing/`, registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 206) and in
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§159).
+
+---
+
+## §11 — Addendum, 2026-12-17: the behavioural sweep widened again (17 → 24 attempts)
+
+**Authority:** Product Owner instruction `AMSDP-PO-VS16-DECISIONS-01`, item 5 (continue `VS-15` evidence work where
+possible without a deployment). **No production code, schema or migration changed**; the only code change is
+the test module `backend/tests/test_vs15_behavioural_isolation_sweep.py`, on `amsdp_test` only (`amsdp_test_runner`).
+
+**What was added.** Seven verified-token foreign attempts on the newer surfaces the earlier set did not name,
+using the same seeded rules and the same `org_admin` caller, each with an own-tenant positive control:
+
+| Service | New attempt | Own-tenant control |
+|---|---|---|
+| `identity` | `GET /api/v1/staff/users/{user}/role-assignments` | 200 |
+| `identity` | `GET /api/v1/staff/users/{user}/capabilities` | 200 |
+| `organization` | `GET /api/v1/branches/{branch}/floors` | 200 |
+| `organization` | `GET /api/v1/branches/{branch}/facility` | 200 |
+| `organization` | `GET /api/v1/orgs/{org}/settings-summary` | 200 |
+| `patient` | `GET /api/v1/orgs/{org}/patient-accounts-config` | 200 |
+| `appointment` | `GET /api/v1/appointments/{appointment}/payments` | 200 |
+
+**Result (real run, 2026-12-17, `amsdp_test`):** `pytest -q tests\test_vs15_behavioural_isolation_sweep.py` —
+**5 passed** (13.39 s). Every attempt (24 / 24) answered **404**; denial rows recorded in the caller's tenant
+**24 = 24**; rows in the probed tenant **0**; own-tenant controls **14 / 14 answered 200** with no denial row.
+
+| Combined run | Result |
+|---|---|
+| sweep + reconciliation + denial audit | **18 passed** (22.67 s) |
+| no-database VS-15 selection + collection purity | **18 passed** (10.77 s) |
+
+**`VS-15-OPEN-02` remains OPEN — narrower.** The behavioural sweep is now **28 attempts in total** (24 + the 4 of
+`test_vs15_cross_tenant_reconciliation.py`) across all eight backend services — still **not** one attempt per
+route over the 215-route inventory; the static inventory remains the complete-coverage proof.
+
+**Status preserved: `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`.**
+`VS-15-OPEN-01` (second operator), `-OPEN-02` (as above) and `-OPEN-04` (needs the `D-2` window, which the
+2026-12-17 instruction did **not** schedule) stay open; `-OPEN-03` stays closed for its two named gaps.
+The counts in §3, §7 and §8 above describe the 17-attempt state of the earlier work package; this section is
+the current count.

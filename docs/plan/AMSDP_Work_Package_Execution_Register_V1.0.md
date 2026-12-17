@@ -11534,3 +11534,41 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   no volume operation, no credential change; `amsdp` and `amsdp_demo` untouched; protected frontend files untouched.
 - **This §161 entry** is committed and pushed in the follow-up publication-record commit.
 
+---
+
+## §162 — 2026-12-17 — PO decisions `POB-39` recorded; `D-3` `GATE-PROTECTED-FE` implemented; `D-1.f` held
+
+- **Authority.** Product Owner instruction `AMSDP-PO-VS16-DECISIONS-01` of 2026-12-17: individual `D-1` decisions
+  (`D-1.f` HOLD), `D-2` NOT SCHEDULED, `D-3` approved exact changes only, `D-4` deferred; implement and test the
+  `D-3` changes, record the decisions, reconcile the migration register and checklist, continue `VS-15` evidence
+  and read-only `VS-16` preparation, keep the host and `amsdp` unchanged.
+- **Decision record (new).** `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`
+  — register position after `POB-38`. Records `D-1.a`–`D-1.e`, `D-1.g`–`D-1.i` **APPROVED** individually,
+  `D-1.f` `e9b4c2f7a1d3` **HOLD**, `D-2` **NOT SCHEDULED**, `D-3` **APPROVED AND IMPLEMENTED**, `D-4`
+  **DEFERRED**. Effective executable set if a window is later scheduled: `D-1.a` → `D-1.e`, stopping at
+  `c6f2a9d4e7b1`; `D-1.g`–`D-1.i` unreachable while `D-1.f` is held; `alembic upgrade head` is prohibited today.
+- **Decision reconciliation.** Change request §9 answered; review register §4 filled per line + §6; readiness
+  preparation §10; deployment checklist header + §11 (nothing runnable today); rollback §5.5 and backup §4.5 PO
+  state; `VS-14` report header, criterion 4, gate row and new §9; `VS-15` closure record new §11.
+- **`D-3` implementation (exact changes only).** `frontend/lib/i18n.js` — `menuLabel`, `breadcrumbLabel`,
+  `loginDemoHint` in `DICT.bn` and `DICT.en` (1,310 → 1,313 keys each); `frontend/components/AppShell.js` —
+  `aria-label={tIn(locale, 'menuLabel')}` and `aria-label={tIn(locale, 'breadcrumbLabel')}` (the shell's
+  existing helper; `t()` would reintroduce the SSR hydration mismatch `lib/i18n.js` documents — recorded in
+  `POB-39` §4.1); `frontend/pages/login.js` — borders `#ccc` → `#767676`, demo hint → `{t('loginDemoHint')}` at
+  `var(--muted-foreground)`. Tests: `vs14-localisation-sweep.test.mjs` protected block flipped to a zero-findings
+  assertion and the act pinned; `vs14-contrast.test.mjs` gains the sign-in contrast test.
+- **`VS-15` evidence continued.** `backend/tests/test_vs15_behavioural_isolation_sweep.py` widened 17 → **24**
+  attempts and 7 → **14** own-tenant controls (identity role assignments + capability grants, organization floors
+  / facility tree / settings summary, patient accounts config, appointment payments). No production code.
+- **Tests (real results, this session).** Frontend five suites **37 passed**; whole frontend suite **1,162
+  tests, 1,160 pass, 0 fail, 2 skipped**; `npx next build` **Compiled successfully** (29/29 pages); prerendered
+  `login.html` carries the Bangla hint. Backend on `amsdp_test` (`amsdp_test_runner`): sweep **5 passed**;
+  sweep + reconciliation + denial audit **18 passed**; no-DB VS-15 selection + collection purity **18 passed**.
+  Full backend suite not run (LAN latency; CI is its gate).
+- **Status.** `VS-14` = `IMPLEMENTED · TESTED` (`GATE-PROTECTED-FE` closed for the act; `VS-14-OPEN-01` closed;
+  `VS-14-OPEN-02` no browser evidence open). `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`. `VS-16` =
+  `PREPARATION ONLY — NOT DEPLOYED`. Nothing claimed `VERIFIED` or `ACCEPTED`.
+- **Containment.** No deployment, no fetch/fast-forward, no rebuild, no restart, no migration, no seed, no reset,
+  no volume operation, no credential change; host not contacted; `amsdp` and `amsdp_demo` untouched.
+- **Docs index.** Revision 207. Publication record follows in §163 after the commit/push.
+

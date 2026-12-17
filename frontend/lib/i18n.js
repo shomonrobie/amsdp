@@ -268,6 +268,10 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     homeF: 'Login failed / \u09b2\u0997\u0987\u09a8 \u09ac\u09cd\u09af\u09b0\u09cd\u09a5',
     homeC: 'Connection failed / \u09b8\u0982\u09af\u09cb\u0997 \u09ac\u09cd\u09af\u09b0\u09cd\u09a5',
     homeT: 'English',
+    /* D-3 / POB-39 — GATE-PROTECTED-FE approved keys (change request §4). */
+    menuLabel: 'মেনু',
+    breadcrumbLabel: 'ব্রেডক্রাম্ব',
+    loginDemoHint: 'ডেমো: admin · পাসওয়ার্ড হোস্টের .env ফাইলে (AMSDP_DEMO_PASSWORD)',
     orgT: 'প্রতিষ্ঠান',
     orgN: 'নাম',
     orgC: 'কোড',
@@ -1343,6 +1347,10 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     homeF: 'Login failed',
     homeC: 'Connection failed',
     homeT: '\u09ac\u09be\u0982\u09b2\u09be',
+    /* D-3 / POB-39 — GATE-PROTECTED-FE approved keys (change request §4). */
+    menuLabel: 'Menu',
+    breadcrumbLabel: 'Breadcrumb',
+    loginDemoHint: 'Demo: admin · password in the host .env (AMSDP_DEMO_PASSWORD)',
     orgT: 'Organizations',
     orgN: 'Name',
     orgC: 'Code',

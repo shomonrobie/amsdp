@@ -86,6 +86,19 @@ procedure.
 
 ---
 
+## §4.5 — Product Owner state, 2026-12-17 (`AMSDP-PO-VS16-DECISIONS-01`, `POB-39`)
+
+- **`D-2` = NOT SCHEDULED.** No backup has been taken for `VS-16`; the gate in §1 is unexercised. When a window
+  is authorised, this backup remains the **first** act and the **first** stop condition (`.clinerules` §15.4 C):
+  a failed verification stops the deployment.
+- The Product Owner's 2026-12-17 instruction requires the backup to record a **completion marker, table/COPY
+  counts, pre-migration evidence, SHA-256 and an off-host copy** — all of which §2 and §3 already carry.
+- **`D-1.f` is HELD**: if a window is later authorised the migration set is `D-1.a`–`D-1.e` (stopping at
+  `c6f2a9d4e7b1`), so the pre-migration evidence is the host revision `d1a4c7e92b38` and the post-migration
+  reading would be `c6f2a9d4e7b1`, not head.
+
+---
+
 ## §5 — Governance and skill compliance (`.clinerules` §6)
 
 - **Governance applied:** `.clinerules` §15.4 C (backup gate), §15.3 (restore/volume acts reserved), §3 and §12

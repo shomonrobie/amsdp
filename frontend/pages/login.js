@@ -29,14 +29,14 @@ export default function Login(){
       <h2 style={{fontSize:'0.9rem',color:'#666',textAlign:'center',marginBottom:'1.5rem'}}>{t('homeS')}</h2>
       <form onSubmit={h} style={{display:'flex',flexDirection:'column',gap:'0.5rem'}}>
         <label style={{fontWeight:'bold'}}>{t('homeU')}</label>
-        <input id="lu" type="text" required style={{padding:'0.5rem',border:'1px solid #ccc',borderRadius:'4px',fontSize:'1rem'}} />
+        <input id="lu" type="text" required style={{padding:'0.5rem',border:'1px solid #767676',borderRadius:'4px',fontSize:'1rem'}} />
         <label style={{fontWeight:'bold'}}>{t('homeP')}</label>
-        <input id="lp" type="password" required style={{padding:'0.5rem',border:'1px solid #ccc',borderRadius:'4px',fontSize:'1rem'}} />
+        <input id="lp" type="password" required style={{padding:'0.5rem',border:'1px solid #767676',borderRadius:'4px',fontSize:'1rem'}} />
         <button type="submit" style={{cursor:'pointer',background:'#1a5c7a',color:'#fff',border:'none',padding:'0.5rem 1.5rem',borderRadius:'4px',fontSize:'1rem'}}>{t('homeL')}</button>
       </form>
       <p id="lerr" style={{display:'none',color:'#d32f2f'}}></p>
       <div style={{marginTop:'1.5rem',textAlign:'center'}}><a href="#" onClick={tg} style={{color:'#1a5c7a'}}>{t('homeT')}</a></div>
-      <div style={{marginTop:'0.75rem',fontSize:'0.75rem',color:'#888',textAlign:'center'}}>Demo: <b>admin</b> · password in the host <code>.env</code> (<code>AMSDP_DEMO_PASSWORD</code>)</div>
+      <div style={{marginTop:'0.75rem',fontSize:'0.75rem',color:'var(--muted-foreground)',textAlign:'center'}}>{t('loginDemoHint')}</div>
     </div>
   );
 }

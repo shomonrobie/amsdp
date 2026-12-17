@@ -159,3 +159,21 @@ but not verified** or deferred:
 - **Written to:** `docs/plan/` (`.clinerules` §11 — plans and preparation packages), registered in
   `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 205) and in
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §158.
+
+---
+
+## §10 — Product Owner decisions recorded 2026-12-17 (`AMSDP-PO-VS16-DECISIONS-01`)
+
+**Record:** `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`.
+The four decisions raised in §8 were answered as follows:
+
+| Decision | PO answer 2026-12-17 |
+|---|---|
+| **`D-1`** | Eight migrations **APPROVED individually** (`D-1.a`–`e`, `D-1.g`–`i`); **`D-1.f` `e9b4c2f7a1d3` HELD**. Linear chain ⇒ executable set is `D-1.a`–`D-1.e` only, stopping at `c6f2a9d4e7b1`; `D-1.g`–`D-1.i` approved but unreachable until `D-1.f` is answered |
+| **`D-2`** | **NOT SCHEDULED** — no deployment, no fetch/fast-forward, no migration, no rebuild, no restart, no dependency-down drill; the §15.4 C backup and §15.4 F rollback demonstration are mandatory prerequisites of any later window |
+| **`D-3`** | **APPROVED — exact changes only**; implemented and tested 2026-12-17 (no browser evidence; `VS-14-OPEN-02` open); `GATE-PROTECTED-FE` closed for the act |
+| **`D-4`** | **DEFERRED** — no `VS-14`/`VS-15`/`VS-16` PO acceptance; needs the deployment evidence first |
+
+**Effect on this document:** §4's deployment checklist is reconciled in its own §11; the candidate is still
+"whatever `git ls-remote` answers on the day", now including the `VS-14` `D-3` frontend change. **Nothing
+described here has been executed**; the host and `amsdp` are unchanged.

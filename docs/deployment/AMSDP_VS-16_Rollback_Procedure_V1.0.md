@@ -100,6 +100,18 @@ not described as one.
 
 ---
 
+## §5.5 — Product Owner state, 2026-12-17 (`AMSDP-PO-VS16-DECISIONS-01`, `POB-39`)
+
+- **`D-2` = NOT SCHEDULED.** The one-off rollback demonstration in §4 is **not authorised** and has **not** been
+  performed. It becomes a mandatory prerequisite of any later deployment window, and it must preserve the
+  database (no downgrade, no destructive restore, no `down -v`).
+- **`D-1.f` `e9b4c2f7a1d3` is HELD**, so if a window is later authorised the schema would stop at
+  `c6f2a9d4e7b1` (the five approved revisions `D-1.a`–`D-1.e`) — the application-only rollback in §3 stays safe
+  against that schema because every one of the nine migrations is additive.
+- **Nothing in this procedure has been executed**; the host is unchanged.
+
+---
+
 ## §6 — Governance and skill compliance (`.clinerules` §6)
 
 - **Governance applied:** `.clinerules` §15.4 F (rollback of code/images only; never a database restore),

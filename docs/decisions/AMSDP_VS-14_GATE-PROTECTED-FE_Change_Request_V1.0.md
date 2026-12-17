@@ -8,7 +8,7 @@
 | **Gate** | **`GATE-PROTECTED-FE`** — *"the owner authorises the change to owner-authored work in flight (`AppShell.js`, `pages/login.js`, and any other file the owner declares)"*, **per-act**, Task List §4 gate table |
 | **Files the request covers** | `frontend/components/AppShell.js` (2 attributes) and `frontend/pages/login.js` (1 line and 2 border colours). **No other file.** |
 | **Status if unanswered** | `VS-14` stays `IMPLEMENTED · TESTED — PARTIAL, GATE OPEN`; the two files stay byte-for-byte as they are; the sweep test reports them instead of asserting them clean |
-| **Status after the answer** | *To be completed by the Product Owner in §9* |
+| **Status after the answer** | **APPROVED, exact changes only** — PO instruction `AMSDP-PO-VS16-DECISIONS-01` (2026-12-17), recorded in §9 and in `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`. **Implemented and tested 2026-12-17** (§9) |
 | **Nothing is implemented by this brief** | Neither file was edited to produce it; both are untouched in the working tree |
 
 ---
@@ -147,11 +147,47 @@ and responsive fixes are all in this work package and are unaffected by the answ
 
 ## 9. Answer
 
-*To be completed by the Product Owner.*
+**Recorded from Product Owner instruction `AMSDP-PO-VS16-DECISIONS-01` (2026-12-17), item 3, and from the
+decision record `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`.**
+The wording below is the agent's record of the instruction, not a quotation.
 
 | | |
 |---|---|
-| **Decision** | ☐ Approved as written · ☐ Approved with changes · ☐ Declined |
-| **Date and name** | |
-| **Conditions** | |
+| **Decision** | ☑ **Approved — exact changes only** (☐ as written · ☐ with changes · ☐ declined) |
+| **Date and name** | 2026-12-17 · Product Owner (`AMSDP-PO-VS16-DECISIONS-01`) |
+| **Conditions** | Implement only these exact changes; no unrelated AppShell, login, authentication, layout or navigation redesign; preserve all existing login and authentication behaviour; test both Bangla and English; record the exact diff and test evidence; the approval is **not** a general release or deployment authorisation |
+
+### 9.1 What was implemented (2026-12-17)
+
+| Item | Result |
+|---|---|
+| `frontend/lib/i18n.js` | `menuLabel`, `breadcrumbLabel`, `loginDemoHint` added to `DICT.bn` and `DICT.en`, exact strings as §4 |
+| `frontend/components/AppShell.js` 228–229 | `aria-label={tIn(locale, 'menuLabel')}` and `aria-label={tIn(locale, 'breadcrumbLabel')}` — see the one recorded detail below |
+| `frontend/pages/login.js` 32, 34 | `border:'1px solid #767676'` (both fields) |
+| `frontend/pages/login.js` 39 | `{t('loginDemoHint')}` at `color:'var(--muted-foreground)'`; the English text node and `#888` are gone |
+| `frontend/tests/vs14-localisation-sweep.test.mjs` | protected-file block flipped to a zero-findings assertion for these two files; no exemption list left; the act pinned; the three keys asserted in both languages |
+| `frontend/tests/vs14-contrast.test.mjs` | new test pinning `#767676` ≥ 3:1 on card and canvas, `#888` absent, `--muted-foreground` ≥ 4.5:1 |
+
+**One recorded implementation detail.** §4 above wrote `t('menuLabel')` / `t('breadcrumbLabel')`. The shell
+implements the lookup with **`tIn(locale, 'menuLabel')` / `tIn(locale, 'breadcrumbLabel')`** — the helper
+`AppShell.js` already uses for every other string (including the sibling `aria-label={tIn(locale, 'branch')}`).
+`frontend/lib/i18n.js` documents why: `t()` reads the session locale the server cannot see, so a server-rendered
+component that calls `t()` renders Bangla on the server and English on the first client render — the hydration
+mismatch error #418/#423. `tIn(locale, …)` renders the approved strings (`মেনু` / `Menu`, `ব্রেডক্রাম্ব` /
+`Breadcrumb`) from the approved keys. §7's sentence "the sidebar links … already call `t()`" was imprecise: they
+call `tIn(locale, …)`. No import line was touched.
+
+### 9.2 Evidence (real runs, 2026-12-17)
+
+- Five related suites together: **37 passed, 0 failed** (`vs14-localisation-sweep`, `vs14-contrast`,
+  `i18n-coverage`, `a11y`, `vs14-responsive`).
+- Whole frontend suite `npm test`: **1,162 tests — 1,160 pass, 0 fail, 2 skipped** (the pre-existing
+  `calendar-render` SWC artefact, `VS-14-OPEN-03`).
+- `npx next build`: **Compiled successfully**, 29/29 static pages, no warning or error.
+- Prerendered `/login` HTML (`.next/server/pages/login.html`) carries the Bangla hint and not the old English
+  one — server-rendered Bangla evidence.
+- **No browser evidence**: no headless browser is installed and nothing is deployed. `VS-14-OPEN-02` stays open.
+
+**Gate state after this act: `GATE-PROTECTED-FE` CLOSED for this act; `VS-14` = `IMPLEMENTED · TESTED`, not
+`VERIFIED`, not `ACCEPTED` (`D-4` deferred).** No release or deployment is authorised by this answer.
 

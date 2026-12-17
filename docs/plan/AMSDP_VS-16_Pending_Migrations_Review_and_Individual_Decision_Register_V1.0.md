@@ -205,15 +205,15 @@ construction (`patients (organization_id, id)` where `id` is the primary key).
 
 | Decision | Revision | Applies to `amsdp`? | Answer (PO) | Date / name |
 |---|---|---|---|---|
-| **D-1.a** | `b7f3c1a90d24` onboarding + memberships | ☐ Yes ☐ No | | |
-| **D-1.b** | `c4e7a1b93f28` invitations + role assignments | ☐ Yes ☐ No | | |
-| **D-1.c** | `d5b9e3f1a742` operational role floor scope | ☐ Yes ☐ No | | |
-| **D-1.d** | `a3f7c1d9e5b2` appointment hold `expires_at` | ☐ Yes ☐ No | | |
-| **D-1.e** | `c6f2a9d4e7b1` patient accounts | ☐ Yes ☐ No | | |
-| **D-1.f** | `e9b4c2f7a1d3` active queue entry uniqueness | ☐ Yes ☐ No | | |
-| **D-1.g** | `d7c1e9f4a2b6` platform support grants | ☐ Yes ☐ No | | |
-| **D-1.h** | `f4b2d8e6a1c9` account verification challenges | ☐ Yes ☐ No | | |
-| **D-1.i** | `a7c4f1e93b58` payments and refunds (head) | ☐ Yes ☐ No | | |
+| **D-1.a** | `b7f3c1a90d24` onboarding + memberships | ☑ Yes ☐ No | **APPROVED** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.b** | `c4e7a1b93f28` invitations + role assignments | ☑ Yes ☐ No | **APPROVED** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.c** | `d5b9e3f1a742` operational role floor scope | ☑ Yes ☐ No | **APPROVED** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.d** | `a3f7c1d9e5b2` appointment hold `expires_at` | ☑ Yes ☐ No | **APPROVED** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.e** | `c6f2a9d4e7b1` patient accounts | ☑ Yes ☐ No | **APPROVED** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.f** | `e9b4c2f7a1d3` active queue entry uniqueness | ☐ Yes ☑ No | **HOLD — withheld, do not execute** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.g** | `d7c1e9f4a2b6` platform support grants | ☑ Yes ☐ No | **APPROVED — unreachable while `D-1.f` is held** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.h** | `f4b2d8e6a1c9` account verification challenges | ☑ Yes ☐ No | **APPROVED — unreachable while `D-1.f` is held** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
+| **D-1.i** | `a7c4f1e93b58` payments and refunds (head) | ☑ Yes ☐ No | **APPROVED — unreachable while `D-1.f` is held** | 2026-12-17 · `AMSDP-PO-VS16-DECISIONS-01` |
 
 **What an answer means.** An approved line authorises exactly that one revision, applied once, by the procedure
 in `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` after the verified backup of
@@ -243,3 +243,30 @@ not recommend a blanket answer: the nine are presented so that each can be decid
 - **Written to:** `docs/plan/` (`.clinerules` §11 — plans and decision registers), registered in
   `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 206) and in
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§160).
+
+---
+
+## §6 — Product Owner decisions recorded 2026-12-17 (`AMSDP-PO-VS16-DECISIONS-01`)
+
+**Record:** `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`.
+
+| Decision | Answer | Effect on this register |
+|---|---|---|
+| `D-1.a` … `D-1.e` | **APPROVED** individually | the five revisions `b7f3c1a90d24`, `c4e7a1b93f28`, `d5b9e3f1a742`, `a3f7c1d9e5b2`, `c6f2a9d4e7b1` are approved for `amsdp` — **not applied**; `D-2` is not scheduled |
+| `D-1.f` | **HOLD** | `e9b4c2f7a1d3` must not be executed; the duplicate-active-queue-entry query in §2 remains its precondition for any future approval |
+| `D-1.g` … `D-1.i` | **APPROVED**, unreachable | approved individually but blocked by the linear chain through the held `D-1.f` — must not be skipped to or applied out of order |
+| `D-2` | **NOT SCHEDULED** | no deployment, fetch/fast-forward, migration, rebuild, restart or dependency-down drill; the §15.4 C backup gate and §15.4 F rollback demonstration become mandatory prerequisites of any later window |
+
+**Conditions recorded with the approval (instruction item 1):** approval applies only to the exact revisions
+listed; `D-1.f` must not be executed; before any execution the revision, parent, contents and ordering are
+verified independently against §3 of this register; `D-1.f` blocks itself and every revision above it; no
+migration file is modified and no history rewritten.
+
+**Executable set if a window is later authorised:** `D-1.a` → `D-1.b` → `D-1.c` → `D-1.d` → `D-1.e`, stopping at
+`c6f2a9d4e7b1`. The database revision afterwards would be `c6f2a9d4e7b1`, not the head `a7c4f1e93b58`.
+
+**Reconciled in:** `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` §11 (what may and may not run),
+`docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` §10.
+
+**Status preserved: nothing in this register has been applied.** `amsdp` remains on `d1a4c7e92b38`; the host was
+not contacted for this record.

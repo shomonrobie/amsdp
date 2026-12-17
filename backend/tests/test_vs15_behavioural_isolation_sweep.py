@@ -10,10 +10,19 @@ This module is the **expansion** of `test_vs15_cross_tenant_reconciliation.py`
 (open item `VS-15-OPEN-02`).  That module makes four attempts against the
 organization service only.  This one seeds a resource graph in two tenants
 (organisation, branch, doctor, patient, schedule, session, appointment, queue
-entry) and makes **seventeen** verified-token foreign attempts across **eight**
-services — reads, two writes and one queue transition — so the behavioural
-sweep spans every backend service and eight resource kinds rather than one
-endpoint family.
+entry) and makes **twenty-four** verified-token foreign attempts across
+**eight** services — reads, two writes and one queue transition — so the
+behavioural sweep spans every backend service and eight resource kinds rather
+than one endpoint family.
+
+The second half of the attempt set (added 2026-12-17, after the Product Owner's
+migration decisions, without touching any schema) widens the sweep to the
+newer surfaces the earlier attempts did not name: staff role assignments and
+capability grants (identity), the facility tree, floor list and settings
+summary (organization), the patient-accounts configuration (patient) and the
+appointment payment ledger (appointment).  Each uses the same seeded records
+and the same `org_admin` caller, so the 404 is still the tenant gate and not a
+capability refusal.
 
 Design rules — the same ones the reconciliation module is built on
 ------------------------------------------------------------------
@@ -32,7 +41,7 @@ Design rules — the same ones the reconciliation module is built on
 What it is still not
 --------------------
 A route-by-route behavioural sweep of all 215 routes.  A data-driven attempt
-needs a fixture per route family; seventeen attempts over eight services and
+needs a fixture per route family; twenty-four attempts over eight services and
 eight resource kinds are counted exactly and not rounded up.  The *static*
 inventory of all 215 routes is proven in
 `test_vs15_authorisation_matrix_coverage.py`.
@@ -191,12 +200,24 @@ ATTEMPTS = [
     ("branch read", "organization", "GET", "/api/v1/branches/{branch}", None),
     ("branch write", "organization", "PATCH", "/api/v1/branches/{branch}",
      {"name": "not yours"}),
+    ("branch floors read", "organization", "GET",
+     "/api/v1/branches/{branch}/floors", None),
+    ("branch facility tree read", "organization", "GET",
+     "/api/v1/branches/{branch}/facility", None),
+    ("organisation settings summary read", "organization", "GET",
+     "/api/v1/orgs/{org}/settings-summary", None),
     # identity service
     ("staff user read", "identity", "GET", "/api/v1/staff/users/{user}", None),
+    ("staff role assignments read", "identity", "GET",
+     "/api/v1/staff/users/{user}/role-assignments", None),
+    ("staff capability grants read", "identity", "GET",
+     "/api/v1/staff/users/{user}/capabilities", None),
     # patient service
     ("patient read", "patient", "GET", "/api/v1/patients/{patient}", None),
     ("patient write", "patient", "PATCH", "/api/v1/patients/{patient}",
      {"name": "not yours"}),
+    ("patient accounts config read", "patient", "GET",
+     "/api/v1/orgs/{org}/patient-accounts-config", None),
     # doctor service
     ("doctor read", "doctor", "GET", "/api/v1/doctors/{doctor}", None),
     ("doctor branch assignments", "doctor", "GET",
@@ -212,6 +233,8 @@ ATTEMPTS = [
      "/api/v1/appointments/{appointment}/attendance", None),
     ("appointment status write", "appointment", "PATCH",
      "/api/v1/appointments/{appointment}/status", {"status": "CANCELLED"}),
+    ("appointment payments read", "appointment", "GET",
+     "/api/v1/appointments/{appointment}/payments", None),
     # queuing service
     ("queue entry transition", "queuing", "PATCH", "/api/v1/queue/{entry}",
      {"action": "call"}),
@@ -236,8 +259,9 @@ def test_every_foreign_attempt_across_all_services_is_refused_with_404_and_recor
     """Criteria 1 and 2 reconciled over the whole attempt set.
 
     ``before``/``after`` bracket the set, so the claim is *attempted equals
-    recorded* across seventeen attempts in eight services — no attempt silently
-    swallowed, none recorded twice, and the probed tenant's trail untouched.
+    recorded* across the whole attempt set in eight services — no attempt
+    silently swallowed, none recorded twice, and the probed tenant's trail
+    untouched.
     """
     before_foreign = _denial_count(FOREIGN)
     before_own = _denial_count(OWN)
@@ -292,11 +316,18 @@ def test_every_attempt_is_attributed_to_the_callers_own_tenant():
 OWN_CONTROLS = [
     ("organization", "/api/v1/orgs/{org}"),
     ("organization", "/api/v1/branches/{branch}"),
+    ("organization", "/api/v1/branches/{branch}/floors"),
+    ("organization", "/api/v1/branches/{branch}/facility"),
+    ("organization", "/api/v1/orgs/{org}/settings-summary"),
     ("identity", "/api/v1/staff/users/{user}"),
+    ("identity", "/api/v1/staff/users/{user}/role-assignments"),
+    ("identity", "/api/v1/staff/users/{user}/capabilities"),
     ("patient", "/api/v1/patients/{patient}"),
+    ("patient", "/api/v1/orgs/{org}/patient-accounts-config"),
     ("doctor", "/api/v1/doctors/{doctor}"),
     ("scheduling", "/api/v1/schedules/{schedule}"),
     ("appointment", "/api/v1/appointments/{appointment}"),
+    ("appointment", "/api/v1/appointments/{appointment}/payments"),
 ]
 
 

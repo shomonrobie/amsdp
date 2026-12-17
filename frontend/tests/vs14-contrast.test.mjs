@@ -203,3 +203,29 @@ test('a control boundary meets the 3:1 non-text requirement (WCAG 1.4.11)', () =
   // The old value, for the record: it was the defect this test exists for.
   assert.ok(round(contrast(hexToRgb('#cccccc'), hslToRgb(...CARD))) < NON_TEXT);
 });
+
+test('the sign-in card fields and demo hint meet the contrast floor (D-3)', () => {
+  // POB-39 / GATE-PROTECTED-FE: the two sign-in fields drew their own #ccc
+  // border (1.61:1) and the demo hint printed at #888 (3.54:1) — the only
+  // inputs and the only 12 px sentence in the product below the floor.
+  const LOGIN_JS = fs.readFileSync(path.join(FE, 'pages', 'login.js'), 'utf8');
+  const borders = [...LOGIN_JS.matchAll(/border:'1px solid (#[0-9a-fA-F]{3,6})'/g)]
+    .map((m) => m[1]);
+  assert.equal(borders.length, 2,
+    `expected the two sign-in field borders, found ${borders.length}`);
+  for (const border of borders) {
+    assert.notEqual(border.toLowerCase(), '#ccc',
+      'a sign-in field border is back on the 1.61:1 #ccc grey');
+    for (const [name, surface] of [['card', [255, 255, 255]], ['canvas', hslToRgb(...CANVAS)]]) {
+      const ratio = round(contrast(hexToRgb(border), surface));
+      assert.ok(ratio >= 3,
+        `sign-in field border ${border} on ${name} is ${ratio}:1, below 3:1`);
+    }
+  }
+  // The demo hint now uses the token, not its own grey.
+  assert.ok(!/#888\b/i.test(LOGIN_JS), 'the demo hint still prints at #888');
+  assert.match(LOGIN_JS, /color:'var\(--muted-foreground\)'/,
+    'the demo hint does not use the --muted-foreground token');
+  const muted = round(contrast(hslToRgb(...tokens['muted-foreground']), [255, 255, 255]));
+  assert.ok(muted >= AA, `--muted-foreground on card is ${muted}:1, below ${AA}:1`);
+});

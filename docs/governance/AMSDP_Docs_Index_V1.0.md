@@ -11488,3 +11488,74 @@ the nine pending migration files in `backend/alembic/versions/`; `backend/common
 
 **No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
 
+
+---
+
+## Revision 207 — 2026-12-17 — PO decisions `POB-39` recorded; `VS-14` `GATE-PROTECTED-FE` implemented; `VS-16` reconciled with `D-1.f` held (nothing deployed)
+
+Product Owner instruction `AMSDP-PO-VS16-DECISIONS-01` recorded in a new decision record (`docs/decisions/`,
+`POB-39`): `D-1.a`–`D-1.e` and `D-1.g`–`D-1.i` **approved individually**, **`D-1.f` HELD**, `D-2` **NOT
+SCHEDULED**, `D-3` (`GATE-PROTECTED-FE`) **approved, exact changes only — implemented and tested**, `D-4`
+**deferred**. The `VS-14` protected-file change is the only product-code act: two `aria-label`s in `AppShell.js`
+translated through the shell's `tIn(locale, …)` helper, the sign-in field borders `#ccc` → `#767676`, the demo
+hint → `{t('loginDemoHint')}` at `var(--muted-foreground)`, and three dictionary keys in `lib/i18n.js`
+(`DICT.bn`/`DICT.en` 1,310 → **1,313**). `VS-15`'s behavioural sweep was widened 17 → **24** attempts (14
+own-tenant controls). **No deployment, no fetch/fast-forward, no migration, no rebuild, no seed, no reset, no
+credential change; the Ubuntu host was not contacted; `amsdp` untouched (the sweep ran on `amsdp_test` and
+purged only its own fixtures).**
+
+**What was measured.**
+
+| Measurement | Result |
+|---|---|
+| Frontend suites (five related) | **37 passed, 0 failed** |
+| Whole frontend suite (`npm test`) | **1,162 tests — 1,160 pass, 0 fail, 2 skipped** (pre-existing `calendar-render` artefact) |
+| `npx next build` | **Compiled successfully**, 29/29 static pages, no warning |
+| Prerendered `/login` HTML | carries the Bangla demo hint, **not** the old English one |
+| `DICT.bn` / `DICT.en` | **1,313 / 1,313** keys (+3, both languages) |
+| Behavioural sweep (24 attempts, 8 services) | **5 passed**; 24/24 → 404; **24 = 24** denial rows in caller's tenant; **0** in probed tenant; **14 / 14** controls 200 |
+| Sweep + reconciliation + denial audit | **18 passed** |
+| No-DB VS-15 selection + collection purity | **18 passed** |
+| Executable migration set if a window is later scheduled | `D-1.a` → `D-1.e`, stopping at `c6f2a9d4e7b1` (head `a7c4f1e93b58` is **not** reachable while `D-1.f` is held) |
+
+**Status after this revision.** `VS-14` = **`IMPLEMENTED · TESTED`** (the `PARTIAL, GATE-PROTECTED-FE OPEN`
+qualifier retired; `VS-14-OPEN-01` closed; `VS-14-OPEN-02` no browser evidence stays open). `VS-15` =
+`IMPLEMENTED · TESTED — PARTIAL` (`VS-15-OPEN-01/-02/-04` open; `-OPEN-03` closed for its two named gaps).
+`VS-16` = `PREPARATION ONLY — NOT DEPLOYED` (`D-2` not scheduled; `D-4` deferred). **Nothing claimed VERIFIED or
+ACCEPTED.** Register §162 (this work package) and §163 (publication record).
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md` | **16,201 B / 206 lines / `51B5F760AA8F68982A6BD11FC1213A84582204C2033B61E9F7ADE78DF34396A3`** | **new** — the PO decisions `D-1`…`D-4` and the `D-3` implementation record |
+| `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` | **12,789 B / 193 lines / `E5818DF9D1BF66040D65AE367723C11C8D6C9EE74FBFF7E0501A29DD0C7F3F02`** | §9 answered (approved, exact changes only) + §9.1/§9.2 implementation and evidence |
+| `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` | **23,806 B / 272 lines / `6082020D2FEFFD8DB480B521DF1762AA5D543FBECCD6E032EE0224A201F099A5`** | §4 answered per line; §6 PO reconciliation (`D-1.f` held, executable set `a`–`e`) |
+| `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **12,993 B / 179 lines / `2D8FAAAC8D892F804DE779A2E2CF14466CDDD9030C0E9C6DC91753B68013BFF9`** | §10 PO reconciliation |
+| `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` | **17,807 B / 239 lines / `18B03C59040D75FD9240974C1133F88543F48792ADEDEE9977F6F19DCCF51B43`** | header PO-answer row; §11 reconciliation — nothing runnable today |
+| `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` | **8,931 B / 127 lines / `B13C75C287A38F6CC4F43D25AF16FE64DCDCD8435699D54A9F6BA772BC4B9D85`** | §5.5 PO state (`D-2` not scheduled; `D-1.f` held) |
+| `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` | **8,499 B / 112 lines / `5EF029AC54D462583911A25FF8AE1CEB903A69B46ED6417901154728ADA42EF1`** | §4.5 PO state (backup gate prerequisites recorded) |
+| `docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md` | **23,314 B / 243 lines / `9AE25F7F8424AD80D57FDBBF9431A3122F719492C3C90E970ACF31AC732DE74E`** | status/gate rows updated; criterion 4; **§9 post-approval closure** |
+| `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` | **18,886 B / 275 lines / `1061023E1E44527C4405F76BB75010C2D61BD8551E4D70889B1A6081C9621CC2`** | **§11 addendum** — sweep 17 → 24 attempts |
+| `frontend/lib/i18n.js` | **199,242 B / 2,223 lines / `8B46270F79498427178D54C2AA5742FB76D8AB2F4CA163B5DD79013CB0353381`** | code — three keys in both dictionaries |
+| `frontend/components/AppShell.js` | **15,900 B / 285 lines / `7F1DAFB5A386154FD1275A56B12361467C9F1FF259A94C8E699343B74D7B28C5`** | code — the two approved `aria-label` attributes (D-3) |
+| `frontend/pages/login.js` | **2,577 B / 42 lines / `DC25F723AC47912DAD44A793B329FB2B15A8FE5F4DB5D8C37DCF0A09A6BE28B2`** | code — two borders, the demo hint (D-3) |
+| `frontend/tests/vs14-localisation-sweep.test.mjs` | **9,042 B / 181 lines / `0EEC4954F2C4214EDC65268E9BE2AA2E11B27092A995CC7B2C5C962799C02E10`** | test — protected block → zero-findings assertion; D-3 pinned |
+| `frontend/tests/vs14-contrast.test.mjs` | **11,228 B / 231 lines / `1261121F3187CAB54A8AA74997665EF565387DAEECEAE55B34A24A1BA15C1895`** | test — sign-in contrast test added |
+| `backend/tests/test_vs15_behavioural_isolation_sweep.py` | **18,369 B / 383 lines / `C6FE0D26898BBBEBB5D9EB82F3CDBC2F5E0E805E5FADD26A6668845AC88434F3`** | test — 7 further attempts + 7 controls (24 attempts) |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §162, §163 added | the work-package and publication entries |
+
+**Documents read this revision (`.clinerules` §12).** This index; `AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`;
+`AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`;
+`AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`; the three `VS-16` deployment documents;
+`AMSDP_VS-14_…_Implementation_Report_V1.0.md`; `AMSDP_VS-15_Closure_Evidence_Record_V1.0.md`; `AMSDP_POB-38_…`
+(format precedent); `frontend/lib/i18n.js` (the `tIn` contract), `frontend/lib/use-locale.js`,
+`frontend/components/AppShell.js`, `frontend/pages/login.js`,
+`frontend/tests/{vs14-localisation-sweep,vs14-contrast,i18n-coverage}.test.mjs`,
+`backend/identity/{staff_admin,routes}.py`, `backend/organization/{facility,platform_console,main}.py`,
+`backend/patient/accounts.py`, `backend/appointment/payments.py`,
+`backend/tests/test_vs15_behavioural_isolation_sweep.py`, `_tools/amsdp_test_db_env.ps1`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+**No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
+
+

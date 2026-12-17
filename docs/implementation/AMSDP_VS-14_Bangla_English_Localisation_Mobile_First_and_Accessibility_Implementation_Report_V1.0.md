@@ -4,9 +4,9 @@
 |---|---|
 | **Document** | `docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md` |
 | **Work package** | **VS-14** — Bangla/English localisation, mobile-first behaviour and accessibility across the slices |
-| **Gates** | `ARC` (satisfied by the existing architecture — no architectural change), **`PROTECTED-FE` — OPEN** |
-| **Opened by this package** | `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` |
-| **Status** | **`IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`**; **not `VERIFIED`**, **not `ACCEPTED`** |
+| **Gates** | `ARC` (satisfied by the existing architecture — no architectural change), **`PROTECTED-FE` — APPROVED AND IMPLEMENTED 2026-12-17** (`D-3`, `POB-39`; §9) |
+| **Opened by this package** | `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` (answered 2026-12-17 — §9) |
+| **Status** | **`IMPLEMENTED · TESTED`** (2026-12-16; the `PARTIAL, GATE-PROTECTED-FE OPEN` qualifier was retired on 2026-12-17 — §9); **not `VERIFIED`**, **not `ACCEPTED`** |
 | **Date** | 2026-12-16 |
 | **Where written** | `docs/implementation/` (`.clinerules` §11) |
 
@@ -34,7 +34,7 @@
 | 1 | Every shared screen renders Bangla and English from one dictionary | `vs14-localisation-sweep.test.mjs` block 1 — scans **>40 shared files**, excludes the protected and public trees, asserts the scan really saw them; block 2 — `deepEqual(findings, [])` | **TESTED** |
 | 2 | Swept screens actually use the keys | block 3 — `pages/queue.js`, `components/ui/SearchInput.js`, `pages/orgs.js` call the expected `t('<key>')` (e.g. `t('search')`, `t('cancelQueueTitle')`) | **TESTED** |
 | 3 | Both dictionaries carry the same keys and the Bangla value is really Bangla | block 5 — every VS-14 key present in `DICT.bn` **and** `DICT.en`, the two values differ, `langBangla`/`langEnglish` literals present | **TESTED** |
-| 4 | The two protected files are reported, never silently passed | block 4 — `t.diagnostic` names `components/AppShell.js` and `pages/login.js`, asserts both files exist; **the gate is open, so this is a report and not a zero** | **OPEN — `VS-14-OPEN-01`** |
+| 4 | The two protected files are reported, never silently passed | at 2026-12-16: block 4 reported them (`t.diagnostic`) — `VS-14-OPEN-01`. **After `D-3` (2026-12-17, §9):** the two files are inside the scan and **asserted clean** (`deepEqual(findings, [])`), the act is pinned, and the three keys are asserted in Bangla and English | **TESTED — gate closed for the act** (§9) |
 | 5 | The locale survives a restart, defaults to Bangla, refuses unknown values, cannot break the page | `vs14-locale-format.test.mjs` — 12 tests: storage round-trip, default with empty storage and on the server, unknown locale refused **and not stored**, throwing storage tolerated, subscriber notified once per real change | **TESTED** |
 | 6 | Numbers, money, dates and times format per locale, identically on server and browser | same suite — 2-2-3 grouping, trailing zeros, `৳ ১,২৫০.০০` / `Tk 1,250.00`, 24-hour time, explicit-locale SSR and browser agreement, Bangla-digit consistency, `''` for invalid input | **TESTED** |
 | 7 | Text meets WCAG AA (4.5:1) on every surface it is printed on | `vs14-contrast.test.mjs` — 8 tests reading the **live** `tokens.css`, `global.css` and `Badge.js` text; token-pair table, legacy `color`+`background` rules, secondary text on card and canvas, sidebar link and brand, every `Badge` tone, plus the maths sanity checks (21:1, 1:1, `#767676` = 4.54) | **TESTED** |
@@ -180,7 +180,7 @@ AMSDP UI/UX assessment, the shared components in `frontend/components/`, and
 
 | Item | State | Note |
 |---|---|---|
-| **`GATE-PROTECTED-FE`** | **OPEN** | `VS-14-OPEN-01`. Two `aria-label`s in `components/AppShell.js`, one English demo hint and two `#ccc` borders in `pages/login.js`. Change request: `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`. **Per-act**; nothing else is asked for |
+| **`GATE-PROTECTED-FE`** | **CLOSED for the act — 2026-12-17** | `VS-14-OPEN-01` closed. The Product Owner approved the exact change request (`D-3`, `POB-39`); the changes were implemented and tested on 2026-12-17 — **§9**. Per-act: no general licence to edit the two files was granted |
 | **`VS-14-OPEN-02`** | OPEN | No live browser evidence (360 px / 1440 px screenshot, computed-style contrast, keyboard focus order). No headless-browser package is installed; adding one is a dependency decision, and the deployed frontend image predates this package, so it cannot serve as evidence |
 | **`VS-14-OPEN-03`** | OPEN, pre-existing | `tests/calendar-render.test.mjs` skips 2 tests when run beside the whole suite and passes when run alone (`swc` availability under the test runner). Present before VS-14 (`var/w6_final_frontend_suite.txt`, `var/w7_frontend_tests.txt`) |
 | **`VS-14-OPEN-04`** | OPEN, pre-existing | The Ubuntu frontend image (`amsdp-frontend`, built 2026-12-09) predates VS-04-FU-01 and VS-10…VS-13. A rebuild + routine deployment under §15 is authorised but was **not** performed in this package |
@@ -192,6 +192,9 @@ AMSDP UI/UX assessment, the shared components in `frontend/components/`, and
 **Status: `IMPLEMENTED · TESTED — PARTIAL, GATE-PROTECTED-FE OPEN`.** Not `VERIFIED`
 (no independent second artefact), not `ACCEPTED`.
 
+**Update 2026-12-17 (§9): the gate was answered and the act implemented — `VS-14` = `IMPLEMENTED · TESTED`
+(the `PARTIAL` qualifier retired). Still not `VERIFIED` (no browser run) and not `ACCEPTED` (`D-4` deferred).**
+
 ---
 
 ## 8. Where this report is written
@@ -202,6 +205,39 @@ registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 203) and in
 renamed, so no migration-manifest entry applies (`.clinerules` §11). The change request it
 opens is in `docs/decisions/`, the folder used for the existing
 `AMSDP_MP-46_Denial_Capability_Decision_Request_V1.0.md`.
+
+---
+
+## 9. Post-approval closure — `GATE-PROTECTED-FE` answered and implemented (2026-12-17)
+
+**Authority:** Product Owner instruction `AMSDP-PO-VS16-DECISIONS-01`, item 3; recorded in
+`docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`
+and in the change request §9. **Exact changes only** — nothing in §1–§8 above is rewritten; §6's statement that
+the two protected files were byte-for-byte unchanged describes the 2026-12-16 state and is superseded for the
+gate by this section.
+
+| Change | Result |
+|---|---|
+| `frontend/lib/i18n.js` | `menuLabel` (`মেনু` / `Menu`), `breadcrumbLabel` (`ব্রেডক্রাম্ব` / `Breadcrumb`), `loginDemoHint` (`ডেমো: admin · পাসওয়ার্ড হোস্টের .env ফাইলে (AMSDP_DEMO_PASSWORD)` / `Demo: admin · password in the host .env (AMSDP_DEMO_PASSWORD)`) added to **both** dictionaries |
+| `frontend/components/AppShell.js` | line 228 `aria-label="Menu"` → `aria-label={tIn(locale, 'menuLabel')}`; line 229 `aria-label="Breadcrumb"` → `aria-label={tIn(locale, 'breadcrumbLabel')}` |
+| `frontend/pages/login.js` | lines 32, 34 border `#ccc` → `#767676`; line 39 demo hint → `{t('loginDemoHint')}` at `color:'var(--muted-foreground)'` |
+| `frontend/tests/vs14-localisation-sweep.test.mjs` | protected-file reporting block replaced by a zero-findings assertion for the two files (no exemption list), the act pinned, the three keys asserted in both languages |
+| `frontend/tests/vs14-contrast.test.mjs` | new test: the sign-in borders ≥3:1 on card and canvas, `#888` gone, `--muted-foreground` ≥4.5:1 |
+
+**One recorded implementation detail.** The change request wrote `t('menuLabel')` / `t('breadcrumbLabel')`; the
+shell uses `tIn(locale, …)`, its existing helper for every other string, because `t()` reads the session locale
+the server cannot see and a server-rendered component calling it produces the hydration mismatch
+(error #418/#423) documented in `frontend/lib/i18n.js`. The rendered strings and the dictionary keys are exactly
+the approved ones; the change request §7's "sidebar links … already call `t()`" was imprecise.
+
+**Tests (real runs, 2026-12-17, Windows workstation):** the five related suites together **37 passed / 0 failed**;
+whole frontend suite `npm test` **1,162 tests — 1,160 pass, 0 fail, 2 skipped** (the pre-existing
+`calendar-render` artefact, `VS-14-OPEN-03`); `npx next build` **Compiled successfully**, 29/29 static pages;
+prerendered `.next/server/pages/login.html` contains the Bangla hint and not the English one.
+
+**Not produced:** live browser evidence (no headless browser; nothing deployed) — `VS-14-OPEN-02` remains
+**OPEN**. Status after this section: **`IMPLEMENTED · TESTED`**, not `VERIFIED`, not `ACCEPTED`. No release or
+deployment is authorised by the gate answer.
 
 
 

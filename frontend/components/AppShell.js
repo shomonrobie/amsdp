@@ -225,8 +225,8 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
       <aside className="sidebar-desktop">{sidebar}</aside>
       <div className="content">
         <header className="header">
-          <button className="btn-outline menu-btn" onClick={() => setDrawer(true)} aria-label="Menu">☰</button>
-          <nav className="crumbs" aria-label="Breadcrumb">
+          <button className="btn-outline menu-btn" onClick={() => setDrawer(true)} aria-label={tIn(locale, 'menuLabel')}>☰</button>
+          <nav className="crumbs" aria-label={tIn(locale, 'breadcrumbLabel')}>
             {breadcrumbs.map((b, i) => (
               <span key={i}>{i > 0 && <span className="crumb-sep">/</span>}
                 {b.href ? <a href={b.href}>{b.label}</a> : <strong>{b.label}</strong>}</span>

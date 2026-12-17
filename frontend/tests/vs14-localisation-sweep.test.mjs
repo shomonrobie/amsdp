@@ -12,10 +12,12 @@
  * every sentence a human reads came from the dictionary, only that no obvious
  * English literal is left in the markup and in the error paths.
  *
- * Protected files (GATE-PROTECTED-FE) — `components/AppShell.js`,
- * `pages/login.js` and the public landing page `pages/public/index.js` — are
- * never asserted zero: they are reported so the outstanding change stays
- * visible instead of being silently excluded.
+ * `GATE-PROTECTED-FE` was answered on 2026-12-17 (PO decision `D-3`, record
+ * `POB-39`): `components/AppShell.js` and `pages/login.js` are ordinary scanned
+ * files now and are asserted clean like every other screen — there is no
+ * exemption list left. The public marketing site (`pages/public/**`,
+ * `components/public/**`) keeps its own dictionary (`lib/public/content.js`)
+ * and stays out of this scan.
  *
  * Run: cd frontend && npm test
  */
@@ -30,12 +32,8 @@ import { DICT } from '../lib/i18n.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FE = path.resolve(HERE, '..');
 
-/** GATE-PROTECTED-FE — read for evidence only; never edited without approval. */
-const PROTECTED = [
-  'components/AppShell.js',
-  'pages/login.js',
-  'pages/public/index.js',
-];
+/** D-3 (`POB-39`): the two formerly protected files are scanned, not exempt. */
+const FORMERLY_PROTECTED = ['components/AppShell.js', 'pages/login.js'];
 /** The public marketing site keeps its own dictionary (`lib/public/content.js`). */
 const PUBLIC_SITE = ['pages/public', 'components/public'];
 
@@ -58,7 +56,7 @@ function listJs(rel, acc = []) {
 
 const ALL = [...listJs('pages'), ...listJs('components')];
 const isPublic = (f) => PUBLIC_SITE.some((p) => f === p || f.startsWith(p + '/'));
-const SCANNED = ALL.filter((f) => !PROTECTED.includes(f) && !isPublic(f));
+const SCANNED = ALL.filter((f) => !isPublic(f));
 
 /** Strip block and line comments: prose in a comment is documentation. */
 function stripComments(src) {
@@ -90,8 +88,9 @@ test('the scan is reading the whole shared app surface', () => {
   assert.ok(SCANNED.includes('pages/doctors.js'));
   assert.ok(SCANNED.includes('pages/patient/index.js'));
   assert.ok(SCANNED.includes('components/ui/SearchInput.js'));
-  assert.ok(!SCANNED.includes('components/AppShell.js'));
-  assert.ok(!SCANNED.includes('pages/login.js'));
+  // D-3: both files the gate protected are inside the scan now — no exemption.
+  assert.ok(SCANNED.includes('components/AppShell.js'));
+  assert.ok(SCANNED.includes('pages/login.js'));
 });
 
 test('no page or component prints its own English', () => {
@@ -117,17 +116,40 @@ test('the swept screens reach the dictionary for the strings they used to print'
   assert.ok(orgs.includes("t('orgStatusInactive')"));
 });
 
-test('protected files are reported, not asserted — the gate is still open', (t) => {
-  const reported = [];
-  for (const file of PROTECTED) {
-    reported.push(...findings(file));
+test('the two formerly protected files are clean — the D-3 act, pinned', () => {
+  // GATE-PROTECTED-FE was per-act: these two files were the act (`POB-39`),
+  // and the sweep now asserts them clean instead of reporting them.
+  const found = FORMERLY_PROTECTED.flatMap(findings);
+  assert.deepEqual(found, [],
+    `literals left in the D-3 files:\n  ${found.join('\n  ')}`);
+
+  const shell = fs.readFileSync(path.join(FE, 'components', 'AppShell.js'), 'utf8');
+  assert.ok(shell.includes("tIn(locale, 'menuLabel')"),
+    'the drawer button aria-label no longer resolves through the dictionary');
+  assert.ok(shell.includes("tIn(locale, 'breadcrumbLabel')"),
+    'the breadcrumb nav aria-label no longer resolves through the dictionary');
+  const login = fs.readFileSync(path.join(FE, 'pages', 'login.js'), 'utf8');
+  assert.ok(login.includes("t('loginDemoHint')"),
+    'the sign-in card prints its demo hint without the dictionary');
+  assert.ok(!/#888\b/i.test(login), 'the demo hint is back on the #888 grey');
+  assert.ok(!/#ccc\b/i.test(login), 'the sign-in fields are back on the #ccc border');
+});
+
+test('the three D-3 keys resolve in Bangla and English, and differ', () => {
+  for (const key of ['menuLabel', 'breadcrumbLabel', 'loginDemoHint']) {
+    assert.ok(key in DICT.bn, `${key} missing from DICT.bn`);
+    assert.ok(key in DICT.en, `${key} missing from DICT.en`);
   }
-  t.diagnostic(`GATE-PROTECTED-FE open — ${reported.length} literal(s) remain in protected files`);
-  for (const line of reported) t.diagnostic(`  ${line}`);
-  // The scan must still see the files it is deliberately not enforcing.
-  for (const file of PROTECTED) {
-    assert.ok(fs.existsSync(path.join(FE, file)), `${file} is missing`);
-  }
+  assert.equal(DICT.bn.menuLabel, 'মেনু');
+  assert.equal(DICT.en.menuLabel, 'Menu');
+  assert.equal(DICT.bn.breadcrumbLabel, 'ব্রেডক্রাম্ব');
+  assert.equal(DICT.en.breadcrumbLabel, 'Breadcrumb');
+  assert.equal(
+    DICT.bn.loginDemoHint,
+    'ডেমো: admin · পাসওয়ার্ড হোস্টের .env ফাইলে (AMSDP_DEMO_PASSWORD)');
+  assert.equal(
+    DICT.en.loginDemoHint,
+    'Demo: admin · password in the host .env (AMSDP_DEMO_PASSWORD)');
 });
 
 test('every VS-14 key resolves in Bangla and English, and they are not the same string', () => {
