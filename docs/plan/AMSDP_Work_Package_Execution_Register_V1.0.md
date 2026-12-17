@@ -11572,3 +11572,38 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   no volume operation, no credential change; host not contacted; `amsdp` and `amsdp_demo` untouched.
 - **Docs index.** Revision 207. Publication record follows in §163 after the commit/push.
 
+---
+
+## §163 — 2026-12-17 — publication record for §162 (`.clinerules` §14.1 step 9)
+
+- **Commit:** `29701d16af9a1ac81cf9e8f3316d5d049b0d0fe8` — `feat(vs-14): D-3 GATE-PROTECTED-FE exact changes -
+  translated shell aria-labels, sign-in contrast and demo hint; docs: record PO decisions POB-39 (D-1.a-e/g-i
+  approved, D-1.f HELD, D-2 not scheduled, D-4 deferred); test(vs-15): behavioural sweep widened to 24 attempts;
+  nothing deployed`.
+- **Files in the commit (17):** `frontend/lib/i18n.js`; `frontend/components/AppShell.js`;
+  `frontend/pages/login.js`; `frontend/tests/vs14-localisation-sweep.test.mjs`;
+  `frontend/tests/vs14-contrast.test.mjs`; `backend/tests/test_vs15_behavioural_isolation_sweep.py`;
+  `docs/decisions/AMSDP_POB-39_VS-16_Decisions_and_VS-14_GATE-PROTECTED-FE_Approval_Decision_Record_V1.0.md`
+  (new); `docs/decisions/AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md`;
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`;
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`;
+  `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md`;
+  `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md`;
+  `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md`;
+  `docs/implementation/AMSDP_VS-14_Bangla_English_Localisation_Mobile_First_and_Accessibility_Implementation_Report_V1.0.md`;
+  `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md`; `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 207); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§162). **Not committed:** the
+  pre-existing untracked `_tools/wpa1_routes.tsv` and the stray PowerShell-fragment-named file; the gitignored
+  `var/` run captures and `.next/` build output.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `29701d16af9a1ac81cf9e8f3316d5d049b0d0fe8
+  refs/heads/hackathon-mvp`; push reported `1ac5dfb..29701d1 hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests before the commit (real results):** frontend five suites **37 passed**; whole frontend suite **1,162
+  tests — 1,160 pass, 0 fail, 2 skipped**; `npx next build` **Compiled successfully** (29/29 static pages).
+  Backend on `amsdp_test` (`amsdp_test_runner`): sweep **5 passed**; sweep + reconciliation + denial audit
+  **18 passed**; no-DB VS-15 selection + collection purity **18 passed**. Full backend suite not run — CI is
+  its gate.
+- **Containment:** no deployment, no fetch/fast-forward on the host, no rebuild, no restart, no migration, no
+  seed, no reset, no volume operation, no credential change; the host was not contacted; `amsdp` and
+  `amsdp_demo` untouched; `D-1.f` remains held and `D-2` remains unscheduled.
+- **This §163 entry** is committed and pushed in the follow-up publication-record commit.
+
