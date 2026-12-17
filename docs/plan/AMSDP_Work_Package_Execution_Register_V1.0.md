@@ -11866,5 +11866,23 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   `VS-16` = PREPARATION ONLY — NOT DEPLOYED (`D-1.f` HELD, `D-2` NOT SCHEDULED, `D-4` DEFERRED). No code change in
   this work package; docs index Revision 211.
 
+## §172 — 2026-12-17 (later) — publication record for §171 (commit `1875d46…`, remote verified)
+
+- **Commit:** `1875d467c9dbd7e6f26bac6ec7ee4e5973e41eb5` — `docs(vs-15/vs-16): record Product Owner host session
+  (restart audit, stack stop/up, HEAD 90a081fb confirmed) - worksheet s9, readiness s13, register s171, docs index
+  Rev 211; VS-15-OPEN-01 still OPEN; nothing deployed`.
+- **Files in the commit (4):** `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (§9);
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` (§13);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§171); `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 211). **Not committed:** the pre-existing untracked `_tools/wpa1_routes.tsv` and the stray
+  PowerShell-fragment-named file.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `1875d467c9dbd7e6f26bac6ec7ee4e5973e41eb5
+  refs/heads/hackathon-mvp`; push reported `42e6d59..1875d46 hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests:** none applicable — documentation only; no code, schema, migration or test changed.
+- **Containment:** the agent's host activity was one read-only SSH session (no mutation); the `restart audit` and the
+  stack stop/up were the Product Owner's own acts and are recorded, not repeated; no deployment, no migration, no
+  window; host HEAD `90a081fb…`; `amsdp` revision `d1a4c7e92b38`; 10/10 healthy.
+- **This §172 entry** is committed and pushed in the follow-up publication-record commit.
+
 
 
