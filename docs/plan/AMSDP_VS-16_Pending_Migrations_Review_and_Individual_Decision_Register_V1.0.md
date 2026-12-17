@@ -347,3 +347,37 @@ active queue entry, so `CREATE UNIQUE INDEX uq_queue_active_appointment` would n
 - **Skills:** none installed (`.clinerules` §5); none claimed.
 - **Written to:** `docs/plan/` (this register); registered in `docs/governance/AMSDP_Docs_Index_V1.0.md`
   (Revision 208) and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).
+
+---
+
+## §8 — Addendum: the `D-1.f` hold is lifted (Product Owner instruction `AMSDP-PO-DEPLOY-PREP-2026-12-17-01`)
+
+**Recorded:** 2026-12-17, later the same day. **This addendum supersedes the disposition of §6 only.** The text of
+§6 and §7 stands unchanged as the record of what was decided on 2026-12-17 before this instruction — nothing above
+was rewritten, deleted or consolidated away (`.clinerules` §11).
+
+| Item | Before ( §6, §7) | After this instruction |
+|---|---|---|
+| `D-1.f` (`e9b4c2f7a1d3`) | **HOLD** | **HOLD LIFTED** by the Product Owner |
+| Executable set | `D-1.a` … `D-1.e`, stop at `c6f2a9d4e7b1` | **`D-1.a` … `D-1.i`**, the full chain in order |
+| Target revision | `c6f2a9d4e7b1` | **`a7c4f1e93b58`** (head) |
+| `alembic upgrade head` | prohibited (would cross the held revision) | permitted **in the authorised window only**, and still executed **one revision at a time** |
+| `D-1.f` precondition | the §2 duplicate-active-queue query | unchanged and **not waived** — re-run immediately before `e9b4c2f7a1d3`; non-zero ⇒ stop |
+| `D-2` deployment window | NOT SCHEDULED | **unchanged — still NOT SCHEDULED.** This instruction is deployment preparation only |
+
+**What the lift does and does not mean.**
+
+- It makes the migration chain **executable**; it does **not** schedule a deployment window, authorise a host
+  mutation now, or relax any safeguard. The window, the backup gate (§15.4 C) and the operator checks remain the
+  Product Owner's separate acts.
+- The chain was **re-verified** from the candidate tree during the preparation that accompanies this addendum:
+  every `down_revision` equals its parent's revision id, exactly one head exists (`a7c4f1e93b58`), and all nine
+  revisions define `downgrade()`. The duplicate-active-queue query was **re-measured read-only = 0 rows**
+  (`AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` §B.3).
+- **Status preserved: nothing has been applied.** `amsdp` remains at `d1a4c7e92b38`; no migration ran; the host was
+  not mutated.
+
+**Recorded in:** `docs/deployment/AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` §B (chain, lift and
+pre-apply checks), `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` §12 (addendum), and the deployment
+readiness report's §I.2 conditions C1–C6.
+

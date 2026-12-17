@@ -11884,5 +11884,51 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   window; host HEAD `90a081fb…`; `amsdp` revision `d1a4c7e92b38`; 10/10 healthy.
 - **This §172 entry** is committed and pushed in the follow-up publication-record commit.
 
+---
+
+## §173 — 2026-12-17 (later) — release deployment readiness package produced (`AMSDP-PO-DEPLOY-PREP-2026-12-17-01`); `D-1.f` hold lifted; **nothing deployed**
+
+- **Instruction:** `AMSDP-PO-DEPLOY-PREP-2026-12-17-01` — produce the complete release deployment package (report
+  §A–I, migration review update, deployment checklist update) **without touching the host**; the Product Owner lifts
+  the `D-1.f` hold; no deployment window is opened.
+- **Candidate:** `8c3ed174757c1fccbc0025d109e208b76deed099` (`hackathon-mvp`); host `90a081fb…`; 81 commits ahead;
+  `merge-base --is-ancestor` exit 0; diff 249 files / +74,219 / −542.
+- **Produced:** `docs/deployment/AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` — **65,565 B / 785
+  lines / `48409DFF…6CD2779B`** — §0 and §A (host + candidate state, read-only), §B (nine-migration chain
+  re-verified, `D-1.f` lifted, precondition measured **0**), §C (backup/restore/rollback — **all OUTSTANDING**), §D
+  (release contents and affected images), §E (test evidence: backend VS-07…VS-13 103 passed; VS-15 selection 28
+  passed; frontend 1163/1161 pass/2 skipped; `npm run build` exit 0 — **disclosing** the full suite, VS-14 browser
+  checks, VS-15-OPEN-01 and the dependency-down drill as not run), §F (gates A-F1…A-F4, risks R1…R10), §G (ordered
+  runbook G.1–G.13), §H (16-walkthrough Product Owner checklist), §I (**READY FOR PRODUCT OWNER DEPLOYMENT
+  AUTHORIZATION**, conditions C1–C6), §J (governance compliance).
+- **Updated (addenda only — no history rewritten):** `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`
+  **§8** — `D-1.f` hold lifted, executable set `D-1.a`…`D-1.i`, target `a7c4f1e93b58`, §6/§7 preserved as history
+  (31,360 B / 383 lines / `30E5093D…F80CDFA`); `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` **§12**
+  — same lift plus the **B3 transport amendment** (bundle sequence; B4 and B10 unchanged) (20,329 B / 271 lines /
+  `8D7168AE…BCBE802`).
+- **New finding (A-F1):** the host cannot fetch from GitHub — `git cat-file -t 8c3ed17…` absent, `git fetch origin`
+  → `Permission denied (publickey)`, `origin/hackathon-mvp` stale at `1c2941b`. Workaround built and verified
+  locally: `var/amsdp_release_8c3ed17.bundle` (2,276,570 B, SHA-256 `C5055E25…DCA014D`; `git bundle verify` ok;
+  import exercised through `FETCH_HEAD`). Condition **C2** asks the Product Owner to accept it or repair the host
+  credential (O-7).
+- **Second finding (A-F3):** the host `.env` sets only `AMSDP_DEMO_PASSWORD`, `AMSDP_PUBLIC_BASE_URL`,
+  `POSTGRES_PASSWORD` (key names only) — no `AMSDP_JWT_SECRET`, no `AMSDP_ENV`, no `AMSDP_TRACKING_PEPPER`; with
+  both unset, `backend/common/auth.py` lines 296–304 falls back to the development signing key. Condition **C5**.
+- **Tests / verification:** this session on the workstation — backend `amsdp_test` / `amsdp_test_runner` at
+  `a7c4f1e93b58`: VS-07…VS-13 selection **103 passed** (367.20 s), VS-15 selection **28 passed** (49.95 s);
+  frontend **1163 tests, 1161 pass, 0 fail, 2 skipped**; `npm run build` **exit 0**. Host: **one read-only SSH
+  session** (10/10 healthy, `RestartCount` 0, `amsdp` at `d1a4c7e92b38`, 35 tables, baseline counts captured).
+- **NOT done, by design:** no host fetch, checkout or fast-forward; no migration; no backup or restore test; no
+  image build; no restart; no credential change; no deployment window. Host HEAD still `90a081fb…`; database still
+  `d1a4c7e92b38`; `D-2` still NOT SCHEDULED.
+- **Status words (`.clinerules` §7):** the migration chain and the release candidate are **TESTED**; the report is
+  **IMPLEMENTED**; **nothing is VERIFIED** (no independent artefact on the deployed state) and **nothing is
+  ACCEPTED**.
+- **Skills:** none installed (`.clinerules` §5); none claimed. **Where written:** `docs/deployment/` (§11); docs
+  index Revision 212; no document moved or renamed.
+- **This §173 entry** is committed and pushed in the publication commit that follows; the publication record is
+  §174.
+
+
 
 

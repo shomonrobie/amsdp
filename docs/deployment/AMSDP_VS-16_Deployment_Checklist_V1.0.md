@@ -104,6 +104,13 @@ All commands on the Ubuntu host, `cd /home/shomonrobie/amsdp`.
 > The `< /dev/null` on every `docker compose exec … psql` call is not cosmetic: without it `psql` reads the
 > remainder of a piped script from stdin.
 
+> **Transport amendment (2026-12-17, §12 below).** Row **B3** cannot run on the host as written: the host has no
+> GitHub credential (`git fetch origin` → `Permission denied (publickey)`), so the candidate is delivered as a
+> verified Git bundle over the existing SSH path instead. The sequence is in the readiness report §G.3 — `scp` the
+> bundle, `sha256sum`, `git bundle verify`, `git fetch /tmp/<bundle> hackathon-mvp` (lands in `FETCH_HEAD`), then
+> **B4** `merge-base --is-ancestor` and **B10** `merge --ff-only` exactly as written. **B3's replacement does not
+> change B4 or B10.** §11's `HOLD` disposition for `D-1.f` is likewise superseded by §12.
+
 ---
 
 ## §6 — Step C — back up, verify, then deploy (`.clinerules` §15.4 C–D)
@@ -237,3 +244,28 @@ the held `D-1.f` and is a **prohibited** act.
 read-only rows of Step B are harmless; every state-changing row (B3 fetch, B10 fast-forward, §6 backup, §6.2
 migration, §6.3 rebuild, §8 rollback, §7 verification against a deployment) waits for a `D-2` window. The
 deployment evidence itself (Step E) has **not** been produced, so `D-4` cannot be signed.
+
+---
+
+## §12 — Addendum 2026-12-17: `D-1.f` hold lifted, transport amended (`AMSDP-PO-DEPLOY-PREP-2026-12-17-01`)
+
+**This addendum supersedes §11's dispositions for `D-1.f` and for row B3 only.** The §11 text stands as the record
+of the 2026-12-17 decisions made before this instruction; nothing above was rewritten (`.clinerules` §11).
+
+| Item | §11 (before this instruction) | §12 (after) |
+|---|---|---|
+| `D-1.f` `e9b4c2f7a1d3` | **HOLD** — not executed | **HOLD LIFTED** |
+| Executable set when a window is opened | `D-1.a` … `D-1.e`, last step `c6f2a9d4e7b1` | **`D-1.a` … `D-1.i`** in chain order; target `a7c4f1e93b58` (head), still one revision at a time, `alembic current` and a `psql` read after each |
+| `alembic upgrade head` | prohibited | permitted **in the window only** |
+| `D-1.f` precondition (§2 query) | required if ever approved | **still required, not waived** — re-run immediately before `e9b4c2f7a1d3`; non-zero ⇒ stop |
+| `D-2` window | NOT SCHEDULED | **unchanged — NOT SCHEDULED** |
+| Row B3 (host fetch) | `git fetch origin hackathon-mvp` | **amended:** the host cannot fetch (no GitHub credential). Deliver the verified bundle — readiness report §G.3 — then B4 and B10 as written |
+
+**The procedure of record for the window is now**
+`docs/deployment/AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` **§G** (ordered runbook) and **§H**
+(16-workflow verification), whose conditions **C1–C6** (§I.2) replace nothing in §6–§11 but must all be answered
+before §G begins. The decision register's §8 records the same lift
+(`docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`).
+
+**Status preserved: nothing has been applied.** `amsdp` remains on `d1a4c7e92b38`; the host was read, never
+mutated; no window is open.

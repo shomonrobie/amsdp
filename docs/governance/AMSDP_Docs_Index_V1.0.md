@@ -11770,3 +11770,48 @@ a manual `docker compose restart` does not increment `RestartCount`.
 register (§170, §171); search excerpts from `_tools/amsdp_rebuild.sh` (header) and `README.md` §3.
 
 **Skills: none installed** (`.clinerules` §5); none claimed. **No document was moved or renamed** (§11).
+
+---
+
+## Revision 212 — 2026-12-17 (later) — release deployment readiness package produced (`AMSDP-PO-DEPLOY-PREP-2026-12-17-01`): one consolidated readiness report, `D-1.f` hold lifted, verdict **READY FOR PRODUCT OWNER DEPLOYMENT AUTHORIZATION** under conditions C1–C6; **nothing deployed**
+
+**Trigger.** Product Owner instruction `AMSDP-PO-DEPLOY-PREP-2026-12-17-01`: produce the complete release deployment
+readiness package for candidate `8c3ed17…` **without touching the host**, and record the lifting of the `D-1.f` hold.
+Preparation for a window only — **`D-2` remains NOT SCHEDULED**. Docs only; no code, migration or test changed.
+
+| Document | Change | Measurement now |
+|---|---|---|
+| `docs/deployment/AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` | **New** — §0 + §A (host and candidate state, read-only), §B (nine-migration chain re-verified, `D-1.f` lift, precondition 0), §C (backup/restore/rollback — all **OUTSTANDING**), §D (release contents, affected images, exclusions), §E (test evidence + unrun list), §F (gates A-F1…A-F4, risks R1…R10), §G (runbook G.1–G.13), §H (16 workflows W1–W16, all NOT RUN), §I (**verdict + C1–C6 + status register**), §J (compliance) | **65,565 B / 785 lines / `48409DFFE2B9612F9AE98B2075F82B90CBBC0D993300ACC6939657DA6CD2779B`** |
+| `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` | **§8 addendum** — `D-1.f` hold lifted by the Product Owner; executable set `D-1.a`…`D-1.i`; target `a7c4f1e93b58`; §2 duplicate-active-queue precondition **not waived**; `D-2` still NOT SCHEDULED. **§6 and §7 preserved verbatim** as history | 31,360 B / 383 lines / `30E5093D…F80CDFA` at the §8 addendum; grows with §173 |
+| `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` | **§12 addendum** — the same lift, and the **B3 transport amendment**: host `git fetch origin` cannot run (`A-F1`), so the candidate is delivered as a verified Git bundle; **B4 and B10 unchanged**. A note under Step B points at §12 | 20,329 B / 271 lines / `8D7168AE…BCBE802` |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | **§173** — the work-package entry | grows with §173–§174 |
+
+**Findings recorded in the report (A-F1…A-F4).** **A-F1** the host cannot fetch from GitHub (`git cat-file -t
+8c3ed17…` absent; `git fetch origin` → `Permission denied (publickey)`; `origin/hackathon-mvp` stale at `1c2941b`) —
+workaround built and verified locally: `var/amsdp_release_8c3ed17.bundle`, `git bundle verify` ok, import exercised
+through `FETCH_HEAD`; **A-F2** the pre-existing `backups/` dump (newest 2026-12-08) is **not** an acceptable backup
+of the current state; **A-F3** the host `.env` carries no `AMSDP_JWT_SECRET`, no `AMSDP_ENV` and no
+`AMSDP_TRACKING_PEPPER` (key names only read) — with both unset `backend/common/auth.py` falls back to the
+development signing key; **A-F4** the published candidate is 81 commits ahead of the host, `merge-base --is-ancestor`
+exit 0, diff 249 files / +74,219 / −542.
+
+**Verdict (report §I.1).** **READY FOR PRODUCT OWNER DEPLOYMENT AUTHORIZATION**, resting on six conditions:
+**C1** open the window; **C2** accept the verified bundle or repair the host credential (`O-7`); **C3** approve a
+scratch database for the restore verification; **C4** decide on the one-off rollback demonstration; **C5** decide the
+`AMSDP_JWT_SECRET` / `AMSDP_ENV` posture; **C6** name the operator for §H and acknowledge the three provider gaps.
+
+**Evidence measured this session.** Backend on `amsdp_test` at `a7c4f1e93b58`: VS-07…VS-13 selection **103 passed**;
+VS-15 selection **28 passed**. Frontend: **1163 tests, 1161 pass, 0 fail, 2 skipped**; `npm run build` **exit 0**.
+**Disclosed as NOT run:** the full backend suite, CI on the candidate, VS-14 browser checks, `VS-15-OPEN-01`, the
+dependency-down drill, the 16 acceptance workflows. Host: **one read-only SSH session** — 10/10 healthy,
+`RestartCount` 0, `amsdp` at `d1a4c7e92b38`, 35 tables, baseline counts captured.
+
+**Status words (`.clinerules` §7).** Migration chain and candidate **TESTED**; report **IMPLEMENTED**; nothing
+**VERIFIED**; nothing **ACCEPTED**. Nothing has been applied: host HEAD `90a081fb…`, database `d1a4c7e92b38`, no
+window.
+
+**Documents opened this revision.** This index; the readiness report (§0, §A–§J); the migration decision register
+(§2, §6–§8); the deployment checklist (§5 Step B, §11, §12); the execution register (§172–§173);
+`_tools/amsdp_rebuild.sh`; `backend/common/auth.py` (lines 288–330); `backend/common/permissions.py`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed. **No document was moved or renamed** (§11).
