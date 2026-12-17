@@ -11623,3 +11623,40 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Docs-only** change: the VS-14 implementation report §9 observation paragraph and this §164 entry, committed
   and pushed together in this publication-record commit. No code change; no deployment; host untouched.
 
+---
+
+## §165 — 2026-12-17 — `D-1.f` pre-check read-only (zero rows); authorisation sweep 24 → 36; contrast follow-up change request prepared; nothing deployed
+
+- **Authority:** Product Owner instruction 2026-12-17, items 1–4 (following `POB-39`).
+- **Item 1 — `D-1.f` precondition, executed read-only on the Ubuntu host.** Database identity verified first
+  (`current_database()` = `amsdp`, `current_user` = `amsdp`, `alembic_version` = `d1a4c7e92b38`, session
+  `transaction_read_only` = `on`, server PostgreSQL 16.15); the documented §2 duplicate query returned **zero
+  rows**; cross-checks: 28 active rows with an appointment / 28 distinct pairs, `queue_entries` 49 rows,
+  `uq_queue_active_appointment` absent. Recorded in
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` §7.
+  **`D-1.f` remains HELD; the migration was not executed; no migration, seed, reset or write.**
+- **Item 2 — contrast follow-up change request, prepared and not applied.**
+  `docs/decisions/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md`: the exact edits (`#ccc` → `#767676`
+  in the `field` style objects of `frontend/pages/onboarding.js:28` and `frontend/pages/staff-roles.js:36`) and
+  the exact contrast test to append to `frontend/tests/vs14-contrast.test.mjs`. Neither page nor the test file
+  was edited; a scratch probe under the OS temp directory showed the proposed test fails on the current tree and
+  passes after the substitution.
+- **Item 3 — `VS-15` evidence work.** `backend/tests/test_vs15_behavioural_isolation_sweep.py` widened
+  24 → **36** foreign attempts (+12 own-tenant controls, 14 → **26**); a new pinned test
+  `test_the_branch_session_read_is_scoped_rather_than_refused` records that
+  `GET /api/v1/branches/{branch}/sessions` answers a foreign `org_admin` with `200 []` — a scoped list, no row
+  crosses, an unknown id answers identically (closure record §12.2). Walkthrough arrangement state and
+  live-readiness preparation recorded in `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` §12; the
+  second-operator walkthrough still needs a person other than Cline; `VS-15-OPEN-01/-02/-04` stay OPEN,
+  `-OPEN-03` stays closed.
+- **Item 4 — `VS-16` read-only preparation.** `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` §11
+  added; `D-2` remains **NOT SCHEDULED**; the only host contact was the item-1 read-only pre-check.
+- **Tests (real results, this session).** On `amsdp_test` (`amsdp_test_runner`): sweep **6 passed** (15.64 s);
+  sweep + reconciliation + denial audit **19 passed** (31.19 s); no-database VS-15 selection **34 passed**
+  (4.65 s). Nothing run against `amsdp` except the read-only pre-check `SELECT`s. Full backend suite not run —
+  CI is its gate.
+- **Containment:** no deployment, no fetch/fast-forward, no rebuild, no restart, no migration, no seed, no
+  reset, no volume operation, no credential change; `amsdp` business data unchanged; `D-1.f` held; `D-2`
+  unscheduled.
+- **Docs index.** Revision 208. Publication record follows in §166 after the commit/push.
+

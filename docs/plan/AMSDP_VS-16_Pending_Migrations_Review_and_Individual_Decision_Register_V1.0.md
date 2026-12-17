@@ -270,3 +270,80 @@ migration file is modified and no history rewritten.
 
 **Status preserved: nothing in this register has been applied.** `amsdp` remains on `d1a4c7e92b38`; the host was
 not contacted for this record.
+
+---
+
+## §7 — `D-1.f` precondition pre-check, executed read-only 2026-12-17 — result: **zero duplicate rows**
+
+**Authority:** Product Owner instruction, 2026-12-17 (item 1): perform the documented read-only duplicate active
+queue-entry pre-check against the correct development/demo database, after independently verifying database
+identity; do not execute the migration; report the exact query, result and evidence; wait for the decision.
+**`D-1.f` remains HELD.** This section answers the §2 precondition; it approves and applies nothing.
+
+### 7.1 Route and database identity (verified before the query)
+
+One read-only SSH session to the Ubuntu host (`shomonrobie@192.168.68.108`; `.clinerules` §13.1) — no Git fetch,
+no rebuild, no restart, no write. State as read:
+
+| Check | Result |
+|---|---|
+| Host repository | branch `hackathon-mvp`, HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d`; working tree carries only the three documented host-only untracked paths (`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`) — untouched |
+| `docker compose ps` (project `amsdp`) | ten containers, all `Up … (healthy)`; `amsdp-db-1` = `postgres:16-alpine`, `0.0.0.0:5433->5432/tcp` (unchanged; PO-10 still open) |
+| `current_database()` | **`amsdp`** — the development/demo database of record |
+| `current_user` | `amsdp` |
+| server | PostgreSQL 16.15; `pg_is_in_recovery() = f`; `port = 5432` (container socket; `inet_server_port()` is null over the unix socket) |
+| databases on the instance | `amsdp`, `amsdp_test`, `amsdp_ci_repro`, `amsdp_prepush_test`, `amsdp_seq4_test`, `postgres` — the read was against `amsdp`, **not** a test database |
+| `select version_num from alembic_version` | **`d1a4c7e92b38`** — the base revision §1 expects; none of the nine migrations is applied |
+| transaction mode | `set default_transaction_read_only = on` — `current_setting('transaction_read_only')` answered `on`; every statement is a `SELECT` |
+
+**Exact command (host side; the SQL script was piped over stdin from the workstation):**
+
+```bash
+cd ~/amsdp && docker compose exec -T db psql -U amsdp -d amsdp -X -v ON_ERROR_STOP=1 -t -A -f -
+```
+
+The script opened with `\set ON_ERROR_STOP on` and `set default_transaction_read_only = on;`. `-X` ignores any
+psqlrc; `-f -` reads the script from stdin — no file was written anywhere on the host.
+
+### 7.2 The documented query (§2, verbatim) and its answer
+
+```sql
+select organization_id, appointment_id, count(*) from queue_entries
+ where appointment_id is not null
+   and status in ('waiting','called','in_consultation','skipped')
+ group by 1, 2 having count(*) > 1;
+```
+
+**Result: zero rows.** The §2 precondition is met on the data as at the read: no appointment has more than one
+active queue entry, so `CREATE UNIQUE INDEX uq_queue_active_appointment` would not fail on existing data.
+
+### 7.3 Independent cross-checks and context (same session, read-only)
+
+| Read | Result |
+|---|---|
+| duplicate groups (`count(*)` over the same grouping) | **0** |
+| active rows with an appointment (`waiting`/`called`/`in_consultation`/`skipped`, `appointment_id IS NOT NULL`) | **28** rows / **28** distinct `(organization_id, appointment_id)` pairs — no duplicate |
+| active rows **without** an appointment (outside the index predicate) | 4 |
+| `queue_entries` total | **49** (the count §3 recorded) |
+| by status | `waiting` 10 · `called` 11 · `in_consultation` 10 · `skipped` 1 · `completed` 16 · `cancelled` 1 |
+| `uq_queue_active_appointment` in `pg_indexes`? | **no** (`0`); existing indexes `idx_queue_doctor_date`, `idx_queue_org`, `queue_entries_pkey` — `e9b4c2f7a1d3` is not applied |
+| read timestamp (`now()`) | 2026-12-17 11:40:18 UTC |
+
+### 7.4 Effect and next step
+
+- `D-1.f` **stays HELD**; `e9b4c2f7a1d3` was **not** executed; no migration, seed, reset or business-data write of
+  any kind occurred in this session.
+- What the Product Owner now has is the answer §2 asked for: **zero rows**. The decision is still the Product
+  Owner's; an approval of `D-1.f` would also unblock the already-approved `D-1.g`–`D-1.i` in chain order.
+- The answer is data-dependent. It was read on the data at 2026-12-17 11:40 UTC; re-run the query immediately
+  before any future execution of `e9b4c2f7a1d3` — the §2 precondition is not a one-time certificate.
+
+### 7.5 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** `.clinerules` §3 (no secret printed; fail-closed rules untouched), §7 (evidence standard), §11/§12
+  (placement and registration), §13.1–§13.4 (SSH route; read before operating), §13.5 (no destructive act),
+  §15.3 (a migration needs its own approval — this section approves nothing), §15.4 B (host untouched beyond the
+  read).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Written to:** `docs/plan/` (this register); registered in `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 208) and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).

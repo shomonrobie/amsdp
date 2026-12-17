@@ -1311,7 +1311,8 @@ Owner on 2026-11-17**; the eight engineering questions the rulings left open (`E
 | `AMSDP_Owner_Decisions_2_December_2026_V1.0.md` | 9,322 | **Before changing anything about what a doctor may see** — the authority for **P-DRS-1** (appointment-linked patient scope only; no `patient.create`), **P-DRS-2** (Management Reports kept, own figures only, export included) and **P-DRS-3** (doctor directory is administrator-configurable: `own_profile_only` default, `branch_directory_read_only` opt-in, enforced server-side, read-only, no sensitive fields). States what each decision settles and does **not** authorise, where the setting is stored (existing `organizations.config`, no migration), and the evidence levels reached | — |
 | `AMSDP_O-MP33-7_Announcement_Delivery_Reference_Decision_Brief_V1.0.md` | 30,523 | **Before writing any migration or cleanup change touching `queue_announcement_deliveries`, or when asking why announcement delivery rows are never deleted** — O-MP33-7's design brief under the Product Owner's direction of 2026-12-01 (preserve the rows as historical operational record; no `CASCADE`; no deletion in org/queue cleanup). Recommends **`queue_entry_id` nullable + `ON DELETE SET NULL`**, with the five criteria answered from the code: one FK, no index change needed, entry identity already duplicated inside `call_event_id` (`qce:<entry id>:<index>`), `organization_id` untouched so scoping survives, no patient data in the table, and no reader that needs the field non-null. Describes the guarded migration, the model change, the `NULL`-refusing downgrade and the post-deploy check. **§14 records the Product Owner's approval in principle (2026-12-01), the ten conditions and their status**, and **§15** the CI run that verified the behavioural half; **§16** records the 2026-12-02 acceptance and the application to `amsdp`. The code is implemented, 17 contract and 6 behavioural tests pass, the migration is **VERIFIED · ACCEPTED · APPLIED** (`c9a2f4b8d1e7`, live), and **O-MP33-7 is closed** — MP-33 stays open only for the owner's acceptance | — |
 | `AMSDP_O_DRW03_1_Branch_Switch_Reason_Decision_Brief_V1.0.md` | 11,914 B / 167 lines | **Before answering O-DRW03-1** — whether a branch switch must state a reason. Options A (mandatory) / **B (optional, recommended)** / C (status quo) / D (categorical), each costed against the real switch endpoint, and the Business Rules finding that a scope switch changes no business record. Proposal only: nothing ACCEPTED. | Product Owner |
-| `AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` | 9,121 B / 157 lines; `37A8DA4F…B8699378` | **Before answering `GATE-PROTECTED-FE` for `VS-14`, and before editing `components/AppShell.js` or `pages/login.js`** — the per-act change request: the four leftovers measured in the two protected files (two `aria-label`s, one English demo hint at 3.54:1, two `#ccc` field borders at 1.61:1), the exact diff proposed (three new dictionary keys, two attributes, one text node, two border colours), what it does **not** seek (no login flow, no session, no public site), the risk note and the revert path. **OPEN** — unanswered; the two files are unmodified | Product Owner |
+| `AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` | 9,121 B / 157 lines; `37A8DA4F…B8699378` | **Before answering `GATE-PROTECTED-FE` for `VS-14`, and before editing `components/AppShell.js` or `pages/login.js`** — the per-act change request: the four leftovers measured in the two protected files (two `aria-label`s, one English demo hint at 3.54:1, two `#ccc` field borders at 1.61:1), the exact diff proposed (three new dictionary keys, two attributes, one text node, two border colours), what it does **not** seek (no login flow, no session, no public site), the risk note and the revert path. **OPEN** — unanswered; the two files are unmodified. **Answered and implemented 2026-12-17 — see §9 of the document** | Product Owner |
+| `AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md` | 9,781 B / 159 lines; `29CC3FCE…5A795519` | **Before answering the two inline `#ccc` control-border follow-up, and before editing `pages/onboarding.js` or `pages/staff-roles.js`** — the prepared, unanswered change request: the finding measured (six controls in two `field` style objects at 1.61:1 card / 1.43:1 canvas), the exact `#ccc` → `#767676` edits, the exact contrast test to append to `tests/vs14-contrast.test.mjs`, why `npm test` did not catch it, and what it does not seek (no `VS-14-OPEN-05` token decision, no protected file, no deployment). **PREPARED — NOT APPLIED**; neither page is edited | Product Owner |
 
 
 | `AMSDP_DR_WORK_03_Multi_Branch_Token_Queue_and_Overview_Decision_Brief_V1.0.md` | 20,424 B / 291 lines (amended 2026-12-04: §10 records the O-DRW03-2 approval) | **Before answering DR-WORK-03, before changing how a branch is put into a token, or when asking why a multi-branch doctor sees one branch** — the recommendation raised by DR-WORK-01: **branch-specific tokens** (one active branch per session, chosen explicitly), **branch-specific queues** (already the data model), **a branch picker** backed by the principal's real assignments, and an **optional read-only combined doctor overview**. States the facts it rests on (`staff_users.branch_id` single column, the single `"branch"` claim, branch-aware capability grants, the existing `doctor_branches` table with `is_primary`, per-branch schedules/sessions/queue rows), what would and would not change (tenant key untouched, no client-supplied branch trusted, non-disclosing 404 kept), the honest **schema consequence** (core needs no migration; a non-doctor multi-branch table or a switch-audit table would), Options A–D with **C and D rejected**, risks and the five questions **Q-1…Q-5**. **§9 appended 2026-12-03: the Product Owner APPROVED the direction (six required outcomes); Q-1…Q-5 are reconciled there (§9.2) and the package is IMPLEMENTED and TESTED — not deployed, not VERIFIED live, nothing ACCEPTED.** §1–§8 are preserved exactly as issued, including the "RECORDED ONLY" status line, which is marked superseded in the document | — |
@@ -11558,4 +11559,67 @@ ACCEPTED.** Register §162 (this work package) and §163 (publication record).
 
 **No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
 
+
+
+---
+
+## Revision 208 — 2026-12-17 — `D-1.f` precondition read-only (zero rows); `VS-15` sweep 24 → 36; `VS-14` contrast follow-up change request prepared; `VS-16` still undeployed
+
+Product Owner instruction 2026-12-17, items 1–4 (after `POB-39`). One **read-only** SSH session to the Ubuntu
+host verified database identity first (`current_database()` = `amsdp`, `current_user` = `amsdp`,
+`alembic_version` = `d1a4c7e92b38`, session `transaction_read_only` = on) and then answered the documented §2
+duplicate-active-queue-entry query: **zero rows** (49 `queue_entries`, 28 active rows with an appointment, 28
+distinct pairs, `uq_queue_active_appointment` absent). **`D-1.f` remains HELD; `e9b4c2f7a1d3` was not executed.**
+`VS-15`'s behavioural sweep was widened **24 → 36** foreign attempts (own-tenant controls 14 → 26), with a new
+pinned test for `GET /api/v1/branches/{branch}/sessions` (a foreign probe answers `200 []`, an unknown id answers
+identically — a scoped list, no row crosses). The `VS-14` contrast follow-up is a **prepared, unanswered** change
+request for `#ccc` → `#767676` in two non-protected `field` style objects plus one contrast test; **neither page
+was edited**. `VS-16` remains preparation only: `D-2` **NOT SCHEDULED**. **No deployment, no fetch/fast-forward,
+no rebuild, no restart, no migration, seed, reset, volume operation or credential change; `amsdp` business data
+unchanged; the sweep ran on `amsdp_test`.**
+
+**What was measured.**
+
+| Measurement | Result |
+|---|---|
+| `D-1.f` §2 duplicate query on identity-verified `amsdp` (read-only) | **zero rows** |
+| `queue_entries` | **49** rows; 28 active rows with an appointment / **28** distinct pairs; 4 active rows without an appointment |
+| Database identity | `current_database()` `amsdp` · `current_user` `amsdp` · `alembic_version` `d1a4c7e92b38` · `transaction_read_only` `on` · PostgreSQL 16.15 |
+| Behavioural sweep (36 attempts, 8 services) | **6 passed** (15.64 s); 36/36 → 404; **36 = 36** denial rows in caller's tenant; **0** in probed tenant; **26 / 26** controls 200 |
+| Sweep + reconciliation + denial audit | **19 passed** (31.19 s) |
+| No-database VS-15 selection | **34 passed** (4.65 s) |
+| Combined behavioural attempts | **40** (36 + 4) — `VS-15-OPEN-02` remains OPEN |
+| Executable migration set under the current answers | `D-1.a` → `D-1.e`, stopping at `c6f2a9d4e7b1` (`D-1.f` held) |
+
+**Status after this revision.** `VS-15` = `IMPLEMENTED · TESTED — PARTIAL` (`VS-15-OPEN-01/-02/-04` open;
+`-OPEN-03` closed for its two named gaps; the second-operator walkthrough is arranged and needs a person other
+than Cline). `VS-14` = `IMPLEMENTED · TESTED` (`VS-14-OPEN-02` browser evidence open; `VS-14-OPEN-05` open; the
+`#ccc` follow-up now has a finished request at `docs/decisions/`). `VS-16` = **`PREPARATION ONLY — NOT
+DEPLOYED`** (`D-2` not scheduled; `D-4` deferred). **Nothing claimed VERIFIED or ACCEPTED.** Register §165 (work
+package) and §166 (publication record).
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` | **29,009 B / 349 lines / `9B2B0177EDBDEC91BC7D9D72B2AFD68371C41210B344CA93715FE30EAACBFF95`** | **§7** — `D-1.f` precondition pre-check evidence (zero rows), identity and cross-checks |
+| `docs/decisions/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md` | **9,781 B / 159 lines / `29CC3FCE59D0EB632499FD32B1704CDA6FBCAFBE6842B72C718B6B045A795519`** | **new** — exact changes and contrast test; **PREPARED — NOT APPLIED** |
+| `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` | **25,551 B / 369 lines / `13EBF311AB1891724332809B36405CB2C6327B4BD6FA1F821D8933A2AAD5D16F`** | **§12 addendum** — sweep 24 → 36; walkthrough arrangement; readiness preparation |
+| `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **15,054 B / 205 lines / `C1342268B14F250B454C3073AE091C98D50C0B87B9F6AA77F649A4180997A14E`** | **§11 addendum** — pre-check answered read-only; `D-2` not scheduled |
+| `backend/tests/test_vs15_behavioural_isolation_sweep.py` | **22,999 B / 462 lines / `16DF0E1AAD37DABC01A98E1B965C3685AA56FC78DB04ED50AE31BF17FDB008F5`** | test — +12 attempts, +12 controls, scoped-read pin (36 attempts) |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §165, §166 added | the work-package and publication entries |
+
+**Documents read this revision (`.clinerules` §12).** This index;
+`AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`;
+`AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`; `AMSDP_VS-15_Closure_Evidence_Record_V1.0.md`;
+`AMSDP_VS-14_GATE-PROTECTED-FE_Change_Request_V1.0.md` (format precedent);
+`docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md`;
+`docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md`;
+`AMSDP_VS-14_…_Implementation_Report_V1.0.md` §7/§9; `frontend/pages/{onboarding,staff-roles,login}.js`,
+`frontend/styles/{tokens,global}.css`, `frontend/tests/vs14-contrast.test.mjs`,
+`backend/tests/test_vs15_behavioural_isolation_sweep.py`, `backend/scheduling/sessions.py`,
+`backend/common/{auth,permissions}.py`, `backend/organization/queue_calling_config.py`,
+`backend/organization/announcement_config.py`, `_tools/amsdp_test_db_env.ps1`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+**No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
 

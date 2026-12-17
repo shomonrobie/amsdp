@@ -273,3 +273,97 @@ route over the 215-route inventory; the static inventory remains the complete-co
 2026-12-17 instruction did **not** schedule) stay open; `-OPEN-03` stays closed for its two named gaps.
 The counts in §3, §7 and §8 above describe the 17-attempt state of the earlier work package; this section is
 the current count.
+
+---
+
+## §12 — Addendum, 2026-12-17: authorisation coverage widened (24 → 36 attempts), walkthrough arranged, live-readiness preparation
+
+**Authority:** Product Owner instruction, 2026-12-17 (item 3): arrange the second-operator walkthrough, expand
+authorisation coverage where feasible, and prepare live readiness verification. **No production code, schema or
+migration changed**; the only code change is the test module `backend/tests/test_vs15_behavioural_isolation_sweep.py`,
+run on `amsdp_test` only (`amsdp_test_runner`).
+
+### 12.1 The sweep widened 24 → 36 attempts (+12 own-tenant controls)
+
+| Service | New foreign attempt | Method | Own-tenant control |
+|---|---|---|---|
+| `organization` | `/api/v1/branches/{branch}/departments` | GET | 200 |
+| `organization` | `/api/v1/branches/{branch}/rooms` | GET | 200 |
+| `organization` | `/api/v1/orgs/{org}/specialties` | GET | 200 |
+| `organization` | `/api/v1/orgs/{org}/announcement-config` | GET | 200 |
+| `organization` | `/api/v1/orgs/{org}/queue-calling-config` | GET | 200 |
+| `doctor` | `/api/v1/doctors/{doctor}/specialties` | GET | 200 |
+| `doctor` | `/api/v1/orgs/{org}/registration-policy` | GET | 200 |
+| `doctor` | `/api/v1/orgs/{org}/doctor-mobile-policy` | GET | 200 |
+| `scheduling` | `/api/v1/schedules/{schedule}/blocks` | GET | 200 |
+| `scheduling` | `/api/v1/schedules/{schedule}/requests` | GET | 200 |
+| `scheduling` | `/api/v1/doctors/{doctor}/sessions` | GET | 200 |
+| `appointment` | `/api/v1/appointments/{appointment}/cancel` (write) | POST | — (write; no GET control) |
+
+Every caller is `org_admin` of the *other* tenant, which holds every capability the route gates on, so a 403
+would be a finding and not an answer. `GET /api/v1/orgs/{org}/announcement-pack` was deliberately **not** probed:
+it is gated on a pack-selection capability rather than a tenant capability, so a foreign `org_admin` would be
+refused on capability before any tenant decision.
+
+### 12.2 One probed route answers a scoped list, not 404
+
+`GET /api/v1/branches/{branch}/sessions` probed with another tenant's branch returned **200 `[]`**, not 404, on
+the first run. Cause read from the code: `require_branch_access` admits an `org_admin` to any branch id (branch
+scope is a within-tenant control), and `list_branch_sessions` then filters rows by
+`ScheduleSession.organization_id == auth.organization_id`. **No row crosses tenants**, and the endpoint is not an
+oracle: an unknown branch id answers the identical `200 []`. The behaviour is pinned in the new
+`test_the_branch_session_read_is_scoped_rather_than_refused` — the same treatment the audit target read already
+gets. It is not counted among the 36 attempts. Whether the Product Owner wants this read changed to the 404
+convention is a separate question; **no production code was changed**.
+
+### 12.3 Real results (2026-12-17, `amsdp_test`, `amsdp_test_runner`)
+
+| Run | Result |
+|---|---|
+| `pytest -q tests\test_vs15_behavioural_isolation_sweep.py` | **6 passed** (15.64 s) |
+| sweep + reconciliation + denial audit | **19 passed** (31.19 s) |
+| no-database VS-15 selection (coverage, health/secrets, denial-audit contract) | **34 passed** (4.65 s) |
+
+Every attempt (36 / 36) answered **404**; denial rows recorded in the caller's tenant **36 = 36**; rows in the
+probed tenant **0**; own-tenant controls **26 / 26 answered 200** with no denial row; the scoped-read pin
+answered `200 []` for both the foreign and the unknown id.
+
+**`VS-15-OPEN-02` remains OPEN — narrower.** Behavioural attempts are now **40 in total** across both modules
+(36 here + 4 in `test_vs15_cross_tenant_reconciliation.py`) over all eight services — still **not** one attempt
+per route over the 215-route inventory; the static inventory remains the complete-coverage proof.
+
+### 12.4 Second-operator walkthrough (`VS-15-OPEN-01`) — arranged, waiting for the person
+
+- **Instrument:** `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (W1–W9, findings table,
+  sign-off block).
+- **Arrangement state:** the worksheet preconditions that can be checked from here were **read-verified today**
+  during the read-only `D-1.f` pre-check session (pending-migrations register §7): precondition 1 — SSH
+  Windows → host works; precondition 3 — ten services `Up … (healthy)`; host HEAD read as
+  `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` (the walker records it in the worksheet §6 at the time of the walk —
+  it may move).
+- **What is still needed, and cannot be supplied by the author:** a **person other than Cline** — the Product
+  Owner or a technician the Product Owner designates — to walk W1–W8 and sign §6. W9 (stop/start) still needs a
+  Product Owner window. Until §6 is signed, `VS-15-OPEN-01` stays **OPEN**; an agent cannot arrange a second
+  human and does not claim to have done so.
+
+### 12.5 Live readiness verification (`VS-15-OPEN-04`) — preparation status
+
+- **Procedure:** `docs/operations/AMSDP_Live_Readiness_Verification_Procedure_V1.0.md` — §3 up-state checks
+  (safe at any time) and §4 dependency-down drill (needs the `D-2` window).
+- **Prepared / re-read now:** the read-only up-state facts were read today for the `D-1.f` pre-check — ten
+  services healthy, `amsdp` at `d1a4c7e92b38`, `queue_entries` 49 rows. The `D-1.f` precondition answer (**zero
+  duplicate rows**, pending-migrations register §7.2) is now on record, so the one check in the VS-16 review whose
+  answer can stop a migration is answered on the data as at 2026-12-17 11:40 UTC.
+- **Not performed:** the §4 drill, any restart/rebuild/fetch; `D-2` remains **NOT SCHEDULED** and nothing was
+  redeployed. `VS-15-OPEN-04` stays **OPEN** until the live verification is actually observed in a `D-2` window.
+
+### 12.6 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** `.clinerules` §3 (fail-closed access rules unchanged), §7 (evidence standard), §11/§12 (placement
+  and registration), §13.5 (the sweep ran on the dedicated test database only; `amsdp` was read-only),
+  §14 (publication), §15.3 (nothing deployed).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Written to:** `docs/testing/` (this record); registered in `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 208) and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).
+- **Status preserved: `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`.** This section
+  supersedes the counts in §11: sweep **24 → 36** attempts, controls **14 → 26**, combined total **28 → 40**.

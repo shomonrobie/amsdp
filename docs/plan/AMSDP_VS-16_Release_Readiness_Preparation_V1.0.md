@@ -177,3 +177,29 @@ The four decisions raised in §8 were answered as follows:
 **Effect on this document:** §4's deployment checklist is reconciled in its own §11; the candidate is still
 "whatever `git ls-remote` answers on the day", now including the `VS-14` `D-3` frontend change. **Nothing
 described here has been executed**; the host and `amsdp` are unchanged.
+
+---
+
+## §11 — Addendum, 2026-12-17: `D-1.f` precondition answered read-only; `D-2` still not scheduled
+
+**Authority:** Product Owner instruction, 2026-12-17 (item 4): continue read-only VS-16 release preparation, keep
+`D-2` unscheduled, and do not fetch, fast-forward, migrate, rebuild, restart or modify host data.
+
+- **Read-only contact, one purpose.** The only host contact in this session was the read-only `D-1.f` pre-check
+  ordered by the same instruction (item 1): SSH, `docker compose ps`, and `SELECT`s against `amsdp` in a
+  read-only session. Recorded with identity evidence in
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` §7.
+- **The answer the §2 precondition asked for:** **zero duplicate active queue-entry rows** (49 rows in
+  `queue_entries`; 28 active rows with an appointment, 28 distinct pairs; `alembic_version` = `d1a4c7e92b38`;
+  `uq_queue_active_appointment` absent). **`D-1.f` remains HELD** — the answer is the precondition, not an
+  approval; the decision stays with the Product Owner.
+- **Nothing else was done on the host:** no fetch, no fast-forward, no rebuild, no restart, no migration, no seed,
+  no reset, no credential change, no volume operation. `D-2` remains **NOT SCHEDULED**; the §15.4 C backup gate
+  and §15.4 F rollback demonstration stay mandatory prerequisites of any later window.
+- **What is ready if a decision comes:** this document, the deployment checklist, the rollback procedure, the
+  backup-verification requirements, and now the `D-1.f` precondition answer. The executable set under the current
+  answers is still `D-1.a` → `D-1.e`, stopping at `c6f2a9d4e7b1`; the pre-check must be re-run before any
+  `e9b4c2f7a1d3` execution because the answer is data-dependent.
+- **Status:** `VS-16` = **PREPARATION ONLY — NOT DEPLOYED**; nothing here is `VERIFIED` or `ACCEPTED`. Registered
+  in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 208) and
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).

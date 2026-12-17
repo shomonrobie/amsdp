@@ -10,9 +10,9 @@ This module is the **expansion** of `test_vs15_cross_tenant_reconciliation.py`
 (open item `VS-15-OPEN-02`).  That module makes four attempts against the
 organization service only.  This one seeds a resource graph in two tenants
 (organisation, branch, doctor, patient, schedule, session, appointment, queue
-entry) and makes **twenty-four** verified-token foreign attempts across
-**eight** services — reads, two writes and one queue transition — so the
-behavioural sweep spans every backend service and eight resource kinds rather
+entry) and makes **thirty-six** verified-token foreign attempts across
+**eight** services — reads, three writes and one queue transition — so the
+behavioural sweep spans every backend service and twelve resource kinds rather
 than one endpoint family.
 
 The second half of the attempt set (added 2026-12-17, after the Product Owner's
@@ -23,6 +23,25 @@ summary (organization), the patient-accounts configuration (patient) and the
 appointment payment ledger (appointment).  Each uses the same seeded records
 and the same `org_admin` caller, so the 404 is still the tenant gate and not a
 capability refusal.
+
+The third batch (added 2026-12-17, Product Owner instruction to expand
+authorisation coverage where feasible without a deployment) adds twelve more
+attempts on the remaining tenant-scoped read families — branch departments and
+rooms, organisation specialties, announcement configuration and the
+queue-calling configuration (organization); doctor specialties and the
+registration and doctor-mobile policies (doctor); schedule blocks and requests
+and doctor sessions (scheduling) — and a second write family, the appointment
+**cancel** transition.  Every caller still holds the capability the route gates
+on, so a 403 here would be a finding, not an answer.
+
+One route probed in that batch did **not** answer 404: a foreign ``org_admin``
+naming another tenant's branch on ``GET /api/v1/branches/{branch}/sessions``
+receives an empty list, because ``require_branch_access`` admits an
+``org_admin`` to any branch id and the query is then filtered to the caller's
+own organization.  No row crosses, an unknown branch id answers identically,
+and the behaviour is pinned in
+``test_the_branch_session_read_is_scoped_rather_than_refused`` — the same
+treatment the audit target read gets.
 
 Design rules — the same ones the reconciliation module is built on
 ------------------------------------------------------------------
@@ -41,8 +60,8 @@ Design rules — the same ones the reconciliation module is built on
 What it is still not
 --------------------
 A route-by-route behavioural sweep of all 215 routes.  A data-driven attempt
-needs a fixture per route family; twenty-four attempts over eight services and
-eight resource kinds are counted exactly and not rounded up.  The *static*
+needs a fixture per route family; thirty-six attempts over eight services and
+twelve resource kinds are counted exactly and not rounded up.  The *static*
 inventory of all 215 routes is proven in
 `test_vs15_authorisation_matrix_coverage.py`.
 
@@ -206,6 +225,16 @@ ATTEMPTS = [
      "/api/v1/branches/{branch}/facility", None),
     ("organisation settings summary read", "organization", "GET",
      "/api/v1/orgs/{org}/settings-summary", None),
+    ("branch departments read", "organization", "GET",
+     "/api/v1/branches/{branch}/departments", None),
+    ("branch rooms read", "organization", "GET",
+     "/api/v1/branches/{branch}/rooms", None),
+    ("organisation specialties read", "organization", "GET",
+     "/api/v1/orgs/{org}/specialties", None),
+    ("organisation announcement config read", "organization", "GET",
+     "/api/v1/orgs/{org}/announcement-config", None),
+    ("organisation queue calling config read", "organization", "GET",
+     "/api/v1/orgs/{org}/queue-calling-config", None),
     # identity service
     ("staff user read", "identity", "GET", "/api/v1/staff/users/{user}", None),
     ("staff role assignments read", "identity", "GET",
@@ -222,10 +251,22 @@ ATTEMPTS = [
     ("doctor read", "doctor", "GET", "/api/v1/doctors/{doctor}", None),
     ("doctor branch assignments", "doctor", "GET",
      "/api/v1/doctors/{doctor}/branches", None),
+    ("doctor specialties read", "doctor", "GET",
+     "/api/v1/doctors/{doctor}/specialties", None),
+    ("doctor registration policy read", "doctor", "GET",
+     "/api/v1/orgs/{org}/registration-policy", None),
+    ("doctor mobile policy read", "doctor", "GET",
+     "/api/v1/orgs/{org}/doctor-mobile-policy", None),
     # scheduling service
     ("schedule read", "scheduling", "GET", "/api/v1/schedules/{schedule}", None),
     ("schedule sessions", "scheduling", "GET",
      "/api/v1/schedules/{schedule}/sessions", None),
+    ("schedule blocks read", "scheduling", "GET",
+     "/api/v1/schedules/{schedule}/blocks", None),
+    ("schedule requests read", "scheduling", "GET",
+     "/api/v1/schedules/{schedule}/requests", None),
+    ("doctor sessions read", "scheduling", "GET",
+     "/api/v1/doctors/{doctor}/sessions", None),
     # appointment service
     ("appointment read", "appointment", "GET",
      "/api/v1/appointments/{appointment}", None),
@@ -235,6 +276,9 @@ ATTEMPTS = [
      "/api/v1/appointments/{appointment}/status", {"status": "CANCELLED"}),
     ("appointment payments read", "appointment", "GET",
      "/api/v1/appointments/{appointment}/payments", None),
+    ("appointment cancel write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/cancel",
+     {"reason": "vs15b foreign probe"}),
     # queuing service
     ("queue entry transition", "queuing", "PATCH", "/api/v1/queue/{entry}",
      {"action": "call"}),
@@ -319,13 +363,25 @@ OWN_CONTROLS = [
     ("organization", "/api/v1/branches/{branch}/floors"),
     ("organization", "/api/v1/branches/{branch}/facility"),
     ("organization", "/api/v1/orgs/{org}/settings-summary"),
+    ("organization", "/api/v1/branches/{branch}/departments"),
+    ("organization", "/api/v1/branches/{branch}/rooms"),
+    ("organization", "/api/v1/orgs/{org}/specialties"),
+    ("organization", "/api/v1/orgs/{org}/announcement-config"),
+    ("organization", "/api/v1/orgs/{org}/queue-calling-config"),
     ("identity", "/api/v1/staff/users/{user}"),
     ("identity", "/api/v1/staff/users/{user}/role-assignments"),
     ("identity", "/api/v1/staff/users/{user}/capabilities"),
     ("patient", "/api/v1/patients/{patient}"),
     ("patient", "/api/v1/orgs/{org}/patient-accounts-config"),
     ("doctor", "/api/v1/doctors/{doctor}"),
+    ("doctor", "/api/v1/doctors/{doctor}/specialties"),
+    ("doctor", "/api/v1/orgs/{org}/registration-policy"),
+    ("doctor", "/api/v1/orgs/{org}/doctor-mobile-policy"),
     ("scheduling", "/api/v1/schedules/{schedule}"),
+    ("scheduling", "/api/v1/schedules/{schedule}/blocks"),
+    ("scheduling", "/api/v1/schedules/{schedule}/requests"),
+    ("scheduling", "/api/v1/branches/{branch}/sessions"),
+    ("scheduling", "/api/v1/doctors/{doctor}/sessions"),
     ("appointment", "/api/v1/appointments/{appointment}"),
     ("appointment", "/api/v1/appointments/{appointment}/payments"),
 ]
@@ -381,3 +437,26 @@ def test_the_audit_target_read_is_scoped_rather_than_refused():
     for event in body:
         assert event.get("organization_id") != OWN, (
             "a foreign tenant's audit rows leaked into the caller's answer")
+
+
+def test_the_branch_session_read_is_scoped_rather_than_refused():
+    """A second documented non-404: the branch session list filters, never refuses.
+
+    ``GET /api/v1/branches/{branch}/sessions`` checks branch reachability with
+    ``require_branch_access``, and an ``org_admin`` passes that check for any
+    branch id by design — branch scope is a within-tenant control.  The handler
+    then filters every row to the caller's own organization, so a foreign
+    ``org_admin`` naming the other tenant's branch receives an **empty list**.
+    An unknown branch id produces the identical answer, so the endpoint is not
+    an oracle and no row crosses tenants; pinned here so the deliberate
+    behaviour is not later read as a leak and so a change to it is visible.
+    """
+    foreign = _attempt("scheduling", "GET",
+                       f"/api/v1/branches/{BRANCH_OWN}/sessions", None)
+    unknown = _attempt("scheduling", "GET",
+                       "/api/v1/branches/vs15b-no-such-branch/sessions", None)
+    assert foreign.status_code == unknown.status_code == 200, (
+        f"branch sessions read: foreign {foreign.status_code}, "
+        f"unknown {unknown.status_code}")
+    assert foreign.json() == unknown.json() == [], (
+        f"branch sessions read: {foreign.text[:200]} / {unknown.text[:200]}")
