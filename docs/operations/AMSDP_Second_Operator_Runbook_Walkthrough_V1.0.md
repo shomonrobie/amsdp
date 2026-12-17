@@ -122,3 +122,67 @@ with this sheet cited as the evidence. Until then it stays **OPEN**. The author 
 - **Not done:** no walk was performed; no claim is made that a second person can follow the runbook.
 - **Written to:** `docs/operations/`, registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 206) and
   in `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§159).
+
+---
+
+## §8 — Addendum, 2026-12-17: arrangement and facilitation record (`VS-15-OPEN-01`)
+
+**Authority:** Product Owner instruction *"AMSDP — Continue VS-15 Closure and VS-16 Release Readiness"*
+(2026-12-17), item 1: *arrange and facilitate the human second-operator W1–W8 security walkthrough; do not sign
+on behalf of the second operator.* **No production code, schema, migration or test changed by this addendum;
+nothing was walked and nothing was signed.**
+
+### 8.1 What is arranged, as at this date
+
+| Item | State |
+|---|---|
+| Instrument | this worksheet — §2 preconditions, §3 the walk W1–W9, §5 findings table, §6 sign-off block |
+| Rules the walker needs | in §2 (never `down -v`; no migration/seed/restore/reset; never edit `.env` or paste a secret; `restart` deploys no code) |
+| Read-only environment read, 2026-12-17 | SSH Windows → host works; host `git rev-parse HEAD` = `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d`, branch `hackathon-mvp`; `git status --porcelain` shows only the three host-only untracked paths (`docs/deployment/AMSDP_O1_Persistent_Netfilter_Recovery_Proposal_V1.0.md`, `docs/deployment/AMSDP_Readiness_Recovery_and_Authorised_Migration_Run_V1.0.md`, `docs/qwaiting/`); ten services `Up … (healthy)`; `_tools/amsdp_rebuild.sh` and `_tools/pg_backup.sh` present; `amsdp` Alembic revision `d1a4c7e92b38` |
+| What the read proves | the walk can start without preparation — **not** that the revision or service state will be the same on the day of the walk: the walker re-reads and records them (§2, §6) |
+
+### 8.2 The hand-off — what the walker is given
+
+1. `docs/operations/AMSDP_Operational_Runbook_V1.0.md` (the runbook under test).
+2. this worksheet.
+3. the note below — nothing else. No coaching during the walk: a question asked of the author is a finding
+   (§1, §5), recorded rather than answered in the moment.
+
+> **Walker brief (hand to the second operator).** You are the second operator for `VS-15` criterion 6: the first
+> person other than the author to follow the AMSDP operational runbook unaided. Open the runbook and the
+> worksheet `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md`. Check the four preconditions in
+> §2, then walk W1–W8 exactly as written, recording what you saw in §3 and anything unclear, wrong or missing in
+> §5. W9 (stop/start) is **not** part of the walk unless the Product Owner has given a window for it; leave it
+> recorded as "not performed — no window". Never run a migration, seed, restore, reset or
+> `docker compose -p amsdp down -v`, never edit `.env`, and never paste a password, DSN, JWT or token into the
+> sheet or a message. When W1–W8 are done, fill in §6 — name, date and time, host revision, steps completed,
+> whether any question was asked of the author, your verdict and your signature/confirmation — and return the
+> signed sheet to the Product Owner.
+
+### 8.3 What the author will do when the signed sheet returns
+
+- Record the walk in the `VS-15` closure evidence record as a new addendum, quoting the §6 sign-off data (name
+  and role as given; never a credential), the revision walked, and any §5 finding.
+- If §6 is signed with **W1–W8 complete and no blocking finding**, record `VS-15-OPEN-01` as **closed** with
+  this sheet as the evidence, and update the docs index and register in the same change.
+- If findings are recorded, open the runbook correction as a **separate** edit that cites each finding (never an
+  edit that silently fixes the sheet), and state whether `VS-15-OPEN-01` closes or stays open.
+- The author does **not** re-walk the steps, does not countersign as a second operator, and does not close
+  `VS-15-OPEN-01` on the strength of a re-reading.
+
+### 8.4 What cannot be arranged from here
+
+- **The person.** The walk must be performed by a person other than Cline — the Product Owner or a technician the
+  Product Owner designates. An agent cannot summon or stand in for that person, and does not claim to.
+- **The signature.** §6 is signed by the walker. Until then `VS-15-OPEN-01` stays **OPEN**.
+- **W9.** A stop/start needs a Product Owner window; `D-2` is **NOT SCHEDULED**, so W9 stays "not performed".
+
+### 8.5 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** `.clinerules` §7 (evidence standard — the signed sheet is the independent artefact), §13.1/§13.3
+  (the environment read was a read-only SSH session; no secret read or printed), §15.3 (nothing on the host was
+  changed), §11/§12 (placement, registration); `docs/operations/AMSDP_Operational_Runbook_V1.0.md`.
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Not done:** no walk, no signature; no fetch, rebuild, restart, migration or restart window on the host.
+- **Written to:** `docs/operations/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210)
+  and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169).

@@ -203,3 +203,72 @@ described here has been executed**; the host and `amsdp` are unchanged.
 - **Status:** `VS-16` = **PREPARATION ONLY — NOT DEPLOYED**; nothing here is `VERIFIED` or `ACCEPTED`. Registered
   in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 208) and
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).
+
+---
+
+## §12 — Addendum, 2026-12-17 (later): read-only readiness refresh — candidate, host distance, prerequisites, rollback tools
+
+**Authority:** Product Owner instruction *"AMSDP — Continue VS-15 Closure and VS-16 Release Readiness"*
+(2026-12-17), item 4: continue read-only VS-16 release preparation, including deployment prerequisites, evidence
+requirements and rollback readiness. **Nothing was fetched, fast-forwarded, rebuilt, restarted, migrated,
+seeded, reset or credential-changed.** The host contact was one read-only SSH session (`git rev-parse`,
+`git status`, `git log`, `git reflog`, `docker compose ps`, `docker images`, one
+`select version_num from alembic_version`) — no secret read or printed.
+
+### 12.1 Candidate and host, re-read read-only
+
+| Fact | Value | How it was read |
+|---|---|---|
+| Published candidate | `e1430166086b408a6750af98692228638527bed2` | Windows `git rev-parse HEAD` = `git ls-remote origin hackathon-mvp`; includes `D-3` frontend and `D-5` contrast changes |
+| Host HEAD | `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d` on `hackathon-mvp` | host `git log -1`; reflog's latest entry is `90a081f HEAD@{2026-12-09 17:57:42 +0600}: merge 90a081fb…: Fast-forward` — unmoved since |
+| Distance | **77 commits behind** the candidate; `90a081f` is an ancestor (exit 0) | `git rev-list --count 90a081f..e143016`; `git merge-base --is-ancestor` → fast-forward-only reconciliation still applies (§15.4 B) |
+| Host working tree | only the three host-only untracked paths; no tracked modification | host `git status --porcelain` |
+| Services | 10 / 10 `Up 6 hours (healthy)` | host `docker compose -p amsdp ps` |
+| Host `amsdp` revision | `d1a4c7e92b38` | host `select version_num from alembic_version` — the nine migrations of §3 are still pending |
+| Images | `amsdp-frontend:latest` built 2026-12-09 18:00; backend images 2026-12-08 / 2026-12-09 | host `docker images` — all pre-date the pending commits, so the eight backends and `frontend` still need a rebuild when the window comes |
+| Tools present on the host | `_tools/pg_backup.sh`, `_tools/amsdp_rebuild.sh` | host `ls` |
+
+### 12.2 Prerequisite status at this date
+
+| Prerequisite | State |
+|---|---|
+| `D-1.a`–`D-1.e` | approved; the executable set under the current answers |
+| `D-1.f` `e9b4c2f7a1d3` | **HELD** — the read-only precondition answer is on record (§11); the pre-check must be re-run before any execution |
+| `D-1.g`–`D-1.i` | approved, unreachable until `D-1.f` is answered (linear chain) |
+| `D-2` window | **NOT SCHEDULED** — no deployment, no backup-then-deploy, no dependency-down drill |
+| Backup gate (`.clinerules` §15.4 C) | procedure ready (`docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` §2 C1–C15, stop conditions §2, evidence table §3); **unexercised**; `_tools/pg_backup.sh` present on the host |
+| Rollback demonstration (`.clinerules` §15.4 F) | procedure ready (`docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` §3 R1–R12, §4); **not executed**; `_tools/amsdp_rebuild.sh` present on the host |
+| `D-4` acceptance | **DEFERRED** — needs deployment evidence first |
+
+### 12.3 Evidence requirements and rollback readiness — unchanged, re-read this date
+
+- **Evidence list (§5)** stands. The backup evidence table and stop conditions re-read this date
+  (`AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` §2–§3, standing at its §4.5 PO state) are
+  unchanged; no evidence item has been produced because no window exists.
+- **Rollback readiness** is a procedure plus the tools it names: the forward-only `git revert` path and the
+  published revert SHA (R1–R3), host fast-forward (R4–R5), the rebuild tool (R6–R7), the health ladder
+  (R8–R10), the invariants (R11–R12: revision unchanged, record counts unchanged). Never a database restore,
+  never `alembic downgrade`, never `down -v`. Both tools named by the procedure (`_tools/amsdp_rebuild.sh`,
+  `_tools/pg_backup.sh`) are present on the host as read.
+- **Order when a window comes** is unchanged: `D-1.a` → `D-1.e` on `amsdp` (stopping at `c6f2a9d4e7b1`), then the
+  rebuild of the eight backends and `frontend`, then the §5 evidence; the backup gate is the first act and the
+  first stop condition.
+
+### 12.4 What this addendum did not do
+
+No fetch, fast-forward, merge, revert, rebuild, restart, migration, seed, reset, restore, volume operation,
+credential change or window scheduling on the host; the `D-1.f` pre-check was not re-run (no decision pending);
+`D-2` stays **NOT SCHEDULED**. `VS-16` remains **PREPARATION ONLY — NOT DEPLOYED**; nothing here is `VERIFIED`
+or `ACCEPTED`.
+
+### 12.5 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** `.clinerules` §13.3/§13.4 (read-only access; the environment read confirms rather than assumes),
+  §15.2–§15.4 (deployment authority and its reserved acts; the A–F safeguards), §14.2 (no destructive git),
+  §3 (no secret), §7 (evidence standard), §11/§12 (placement and registration);
+  `docs/deployment/AMSDP_VS-16_Rollback_Procedure_V1.0.md` (re-read this date);
+  `docs/deployment/AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md` (re-read this date);
+  `_tools/pg_backup.sh` (read this date).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Written to:** `docs/plan/`; registered in `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210) and
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169).

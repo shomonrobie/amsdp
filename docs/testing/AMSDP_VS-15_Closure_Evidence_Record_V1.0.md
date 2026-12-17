@@ -412,3 +412,101 @@ The open question recorded in §12.2 ("whether the Product Owner wants this read
 is **answered and closed by `D-6` — retain**. `VS-15-OPEN-01`, `VS-15-OPEN-02`, `VS-15-OPEN-03` (remaining) and
 `VS-15-OPEN-04` are unchanged: **`VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`**.
 
+---
+
+## §14 — Addendum, 2026-12-17 (later): the behavioural sweep widened 36 → 61 attempts, plus the role-boundary parity probe
+
+**Authority:** Product Owner instruction *"AMSDP — Continue VS-15 Closure and VS-16 Release Readiness"*
+(2026-12-17), items 2–3: keep widening behavioural authorisation coverage, prioritising high-risk writes,
+tenant boundaries, role boundaries and sensitive reads; preserve the approved `D-6` exception. **No production
+code, schema, migration or existing test was weakened or changed**; the only code change is the test module
+`backend/tests/test_vs15_behavioural_isolation_sweep.py`, run on `amsdp_test` only (`amsdp_test_runner`).
+
+### 14.1 What was added — the write families and the remaining sensitive reads (25 attempts)
+
+Every caller is still the **foreign** `org_admin` (`for_adm`), which holds every capability these routes gate on
+(`appointment.*`, `schedule.*`, `queue.*`, `org.manage`, `staff.manage`, `facility.manage`, `doctor.*`), so a 403
+would be a finding, not an answer. Every attempt names the **own** tenant's record, so the expected answer is the
+non-disclosing **404** and nothing is written.
+
+| Service | New foreign attempts | Methods |
+|---|---|---|
+| `organization` | organisation write; reception-config read + write; doctor-directory-config read + write; appointment-config read; notification-config read; notification-status read; walk-in-config read; queue-calling-config write; support-grants read | `PATCH`, `GET`, `PUT` |
+| `identity` | staff-user write; capability grant; capability revoke; role-assignment create | `PATCH`, `POST`, `DELETE` |
+| `patient` | patient-accounts-config write | `PUT` |
+| `doctor` | registration-policy write | `PATCH` |
+| `scheduling` | schedule write; session write; session retire | `PATCH`, `DELETE` |
+| `appointment` | check-in; no-show; reschedule; transfer; tracking-token issuance | `POST` |
+
+**Own-tenant controls 26 → 33** (+7: `reception-config`, `doctor-directory-config`, `appointment-config`,
+`notification-config`, `notification-status`, `walk-in-config`, `support-grants` — each answered 200 for the
+owning tenant with no denial row).
+
+**Bodies.** Each write carries a schema-valid body (a probe string, no real state change): the tenant gate is
+reached inside the handler and refuses before any write. The known edge — a handler that answers 422 on the
+body before it reaches the tenant gate — was excluded by reading each handler first; no attempt in this batch
+produced anything but 404.
+
+### 14.2 Role-boundary parity probe (new test)
+
+`test_a_foreign_caller_without_the_capability_cannot_tell_a_foreign_id_from_an_unknown_one`. A new seeded
+caller, the foreign tenant's `assistant` (`vs15b_for_ast`), holds none of `staff.read`, `appointment.modify`,
+`patient.update`, `branch.manage` or `org.manage`. Six routes are probed twice each — once with the **own**
+tenant's real id, once with an id that does not exist:
+
+| Service | Method | Route |
+|---|---|---|
+| `identity` | `GET` | `/api/v1/staff/users/{user}` |
+| `identity` | `GET` | `/api/v1/staff/users/{user}/role-assignments` |
+| `appointment` | `PATCH` | `/api/v1/appointments/{appointment}/status` |
+| `patient` | `PATCH` | `/api/v1/patients/{patient}` |
+| `organization` | `PATCH` | `/api/v1/branches/{branch}` |
+| `organization` | `GET` | `/api/v1/orgs/{org}/support-grants` |
+
+**Asserted:** every one of the twelve requests answers **403** (the capability gate precedes any tenant
+decision), the foreign id and the unknown id give **byte-identical** bodies, **12** denial rows
+(`denied status=403`) are recorded in the caller's own tenant, and **0** in the probed tenant.
+
+### 14.3 Real results (2026-12-17, `amsdp_test`, `amsdp_test_runner`)
+
+`_tools/amsdp_test_db_env.ps1 -Verify`: connected database = `amsdp_test`; role = `amsdp_test_runner`; Alembic
+revision = `a7c4f1e93b58`; the role holds no superuser/createdb/createrole.
+
+| Run | Result |
+|---|---|
+| `pytest -q tests\test_vs15_behavioural_isolation_sweep.py` | **7 passed** (41.55 s) — 61 / 61 attempts answered 404, 61 denial rows in the caller's tenant, 0 in the probed tenant, 33 / 33 own-tenant controls 200, 12 / 12 role-boundary refusals identical and recorded |
+| sweep + reconciliation + denial audit | **20 passed** (30.31 s) |
+| no-database VS-15 selection (`authorisation_matrix_coverage`, `health_and_secrets`, `collection_purity`) | **18 passed** (11.67 s) |
+
+**`VS-15-OPEN-02` remains OPEN — narrower.** Behavioural attempts are now **65 in total** across the two
+database-backed modules (61 here + the 4 of `test_vs15_cross_tenant_reconciliation.py`) over all eight services
+and every tenant-scoped resource family — still **not** one attempt per route over the 215-route inventory; the
+static inventory stays the complete-coverage proof. The `D-6` exception is preserved unchanged: the branch
+session read is pinned by its retained test and is not counted among the 61 attempts.
+
+### 14.4 Second-operator walkthrough (`VS-15-OPEN-01`) — still arranged, still unsigned
+
+`docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` **§8** now records the arrangement: the
+read-only environment read (host HEAD `90a081fb…`, ten services healthy, `_tools/amsdp_rebuild.sh` and
+`_tools/pg_backup.sh` present, `amsdp` revision `d1a4c7e92b38`), the walker brief to hand over, what the author
+does when the signed sheet returns, and what cannot be arranged from here. **No walk was performed and §6 is
+unsigned; `VS-15-OPEN-01` stays OPEN.** An agent cannot supply the second person or sign for them.
+
+### 14.5 Live readiness (`VS-15-OPEN-04`) — unchanged
+
+`D-2` remains **NOT SCHEDULED**; the §4 dependency-down drill was not performed and no `D-1.f` decision was
+taken. Nothing was fetched, rebuilt, restarted, migrated or seeded on the host.
+
+### 14.6 Governance and skill compliance (`.clinerules` §6)
+
+- **Applied:** `.clinerules` §3 (fail-closed access; denials audited — the 403 refusals are recorded too),
+  §7 (evidence standard), §11/§12 (placement and registration), §13.5 (the sweep ran on the dedicated test
+  database only; `amsdp` untouched), §15.3 (nothing deployed); `backend/common/denial_audit.py`
+  (`DENIAL_STATUSES = {403, 404, 422}`); `common/permissions.py` (the `org_admin` / `assistant` matrices the
+  attempts rely on).
+- **Skills:** none installed (`.clinerules` §5); none claimed.
+- **Written to:** `docs/testing/` (this record); registered in `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 210) and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169).
+- **Status preserved: `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`.** This section
+  supersedes the counts in §12: attempts **36 → 61**, controls **26 → 33**, combined total **40 → 65**.
+

@@ -10,10 +10,10 @@ This module is the **expansion** of `test_vs15_cross_tenant_reconciliation.py`
 (open item `VS-15-OPEN-02`).  That module makes four attempts against the
 organization service only.  This one seeds a resource graph in two tenants
 (organisation, branch, doctor, patient, schedule, session, appointment, queue
-entry) and makes **thirty-six** verified-token foreign attempts across
-**eight** services — reads, three writes and one queue transition — so the
-behavioural sweep spans every backend service and twelve resource kinds rather
-than one endpoint family.
+entry) and makes **sixty-one** verified-token foreign attempts across
+**eight** services — reads, writes, transitions and a session retire — so the
+behavioural sweep spans every backend service and every tenant-scoped resource
+family rather than one endpoint family.
 
 The second half of the attempt set (added 2026-12-17, after the Product Owner's
 migration decisions, without touching any schema) widens the sweep to the
@@ -33,6 +33,25 @@ registration and doctor-mobile policies (doctor); schedule blocks and requests
 and doctor sessions (scheduling) — and a second write family, the appointment
 **cancel** transition.  Every caller still holds the capability the route gates
 on, so a 403 here would be a finding, not an answer.
+
+The fourth batch (added 2026-12-17, Product Owner instruction to keep widening
+behavioural authorisation coverage without a deployment) moves from reads to
+the **write** families and the remaining sensitive reads: organisation and
+branch configuration writes (organisation PATCH, reception, doctor-directory,
+queue-calling and patient-accounts configuration PUTs, the doctor registration
+policy PATCH), staff administration writes (user PATCH, capability grant POST,
+capability revoke DELETE, role-assignment POST), the appointment lifecycle
+writes (check-in, no-show, reschedule, transfer, tracking-token issuance),
+the schedule and session writes (schedule PATCH, session PATCH, session retire
+DELETE) and the remaining organisation reads (reception, doctor-directory,
+appointment, notification and walk-in configuration, notification status,
+tenant support grants).  Every write names the **own tenant's** record as the
+target from a foreign ``org_admin``, so the 404 is the tenant gate and nothing
+is written.  Twenty-five attempts, each with an own-tenant control where a
+read exists.  The batch also adds the **role-boundary** parity probe: a foreign
+``assistant``, who holds none of the gated capabilities, receives the identical
+403 for a foreign id and an unknown id on six routes, and every refusal is
+recorded in the caller's own tenant.
 
 One route probed in that batch did **not** answer 404: a foreign ``org_admin``
 naming another tenant's branch on ``GET /api/v1/branches/{branch}/sessions``
@@ -60,8 +79,8 @@ Design rules — the same ones the reconciliation module is built on
 What it is still not
 --------------------
 A route-by-route behavioural sweep of all 215 routes.  A data-driven attempt
-needs a fixture per route family; thirty-six attempts over eight services and
-twelve resource kinds are counted exactly and not rounded up.  The *static*
+needs a fixture per route family; sixty-one attempts over eight services are
+counted exactly and not rounded up.  The *static*
 inventory of all 215 routes is proven in
 `test_vs15_authorisation_matrix_coverage.py`.
 
@@ -111,6 +130,11 @@ ENTRY_FOREIGN = "vs15b-ent-for"
 USERS = {
     "own_adm": ("vs15b_own_adm", "org_admin", OWN, BRANCH_OWN),
     "for_adm": ("vs15b_for_adm", "org_admin", FOREIGN, BRANCH_FOREIGN),
+    #: The role-boundary caller: a foreign ``assistant`` holds none of the
+    #: capabilities the ROLE_REFUSALS probes gate on (staff.read,
+    #: appointment.modify, patient.update, branch.manage, org.manage), so each
+    #: is refused by the capability gate before any tenant decision.
+    "for_ast": ("vs15b_for_ast", "assistant", FOREIGN, BRANCH_FOREIGN),
 }
 
 #: The facility-local operational day (the suite's fixture convention).
@@ -204,6 +228,7 @@ def _cover(path: str) -> str:
                 .replace("{schedule}", SCHEDULE_OWN)
                 .replace("{appointment}", APPOINTMENT_OWN)
                 .replace("{entry}", ENTRY_OWN)
+                .replace("{session}", SESSION_OWN)
                 .replace("{user}", _own_admin_id()))
 
 
@@ -235,18 +260,54 @@ ATTEMPTS = [
      "/api/v1/orgs/{org}/announcement-config", None),
     ("organisation queue calling config read", "organization", "GET",
      "/api/v1/orgs/{org}/queue-calling-config", None),
+    ("organisation write", "organization", "PATCH", "/api/v1/orgs/{org}",
+     {"name": "vs15b foreign probe"}),
+    ("organisation reception-config read", "organization", "GET",
+     "/api/v1/orgs/{org}/reception-config", None),
+    ("organisation reception-config write", "organization", "PUT",
+     "/api/v1/orgs/{org}/reception-config", {"enabled": True}),
+    ("organisation doctor-directory-config read", "organization", "GET",
+     "/api/v1/orgs/{org}/doctor-directory-config", None),
+    ("organisation doctor-directory-config write", "organization", "PUT",
+     "/api/v1/orgs/{org}/doctor-directory-config",
+     {"visibility": "own_profile_only"}),
+    ("organisation appointment-config read", "organization", "GET",
+     "/api/v1/orgs/{org}/appointment-config", None),
+    ("organisation notification-config read", "organization", "GET",
+     "/api/v1/orgs/{org}/notification-config", None),
+    ("organisation notification-status read", "organization", "GET",
+     "/api/v1/orgs/{org}/notification-status", None),
+    ("organisation walk-in-config read", "organization", "GET",
+     "/api/v1/orgs/{org}/walk-in-config", None),
+    ("organisation queue-calling-config write", "organization", "PUT",
+     "/api/v1/orgs/{org}/queue-calling-config",
+     {"doctor_queue_calling_enabled": True}),
+    ("organisation support-grants read", "organization", "GET",
+     "/api/v1/orgs/{org}/support-grants", None),
     # identity service
     ("staff user read", "identity", "GET", "/api/v1/staff/users/{user}", None),
     ("staff role assignments read", "identity", "GET",
      "/api/v1/staff/users/{user}/role-assignments", None),
     ("staff capability grants read", "identity", "GET",
      "/api/v1/staff/users/{user}/capabilities", None),
+    ("staff user write", "identity", "PATCH", "/api/v1/staff/users/{user}",
+     {"display_name": "vs15b foreign probe"}),
+    ("staff capability grant write", "identity", "POST",
+     "/api/v1/staff/users/{user}/capabilities",
+     {"capability": "appointment.check_in", "reason": "vs15b foreign probe"}),
+    ("staff capability revoke write", "identity", "DELETE",
+     "/api/v1/staff/users/{user}/capabilities/appointment.check_in", None),
+    ("staff role assignment write", "identity", "POST",
+     "/api/v1/staff/users/{user}/role-assignments",
+     {"role": "receptionist", "reason": "vs15b foreign probe"}),
     # patient service
     ("patient read", "patient", "GET", "/api/v1/patients/{patient}", None),
     ("patient write", "patient", "PATCH", "/api/v1/patients/{patient}",
      {"name": "not yours"}),
     ("patient accounts config read", "patient", "GET",
      "/api/v1/orgs/{org}/patient-accounts-config", None),
+    ("patient accounts config write", "patient", "PUT",
+     "/api/v1/orgs/{org}/patient-accounts-config", {"enabled": True}),
     # doctor service
     ("doctor read", "doctor", "GET", "/api/v1/doctors/{doctor}", None),
     ("doctor branch assignments", "doctor", "GET",
@@ -257,6 +318,8 @@ ATTEMPTS = [
      "/api/v1/orgs/{org}/registration-policy", None),
     ("doctor mobile policy read", "doctor", "GET",
      "/api/v1/orgs/{org}/doctor-mobile-policy", None),
+    ("doctor registration policy write", "doctor", "PATCH",
+     "/api/v1/orgs/{org}/registration-policy", {"bmdc_required": True}),
     # scheduling service
     ("schedule read", "scheduling", "GET", "/api/v1/schedules/{schedule}", None),
     ("schedule sessions", "scheduling", "GET",
@@ -267,6 +330,12 @@ ATTEMPTS = [
      "/api/v1/schedules/{schedule}/requests", None),
     ("doctor sessions read", "scheduling", "GET",
      "/api/v1/doctors/{doctor}/sessions", None),
+    ("schedule write", "scheduling", "PATCH", "/api/v1/schedules/{schedule}",
+     {"status": "active"}),
+    ("session write", "scheduling", "PATCH", "/api/v1/sessions/{session}",
+     {"status": "inactive"}),
+    ("session retire write", "scheduling", "DELETE",
+     "/api/v1/sessions/{session}", None),
     # appointment service
     ("appointment read", "appointment", "GET",
      "/api/v1/appointments/{appointment}", None),
@@ -279,6 +348,21 @@ ATTEMPTS = [
     ("appointment cancel write", "appointment", "POST",
      "/api/v1/appointments/{appointment}/cancel",
      {"reason": "vs15b foreign probe"}),
+    ("appointment check-in write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/check-in",
+     {"status": "CHECKED_IN", "reason": "vs15b foreign probe"}),
+    ("appointment no-show write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/no-show",
+     {"reason": "vs15b foreign probe"}),
+    ("appointment reschedule write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/reschedule",
+     {"new_date": str(TODAY), "reason": "vs15b foreign probe"}),
+    ("appointment transfer write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/transfer",
+     {"new_doctor_id": DOCTOR_OWN, "new_branch_id": BRANCH_OWN,
+      "new_date": str(TODAY), "reason": "vs15b foreign probe"}),
+    ("appointment tracking-token write", "appointment", "POST",
+     "/api/v1/appointments/{appointment}/tracking-token", None),
     # queuing service
     ("queue entry transition", "queuing", "PATCH", "/api/v1/queue/{entry}",
      {"action": "call"}),
@@ -292,11 +376,7 @@ ATTEMPTS = [
 def _attempt(service, method, url, body, caller="for_adm"):
     client = CLIENTS[service]
     hdrs = headers(USERS[caller][0])
-    if method == "GET":
-        return client.get(url, headers=hdrs)
-    if method == "PATCH":
-        return client.patch(url, json=body, headers=hdrs)
-    return client.post(url, json=body, headers=hdrs)
+    return client.request(method, url, json=body, headers=hdrs)
 
 
 def test_every_foreign_attempt_across_all_services_is_refused_with_404_and_recorded_once():
@@ -368,6 +448,13 @@ OWN_CONTROLS = [
     ("organization", "/api/v1/orgs/{org}/specialties"),
     ("organization", "/api/v1/orgs/{org}/announcement-config"),
     ("organization", "/api/v1/orgs/{org}/queue-calling-config"),
+    ("organization", "/api/v1/orgs/{org}/reception-config"),
+    ("organization", "/api/v1/orgs/{org}/doctor-directory-config"),
+    ("organization", "/api/v1/orgs/{org}/appointment-config"),
+    ("organization", "/api/v1/orgs/{org}/notification-config"),
+    ("organization", "/api/v1/orgs/{org}/notification-status"),
+    ("organization", "/api/v1/orgs/{org}/walk-in-config"),
+    ("organization", "/api/v1/orgs/{org}/support-grants"),
     ("identity", "/api/v1/staff/users/{user}"),
     ("identity", "/api/v1/staff/users/{user}/role-assignments"),
     ("identity", "/api/v1/staff/users/{user}/capabilities"),
@@ -460,3 +547,57 @@ def test_the_branch_session_read_is_scoped_rather_than_refused():
         f"unknown {unknown.status_code}")
     assert foreign.json() == unknown.json() == [], (
         f"branch sessions read: {foreign.text[:200]} / {unknown.text[:200]}")
+
+
+#: Role-boundary probes — a foreign caller **without** the capability.  Each
+#: entry is (service, method, foreign path, unknown path, body).  The capability
+#: gate answers 403 before any tenant decision, so the id must not change the
+#: answer.
+ROLE_REFUSALS = [
+    ("identity", "GET", "/api/v1/staff/users/{user}",
+     "/api/v1/staff/users/vs15b-no-such-user", None),
+    ("identity", "GET", "/api/v1/staff/users/{user}/role-assignments",
+     "/api/v1/staff/users/vs15b-no-such-user/role-assignments", None),
+    ("appointment", "PATCH", "/api/v1/appointments/{appointment}/status",
+     "/api/v1/appointments/vs15b-no-such-appointment/status",
+     {"status": "CANCELLED"}),
+    ("patient", "PATCH", "/api/v1/patients/{patient}",
+     "/api/v1/patients/vs15b-no-such-patient", {"name": "vs15b foreign probe"}),
+    ("organization", "PATCH", "/api/v1/branches/{branch}",
+     "/api/v1/branches/vs15b-no-such-branch", {"name": "vs15b foreign probe"}),
+    ("organization", "GET", "/api/v1/orgs/{org}/support-grants",
+     "/api/v1/orgs/vs15b-no-such-org/support-grants", None),
+]
+
+
+def test_a_foreign_caller_without_the_capability_cannot_tell_a_foreign_id_from_an_unknown_one():
+    """Role boundary: the capability gate refuses before any tenant decision.
+
+    The ``assistant`` role of the foreign tenant holds none of the capabilities
+    these probes gate on, so every attempt is answered by the capability gate
+    (403) — the status a caller without the capability gets for any id.  An
+    existing foreign id and an id that does not exist must give identical
+    answers, so a low-privilege foreign caller learns nothing about existence;
+    and every refusal is recorded in the caller's own tenant, never in the
+    probed one (``.clinerules`` §3 — denials are audited, never swallowed).
+    """
+    before_foreign = _denial_count(FOREIGN)
+    before_own = _denial_count(OWN)
+
+    for service, method, foreign_path, unknown_path, body in ROLE_REFUSALS:
+        foreign = _attempt(service, method, _cover(foreign_path), body,
+                           caller="for_ast")
+        unknown = _attempt(service, method, unknown_path, body,
+                           caller="for_ast")
+        assert foreign.status_code == unknown.status_code == 403, (
+            f"{service} {method} {foreign_path}: foreign "
+            f"{foreign.status_code}, unknown {unknown.status_code}: "
+            f"{foreign.text[:200]}")
+        assert foreign.json() == unknown.json(), (
+            f"{service} {method} {foreign_path}: the id changed the answer")
+
+    assert _denial_count(FOREIGN) - before_foreign == 2 * len(ROLE_REFUSALS), (
+        "every role-boundary refusal must be recorded once in the caller's "
+        "tenant")
+    assert _denial_count(OWN) - before_own == 0, (
+        "a probed tenant must never receive the caller's denial row")

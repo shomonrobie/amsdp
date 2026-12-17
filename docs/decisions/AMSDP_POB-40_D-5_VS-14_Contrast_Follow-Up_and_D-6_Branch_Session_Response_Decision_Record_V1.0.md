@@ -130,9 +130,13 @@ drill. Development and test work continues in the authorised environments, verif
 using `amsdp_test_runner` for test-database execution.
 
 **State of the environment after this work package:** the Ubuntu host and the `amsdp` database are **unchanged**
-by this work package — no host contact at all was made for it (the frontend build and tests run on the Windows
-workstation; the backend sweep ran against `amsdp_test` on the Ubuntu PostgreSQL over TCP with the
-least-privilege role).
+by this work package — no deployment, migration, fetch, fast-forward, rebuild, restart, seed, reset, volume or
+credential change was made on the host. The only host-side activity was the **read-only test-database sweep**,
+run from the Windows workstation against `amsdp_test` on the Ubuntu PostgreSQL over TCP with the least-privilege
+role `amsdp_test_runner`; `amsdp` was not touched. *(Wording corrected 2026-12-17: the sentence previously read
+"no host contact at all was made", which overstated the position against the same paragraph's own `amsdp_test`
+mention. The decision itself is unchanged; the correction is recorded in
+`docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` §169.)*
 
 ---
 

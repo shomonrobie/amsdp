@@ -11755,5 +11755,67 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   only host contact was the `amsdp_test` sweep; `D-1.f` remains held and `D-2` remains unscheduled.
 - **This §168 entry** is committed and pushed in the follow-up publication-record commit.
 
+## §169 — 2026-12-17 (later) — `VS-15` sweep 36 → 61 attempts + role-boundary parity probe; second-operator walkthrough arranged (worksheet §8); `VS-16` read-only readiness refresh; `POB-40` §5 wording corrected; nothing deployed
+
+- **Authority:** Product Owner instruction *"AMSDP — Continue VS-15 Closure and VS-16 Release Readiness"*
+  (2026-12-17), items 1–5. `D-5`, `D-6`, `POB-40` and the published state (`e143016…`) are the starting point and
+  are preserved.
+- **`VS-15` behavioural coverage widened (item 2).** `backend/tests/test_vs15_behavioural_isolation_sweep.py`:
+  **36 → 61** verified-token foreign attempts. The 25 new attempts cover the write families and the remaining
+  sensitive reads — organisation PATCH; reception, doctor-directory and queue-calling configuration PUTs
+  (plus their reads); appointment-config, notification-config, notification-status, walk-in-config and
+  support-grants reads; patient-accounts-config PUT; doctor registration-policy PATCH; staff user PATCH,
+  capability grant POST, capability revoke DELETE, role-assignment POST; schedule PATCH, session PATCH and
+  session retire DELETE; appointment check-in, no-show, reschedule, transfer and tracking-token POST. Every
+  caller is the foreign `org_admin` (holds the gated capability) and every target is the **own** tenant's
+  record, so the expected answer is the non-disclosing 404 and nothing is written; each handler was read first
+  to rule out a 422-before-gate. Own-tenant controls **26 → 33**. New **role-boundary parity** test: the foreign
+  tenant's `assistant` (holds none of `staff.read`, `appointment.modify`, `patient.update`, `branch.manage`,
+  `org.manage`) gets the identical **403** for a foreign id and an unknown id on six routes — 12 refusals, 12
+  denial rows in the caller's tenant, 0 in the probed tenant. **`D-6` exception preserved unchanged** (branch
+  session read still pinned by its retained test, not counted among the 61).
+- **Real test results (item 2), `amsdp_test`, `amsdp_test_runner`, revision `a7c4f1e93b58`**
+  (`_tools/amsdp_test_db_env.ps1 -Verify`): sweep alone **7 passed** (41.55 s) — 61/61 answered 404, 61 denial
+  rows in the caller's tenant, 0 in the probed tenant, 33/33 controls 200, 12/12 role-boundary refusals
+  identical and recorded; sweep + reconciliation + denial audit **20 passed** (30.31 s); no-database VS-15
+  selection **18 passed** (11.67 s). Combined behavioural attempts **40 → 65**. `VS-15-OPEN-02` remains **OPEN —
+  narrower** (not per-route over the 215-route inventory; the static inventory stays the complete-coverage
+  proof).
+- **Second-operator walkthrough arranged, unsigned (item 1).**
+  `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` **§8** added: the read-only environment
+  read of this date (host HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d`, branch `hackathon-mvp`, only the
+  three host-only untracked paths, ten services healthy, `_tools/amsdp_rebuild.sh` and `_tools/pg_backup.sh`
+  present, host `amsdp` revision `d1a4c7e92b38`), the walker brief to hand to the second operator, what the
+  author records when the signed sheet returns, and what cannot be arranged (the person, the signature, W9
+  without a window). **No walk was performed; §6 is unsigned; `VS-15-OPEN-01` stays OPEN.** No signature on
+  the second operator's behalf.
+- **`VS-16` read-only readiness refresh (item 4).** `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`
+  **§12** added from one read-only SSH session: published candidate `e1430166086b408a6750af98692228638527bed2`;
+  host HEAD `90a081fb…` unmoved (reflog latest 2026-12-09), **77 commits behind**, ancestor exit 0
+  (fast-forward-only path); host working tree clean except the three host-only paths; 10/10 services healthy;
+  host `amsdp` revision `d1a4c7e92b38` (nine migrations still pending); images dated 2026-12-08/09 (rebuild of
+  the eight backends and `frontend` still required); tools present. Prerequisite status: `D-1.a`–`D-1.e`
+  approved, **`D-1.f` HELD**, `D-1.g`–`D-1.i` unreachable, **`D-2` NOT SCHEDULED**, backup gate and rollback
+  procedures ready and **unexercised**, **`D-4` DEFERRED**.
+- **Correction recorded here (`POB-40` §5).** The earlier wording *"no host contact at all was made for it"*
+  overstated the position against the same paragraph's own `amsdp_test` mention. Corrected to: no deployment,
+  migration, fetch, fast-forward, rebuild, restart, seed, reset, volume or credential change on the host; the
+  only host-side activity was the read-only test-database sweep over TCP with `amsdp_test_runner`; `amsdp`
+  untouched. **No decision changed**; `D-5`/`D-6` text unchanged apart from that sentence.
+- **Containment.** No deployment, fetch/fast-forward, rebuild, restart, migration, seed, reset, restore, volume
+  or credential change; `amsdp` untouched; host reads were read-only SSH (`git rev-parse`/`status`/`log`/`reflog`,
+  `docker compose ps`, `docker images`, one `select version_num`); `D-1.f` not executed; `D-2` not scheduled;
+  `VS-14` open items (`VS-14-OPEN-02`…`-05`) preserved. Statuses preserved: `VS-14` = `IMPLEMENTED · TESTED`;
+  `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`; `VS-16` = `PREPARATION ONLY — NOT DEPLOYED`; nothing `VERIFIED`
+  or `ACCEPTED`.
+- **Files changed (5):** `backend/tests/test_vs15_behavioural_isolation_sweep.py`;
+  `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` (§14);
+  `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (§8);
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` (§12);
+  `docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`
+  (§5 wording). Plus `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210) and this register entry.
+- **This §169 entry** is committed with the work package; the publication evidence is recorded in §170 in the
+  follow-up commit.
+
 
 

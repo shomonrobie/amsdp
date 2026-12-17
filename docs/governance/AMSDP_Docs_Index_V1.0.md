@@ -11684,3 +11684,57 @@ precedent); `AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` §12; `AMSDP_VS-14_…
 **No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
 
 
+---
+
+## Revision 210 — 2026-12-17 (later) — `VS-15` sweep 36 → 61 behavioural attempts and a role-boundary parity probe; second-operator walkthrough arranged (worksheet §8, unsigned); `VS-16` read-only readiness refresh; `POB-40` §5 wording corrected; nothing deployed
+
+**Trigger.** Product Owner instruction *"AMSDP — Continue VS-15 Closure and VS-16 Release Readiness"*
+(2026-12-17), items 1–5, with `D-5` / `D-6` / `POB-40` and the published state (`e143016…`) preserved.
+
+**What changed.**
+
+| Area | Change |
+|---|---|
+| `VS-15` coverage | `backend/tests/test_vs15_behavioural_isolation_sweep.py` — **36 → 61** foreign attempts (+25: the write families and the remaining sensitive reads), own-tenant controls **26 → 33**, new **role-boundary parity** test (foreign `assistant`: identical 403 for a foreign id and an unknown id on six routes; 12 refusals recorded in the caller's tenant, 0 in the probed tenant). The `D-6` exception is unchanged and its retained test still pins the branch-session read |
+| `VS-15` evidence record | `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` **§14** — what was added, the real results, counts (combined behavioural attempts **40 → 65**), open items unchanged (`VS-15-OPEN-02` OPEN — narrower) |
+| `VS-15-OPEN-01` | `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` **§8** — arrangement and facilitation record: the read-only environment read, the walker brief, the closure procedure, what cannot be arranged. **No walk, no signature; OPEN** |
+| `VS-16` readiness | `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` **§12** — candidate `e143016…`; host HEAD `90a081fb…` unmoved, **77 commits behind** (ancestor, fast-forward-only); 10/10 services healthy; host `amsdp` `d1a4c7e92b38`; images 2026-12-08/09; tools present; prerequisites (`D-1.f` HELD, `D-2` NOT SCHEDULED, `D-4` DEFERRED) |
+| `POB-40` correction | §5 wording: "no host contact at all was made" → no host mutation; the only host-side activity was the read-only `amsdp_test` sweep over TCP with `amsdp_test_runner`. No decision changed |
+
+**What was measured (real results).**
+
+| Measurement | Result |
+|---|---|
+| `pytest -q tests\test_vs15_behavioural_isolation_sweep.py` on `amsdp_test` (`amsdp_test_runner`, revision `a7c4f1e93b58`) | **7 passed** (41.55 s) — 61/61 answered 404; 61 denial rows in the caller's tenant; 0 in the probed tenant; 33/33 controls 200; 12/12 role-boundary refusals identical and recorded |
+| sweep + reconciliation + denial audit | **20 passed** (30.31 s) |
+| no-database VS-15 selection (coverage, health/secrets, collection purity) | **18 passed** (11.67 s) |
+| Host read-only state | HEAD `90a081fb171e0d5bf826dc6b1bf767b2506e1b1d`, branch `hackathon-mvp`, only the three host-only untracked paths, 10 × `Up (healthy)`, `amsdp` at `d1a4c7e92b38`, `_tools/pg_backup.sh` + `_tools/amsdp_rebuild.sh` present |
+| Deployment | **NONE** — no fetch, fast-forward, rebuild, restart, migration, seed, reset, restore, volume or credential change |
+
+**Status after this revision.** `VS-14` = `IMPLEMENTED · TESTED` (open items `-02`…`-05` preserved; not `VERIFIED`,
+not `ACCEPTED`); `VS-15` = `IMPLEMENTED · TESTED — PARTIAL` (`VS-15-OPEN-01` OPEN — arranged, unsigned; `-02`
+OPEN — narrowed to 65 attempts; `-03` closed for its two named gaps; `-04` OPEN — needs `D-2`); `VS-16` =
+`PREPARATION ONLY — NOT DEPLOYED` (`D-1.f` HELD, `D-2` NOT SCHEDULED, `D-4` DEFERRED). Register §169.
+
+| Document | Measurement now | Note |
+|---|---|---|
+| `backend/tests/test_vs15_behavioural_isolation_sweep.py` | **31,517 B / 603 lines / `F8F19E9D9B0641582686264C3FC457B3A09F406663E21E60DCA1C19F3AE62FC3`** | 36 → 61 attempts; 26 → 33 controls; + role-boundary parity test |
+| `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` | **35,240 B / 512 lines / `75AAFAA296E7201DAA460C529467201F40EABEAD294CB41B636DF1E5595D71A4`** | **§14 addendum** (was 28,313 B / 414 lines) |
+| `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` | **13,158 B / 188 lines / `B76ABC42069D2EC1B4231666DCF0DF2966EA5025E0A591FD9049E47CA3C055E3`** | **§8 addendum** — arrangement and facilitation (was 8,145 B / 124 lines) |
+| `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` | **20,653 B / 274 lines / `11ADA3EDF1020636A399BE9FCE83850E510DD7B002646526DF899B16E9E1F139`** | **§12 addendum** — read-only readiness refresh (was 15,054 B / 205 lines) |
+| `docs/decisions/AMSDP_POB-40_…Decision_Record_V1.0.md` | **13,230 B / 179 lines / `3D88D2E5A2644EC5A4220E822EAC62F34EF3C339A0F363A1669FB76C8BD9D480`** | §5 wording corrected (was 12,761 B / 175 lines); no decision changed |
+| `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` | §169 added | the work-package entry |
+
+**Documents read this revision (`.clinerules` §12).** This index; `AMSDP_VS-15_Closure_Evidence_Record_V1.0.md`;
+`AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`; `AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md`;
+`AMSDP_VS-16_Rollback_Procedure_V1.0.md`; `AMSDP_VS-16_Backup_Verification_and_Evidence_Requirements_V1.0.md`;
+`AMSDP_POB-40_…Decision_Record_V1.0.md`; `backend/tests/test_vs15_behavioural_isolation_sweep.py`;
+`backend/tests/test_vs15_authorisation_matrix_coverage.py`; `backend/common/denial_audit.py`;
+`identity/routes.py`, `identity/staff_admin.py`, `appointment/main.py`, `appointment/tracking.py`,
+`scheduling/main.py`, `scheduling/sessions.py`, `organization/reception_config.py`,
+`organization/doctor_directory_config.py`, `organization/platform_console.py`, `patient/accounts.py`,
+`doctor/profile.py`; `_tools/pg_backup.sh`; `_tools/amsdp_test_db_env.ps1`.
+
+**Skills: none installed** (`.clinerules` §5); none claimed.
+
+**No document was moved or renamed**, so no migration-manifest entry applies (`.clinerules` §11).
