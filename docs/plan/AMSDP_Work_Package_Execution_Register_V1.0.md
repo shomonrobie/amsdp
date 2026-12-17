@@ -11350,3 +11350,34 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **Status.** `VS-15`: **`IMPLEMENTED · TESTED — PARTIAL`**; not `VERIFIED`, not `ACCEPTED`. Publication
   record in §157.
 
+
+---
+
+## §157 — 2026-12-17 — `VS-15` publication record (`.clinerules` §14.1 step 9)
+
+- **Commit:** `09d185b5ec0326f9a0f3846c633f3efa8f24644f` — `feat(vs-15): route-coverage measurement,
+  cross-tenant reconciliation on amsdp_test, health/secrets suite, log-redaction fix and the operational
+  runbook`.
+- **Files in the commit (8):** `backend/common/log_redaction.py` (fix, F-1);
+  `backend/tests/test_vs15_authorisation_matrix_coverage.py` (new);
+  `backend/tests/test_vs15_cross_tenant_reconciliation.py` (new);
+  `backend/tests/test_vs15_health_and_secrets.py` (new);
+  `docs/implementation/AMSDP_VS-15_Security_Hardening_and_Operational_Readiness_Implementation_Report_V1.0.md`
+  (new); `docs/operations/AMSDP_Operational_Runbook_V1.0.md` (new);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 204, two registry rows);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§156). **Not committed:** the pre-existing
+  untracked `_tools/wpa1_routes.tsv` and the stray PowerShell-fragment-named file — both unrelated.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `09d185b5ec0326f9a0f3846c633f3efa8f24644f refs/heads/hackathon-mvp`; push reported
+  `6a92f8e..09d185b hackathon-mvp -> hackathon-mvp` (fast-forward from the `VS-14` publication).
+- **Tests before the commit:** 16 passed (coverage + health/secrets, no database); 13 passed
+  (cross-tenant reconciliation + `test_denial_audit.py` on `amsdp_test`); 1 passed
+  (`test_tracking_tokens.py -k redaction`). The full backend suite was not run — CI is its gate.
+- **This §157 entry** is committed and pushed in the follow-up publication-record commit
+  (`.clinerules` §14.1 step 9).
+- **Not done by this publication:** no deployment, no image rebuild, no migration, no seed, no reset, no
+  volume operation, no credential change; `amsdp` and `amsdp_demo` untouched; no permission broadened; no
+  existing test weakened. `backend/common/log_redaction.py` reaches the running host only after
+  `_tools/amsdp_rebuild.sh --all` (all eight backend images) — **not performed**. `VS-15` remains
+  **`IMPLEMENTED · TESTED — PARTIAL`**, not `VERIFIED`, not `ACCEPTED`; `VS-15-OPEN-01`…`04` remain open.
+
