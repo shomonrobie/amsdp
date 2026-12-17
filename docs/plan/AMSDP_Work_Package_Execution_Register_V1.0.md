@@ -11660,3 +11660,32 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   unscheduled.
 - **Docs index.** Revision 208. Publication record follows in §166 after the commit/push.
 
+---
+
+## §166 — 2026-12-17 — publication record for §165 (`.clinerules` §14.1 step 9)
+
+- **Commit:** `17b68e2477014743e9e9940af7716f45e1c00f4e` — `test(vs-15): behavioural sweep widened 24->36
+  attempts (+12 controls, scoped branch-session read pinned); docs: D-1.f read-only pre-check evidence on
+  identity-verified amsdp (zero duplicate rows, held, not executed), VS-14 contrast follow-up change request
+  prepared (not applied), walkthrough arrangement and live-readiness prep recorded; nothing deployed`.
+- **Files in the commit (7):** `backend/tests/test_vs15_behavioural_isolation_sweep.py`;
+  `docs/decisions/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md` (new);
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md`;
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md`;
+  `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md`; `docs/governance/AMSDP_Docs_Index_V1.0.md`
+  (Revision 208); `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165). **Not committed:** the
+  pre-existing untracked `_tools/wpa1_routes.tsv` and the stray PowerShell-fragment-named file; the gitignored
+  `var/` run captures and `.next/` build output.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `17b68e2477014743e9e9940af7716f45e1c00f4e
+  refs/heads/hackathon-mvp`; push reported `80a4ae6..17b68e2 hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests before the commit (real results):** backend on `amsdp_test` (`amsdp_test_runner`): sweep **6 passed**
+  (15.64 s); sweep + reconciliation + denial audit **19 passed** (31.19 s); no-DB VS-15 selection **34 passed**
+  (4.65 s). The `D-1.f` §2 query ran read-only against identity-verified `amsdp` (`current_database()` = `amsdp`,
+  `alembic_version` = `d1a4c7e92b38`) and returned **zero rows**. No frontend code changed — the frontend suites
+  were not re-run for this package. Full backend suite not run — CI is its gate.
+- **Containment:** no deployment, no fetch/fast-forward on the host, no rebuild, no restart, no migration, no
+  seed, no reset, no volume operation, no credential change; the only host contact was the item-1 read-only
+  pre-check (identity reads, `git status`/`docker compose ps` reads, `SELECT`s in a read-only session); `amsdp`
+  business data unchanged; `D-1.f` remains held and `D-2` remains unscheduled.
+- **This §166 entry** is committed and pushed in the follow-up publication-record commit.
+
