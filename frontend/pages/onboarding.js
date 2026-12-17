@@ -25,7 +25,7 @@ import {
 
 const label = { display: 'block', fontWeight: 'bold', marginTop: '0.75rem' };
 const field = {
-  width: '100%', padding: '0.6rem', border: '1px solid #ccc',
+  width: '100%', padding: '0.6rem', border: '1px solid #767676',
   borderRadius: '4px', fontSize: '1rem', boxSizing: 'border-box',
 };
 const box = {

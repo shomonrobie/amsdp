@@ -229,3 +229,31 @@ test('the sign-in card fields and demo hint meet the contrast floor (D-3)', () =
   const muted = round(contrast(hslToRgb(...tokens['muted-foreground']), [255, 255, 255]));
   assert.ok(muted >= AA, `--muted-foreground on card is ${muted}:1, below ${AA}:1`);
 });
+
+test('the onboarding and staff-roles field borders meet the 3:1 non-text floor', () => {
+  // VS-14-OPEN-05 follow-up (the observation recorded 2026-12-17): two
+  // non-protected pages kept their own inline 1.61:1 #ccc field border.  Each
+  // page defines one `field` style object and applies it to every control it
+  // draws; `const field` is read from the source, not copied here.
+  const pages = {
+    'onboarding.js': 2,   // one <input> and one <select>
+    'staff-roles.js': 4,  // two <select> and two <input>
+  };
+  for (const [file, uses] of Object.entries(pages)) {
+    const src = fs.readFileSync(path.join(FE, 'pages', file), 'utf8');
+    const field = /const field = \{([^}]*)\};/.exec(src);
+    assert.ok(field, `${file}: the field style object moved`);
+    const border = /border:\s*'1px solid (#[0-9a-fA-F]{3,6})'/.exec(field[1]);
+    assert.ok(border, `${file}: the field border is not a hex colour any more`);
+    assert.notEqual(border[1].toLowerCase(), '#ccc',
+      `${file}: the field border is back on the 1.61:1 #ccc grey`);
+    for (const [name, surface] of [['card', [255, 255, 255]], ['canvas', hslToRgb(...CANVAS)]]) {
+      const ratio = round(contrast(hexToRgb(border[1]), surface));
+      assert.ok(ratio >= 3,
+        `${file}: field border ${border[1]} on ${name} is ${ratio}:1, below 3:1`);
+    }
+    const applied = (src.match(/style=\{field\}/g) || []).length;
+    assert.equal(applied, uses,
+      `${file}: style={field} is applied ${applied} times, expected ${uses}`);
+  }
+});

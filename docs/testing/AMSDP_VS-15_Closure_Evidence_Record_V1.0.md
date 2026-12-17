@@ -367,3 +367,48 @@ per route over the 215-route inventory; the static inventory remains the complet
   (Revision 208) and `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).
 - **Status preserved: `VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`.** This section
   supersedes the counts in §11: sweep **24 → 36** attempts, controls **14 → 26**, combined total **28 → 40**.
+
+---
+
+## §13 — Addendum, 2026-12-17: `D-6` recorded — the foreign branch-session read is an approved, intentional exception
+
+**Authority:** Product Owner instruction `AMSDP-PO-DECISIONS-D5-D6-01` (2026-12-17), §2 `D-6`, recorded in
+`docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`
+§3. **No production code, schema, migration or test was changed by this addendum.**
+
+### 13.1 The decision
+
+The Product Owner decided **RETAIN CURRENT BEHAVIOR** for `GET /api/v1/branches/{branch}/sessions`: a foreign
+organization-admin request returns **`200 []`** when the branch belongs to another organization and no
+caller-visible sessions exist. The behaviour is **not** changed to 404; access is **not** broadened and no
+foreign session data is exposed; the organization-scoped filtering in `list_branch_sessions`
+(`ScheduleSession.organization_id == auth.organization_id`) is preserved.
+
+It is an **intentional, approved exception** to the otherwise common foreign-resource 404 behaviour: the route
+is admitted by `require_branch_access` as a within-tenant branch-scope control and answers a caller-filtered
+list; the response discloses nothing, because no row crosses tenants and a foreign branch id answers exactly
+what an unknown id answers.
+
+### 13.2 Distinct from the audit-target read
+
+`D-6` decides the **branch-session list only**. It is recorded separately from the audit-target read finding of
+§12.2, which remains its own documented non-404 with its own pin. Neither decision generalises to other scoped
+reads.
+
+### 13.3 Finding and test evidence preserved
+
+- **Finding:** §12.2 above (unchanged).
+- **Retained regression test:** `test_the_branch_session_read_is_scoped_rather_than_refused` in
+  `backend/tests/test_vs15_behavioural_isolation_sweep.py` — retained unchanged, as `D-6` requires.
+- **Re-run 2026-12-17** on the dedicated test database (`amsdp_test`, role `amsdp_test_runner`, identity and
+  least-privilege verified by `_tools/amsdp_test_db_env.ps1 -Verify`; test-database Alembic revision
+  `a7c4f1e93b58`): `pytest -q tests\test_vs15_behavioural_isolation_sweep.py` → **6 passed in 21.01 s**,
+  including the retained pin (foreign branch id → `200 []`; unknown branch id → `200 []`).
+- **`amsdp` was not touched**; nothing was deployed.
+
+### 13.4 Open-item state after `D-6`
+
+The open question recorded in §12.2 ("whether the Product Owner wants this read changed to the 404 convention")
+is **answered and closed by `D-6` — retain**. `VS-15-OPEN-01`, `VS-15-OPEN-02`, `VS-15-OPEN-03` (remaining) and
+`VS-15-OPEN-04` are unchanged: **`VS-15` = `IMPLEMENTED · TESTED — PARTIAL`, not `VERIFIED`, not `ACCEPTED`**.
+

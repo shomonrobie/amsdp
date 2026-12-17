@@ -33,7 +33,7 @@ import {
 const cell = { padding: '0.35rem 0.5rem', borderBottom: '1px solid #eee', fontSize: '0.9rem' };
 const label = { display: 'block', fontWeight: 'bold', marginTop: '0.6rem' };
 const field = {
-  width: '100%', padding: '0.5rem', border: '1px solid #ccc',
+  width: '100%', padding: '0.5rem', border: '1px solid #767676',
   borderRadius: '4px', fontSize: '1rem', boxSizing: 'border-box',
 };
 

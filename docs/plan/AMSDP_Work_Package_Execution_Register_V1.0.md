@@ -11689,3 +11689,38 @@ acceptance recorded only after the evidence. Publication record in **§136**.
   business data unchanged; `D-1.f` remains held and `D-2` remains unscheduled.
 - **This §166 entry** is committed and pushed in the follow-up publication-record commit.
 
+---
+
+## §167 — 2026-12-17 — `D-5` implemented (`VS-14` contrast follow-up `#ccc` → `#767676`, new contrast test); `D-6` recorded (foreign branch-session read retained, `POB-40`); nothing deployed
+
+- **Authority:** Product Owner instruction `AMSDP-PO-DECISIONS-D5-D6-01` (2026-12-17), decisions **`D-5`**
+  (approve the `VS-14` contrast follow-up) and **`D-6`** (retain the current foreign branch-session response).
+  Recorded in `docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`.
+- **`D-5` — implemented exactly as approved** (`docs/decisions/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Change_Request_V1.0.md`
+  §3): `frontend/pages/onboarding.js` line 28 and `frontend/pages/staff-roles.js` line 36, `border: '1px solid #ccc'`
+  → `border: '1px solid #767676'` in each `field` style object (six controls); the approved test appended verbatim
+  to `frontend/tests/vs14-contrast.test.mjs` (no existing assertion changed). No protected file
+  (`AppShell.js`, `login.js`), no token (`--border` stays `0 0% 80%`, `VS-14-OPEN-05` open), no copy, logic or
+  behaviour changed.
+- **`D-5` — tested, test-first.** The appended test, run against the **unmodified** pages, **failed**
+  (`onboarding.js: the field border is back on the 1.61:1 #ccc grey` — the defect is caught); after the two edits:
+  contrast suite **10 tests — 10 pass, 0 fail**; whole frontend suite `npm test` **1,163 tests — 1,161 pass,
+  0 fail, 2 skipped** (pre-existing `calendar-render` skips, `VS-14-OPEN-03`); `vs14-localisation-sweep`
+  **6 tests — 6 pass**; `npx next build` **Compiled successfully, static pages 29/29**. No browser evidence
+  produced — `VS-14-OPEN-02` stays open; **not claimed VERIFIED**; `D-4` deferred (not ACCEPTED). Report:
+  `docs/implementation/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Implementation_Report_V1.0.md`.
+- **`D-6` — recorded; no production code changed.** `GET /api/v1/branches/{branch}/sessions` keeps answering a
+  foreign `org_admin` with `200 []` (caller-filtered, no row crosses tenants, unknown id identical) — an
+  intentional, approved exception to the foreign-resource 404 convention, kept distinct from the audit-target
+  read finding. Regression test `test_the_branch_session_read_is_scoped_rather_than_refused` retained unchanged;
+  re-run on `amsdp_test` (`amsdp_test_runner`, identity and least-privilege verified; test-database revision
+  `a7c4f1e93b58`): **6 passed in 21.01 s**. Closure record §13 addendum added.
+- **Decisions reaffirmed, unchanged:** `D-1.a`–`D-1.e` approved; **`D-1.f` HOLD — not executed** (the zero-row
+  pre-check does not authorise it); `D-1.g`–`D-1.i` approved but unreachable; `D-2` **NOT SCHEDULED**;
+  `D-3` implemented; `D-4` deferred.
+- **Containment:** no deployment, no fetch/fast-forward, no rebuild, no restart, no migration, no seed, no reset,
+  no volume operation, no credential change, no dependency-down drill; the frontend work ran on the Windows
+  workstation; the only host contact was the `amsdp_test` sweep; `amsdp` untouched.
+- **Docs index.** Revision 209. Publication record follows in §168 after the commit/push.
+
+

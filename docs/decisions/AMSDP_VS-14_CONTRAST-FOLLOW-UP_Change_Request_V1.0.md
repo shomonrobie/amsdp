@@ -7,7 +7,8 @@
 | **Raised by** | `VS-14` follow-up to the observation recorded in the `VS-14` implementation report §9 and register §164 (2026-12-17) |
 | **Relationship to `D-3`** | `D-3` (`AMSDP-PO-VS16-DECISIONS-01`) approved exact changes to `AppShell.js` and `login.js` only. These two pages were **outside** that scope and were recorded, not edited. This request asks for a **separate** act on two **non-protected** files |
 | **Files the request covers** | `frontend/pages/onboarding.js` (one colour value in one style object) and `frontend/pages/staff-roles.js` (the same, in one style object) — **plus one new test** in `frontend/tests/vs14-contrast.test.mjs`. **No other file.** |
-| **Status** | **PREPARED — NOT APPLIED.** Neither page was edited to produce this brief; both are byte-for-byte as committed in `80a4ae6` |
+| **Status** | **PREPARED — NOT APPLIED** at issue. Neither page was edited to produce this brief; both were byte-for-byte as committed in `80a4ae6` |
+| **Status after the answer** | **APPROVED (`D-5`), exact changes only — and implemented 2026-12-17.** PO instruction `AMSDP-PO-DECISIONS-D5-D6-01`, recorded in `POB-40` (`docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`) and in §7 below |
 | **Status if unanswered** | The six controls on these two pages keep an inline `1px solid #ccc` border (1.61:1 on white, 1.43:1 on the canvas) — the only controls in the product still below the 3:1 non-text floor |
 | **Related open item** | `VS-14-OPEN-05` (the `--border` / `--input` token is `0 0% 80%` = `#cccccc`) stays **OPEN** either way; this request does not decide that token |
 
@@ -156,4 +157,41 @@ not assumed.
   `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§165).
 - **Nothing was implemented by this brief:** neither page nor the test file was edited; a scratch probe under the
   OS temp directory (not the repository) was the only thing run.
+
+---
+
+## 7. Answer
+
+**Recorded from Product Owner instruction `AMSDP-PO-DECISIONS-D5-D6-01` (2026-12-17), item 1, and from the
+decision record `docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md` §2.**
+The wording below is the agent's record of the instruction, not a quotation.
+
+| | |
+|---|---|
+| **Decision** | ☑ **Approved — exact changes only** (☐ as written · ☐ with changes · ☐ declined) |
+| **Date and name** | 2026-12-17 · Product Owner (`AMSDP-PO-DECISIONS-D5-D6-01`, decision **`D-5`**) |
+| **Conditions** | Only the two identified pages and the authorised regression test may change; no form redesign, no unrelated styling, no other protected file; the test must verify the 3:1 non-text floor and catch the original defect; run the relevant frontend tests, the complete frontend suite and `npx next build`; record real results and evidence; no live-browser claim without browser evidence; no overall `VS-14` verification or PO acceptance claim |
+
+### 7.1 What was implemented (2026-12-17)
+
+| Item | Result |
+|---|---|
+| `frontend/pages/onboarding.js` line 28 | `border: '1px solid #ccc'` → `border: '1px solid #767676'` in the `field` style object (one `<input>`, one `<select>`) |
+| `frontend/pages/staff-roles.js` line 36 | `border: '1px solid #ccc'` → `border: '1px solid #767676'` in the `field` style object (two `<select>`, two `<input>`) |
+| `frontend/tests/vs14-contrast.test.mjs` | the §3 test appended verbatim — no existing assertion changed |
+
+### 7.2 Evidence (real runs, 2026-12-17)
+
+- Test-first: the new test **failed** against the unmodified pages (`onboarding.js: the field border is back on
+  the 1.61:1 #ccc grey`), proving it catches the original defect.
+- `frontend/tests/vs14-contrast.test.mjs` after the edits: **10 tests — 10 pass, 0 fail**.
+- Whole frontend suite `npm test`: **1,163 tests — 1,161 pass, 0 fail, 2 skipped** (pre-existing
+  `calendar-render` skips, `VS-14-OPEN-03`).
+- `frontend/tests/vs14-localisation-sweep.test.mjs`: **6 tests — 6 pass, 0 fail**.
+- `npx next build`: **Compiled successfully**, 29/29 static pages.
+- **No browser evidence** — no headless browser installed, nothing deployed. `VS-14-OPEN-02` stays OPEN.
+
+**Status after this act: `VS-14` = `IMPLEMENTED · TESTED`, not `VERIFIED`, not `ACCEPTED` (`D-4` deferred).
+`VS-14-OPEN-05` (the `--border` token) remains OPEN.** No deployment is authorised by this answer. Full report:
+`docs/implementation/AMSDP_VS-14_CONTRAST-FOLLOW-UP_Implementation_Report_V1.0.md`.
 
