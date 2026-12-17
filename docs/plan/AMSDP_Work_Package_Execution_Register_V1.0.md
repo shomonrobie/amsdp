@@ -11929,6 +11929,33 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **This §173 entry** is committed and pushed in the publication commit that follows; the publication record is
   §174.
 
+---
+
+## §174 — 2026-12-17 (later) — publication record for §173 (commit `7350fca…`, remote verified)
+
+- **Commit:** `7350fca2942ffd26f1a2153669345861e6ba687d` — `docs(vs-16): complete release deployment readiness
+  report (sections A-J) and D-1.f hold-lift addenda - verdict READY FOR PRODUCT OWNER DEPLOYMENT AUTHORIZATION
+  under conditions C1-C6; nothing deployed`.
+- **Files in the commit (5), 942 insertions, 0 deletions:** new
+  `docs/deployment/AMSDP_Complete_Release_Deployment_Readiness_Report_V1.0.md` (785 lines);
+  `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` (+32: Step B transport note, §12 addendum);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (+45: Revision 212);
+  `docs/plan/AMSDP_VS-16_Pending_Migrations_Review_and_Individual_Decision_Register_V1.0.md` (+34: §8 addendum);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (+46: §173). **Not committed:** the pre-existing
+  untracked `_tools/wpa1_routes.tsv`, the stray PowerShell-fragment-named file, and the gitignored evidence under
+  `var/` (`host_state.txt`, `amsdp_release_8c3ed17.bundle`, the pytest/next build logs, helper scripts).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `7350fca2942ffd26f1a2153669345861e6ba687d
+  refs/heads/hackathon-mvp`; push reported `8c3ed17..7350fca hackathon-mvp -> hackathon-mvp` (fast-forward, no
+  force).
+- **Tests:** none applicable — documentation only; no code, schema, migration, migration file or test changed.
+  The test evidence the report cites was measured earlier the same session and is recorded in report §E.
+- **Containment:** one read-only SSH session to the host during the work package (10/10 healthy, `RestartCount` 0,
+  `amsdp` at `d1a4c7e92b38`, 35 tables, baseline counts). **No** fetch, fast-forward, migration, backup, restore
+  test, image build, restart or credential change; host HEAD still `90a081fb…`; **no deployment window opened**
+  (`D-2` still NOT SCHEDULED).
+- **This §174 entry** is committed and pushed in the follow-up publication-record commit.
+
+
 
 
 
