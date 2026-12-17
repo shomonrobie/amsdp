@@ -11817,5 +11817,29 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **This §169 entry** is committed with the work package; the publication evidence is recorded in §170 in the
   follow-up commit.
 
+## §170 — 2026-12-17 (later) — publication record for §169 (commit `9aeb8dd…`, remote verified)
+
+- **Commit:** `9aeb8dd9c8db04e834b4982eec746a053aadda3f` — `test(vs-15): behavioural sweep 36 -> 61 foreign
+  attempts + role-boundary 403 parity probe; docs: walkthrough arrangement s8, VS-16 read-only readiness refresh
+  s12, POB-40 s5 wording corrected, register s169, docs index Rev 210; nothing deployed`.
+- **Files in the commit (7):** `backend/tests/test_vs15_behavioural_isolation_sweep.py`;
+  `docs/decisions/AMSDP_POB-40_D-5_VS-14_Contrast_Follow-Up_and_D-6_Branch_Session_Response_Decision_Record_V1.0.md`
+  (§5 wording); `docs/governance/AMSDP_Docs_Index_V1.0.md` (Revision 210);
+  `docs/operations/AMSDP_Second_Operator_Runbook_Walkthrough_V1.0.md` (§8);
+  `docs/plan/AMSDP_VS-16_Release_Readiness_Preparation_V1.0.md` (§12);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (§169);
+  `docs/testing/AMSDP_VS-15_Closure_Evidence_Record_V1.0.md` (§14). **Not committed:** the pre-existing
+  untracked `_tools/wpa1_routes.tsv` and the stray PowerShell-fragment-named file; the gitignored `var/` helper
+  scripts and captures.
+- **Remote verified:** `git ls-remote origin hackathon-mvp` → `9aeb8dd9c8db04e834b4982eec746a053aadda3f
+  refs/heads/hackathon-mvp`; push reported `e143016..9aeb8dd hackathon-mvp -> hackathon-mvp` (fast-forward).
+- **Tests before the commit (real results):** sweep on `amsdp_test` (`amsdp_test_runner`, revision
+  `a7c4f1e93b58`) **7 passed** (41.55 s); sweep + reconciliation + denial audit **20 passed** (30.31 s);
+  no-database VS-15 selection **18 passed** (11.67 s).
+- **Containment:** no deployment, no fetch/fast-forward, no rebuild, no restart, no migration, no seed, no
+  reset, no restore, no volume or credential change; host reads only (read-only SSH); `amsdp` untouched;
+  `D-1.f` held; `D-2` not scheduled; `D-4` deferred.
+- **This §170 entry** is committed and pushed in the follow-up publication-record commit.
+
 
 
