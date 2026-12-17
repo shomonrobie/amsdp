@@ -12011,3 +12011,29 @@ acceptance recorded only after the evidence. Publication record in **§136**.
 - **This §175 entry** is committed and pushed in the publication commit that follows; the publication record is
   §176.
 
+
+---
+
+## §176 — 2026-12-17 (later) — publication record for §175 (commit `b80acc3…`, remote verified)
+
+- **Commit:** `b80acc3b3db99897b0f84bc5d73e2729acdc40f4` — `docs(deployment): record 8c3ed17 release deployment to
+  the Ubuntu host - nine migrations applied (d1a4c7e92b38 -> a7c4f1e93b58), nine images rebuilt, stack healthy;
+  halted on rebuild-script frontend probe (F-1); not accepted`.
+- **Files in the commit (4), 556 insertions, 8 deletions:** new
+  `docs/deployment/AMSDP_Release_8c3ed17_Ubuntu_Deployment_Execution_Record_V1.0.md` (419 lines);
+  `docs/deployment/AMSDP_VS-16_Deployment_Checklist_V1.0.md` (+46 / −8: §3 record filled in, §13 addendum);
+  `docs/governance/AMSDP_Docs_Index_V1.0.md` (+47: Revision 213);
+  `docs/plan/AMSDP_Work_Package_Execution_Register_V1.0.md` (+52: §175). **Not committed:** the pre-existing
+  untracked `_tools/wpa1_routes.tsv`, the stray PowerShell-fragment-named file, and the gitignored evidence under
+  `var/` (including `amsdp_amsdp_20261217-220212.sql.gz`, whose SHA-256 is recorded in the deployment record).
+- **Remote verified:** `git ls-remote origin hackathon-mvp` →
+  `b80acc3b3db99897b0f84bc5d73e2729acdc40f4 refs/heads/hackathon-mvp`; push reported
+  `c1a415a..b80acc3 hackathon-mvp -> hackathon-mvp` (fast-forward, no force).
+- **Tests:** none applicable on the workstation — documentation only; no code, test, migration file or `_tools/`
+  script changed. The verification evidence is the host-side evidence recorded in the deployment record (§3, §5)
+  and §175 above.
+- **Containment:** the host-side work was the authorised 2026-12-17 deployment window itself (fast-forward to
+  `8c3ed17…`, backup, `amsdp_restore_test` only, nine migrations, rebuild of nine services, `db` untouched); no
+  credential, `.env`, seed, reset, downgrade or network change; the rebuild script was not modified.
+- **This §176 entry** is committed and pushed in the follow-up publication-record commit.
+
