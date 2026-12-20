@@ -230,7 +230,14 @@ export default function Appointments() {
   /* O-P3A6-22 — a language switch has to reach this page's captions; `t()`
      alone does not re-render anything. */
   useLocale();
-  const [view, setView] = React.useState('week');
+  const sessionUser = getUser();
+  const defaultViewForRole = () => {
+    const role = String((sessionUser && sessionUser.role) || '');
+    if (['receptionist', 'doctor_assistant', 'floor_assistant'].includes(role)) return 'serial';
+    if (role === 'doctor') return 'hybrid';
+    return 'week';
+  };
+  const [view, setView] = React.useState(defaultViewForRole);
   const [anchor, setAnchor] = React.useState(() => todayIso());
   const [doctorId, setDoctorId] = React.useState('');
   const [appointments, setAppointments] = React.useState([]);
@@ -791,8 +798,8 @@ export default function Appointments() {
                 onClick={() => setAnchor(today)}>{t('aptToday')}</Button>
               <Button variant='outline' size='sm' aria-label={t('aptNext')}
                 onClick={() => setAnchor(shiftAnchor(gridView, anchor, 1))}>›</Button>
-              <div role='group' aria-label={t('aptView')} className='flex'>
-                {['week', 'day', 'list'].map((v) => (
+              <div role='group' aria-label={t('aptView')} className='flex flex-wrap gap-1'>
+                {['week', 'day', 'timeline', 'serial', 'hybrid', 'list'].map((v) => (
                   <Button key={v} size='sm' aria-pressed={view === v}
                     variant={view === v ? 'primary' : 'outline'}
                     onClick={() => setView(v)}>{t(aptKey(v))}</Button>
@@ -993,13 +1000,15 @@ export default function Appointments() {
               schedules={scopedSchedules}
               today={today}
               lang={locale()}
+              viewMode={view}
               labels={{ time: t('aptTm'), full: t('aptFull'), closed: t('aptClosed'),
                 past: t('aptPast'), bookAt: t('aptBk'), grid: t('aptT'), more: t('aptMore'),
+                timeline: t('calViewTimeline'), serial: t('calViewSerial'), hybrid: t('calViewHybrid'),
                 /* Q1: a walk-in or outside-hours card says so on its face, so it
                    can never be read as an ordinary confirmed slot. */
                 typeWalkIn: t(aptKey(typeBadgeKey('walk_in'))),
                 typeUnscheduled: t(aptKey(typeBadgeKey('unscheduled'))) }}
-              patientName={patientName}
+              patientName={(a) => a.token_number ? (t('token') + ' #' + a.token_number) : (a.appointment_type === 'walk_in' ? t('walkIn') : ('#' + String(a.id || a.patient_id || '').slice(0, 6)))}
               doctorName={(a) => a.doctor_name || doctorName(a.doctor_id)}
               /* The committed search term, not the keystroke buffer: what is
                  marked is what the server was asked for. */

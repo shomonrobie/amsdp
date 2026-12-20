@@ -1,5 +1,6 @@
 import React from 'react';
 import AppShell from '../components/AppShell';
+import Modal from '../components/ui/Modal';
 import { RequireLogin } from '../components/ui/Alert';
 import { can, canManageBranch, isOrganizationWide } from '../lib/auth';
 import { t } from '../lib/i18n';
@@ -55,19 +56,28 @@ export default function Branches(){
       {canCreate&&<button className='btn' onClick={()=>setShowForm(true)}>{t('brnCr')}</button>}</div>
     {err&&<div className='error'>{err}</div>}
     {items.length===0?<div className='empty'>{t('brnNa')}</div>:
-    <table><thead><tr><th>{t('brnN')}</th><th>{t('brnC')}</th><th>{t('brnS')}</th><th>{t('brnA')}</th><th>{t('brnP')}</th>{hasManageable&&<th>{t('actions')}</th>}</tr></thead><tbody>
+    <div className='table-wrap'><table><thead><tr><th>{t('brnN')}</th><th>{t('brnC')}</th><th>{t('brnS')}</th><th>{t('brnA')}</th><th>{t('brnP')}</th>{hasManageable&&<th>{t('actions')}</th>}</tr></thead><tbody>
       {items.map(b=><tr key={b.id}><td>{b.name}</td><td>{b.code}</td><td><span className={'badge '+(b.status==='active'?'badge-active':'badge-inactive')}>{b.status}</span></td><td>{b.address}</td><td>{b.phone||'-'}</td>
         {hasManageable&&<td>{manageable(b)&&(b.status==='inactive'
           ?<button className='btn-outline' onClick={()=>setStatus(b,'active')}>{t('brnRestore')}</button>
           :<button className='btn-outline' onClick={()=>setStatus(b,'inactive')}>{t('brnRetire')}</button>)}</td>}</tr>)}
-    </tbody></table>}
-    {showForm&&<div className='modal-overlay' onClick={()=>setShowForm(false)}><div className='modal' onClick={e=>e.stopPropagation()}>
-      <h3>{t('brnCr')}</h3>
-      <div className='form-group'><label>{t('brnN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
-      <div className='form-group'><label>{t('brnC')}</label><input value={f.code} onChange={e=>setF({...f,code:e.target.value})}/></div>
-      <div className='form-group'><label>{t('brnA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
-      <div className='form-group'><label>{t('brnP')}</label><input value={f.phone} onChange={e=>setF({...f,phone:e.target.value})}/></div>
-      <div className='form-actions'><button className='btn-outline' onClick={()=>setShowForm(false)}>{t('cancel')}</button><button className='btn' onClick={create}>{t('save')}</button></div>
-    </div></div>}
+    </tbody></table></div>}
+    {showForm && (
+      <Modal
+        title={t('brnCr')}
+        onClose={() => setShowForm(false)}
+        footer={
+          <div className='form-actions'>
+            <button type='button' className='btn-outline' onClick={() => setShowForm(false)}>{t('cancel')}</button>
+            <button type='button' className='btn' onClick={create}>{t('save')}</button>
+          </div>
+        }
+      >
+        <div className='form-group'><label>{t('brnN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
+        <div className='form-group'><label>{t('brnC')}</label><input value={f.code} onChange={e=>setF({...f,code:e.target.value})}/></div>
+        <div className='form-group'><label>{t('brnA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
+        <div className='form-group'><label>{t('brnP')}</label><input value={f.phone} onChange={e=>setF({...f,phone:e.target.value})}/></div>
+      </Modal>
+    )}
   </div></AppShell></RequireLogin>);
 }

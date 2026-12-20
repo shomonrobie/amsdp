@@ -13,8 +13,11 @@ import '../styles/global.css';
 import '../styles/tailwind.css';
 import '../styles/public.css';
 import { getLocale } from '../lib/i18n';
+import { initTheme } from '../lib/theme';
 
-export default function AMSDPApp({ Component, pageProps }) {
+export default function AMSDPApp({ Component, pageProps, router }) {
+  const routePath = (router && (router.asPath || router.pathname)) || undefined;
+
   // The document language follows the session locale so `:lang(bn)` leading,
   // hyphenation and screen-reader pronunciation match what is on screen.  Runs
   // on every render (a cheap attribute write) because the language switch lives
@@ -24,6 +27,12 @@ export default function AMSDPApp({ Component, pageProps }) {
       document.documentElement.lang = getLocale();
     }
   });
+
+  // Milestone 1: Initialise user-scoped theme and appearance on mount and route
+  // transitions, while strictly isolating public queue displays (`/queue-display/*`).
+  React.useEffect(() => {
+    return initTheme(routePath ? { pathname: routePath } : undefined);
+  }, [routePath]);
 
   return <Component {...pageProps} />;
 }

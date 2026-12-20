@@ -206,9 +206,10 @@ function MoreChip({ names, label, onOpen }) {
 export default function AppointmentCalendar({
   dates, appointments = [], schedules = [], today, lang = 'bn', labels = {},
   onSlotClick, onEventClick, onDayClick, patientName, doctorName, showDoctor = false,
-  showCapacity = true, chipLimit = 3, highlightTerm = '',
+  showCapacity = true, chipLimit = 3, highlightTerm = '', viewMode = 'grid',
 }) {
   const todayDate = today || todayIso();
+  const activeDate = dates[0] || todayDate;
   /* O-P3A6-23 — bucket each appointment under the published window it is charged
      to, so the cell that shows its card is the cell whose `booked` badge counts
      it (a 09:07 row belongs to the 09:00 window). */
@@ -217,7 +218,7 @@ export default function AppointmentCalendar({
   const times = React.useMemo(
     () => gridTimes({ schedules, dates, appointments }), [schedules, dates, appointments],
   );
-  const resolvePatient = patientName || ((a) => (a.patient_name || a.patient_id || '').slice(0, 12));
+  const resolvePatient = patientName || ((a) => (a.token_number ? ('#' + a.token_number) : (a.patient_id ? ('#' + String(a.patient_id).slice(0, 6)) : '—')));
   const resolveDoctor = doctorName || ((a) => a.doctor_id || '');
 
   /* Open on the clinic's day, not on whatever row happens to be earliest.
@@ -242,6 +243,156 @@ export default function AppointmentCalendar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [positionKey]);
 
+  // Perspective 2: Daily Timeline View
+  if (viewMode === 'timeline') {
+    const dayAppts = (appointments || [])
+      .filter((a) => !a.appointment_date || a.appointment_date === activeDate)
+      .sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')));
+
+    return (
+      <div style={S.wrap} className="appt-cal-wrap p-4">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+            <strong style={{ fontSize: '1rem', color: 'hsl(var(--foreground))' }}>{dayLabel(activeDate, lang)} — {labels.timeline || (lang === 'bn' ? 'দৈনিক টাইমলাইন' : 'Daily Timeline')}</strong>
+            <span className="badge badge-active">{dayAppts.length} {labels.grid || (lang === 'bn' ? 'অ্যাপয়েন্টমেন্ট' : 'Appointments')}</span>
+          </div>
+          {dayAppts.length === 0 ? (
+            <div className="empty" style={{ padding: '2rem' }}>{labels.empty || (lang === 'bn' ? 'এই দিনে কোনো অ্যাপয়েন্টমেন্ট নেই' : 'No appointments on this date')}</div>
+          ) : (
+            dayAppts.map((appt) => {
+              const time = (appt.start_time || '').slice(0, 5) || '—';
+              const color = TONE[appt.status] || '#607d8b';
+              const status = statusLabel(appt.status, lang);
+              const isPaid = appt.is_paid || appt.payment_status === 'PAID';
+              const isAdv = appt.payment_status === 'ADVANCE_PAID';
+              const payText = isPaid ? (lang === 'bn' ? '৳ পরিশোধিত' : 'Tk Paid')
+                : isAdv ? (lang === 'bn' ? '৳ অগ্রিম' : 'Tk Adv')
+                : (lang === 'bn' ? '৳ বকেয়া' : 'Tk Unpaid');
+              return (
+                <div key={appt.id} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', margin: 0, padding: '0.75rem 1rem', borderLeft: `4px solid ${color}` }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '0.9rem', color: 'hsl(var(--muted-foreground))', minWidth: 60 }}>{time}</span>
+                    <div>
+                      <strong style={{ fontSize: '0.95rem', color: 'hsl(var(--foreground))' }}>{resolvePatient(appt)}</strong>
+                      {showDoctor && <span className="muted" style={{ marginLeft: 8 }}>· {resolveDoctor(appt)}</span>}
+                      {appt.location_label && <div className="muted" style={{ fontSize: '0.75rem' }}>{appt.location_label}</div>}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="badge" style={{ borderLeft: `2px solid ${color}` }}>{status}</span>
+                    <span className="pay-badge" style={{ background: isPaid ? 'var(--pay-paid-bg, #ecfdf5)' : isAdv ? 'var(--pay-adv-bg, #f0fdfa)' : 'var(--pay-unpaid-bg, #fef2f2)', color: isPaid ? 'var(--pay-paid-text, #065f46)' : isAdv ? 'var(--pay-adv-text, #115e59)' : 'var(--pay-unpaid-text, #991b1b)', padding: '2px 6px', borderRadius: 4, fontSize: '0.75rem', fontWeight: 700 }}>{payText}</span>
+                    <button type="button" className="btn btn-sm btn-outline" onClick={() => onEventClick && onEventClick(appt)}>{labels.viewBtn || (lang === 'bn' ? 'দেখুন' : 'View')}</button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Perspective 3: Serial / Token Queue Board View (40-80 High Volume)
+  if (viewMode === 'serial') {
+    const dayAppts = (appointments || [])
+      .filter((a) => !a.appointment_date || a.appointment_date === activeDate)
+      .sort((a, b) => {
+        const numA = parseInt(a.token_number, 10) || 0;
+        const numB = parseInt(b.token_number, 10) || 0;
+        if (numA && numB) return numA - numB;
+        return String(a.start_time || '').localeCompare(String(b.start_time || ''));
+      });
+
+    return (
+      <div style={S.wrap} className="appt-cal-wrap p-4">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+          <strong style={{ fontSize: '1rem', color: 'hsl(var(--foreground))' }}>{dayLabel(activeDate, lang)} — {labels.serial || (lang === 'bn' ? 'সিরিয়াল কিউ বোর্ড' : 'Serial Queue Board')}</strong>
+          <span className="badge badge-active">{dayAppts.length} {labels.grid || (lang === 'bn' ? 'সিরিয়াল টোকেন' : 'Tokens')}</span>
+        </div>
+        {dayAppts.length === 0 ? (
+          <div className="empty" style={{ padding: '2rem' }}>{labels.empty || (lang === 'bn' ? 'এই দিনে কোনো সিরিয়াল নেই' : 'No serial appointments')}</div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.75rem' }}>
+            {dayAppts.map((appt, idx) => {
+              const color = TONE[appt.status] || '#607d8b';
+              const status = statusLabel(appt.status, lang);
+              const time = (appt.start_time || '').slice(0, 5) || '—';
+              const tokenNum = appt.token_number ? `#${appt.token_number}` : `#${idx + 1}`;
+              const isPaid = appt.is_paid || appt.payment_status === 'PAID';
+              const isAdv = appt.payment_status === 'ADVANCE_PAID';
+              const payText = isPaid ? (lang === 'bn' ? '৳ পরিশোধিত' : 'Tk Paid')
+                : isAdv ? (lang === 'bn' ? '৳ অগ্রিম' : 'Tk Adv')
+                : (lang === 'bn' ? '৳ বকেয়া' : 'Tk Unpaid');
+              return (
+                <div key={appt.id} className="card" style={{ margin: 0, padding: '0.75rem', borderLeft: `4px solid ${color}`, display: 'flex', flexDirection: 'column', gap: '0.4rem', cursor: 'pointer' }} onClick={() => onEventClick && onEventClick(appt)}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '1.2rem', fontWeight: 900, fontFamily: 'var(--font-mono)', color: 'hsl(var(--primary))' }}>{tokenNum}</span>
+                    <span style={{ fontSize: '0.75rem', color: 'hsl(var(--muted-foreground))' }}>{time}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.2rem' }}>
+                    <span className="badge" style={{ fontSize: '0.7rem' }}>{status}</span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: isPaid ? '#15803d' : isAdv ? '#0e7490' : '#b91c1c' }}>{payText}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Perspective 4: Hybrid Operational View
+  if (viewMode === 'hybrid') {
+    const dayAppts = (appointments || [])
+      .filter((a) => !a.appointment_date || a.appointment_date === activeDate)
+      .sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')));
+    const activeAppt = dayAppts.find((a) => a.status === 'IN_CONSULTATION') || dayAppts[0];
+    const nextAppt = dayAppts.find((a) => a.status === 'CALLED' || a.status === 'WAITING' || a.status === 'CHECKED_IN');
+
+    return (
+      <div style={S.wrap} className="appt-cal-wrap p-4">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) 2fr', gap: '1.5rem' }}>
+          <div>
+            <div className="card" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))', padding: '1.2rem', marginBottom: '1rem' }}>
+              <div style={{ fontSize: '0.8rem', textTransform: 'uppercase', opacity: 0.85, fontWeight: 700 }}>{lang === 'bn' ? 'বর্তমানে পরামর্শরত' : 'Now Serving'}</div>
+              <div style={{ fontSize: '2.5rem', fontWeight: 900, fontFamily: 'var(--font-mono)', margin: '0.4rem 0' }}>{activeAppt ? (activeAppt.token_number ? `#${activeAppt.token_number}` : '#01') : '—'}</div>
+              <div style={{ fontSize: '0.85rem', opacity: 0.9 }}>{activeAppt ? `${(activeAppt.start_time || '').slice(0, 5)} · ${statusLabel(activeAppt.status, lang)}` : (lang === 'bn' ? 'কোনো রোগী নেই' : 'No active consult')}</div>
+            </div>
+
+            <div className="card" style={{ padding: '1rem' }}>
+              <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', fontWeight: 700 }}>{lang === 'bn' ? 'পরবর্তী রোগী' : 'Next in Line'}</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'hsl(var(--primary))', margin: '0.2rem 0' }}>{nextAppt ? (nextAppt.token_number ? `#${nextAppt.token_number}` : '#02') : '—'}</div>
+              <div className="muted" style={{ fontSize: '0.8rem' }}>{nextAppt ? `${(nextAppt.start_time || '').slice(0, 5)} · ${statusLabel(nextAppt.status, lang)}` : '—'}</div>
+            </div>
+          </div>
+
+          <div className="card" style={{ margin: 0, padding: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <strong style={{ fontSize: '0.95rem' }}>{dayLabel(activeDate, lang)} — {labels.hybrid || (lang === 'bn' ? 'লাইভ সেশন ক্রম' : 'Live Session Stream')}</strong>
+              <span className="badge badge-active">{dayAppts.length} {labels.grid || 'Tokens'}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '55vh', overflowY: 'auto' }}>
+              {dayAppts.map((appt) => (
+                <div key={appt.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', background: 'hsl(var(--muted))', borderRadius: 4, cursor: 'pointer' }} onClick={() => onEventClick && onEventClick(appt)}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'hsl(var(--primary))' }}>#{appt.token_number || (appt.id || '').slice(0, 6)}</span>
+                    <span className="muted" style={{ fontSize: '0.8rem' }}>{(appt.start_time || '').slice(0, 5)}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="badge" style={{ fontSize: '0.7rem' }}>{statusLabel(appt.status, lang)}</span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: appt.is_paid || appt.payment_status === 'PAID' ? '#15803d' : '#b91c1c' }}>{appt.is_paid || appt.payment_status === 'PAID' ? (lang === 'bn' ? '৳ পরিশোধিত' : 'Tk Paid') : (lang === 'bn' ? '৳ বকেয়া' : 'Tk Unpaid')}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Perspective 1: Default Traditional Week/Day Grid View
   return (
     <div style={S.wrap} className="appt-cal-wrap" ref={wrapRef}>
       <div role="grid" aria-label={labels.grid || labels.title || 'calendar'}

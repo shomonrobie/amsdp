@@ -6,6 +6,7 @@ import DataTable from '../components/ui/DataTable';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import StatusBadge from '../components/ui/StatusBadge';
+import PaymentBadge from '../components/ui/PaymentBadge';
 import QueueAnnouncements, { useQueueAnnouncements } from '../components/queue/QueueAnnouncements';
 import { trackCalledTransitions } from '../lib/announcements/queue-transitions';
 import { createCallAnnouncer } from '../lib/announcements/call-announcer';
@@ -105,12 +106,15 @@ export default function Queue(){
   // The Call control: `queue.manage` holders always have it; a doctor (or any
   // caller holding queue.consult without queue.manage) has it only where the
   // organization enabled doctor queue-calling.
-  const canCall = canManage || (canConsult && doctorCallingEnabled);
+  // PO decision AMSDP-DOCTOR-SELF-SERVICE-01: An assistant assigned to a doctor
+  // also has the control when queue calling is enabled for the chamber.
+  const isChamberAssistant = user && (user.role === 'doctor_assistant' || user.role === 'floor_assistant');
+  const canCall = canManage || (canConsult && doctorCallingEnabled) || (isChamberAssistant && doctorCallingEnabled);
 
   // QUE-006 / OD-1: the audible announcement is a client-side mechanism. It is
   // offered to the roles the catalogue names as triggers (front desk and doctor)
   // and it never changes queue state — `call` and recall stay separate actions.
-  const canAnnounce = canManage || canConsult;
+  const canAnnounce = canManage || canConsult || (isChamberAssistant && doctorCallingEnabled);
   const announcements = useQueueAnnouncements();
 
   const announceEntry = (entry) => {
@@ -567,7 +571,7 @@ return (
               columns={[
                 { key: 'position', label: '#' },
                 { key: 'token', label: t('token') },
-                { render: (r) => r.patient_name || (r.patient_id || '').substring(0, 8), label: t('patients') },
+                { render: (r) => <PaymentBadge status={r.payment_status || (r.is_paid ? 'PAID' : 'UNPAID')} />, label: t('payment') },
                 { key: 'entry_source', label: t('source') },
                 { render: (r) => (<span><StatusBadge status={r.status} label={t(ST_LABELS[r.status] || r.status) || r.status} />
                   {r.status === 'skipped' && <span className="org-ctx"> {t('awaitingRecovery')}</span>}</span>), label: t('status') },

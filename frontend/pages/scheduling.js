@@ -46,6 +46,7 @@ export async function getServerSideProps() { return { props: {} }; }
 import React from 'react';
 import AppShell from '../components/AppShell';
 import { RequireLogin } from '../components/ui/Alert';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { getUser, apiFetch, can, getActiveBranch, getSchedulingBranch,
   setSchedulingBranch } from '../lib/auth';
 import { t, getLocale } from '../lib/i18n';
@@ -122,6 +123,7 @@ export default function Scheduling() {
   const [roomsState, setRoomsState] = React.useState({ loaded: false, error: '' });
   const [notice, setNotice] = React.useState('');
   const [saving, setSaving] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   // Bumped by Retry: it re-runs both reads without remounting the page.
   const [reloadNonce, setReloadNonce] = React.useState(0);
 
@@ -229,6 +231,11 @@ export default function Scheduling() {
   const removePeriod = (index, pIndex) => setRows((cur) => cur.map(
     (row, i) => (i === index ? {
       ...row, periods: (row.periods || []).filter((_, j) => j !== pIndex),
+    } : row)));
+  const applyPreset = (index, pIndex, start_time, end_time) => setRows((cur) => cur.map(
+    (row, i) => (i === index ? {
+      ...row,
+      periods: (row.periods || []).map((p, j) => (j === pIndex ? { ...p, start_time, end_time } : p)),
     } : row)));
 
   // The whole matrix, before anything is sent: one line per session this
@@ -467,6 +474,23 @@ export default function Scheduling() {
           <h1 className="page-title">{t('scheduling')}</h1>
           <p className="org-ctx">{t('schedulingIntro')}</p>
 
+          <div className="card" style={{ padding: '0.6rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', margin: '0.75rem 0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: !previewed && !results ? 700 : 500, color: !previewed && !results ? 'hsl(var(--primary))' : 'inherit' }}>
+              <span className="badge" style={{ background: !previewed && !results ? 'hsl(var(--primary))' : '#eef4f8', color: !previewed && !results ? '#fff' : '#1a5c7a' }}>1</span>
+              <span>{t('schedStepConfig')}</span>
+            </div>
+            <span className="muted">→</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: previewed && !results ? 700 : 500, color: previewed && !results ? 'hsl(var(--primary))' : 'inherit' }}>
+              <span className="badge" style={{ background: previewed && !results ? 'hsl(var(--primary))' : '#eef4f8', color: previewed && !results ? '#fff' : '#1a5c7a' }}>2</span>
+              <span>{t('schedStepPreview')}</span>
+            </div>
+            <span className="muted">→</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: results ? 700 : 500, color: results ? 'hsl(var(--primary))' : 'inherit' }}>
+              <span className="badge" style={{ background: results ? 'hsl(var(--primary))' : '#eef4f8', color: results ? '#fff' : '#1a5c7a' }}>3</span>
+              <span>{t('schedStepPublish')}</span>
+            </div>
+          </div>
+
           <div className="toolbar">
             {/* The branch is visible, not hidden: the operator must see which
                 branch they are publishing into.  It is the token's branch; the
@@ -556,6 +580,19 @@ export default function Scheduling() {
                         already uses for its weekday ticks. */}
                     <fieldset className="day-group">
                       <legend>{t('daysMulti')}</legend>
+                      <div className="flex flex-wrap gap-1 mb-2" role="group" aria-label={t('daysMulti')}>
+                        {WEEKDAYS.map((d) => (
+                          <button
+                            type="button"
+                            key={d.value}
+                            className={'btn btn-sm ' + (chosenDays.includes(d.value) ? 'btn-primary' : 'btn-outline')}
+                            style={{ minWidth: 42, padding: '0.2rem 0.5rem', fontSize: '0.8rem' }}
+                            onClick={() => toggleRowDay(index, d.value)}
+                          >
+                            {dayName(d.value, locale)}
+                          </button>
+                        ))}
+                      </div>
                       <div className="grid-2">
                         {WEEKDAYS.map((d) => (
                           <label className="checkbox-row" key={d.value}>
@@ -571,25 +608,32 @@ export default function Scheduling() {
                     <fieldset className="day-group">
                       <legend>{t('timePeriods')}</legend>
                       {(row.periods || []).map((period, pIndex) => (
-                        <div className="grid-2" key={pIndex}>
-                          <div className="form-group">
-                            <label>{periodLabel(pIndex)} — {t('start')}</label>
-                            <input type="time" value={period.start_time}
-                              aria-label={periodLabel(pIndex) + ' ' + t('start')}
-                              onChange={(e) => updatePeriod(index, pIndex, 'start_time', e.target.value)} />
+                        <div key={pIndex} style={{ borderBottom: (row.periods || []).length > 1 ? '1px dashed #eee' : 'none', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
+                          <div className="flex flex-wrap gap-1 mb-2" role="group" aria-label={periodLabel(pIndex)}>
+                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '09:00', '13:00')}>{t('schedPresetMorning')}</button>
+                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '17:00', '21:00')}>{t('schedPresetEvening')}</button>
+                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '14:00', '17:00')}>{t('schedPresetAfternoon')}</button>
                           </div>
-                          <div className="form-group">
-                            <label>{periodLabel(pIndex)} — {t('end')}</label>
-                            <input type="time" value={period.end_time}
-                              aria-label={periodLabel(pIndex) + ' ' + t('end')}
-                              onChange={(e) => updatePeriod(index, pIndex, 'end_time', e.target.value)} />
-                            {' '}
-                            {(row.periods || []).length > 1 && (
-                              <button className="btn-outline" style={{ width: 'auto' }}
-                                onClick={() => removePeriod(index, pIndex)}>
-                                {t('removePeriod')}
-                              </button>
-                            )}
+                          <div className="grid-2">
+                            <div className="form-group">
+                              <label>{periodLabel(pIndex)} — {t('start')}</label>
+                              <input type="time" value={period.start_time}
+                                aria-label={periodLabel(pIndex) + ' ' + t('start')}
+                                onChange={(e) => updatePeriod(index, pIndex, 'start_time', e.target.value)} />
+                            </div>
+                            <div className="form-group">
+                              <label>{periodLabel(pIndex)} — {t('end')}</label>
+                              <input type="time" value={period.end_time}
+                                aria-label={periodLabel(pIndex) + ' ' + t('end')}
+                                onChange={(e) => updatePeriod(index, pIndex, 'end_time', e.target.value)} />
+                              {' '}
+                              {(row.periods || []).length > 1 && (
+                                <button className="btn-outline" style={{ width: 'auto' }}
+                                  onClick={() => removePeriod(index, pIndex)}>
+                                  {t('removePeriod')}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -670,6 +714,46 @@ export default function Scheduling() {
                 </table>
               )}
 
+              {planned.length > 0 && (
+                <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
+                  <h3 className="card-title" style={{ fontSize: '0.98rem', marginBottom: '0.25rem' }}>{t('schedOccupancyTitle')}</h3>
+                  <p className="muted" style={{ marginBottom: '0.6rem' }}>{t('schedOccupancyDesc')}</p>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('chamber')}</th>
+                          {WEEKDAYS.map((d) => <th key={d.value} scope="col">{dayName(d.value, locale)}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(rooms.length ? rooms : [{ id: '', name: t('noChamber') }]).map((rm) => (
+                          <tr key={rm.id || 'unassigned'}>
+                            <td style={{ fontWeight: 600 }}>{rm.name || t('noChamber')}</td>
+                            {WEEKDAYS.map((d) => {
+                              const hits = planned.filter((j) => (j.room_id || '') === (rm.id || '') && Number(j.day_of_week) === d.value);
+                              if (!hits.length) return <td key={d.value}><span className="muted" style={{ fontSize: '0.75rem' }}>{t('schedFree')}</span></td>;
+                              const hasOverlap = hits.length > 1;
+                              return (
+                                <td key={d.value}>
+                                  {hasOverlap && <span className="badge badge-inactive" style={{ fontSize: '0.65rem', marginBottom: '0.2rem' }}>⚠️ {t('schedClashBadge')}</span>}
+                                  {hits.map((h, hi) => (
+                                    <div key={hi} style={{ fontSize: '0.75rem', marginBottom: '0.25rem' }}>
+                                      <span className="badge badge-active">{doctorName(h.doctor_id)}</span>
+                                      <div className="muted">{windowText(h.start_time, h.end_time)}</div>
+                                    </div>
+                                  ))}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               <div className="toolbar">
                 <button className="btn-outline" style={{ width: 'auto' }}
                   disabled={saving || !planned.length} onClick={runPreview}>
@@ -677,7 +761,7 @@ export default function Scheduling() {
                 </button>
                 {' '}
                 <button className="btn" style={{ width: 'auto' }}
-                  disabled={saving || !previewed} onClick={publish}>
+                  disabled={saving || !previewed} onClick={() => setConfirmOpen(true)}>
                   {t('publishSessions')} — {previewed ? publishable : planned.length}
                 </button>
                 {retryable.length > 0 && (
@@ -694,6 +778,16 @@ export default function Scheduling() {
                 <p className="muted">{t('previewRequired')}</p>
               )}
             </>
+          )}
+
+          {confirmOpen && (
+            <ConfirmDialog
+              title={t('schedConfirmPublishTitle')}
+              message={t('schedConfirmPublishMsg')}
+              confirmLabel={t('schedConfirmPublishBtn')}
+              onConfirm={() => { setConfirmOpen(false); publish(); }}
+              onClose={() => setConfirmOpen(false)}
+            />
           )}
 
           {results && (

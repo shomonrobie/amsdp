@@ -1,78 +1,58 @@
 /* AppShell — shared application shell: sidebar, header, breadcrumbs.
    Role-aware nav; responsive drawer on mobile; branch-context selector. */
 import { useState, useEffect } from 'react';
+import { Palette } from 'lucide-react';
 import { getUser, signOut, getActiveBranch, setActiveBranch, apiFetch, can } from '../lib/auth';
 import { tIn, setLocale } from '../lib/i18n';
 import { useLocale } from '../lib/use-locale';
 import { publicT } from '../lib/public/content';
+import { initTheme } from '../lib/theme';
+import ThemeSelector from './ui/ThemeSelector';
 import {
   BRANCH_SWITCH_PATH, PERMITTED_BRANCHES_PATH,
   activeBranchId, branchIsOperating, branchLabel, branchState, defaultBranchId,
   switchPayload,
 } from '../lib/branch/context';
 
+const SECTIONS = [
+  { id: 'ops', key: 'navOperations' },
+  { id: 'clinical', key: 'navClinical' },
+  { id: 'facility', key: 'navFacility' },
+  { id: 'admin', key: 'navAdmin' },
+];
+
 const NAV = [
-  { href: '/dashboard', perm: '*', key: 'dash' },
-  { href: '/orgs', perms: ['org.manage'], key: 'org' },
-  // DR-SCOPE-01: branch administration is reached through the capabilities that
-  // manage or read branches and staff — **not** through `queue.view`.  Including
-  // `queue.view` here put "Branches" in a doctor's and an assistant's menu, which
-  // is how a branch-creation form appeared in a doctor's interface.  A page is
-  // still not a boundary: `/api/v1/branches` requires `branch.manage` and the
-  // page's own create control asks for the same capability.
-  { href: '/branches', perms: ['branch.manage', 'branch.read', 'staff.read'], key: 'branches' },
-  { href: '/facilities', perms: ['facility.read'], key: 'facilities' },
-  { href: '/patients', perms: ['patient.read', 'patient.create'], key: 'patients' },
-  { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors' },
-  { href: '/staff', perms: ['staff.manage'], key: 'staff' },
-  // WPA-1 F-2.3 (VS-01 criterion 1) — the timetable pages follow the capability
-  // their reads now declare.  `queue.view` used to be an entry point here, which
-  // is how a page listing every doctor's timetable (and every leave block's
-  // reason) appeared in an assistant's menu: a queue read is not a schedule read,
-  // and the API refuses one without `schedule.read`.  The front desk keeps both
-  // pages through `schedule.read`; a doctor keeps them directly.
-  { href: '/schedules', perms: ['schedule.*', 'schedule.read'], key: 'schedules' },
-  // AMSDP-SCHED-MULTI-DIM-01 — the *authoring* workspace, beside the occupancy
-  // view rather than inside it (owner decision D-7).  Entry follows the two
-  // capabilities the page's requests need: `schedule.manage` for the
-  // administrative roles and the narrow `schedule.session.create` for the front
-  // desk (D-1).  A hidden entry is still not a boundary — the API decides.
-  { href: '/scheduling', perms: ['schedule.manage', 'schedule.session.create'], key: 'scheduling' },
-  // MP-16 / W4.2 — a schedule's blocked periods. Readable by anyone who can read
-  // the schedule; creating and cancelling need `schedule.manage`, which the screen
-  // states and the API enforces.
-  { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read'], key: 'blockedPeriods' },
-  // DR-WORK-04 — leave and schedule-change requests. A doctor files their own;
-  // an administrator decides. Entry follows the two *acts* the page performs:
-  // filing (`schedule.request`, held by a doctor) and deciding (`schedule.*`,
-  // held by the administrative roles). It deliberately no longer follows the bare
-  // `schedule.read` the front desk now holds for booking — reading a schedule to
-  // book into it is not reviewing colleagues' leave requests, so the review queue
-  // stays administrative (WPA-1 F-2.3).
-  { href: '/schedule-requests', perms: ['schedule.*', 'schedule.request'], key: 'scheduleRequests' },
-  { href: '/appointments', perms: ['appointment.read', 'appointment.create'], key: 'appointments' },
-  { href: '/queue', perms: ['queue.view'], key: 'queue' },
-  // MP-24 / W3.1 — queue history had a page but no way in. Same capability as the
-  // live queue: a history read is a queue read.
-  { href: '/queue-history', perms: ['queue.view'], key: 'queueHistory' },
-  // MP-10 / W4.1 — the facility's walk-in placement policy. Readable by anyone who
-  // may see the queue (the queue form has to know whether to ask for a position);
-  // the screen itself disables the controls without `org.manage`.
-  { href: '/queue-settings', perms: ['queue.view', 'org.manage'], key: 'queueSettings' },
-  // MP-17 / W4.3 — the doctor mobile-number duplicate policy. Readable by whoever
-  // registers doctors (`doctor.manage`, which the GET requires); only a platform
-  // administrator may change it, which the screen states and the PATCH enforces.
-  { href: '/doctor-mobile-policy', perms: ['doctor.manage', 'org.manage'], key: 'doctorMobilePolicy' },
-  // P-DRS-3 (owner decision, 2026-12-02) — what a signed-in doctor sees in the
-  // doctor directory: their own profile (default) or their own branch, read-only.
-  // Organization-wide, so it sits with the other `org.manage` settings; the
-  // route enforces the same capability, and the doctor service enforces the mode.
-  { href: '/doctor-directory-settings', perms: ['org.manage'], key: 'doctorDirectorySettings' },
-  { href: '/reports', perms: ['appointment.read'], key: 'reports' },
-  { href: '/queue-displays', perms: ['queue.display.manage'], key: 'queueDisplays' },
-  { href: '/voice-packs', perms: ['org.read'], key: 'voicePacks' },
-  { href: '/notifications', perms: ['org.manage'], key: 'notifications' },
-  { href: '/audit', perms: ['audit.read'], key: 'audit' },
+  // Operations
+  { href: '/dashboard', perm: '*', key: 'dash', section: 'ops' },
+  { href: '/appointments', perms: ['appointment.read', 'appointment.create'], key: 'appointments', section: 'ops' },
+  { href: '/queue', perms: ['queue.view'], key: 'queue', section: 'ops' },
+  { href: '/queue-history', perms: ['queue.view'], key: 'queueHistory', section: 'ops' },
+  { href: '/patients', perms: ['patient.read', 'patient.create'], key: 'patients', section: 'ops' },
+
+  // Clinical & Practice
+  // AMSDP-SCHED-MULTI-DIM-01 — the authoring workspace
+  { href: '/scheduling', perms: ['schedule.manage', 'schedule.session.create'], key: 'scheduling', section: 'clinical' },
+  { href: '/doctors', perms: ['doctor.*', 'patient.read'], key: 'doctors', section: 'clinical' },
+  { href: '/schedules', perms: ['schedule.*', 'schedule.read'], key: 'schedules', section: 'clinical' },
+  { href: '/schedule-blocks', perms: ['schedule.*', 'schedule.read'], key: 'blockedPeriods', section: 'clinical' },
+  { href: '/schedule-requests', perms: ['schedule.*', 'schedule.request'], key: 'scheduleRequests', section: 'clinical' },
+
+  // Facility Configuration
+  { href: '/facilities', perms: ['facility.read'], key: 'facilities', section: 'facility' },
+  { href: '/branches', perms: ['branch.manage', 'branch.read', 'staff.read'], key: 'branches', section: 'facility' },
+  { href: '/queue-settings', perms: ['queue.view', 'org.manage'], key: 'queueSettings', section: 'facility' },
+  { href: '/queue-displays', perms: ['queue.display.manage'], key: 'queueDisplays', section: 'facility' },
+  { href: '/voice-packs', perms: ['org.read'], key: 'voicePacks', section: 'facility' },
+  { href: '/doctor-mobile-policy', perms: ['doctor.manage', 'org.manage'], key: 'doctorMobilePolicy', section: 'facility' },
+  { href: '/doctor-directory-settings', perms: ['org.manage'], key: 'doctorDirectorySettings', section: 'facility' },
+
+  // Administration
+  { href: '/staff', perms: ['staff.manage'], key: 'staff', section: 'admin' },
+  { href: '/notifications', perms: ['org.manage'], key: 'notifications', section: 'admin' },
+  { href: '/reports', perms: ['appointment.read'], key: 'reports', section: 'admin' },
+  { href: '/audit', perms: ['audit.read'], key: 'audit', section: 'admin' },
+  { href: '/orgs', perms: ['org.manage'], key: 'org', section: 'admin' },
+  { href: '/auth-config', perms: ['platform.admin'], key: 'authConfig', section: 'admin' },
 ];
 
 /**
@@ -100,6 +80,7 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
      every screen renders from, so one switch updates all of them. */
   const locale = useLocale();
   const [drawer, setDrawer] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [branches, setBranches] = useState([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
   const [retiredBranch, setRetiredBranch] = useState(false);
@@ -110,7 +91,10 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   useEffect(() => {
     const session = getUser();
     setUser(session);
-    if (session.id) setAB(getActiveBranch());
+    if (session.id) {
+      setAB(getActiveBranch());
+      initTheme({ userId: session.id });
+    }
   }, []);
 
   /**
@@ -212,9 +196,25 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
   const sidebar = (
     <div className="app-sidebar">
       <div className="brand">{tIn(locale, 'app')}</div>
-      {nav.map((n) => (
-        <a key={n.href} href={n.href} className={active === n.href ? 'active' : ''}>{tIn(locale, n.key)}</a>
-      ))}
+      {SECTIONS.map((sec) => {
+        const secItems = nav.filter((n) => n.section === sec.id);
+        if (!secItems.length) return null;
+        return (
+          <div key={sec.id} className="nav-group">
+            <div className="nav-section-title">{tIn(locale, sec.key)}</div>
+            {secItems.map((n) => (
+              <a
+                key={n.href}
+                href={n.href}
+                className={active === n.href ? 'active' : ''}
+                onClick={() => setDrawer(false)}
+              >
+                {tIn(locale, n.key)}
+              </a>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -271,6 +271,18 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
             )}
             {branchErr && <span className="org-ctx" data-testid="branch-error">{branchErr}</span>}
             {user.organization_id && <span className="org-ctx">{user.organization_id}</span>}
+            <button
+              type="button"
+              className="btn-outline btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+              onClick={() => setThemeOpen(true)}
+              aria-label={tIn(locale, 'themeBtnLabel')}
+              title={tIn(locale, 'themeBtnLabel')}
+              data-testid="theme-settings-trigger"
+            >
+              <Palette aria-hidden="true" size={14} />
+              <span>{tIn(locale, 'themeBtn')}</span>
+            </button>
             <a href="/" onClick={(e) => { e.preventDefault(); toggleLocale(); }}>
               {locale === 'bn' ? 'English' : 'বাংলা'}</a>
             <a href={'/public?lang=' + locale} className="org-ctx">{publicT(locale, 'pubHome')}</a>
@@ -280,6 +292,7 @@ export default function AppShell({ active, breadcrumbs = [], children }) {
         </header>
         <main className="main">{children}</main>
       </div>
+      <ThemeSelector open={themeOpen} onClose={() => setThemeOpen(false)} />
     </div>
   );
 }

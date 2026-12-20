@@ -11,6 +11,7 @@ import React from 'react';
 import AppShell from '../components/AppShell';
 import BanglaNameSense from '../components/BanglaNameSense';
 import PatientHistoryPanel from '../components/PatientHistoryPanel';
+import Modal from '../components/ui/Modal';
 import { RequireLogin, ErrorAlert } from '../components/ui/Alert';
 import { can } from '../lib/auth';
 import { t } from '../lib/i18n';
@@ -194,16 +195,25 @@ export default function Patients() {
 
 
 
-          {showReg&&<div className='modal-overlay' onClick={()=>setShowReg(false)}><div className='modal' onClick={e=>e.stopPropagation()}>
-            <h3>{t('patRg')}</h3>
-            <div className='form-group'><BanglaNameSense id='patient-name' name='name' label={t('patN')} required value={f.name} onChange={v=>setF({...f,name:v})} labels={{count:t('patSg')}} /></div>
-            <div className='form-group'><label>{t('patM')}*</label><input value={f.mobile} onChange={e=>setF({...f,mobile:e.target.value})}/></div>
-            <div className='form-group'><label>{t('patS')}</label><select value={f.sex} onChange={e=>setF({...f,sex:e.target.value})}><option value='male'>{t('male')}</option><option value='female'>{t('female')}</option></select></div>
-            <div className='form-group'><label>{t('patA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
-            <div className='form-group'><label>{t('patDob')}</label><input type='date' value={f.date_of_birth} onChange={e=>setF({...f,date_of_birth:e.target.value})}/></div>
-            <div className='form-group'><label>{t('patAge')} <small>({t('patRpt')})</small></label><input type='number' min='0' max='150' value={f.age} onChange={e=>setF({...f,age:e.target.value})}/></div>
-            <div className='form-actions'><button className='btn-outline' onClick={()=>setShowReg(false)}>{t('cancel')}</button><button className='btn' onClick={register}>{t('save')}</button></div>
-          </div></div>}
+          {showReg && (
+            <Modal
+              title={t('patRg')}
+              onClose={() => setShowReg(false)}
+              footer={
+                <div className='form-actions'>
+                  <button type='button' className='btn-outline' onClick={() => setShowReg(false)}>{t('cancel')}</button>
+                  <button type='button' className='btn' onClick={register}>{t('save')}</button>
+                </div>
+              }
+            >
+              <div className='form-group'><BanglaNameSense id='patient-name' name='name' label={t('patN')} required value={f.name} onChange={v=>setF({...f,name:v})} labels={{count:t('patSg')}} /></div>
+              <div className='form-group'><label>{t('patM')}*</label><input value={f.mobile} onChange={e=>setF({...f,mobile:e.target.value})}/></div>
+              <div className='form-group'><label>{t('patS')}</label><select value={f.sex} onChange={e=>setF({...f,sex:e.target.value})}><option value='male'>{t('male')}</option><option value='female'>{t('female')}</option></select></div>
+              <div className='form-group'><label>{t('patA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
+              <div className='form-group'><label>{t('patDob')}</label><input type='date' value={f.date_of_birth} onChange={e=>setF({...f,date_of_birth:e.target.value})}/></div>
+              <div className='form-group'><label>{t('patAge')} <small>({t('patRpt')})</small></label><input type='number' min='0' max='150' value={f.age} onChange={e=>setF({...f,age:e.target.value})}/></div>
+            </Modal>
+          )}
 
           {/* DR-WORK-01: previous and upcoming appointments for the patient
               whose name was activated — read through the work-list route, which

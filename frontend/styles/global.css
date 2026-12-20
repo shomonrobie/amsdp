@@ -110,9 +110,11 @@ tr:hover { background:#f8faff; }
 
 /* AppShell */
 .app-root { display:flex; min-height:100vh; }
-.sidebar-desktop { width:210px; background:#1a5c7a; flex-shrink:0; position:sticky; top:0; height:100vh; overflow-y:auto; }
+.sidebar-desktop { width:210px; background:#1a5c7a; background:var(--sidebar-bg, #1a5c7a); flex-shrink:0; position:sticky; top:0; height:100vh; overflow-y:auto; }
 .app-sidebar .brand { color:#fff; padding:0.85rem 1rem; font-weight:700; font-size:1rem; border-bottom:1px solid rgba(255,255,255,0.15); }
-.app-sidebar a { display:block; color:#cde; padding:0.6rem 1rem; font-size:0.88rem; text-decoration:none; }
+.app-sidebar .nav-group { margin-bottom:0.35rem; }
+.app-sidebar .nav-section-title { color:rgba(255,255,255,0.6); font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; padding:0.5rem 1rem 0.15rem; }
+.app-sidebar a { display:block; color:#cde; padding:0.55rem 1rem; font-size:0.88rem; text-decoration:none; }
 .app-sidebar a:hover { background:rgba(255,255,255,0.12); }
 .app-sidebar a.active { background:rgba(255,255,255,0.2); border-left:3px solid #fff; }
 .content { flex:1; min-width:0; padding:1rem 1.5rem; }
@@ -124,7 +126,7 @@ tr:hover { background:#f8faff; }
 .crumbs { font-size:0.82rem; color:#5b6b77; }
 .crumb-sep { margin:0 0.35rem; color:#5b6b77; }
 .menu-btn { display:none; }
-.drawer { position:fixed; top:0; left:0; width:210px; height:100vh; background:#1a5c7a; z-index:120; }
+.drawer { position:fixed; top:0; left:0; width:210px; height:100vh; background:#1a5c7a; background:var(--sidebar-bg, #1a5c7a); z-index:120; }
 .drawer-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:110; }
 .main { padding-bottom:2rem; }
 .table-wrap { overflow-x:auto; }

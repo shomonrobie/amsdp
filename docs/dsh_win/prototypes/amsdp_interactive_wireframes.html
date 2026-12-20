@@ -1,0 +1,3017 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="A" data-lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AMSDP — Visual Brand & Calendar Layout Prototypes</title>
+  <style>
+    /* ==========================================================================
+       AMSDP Interactive Wireframe Prototype — Design Tokens & Themes
+       ========================================================================== */
+    :root {
+      /* Shared System Metrics */
+      --font-sans-en: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-sans-bn: "Hind Siliguri", "Noto Sans Bengali", "Kalpurush", "SolaimanLipi", system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-pill: 9999px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.05);
+      --shadow-drawer: -4px 0 25px rgba(15, 23, 42, 0.18);
+      --focus-ring: 0 0 0 3px rgba(2, 132, 199, 0.35);
+
+      /* Semantic Status Colors (Shared Accessible Matrix) */
+      --st-scheduled-bg: #e0f2fe; --st-scheduled-text: #0369a1; --st-scheduled-border: #bae6fd;
+      --st-awaiting-bg: #fef3c7; --st-awaiting-text: #92400e; --st-awaiting-border: #fde68a;
+      --st-confirmed-bg: #dcfce7; --st-confirmed-text: #15803d; --st-confirmed-border: #86efac;
+      --st-checkedin-bg: #ccfbf1; --st-checkedin-text: #0f766e; --st-checkedin-border: #5eead4;
+      --st-waiting-bg: #ffedd5; --st-waiting-text: #c2410c; --st-waiting-border: #fed7aa;
+      --st-called-bg: #e0e7ff; --st-called-text: #3730a3; --st-called-border: #c7d2fe;
+      --st-consulting-bg: #f3e8ff; --st-consulting-text: #6b21a8; --st-consulting-border: #d8b4fe;
+      --st-completed-bg: #f1f5f9; --st-completed-text: #334155; --st-completed-border: #cbd5e1;
+      --st-missed-bg: #fef9c3; --st-missed-text: #854d0e; --st-missed-border: #fef08a;
+      --st-cancelled-bg: #fee2e2; --st-cancelled-text: #991b1b; --st-cancelled-border: #fca5a5;
+
+      /* Dedicated Payment Status Colors (Strict Separation) */
+      --pay-paid-bg: #ecfdf5; --pay-paid-text: #065f46; --pay-paid-border: #a7f3d0;
+      --pay-adv-bg: #f0fdfa; --pay-adv-text: #115e59; --pay-adv-border: #99f6e4;
+      --pay-unpaid-bg: #fef2f2; --pay-unpaid-text: #991b1b; --pay-unpaid-border: #fecaca;
+      --pay-due-bg: #fffbeb; --pay-due-text: #92400e; --pay-due-border: #fde68a;
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME A: Modern Healthcare Teal (Restrained, Clinical, Deep Trust)
+       -------------------------------------------------------------------------- */
+    [data-theme="A"] {
+      --primary: #125873;
+      --primary-hover: #0c4358;
+      --primary-subtle: #e6f3f7;
+      --primary-text: #ffffff;
+      --secondary: #244b5c;
+      --bg-canvas: #f2f6f8;
+      --bg-surface: #ffffff;
+      --bg-subtle: #eaf0f3;
+      --sidebar-bg: #0a2533;
+      --sidebar-text: #d8e5ec;
+      --sidebar-active: #15455c;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border-default: #cbdbe2;
+      --border-subtle: #e2ecf0;
+      --badge-theme: #e6f3f7;
+      --badge-theme-text: #125873;
+      --theme-name: "Theme A — Modern Healthcare Teal";
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME B: Contemporary Blue (Crisp, High-Clarity Tech SaaS)
+       -------------------------------------------------------------------------- */
+    [data-theme="B"] {
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-subtle: #eff6ff;
+      --primary-text: #ffffff;
+      --secondary: #1e293b;
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --sidebar-bg: #0f172a;
+      --sidebar-text: #cbd5e1;
+      --sidebar-active: #1e293b;
+      --text-primary: #020617;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border-default: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --badge-theme: #eff6ff;
+      --badge-theme-text: #1d4ed8;
+      --theme-name: "Theme B — Contemporary Blue";
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME C: Calm Clinical Green (Reassuring, Restorative Wellness)
+       -------------------------------------------------------------------------- */
+    [data-theme="C"] {
+      --primary: #15803d;
+      --primary-hover: #166534;
+      --primary-subtle: #f0fdf4;
+      --primary-text: #ffffff;
+      --secondary: #1f4e38;
+      --bg-canvas: #f4f7f4;
+      --bg-surface: #ffffff;
+      --bg-subtle: #ebf2ec;
+      --sidebar-bg: #0d2b1d;
+      --sidebar-text: #d1e5d8;
+      --sidebar-active: #16402c;
+      --text-primary: #0f2417;
+      --text-secondary: #274032;
+      --text-muted: #577062;
+      --border-default: #c7d8cc;
+      --border-subtle: #dbe7de;
+      --badge-theme: #f0fdf4;
+      --badge-theme-text: #15803d;
+      --theme-name: "Theme C — Calm Clinical Green";
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME D: Premium Indigo / Slate (Executive Health Network, Sophisticated)
+       -------------------------------------------------------------------------- */
+    [data-theme="D"] {
+      --primary: #4338ca;
+      --primary-hover: #3730a3;
+      --primary-subtle: #eef2ff;
+      --primary-text: #ffffff;
+      --secondary: #334155;
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --sidebar-bg: #1e1b4b;
+      --sidebar-text: #c7d2fe;
+      --sidebar-active: #312e81;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border-default: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --badge-theme: #eef2ff;
+      --badge-theme-text: #4338ca;
+      --theme-name: "Theme D — Premium Indigo / Slate";
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME E: Warm Rose / Health Crimson (Empathetic, Vitality, Maternal Care)
+       -------------------------------------------------------------------------- */
+    [data-theme="E"] {
+      --primary: #be123c;
+      --primary-hover: #9f1239;
+      --primary-subtle: #ffe4e6;
+      --primary-text: #ffffff;
+      --secondary: #4c0519;
+      --bg-canvas: #fff1f2;
+      --bg-surface: #ffffff;
+      --bg-subtle: #fecdd3;
+      --sidebar-bg: #2b0914;
+      --sidebar-text: #fecdd3;
+      --sidebar-active: #4c0519;
+      --text-primary: #1c0309;
+      --text-secondary: #4c0519;
+      --text-muted: #881337;
+      --border-default: #fecdd3;
+      --border-subtle: #ffe4e6;
+      --badge-theme: #ffe4e6;
+      --badge-theme-text: #be123c;
+      --theme-name: "Theme E — Warm Rose / Health Crimson";
+    }
+
+    /* --------------------------------------------------------------------------
+       THEME F: Modern Slate / Nordic Cyan (High-Clarity, Digital Health Tech)
+       -------------------------------------------------------------------------- */
+    [data-theme="F"] {
+      --primary: #0891b2;
+      --primary-hover: #0e7490;
+      --primary-subtle: #ecfeff;
+      --primary-text: #ffffff;
+      --secondary: #164e63;
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --sidebar-bg: #0f172a;
+      --sidebar-text: #cbd5e1;
+      --sidebar-active: #1e293b;
+      --text-primary: #020617;
+      --text-secondary: #1e293b;
+      --text-muted: #64748b;
+      --border-default: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --badge-theme: #ecfeff;
+      --badge-theme-text: #0891b2;
+      --theme-name: "Theme F — Modern Slate / Nordic Cyan";
+    }
+
+    /* --------------------------------------------------------------------------
+       Bilingual Typography & Metrics
+       -------------------------------------------------------------------------- */
+    body {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans-bn);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    [data-lang="en"] body {
+      font-family: var(--font-sans-en);
+      line-height: 1.5;
+    }
+    *, *::before, *::after { box-sizing: inherit; }
+
+    /* --------------------------------------------------------------------------
+       Top Prototype Switcher Chrome (Floating Demonstration Bar)
+       -------------------------------------------------------------------------- */
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      font-family: var(--font-sans-en);
+      font-size: 13px;
+    }
+    .proto-title {
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #38bdf8;
+      letter-spacing: 0.02em;
+    }
+    .proto-badge-tag {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .proto-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .proto-control-group {
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-md);
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .proto-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      margin-right: 6px;
+      margin-left: 6px;
+    }
+    .proto-btn {
+      background: transparent;
+      color: #cbd5e1;
+      border: none;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 120ms ease;
+    }
+    .proto-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .proto-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    .proto-lang-btn {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* --------------------------------------------------------------------------
+       Application Shell Layout
+       -------------------------------------------------------------------------- */
+    .app-layout {
+      display: flex;
+      min-height: calc(100vh - 46px);
+    }
+    .app-sidebar {
+      width: 230px;
+      background: var(--sidebar-bg);
+      color: var(--sidebar-text);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border-default);
+      transition: background 180ms ease;
+    }
+    .sidebar-brand {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-logo-mark {
+      width: 30px;
+      height: 30px;
+      background: var(--primary);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--primary-text);
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-text {
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+    }
+    .sidebar-nav {
+      padding: 16px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .nav-section-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.45);
+      padding: 10px 10px 4px;
+      font-weight: 700;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      color: var(--sidebar-text);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+    }
+    .nav-item.active {
+      background: var(--sidebar-active);
+      color: #ffffff;
+      font-weight: 700;
+      border-left: 3px solid var(--primary);
+    }
+    .nav-icon {
+      width: 17px;
+      height: 17px;
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    /* Main Content Area */
+    .app-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--bg-canvas);
+    }
+    .app-header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .header-context {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .branch-pill-select {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-default);
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .branch-code-badge {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      color: var(--text-muted);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: var(--font-mono);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .user-profile-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .user-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-pill);
+      background: var(--badge-theme);
+      color: var(--badge-theme-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .app-content {
+      padding: 24px;
+      flex: 1;
+      max-width: 1480px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* --------------------------------------------------------------------------
+       Shared UI Components: Buttons, Badges, Cards
+       -------------------------------------------------------------------------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 120ms ease;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-default);
+    }
+    .btn-secondary:hover {
+      background: var(--bg-subtle);
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .btn-outline:hover {
+      background: var(--primary-subtle);
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: transparent;
+    }
+    .btn-ghost:hover {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+    .btn-danger {
+      background: #b91c1c;
+      color: #ffffff;
+      border-color: #b91c1c;
+    }
+    .btn-danger:hover {
+      background: #991b1b;
+    }
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+    }
+    .btn-lg {
+      padding: 12px 20px;
+      font-size: 15px;
+      border-radius: var(--radius-md);
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .badge-scheduled { background: var(--st-scheduled-bg); color: var(--st-scheduled-text); border-color: var(--st-scheduled-border); }
+    .badge-awaiting { background: var(--st-awaiting-bg); color: var(--st-awaiting-text); border-color: var(--st-awaiting-border); }
+    .badge-confirmed { background: var(--st-confirmed-bg); color: var(--st-confirmed-text); border-color: var(--st-confirmed-border); }
+    .badge-checkedin { background: var(--st-checkedin-bg); color: var(--st-checkedin-text); border-color: var(--st-checkedin-border); }
+    .badge-waiting { background: var(--st-waiting-bg); color: var(--st-waiting-text); border-color: var(--st-waiting-border); }
+    .badge-called { background: var(--st-called-bg); color: var(--st-called-text); border-color: var(--st-called-border); }
+    .badge-consulting { background: var(--st-consulting-bg); color: var(--st-consulting-text); border-color: var(--st-consulting-border); }
+    .badge-completed { background: var(--st-completed-bg); color: var(--st-completed-text); border-color: var(--st-completed-border); }
+    .badge-missed { background: var(--st-missed-bg); color: var(--st-missed-text); border-color: var(--st-missed-border); }
+    .badge-cancelled { background: var(--st-cancelled-bg); color: var(--st-cancelled-text); border-color: var(--st-cancelled-border); text-decoration: line-through; }
+
+    /* Payment Badges (Distinct Monetary Affordance) */
+    .pay-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      font-variant-numeric: tabular-nums;
+    }
+    .pay-paid { background: var(--pay-paid-bg); color: var(--pay-paid-text); border-color: var(--pay-paid-border); }
+    .pay-adv { background: var(--pay-adv-bg); color: var(--pay-adv-text); border-color: var(--pay-adv-border); }
+    .pay-unpaid { background: var(--pay-unpaid-bg); color: var(--pay-unpaid-text); border-color: var(--pay-unpaid-border); }
+    .pay-due { background: var(--pay-due-bg); color: var(--pay-due-text); border-color: var(--pay-due-border); }
+
+    /* Cards & Containers */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* --------------------------------------------------------------------------
+       PAGE 1: Main Operational Dashboard
+       -------------------------------------------------------------------------- */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .metric-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border-left: 4px solid var(--primary);
+    }
+    .metric-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .metric-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .metric-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 1024px) {
+      .two-col-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Table Styles */
+    .table-container {
+      overflow-x: auto;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+    th {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 700;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-default);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+    tr:hover td {
+      background: var(--primary-subtle);
+    }
+    .token-id {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      color: var(--primary);
+      font-size: 14px;
+    }
+
+    /* --------------------------------------------------------------------------
+       PAGE 2: Calendar & Scheduling Workspace (The 4 Views)
+       -------------------------------------------------------------------------- */
+    .cal-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px 18px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .cal-nav-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cal-view-selector {
+      display: flex;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+    }
+    .cal-view-btn {
+      background: transparent;
+      border: none;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .cal-view-btn.active {
+      background: var(--bg-surface);
+      color: var(--primary);
+      box-shadow: var(--shadow-sm);
+      font-weight: 700;
+    }
+
+    /* Calendar View A: Traditional Week Grid */
+    .week-grid-container {
+      display: grid;
+      grid-template-columns: 80px repeat(6, 1fr);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      overflow-x: auto;
+    }
+    .grid-cell-header {
+      background: var(--primary);
+      color: var(--primary-text);
+      padding: 10px 6px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      border-right: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .grid-cell-header.today {
+      background: var(--secondary);
+      box-shadow: inset 0 -3px 0 #f59e0b;
+    }
+    .time-gutter-cell {
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      padding: 8px 6px;
+      text-align: right;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      border-bottom: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-default);
+    }
+    .grid-slot-cell {
+      border-bottom: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      padding: 6px;
+      min-height: 85px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cal-chip {
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--primary);
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      cursor: pointer;
+      transition: transform 100ms ease;
+    }
+    .cal-chip:hover {
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Calendar View B: Daily Timeline */
+    .timeline-container {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .timeline-row {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border-subtle);
+    }
+    .timeline-time {
+      width: 75px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-align: right;
+      flex-shrink: 0;
+      padding-top: 4px;
+    }
+    .timeline-card {
+      flex: 1;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-default);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .timeline-break {
+      flex: 1;
+      background: #fffbeb;
+      border: 1px dashed #fde68a;
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Calendar View C: Serial / Token Queue Board (40-80 High Volume) */
+    .serial-board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .serial-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+    }
+    .serial-card.is-consulting {
+      border: 2px solid #8b5cf6;
+      background: #faf5ff;
+    }
+    .serial-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .serial-number {
+      font-size: 20px;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      color: var(--primary);
+      letter-spacing: 0.02em;
+    }
+    .serial-time {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .serial-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .serial-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Calendar View D: Hybrid Operational View */
+    .hybrid-container {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 960px) {
+      .hybrid-container { grid-template-columns: 1fr; }
+    }
+    .hybrid-left-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .serving-hero-card {
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #ffffff;
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-md);
+    }
+    .serving-hero-token {
+      font-size: 42px;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      line-height: 1;
+      margin: 8px 0;
+    }
+
+    /* --------------------------------------------------------------------------
+       PAGE 3: Assistant Queue Workspace
+       -------------------------------------------------------------------------- */
+    .queue-cockpit {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+      .queue-cockpit { grid-template-columns: repeat(2, 1fr); }
+    }
+    .cockpit-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .cockpit-title { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+    .cockpit-number { font-size: 32px; font-weight: 900; font-family: var(--font-mono); color: var(--primary); margin-top: 4px; }
+    .queue-control-strip {
+      background: var(--badge-theme);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    /* --------------------------------------------------------------------------
+       PAGE 4: REDESIGNED SCHEDULING WORKSPACE (http://192.168.68.108:3100/scheduling)
+       -------------------------------------------------------------------------- */
+    .sched-stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 20px;
+      padding: 12px 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+    }
+    .stepper-step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .stepper-step.active {
+      color: var(--primary);
+      font-weight: 800;
+    }
+    .step-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      border: 2px solid currentColor;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .stepper-step.active .step-circle {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+    }
+    .stepper-divider {
+      flex: 1;
+      height: 1px;
+      background: var(--border-default);
+      margin: 0 8px;
+    }
+
+    /* Weekday Pill Buttons */
+    .day-pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .day-pill {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 120ms ease;
+    }
+    .day-pill:hover {
+      background: var(--bg-subtle);
+      border-color: var(--primary);
+    }
+    .day-pill.active {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Shift Preset Pills */
+    .preset-pill-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .preset-pill {
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-default);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .preset-pill:hover {
+      background: var(--primary-subtle);
+      border-color: var(--primary);
+    }
+
+    /* Occupancy Heatmap Preview */
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: 90px repeat(7, 1fr);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-top: 14px;
+      background: var(--bg-surface);
+    }
+    .heatmap-header {
+      background: var(--bg-subtle);
+      padding: 8px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border-default);
+      border-right: 1px solid var(--border-default);
+    }
+    .heatmap-slot {
+      padding: 8px;
+      min-height: 52px;
+      font-size: 11px;
+      border-bottom: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .heat-occupied {
+      background: var(--primary-subtle);
+      border-left: 3px solid var(--primary);
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-weight: 600;
+      color: var(--primary);
+    }
+    .heat-conflict {
+      background: #fef2f2;
+      border-left: 3px solid #b91c1c;
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-weight: 700;
+      color: #991b1b;
+    }
+
+    /* --------------------------------------------------------------------------
+       Modals, Drawers, and Interactive Overlays (Page 5 & Dialogs)
+       -------------------------------------------------------------------------- */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(2px);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-box {
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      width: 100%;
+      max-width: 520px;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border-default);
+      overflow: hidden;
+      animation: modalPop 150ms ease-out;
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-default);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-body {
+      padding: 20px;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border-default);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .form-input, .form-select, .form-textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: var(--focus-ring);
+    }
+
+    /* Drawer (Slide-Over from Right) */
+    .drawer-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      z-index: 2000;
+      display: none;
+    }
+    .drawer-overlay.active { display: block; }
+    .drawer-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-width: 480px;
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-drawer);
+      z-index: 2001;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .drawer-panel.open {
+      transform: translateX(0);
+    }
+
+    /* Mobile Responsive Rules */
+    @media (max-width: 768px) {
+      .app-layout { flex-direction: column; }
+      .app-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-default); }
+      .sidebar-nav { flex-direction: row; overflow-x: auto; padding: 8px; }
+      .nav-section-title { display: none; }
+      .app-content { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       TOP PROTOTYPE SWITCHER TOOLBAR (Interactive Review Controls)
+       ======================================================================== -->
+  <aside class="proto-bar" aria-label="Prototype Exploration Controls">
+    <div class="proto-title">
+      <span>AMSDP Prototype Explorer</span>
+      <span class="proto-badge-tag">No Code Modified</span>
+    </div>
+
+    <div class="proto-controls">
+      <!-- 6 Themes Switcher -->
+      <div class="proto-control-group">
+        <span class="proto-label">Themes (6 Colors):</span>
+        <button class="proto-btn active" onclick="setTheme('A')" id="btn-theme-A">A: Teal</button>
+        <button class="proto-btn" onclick="setTheme('B')" id="btn-theme-B">B: Blue</button>
+        <button class="proto-btn" onclick="setTheme('C')" id="btn-theme-C">C: Green</button>
+        <button class="proto-btn" onclick="setTheme('D')" id="btn-theme-D">D: Indigo</button>
+        <button class="proto-btn" onclick="setTheme('E')" id="btn-theme-E" style="color:#f43f5e;">E: Rose</button>
+        <button class="proto-btn" onclick="setTheme('F')" id="btn-theme-F" style="color:#38bdf8;">F: Cyan</button>
+      </div>
+
+      <!-- Page Switcher (Includes Redesigned Scheduling) -->
+      <div class="proto-control-group">
+        <span class="proto-label">Screen:</span>
+        <button class="proto-btn active" onclick="setPage('dashboard')" id="btn-page-dashboard">1. Dashboard</button>
+        <button class="proto-btn" onclick="setPage('calendar')" id="btn-page-calendar">2. Calendar</button>
+        <button class="proto-btn" onclick="setPage('queue')" id="btn-page-queue">3. Queue Cockpit</button>
+        <button class="proto-btn" onclick="setPage('scheduling')" id="btn-page-scheduling" style="background:#0284c7; color:#fff;">4. Redesigned /scheduling</button>
+        <button class="proto-btn" onclick="setPage('modals')" id="btn-page-modals">5. Modals & Lab</button>
+      </div>
+
+      <!-- Language Toggle -->
+      <button class="proto-lang-btn" onclick="toggleLanguage()" id="btn-lang-toggle">
+        <span id="lang-indicator">English</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ========================================================================
+       APPLICATION SHELL LAYOUT
+       ======================================================================== -->
+  <div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <nav class="app-sidebar" aria-label="Main Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo-mark">A</div>
+        <span class="brand-text">AMSDP</span>
+      </div>
+
+      <div class="sidebar-nav">
+        <div class="nav-section-title" data-i18n="navOps">Operations</div>
+        <a class="nav-item active" onclick="setPage('dashboard')" id="nav-dashboard">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span data-i18n="dash">Dashboard</span>
+        </a>
+        <a class="nav-item" onclick="setPage('calendar')" id="nav-calendar">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span data-i18n="appointments">Calendar & Booking</span>
+        </a>
+        <a class="nav-item" onclick="setPage('queue')" id="nav-queue">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span data-i18n="queue">Live Queue Cockpit</span>
+        </a>
+
+        <div class="nav-section-title" data-i18n="navClinical">Clinical & Practice</div>
+        <a class="nav-item" onclick="setPage('scheduling')" id="nav-scheduling">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span data-i18n="schedulingWorkspace">Scheduling Studio</span>
+          <span class="proto-badge-tag" style="font-size:9px; padding:1px 4px; margin-left:auto;">REDESIGN</span>
+        </a>
+        <a class="nav-item" onclick="alert('In prototype: explore Scheduling Studio above or Calendar.')">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+          <span data-i18n="doctors">Doctors & Chambers</span>
+        </a>
+
+        <div class="nav-section-title" data-i18n="navAdmin">Administration</div>
+        <a class="nav-item" onclick="setPage('modals')" id="nav-modals">
+          <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span data-i18n="componentsLab">Modals & Component Lab</span>
+        </a>
+      </div>
+
+      <div class="sidebar-footer">
+        <span id="current-theme-tag">Theme A — Modern Healthcare Teal</span>
+      </div>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main class="app-main">
+      <header class="app-header">
+        <div class="header-context">
+          <div class="branch-pill-select">
+            <span data-i18n="branchLabel">Branch:</span>
+            <strong data-i18n="branchName">Uttara Women's Clinic</strong>
+            <span class="branch-code-badge">BR-UPH-003</span>
+          </div>
+          <div class="branch-pill-select">
+            <span data-i18n="chamberLabel">Chamber:</span>
+            <strong data-i18n="chamberName">Room 302 (Cardiology)</strong>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button class="btn btn-primary btn-sm" onclick="openDrawer('add-appointment-drawer')">
+            <span>+</span> <span data-i18n="quickBook">New Booking</span>
+          </button>
+          <div class="user-profile-badge">
+            <div class="user-avatar">DR</div>
+            <span>Dr. S. Ahmed</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="app-content">
+
+        <!-- ====================================================================
+             PAGE 1: MAIN OPERATIONAL DASHBOARD
+             ==================================================================== -->
+        <section id="view-dashboard" class="page-view">
+          <div class="card-header" style="border:none; padding:0 0 14px;">
+            <div>
+              <h1 class="card-title" style="font-size: 22px;" data-i18n="dashTitle">Today's Clinic Operations</h1>
+              <p style="margin: 2px 0 0; color: var(--text-muted); font-size: 13px;" data-i18n="dashSubtitle">Real-time patient throughput, token queue metrics and session status.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-secondary btn-sm" onclick="openModal('schedule-block-modal')">
+                <span data-i18n="addBlock">Emergency Block</span>
+              </button>
+              <button class="btn btn-primary btn-sm" onclick="setPage('queue')">
+                <span data-i18n="openQueue">Open Live Queue</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Metric Cards -->
+          <div class="metric-grid">
+            <div class="metric-card">
+              <span class="metric-label" data-i18n="totalBooked">Total Booked</span>
+              <span class="metric-value" id="count-booked">38</span>
+              <span class="metric-sub"><span class="badge badge-confirmed" data-i18n="capBadge">Cap: 45 Serials</span></span>
+            </div>
+            <div class="metric-card" style="border-left-color: #0f766e;">
+              <span class="metric-label" data-i18n="checkedIn">Arrived & Waiting</span>
+              <span class="metric-value" id="count-waiting">14</span>
+              <span class="metric-sub" data-i18n="avgWait">Avg Wait: ~18 mins</span>
+            </div>
+            <div class="metric-card" style="border-left-color: #6b21a8;">
+              <span class="metric-label" data-i18n="inConsult">In Consultation</span>
+              <span class="metric-value" id="count-consulting">Token #014</span>
+              <span class="metric-sub" data-i18n="consultDuration">Duration: 8 mins</span>
+            </div>
+            <div class="metric-card" style="border-left-color: #15803d;">
+              <span class="metric-label" data-i18n="completed">Completed</span>
+              <span class="metric-value" id="count-completed">13</span>
+              <span class="metric-sub" data-i18n="shiftPace">On Schedule (Pace +2)</span>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Active Queue Table (Zero Patient Names: Token IDs Only) -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <span data-i18n="activeQueueTitle">Active Token Queue</span>
+                  <span class="badge badge-waiting" data-i18n="liveBadge">LIVE</span>
+                </h2>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-secondary btn-sm" onclick="openModal('walkin-modal')" data-i18n="btnWalkin">+ Add Walk-in</button>
+                </div>
+              </div>
+
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="colToken">Token</th>
+                      <th data-i18n="colPatient">Demographics</th>
+                      <th data-i18n="colTime">Slot / Visited</th>
+                      <th data-i18n="colType">Type</th>
+                      <th data-i18n="colStatus">Status</th>
+                      <th data-i18n="colPayment">Payment</th>
+                      <th data-i18n="colAction">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="token-id">#014</span></td>
+                      <td>Male, 48y</td>
+                      <td>05:00 PM</td>
+                      <td><span class="badge badge-scheduled">Slotted</span></td>
+                      <td><span class="badge badge-consulting"><span class="badge-dot"></span><span data-i18n="stConsulting">In Consultation</span></span></td>
+                      <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                      <td><button class="btn btn-ghost btn-sm" onclick="alert('Viewing token #014 audit history')">View</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="token-id">#015</span></td>
+                      <td>Female, 32y</td>
+                      <td>05:15 PM</td>
+                      <td><span class="badge badge-scheduled">Slotted</span></td>
+                      <td><span class="badge badge-called"><span class="badge-dot"></span><span data-i18n="stCalled">Called (Announced)</span></span></td>
+                      <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                      <td><button class="btn btn-primary btn-sm" onclick="alert('Announcing Token #015 again')">Recall</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="token-id">#016</span></td>
+                      <td>Male, 62y</td>
+                      <td>05:30 PM</td>
+                      <td><span class="badge badge-waiting">Walk-in</span></td>
+                      <td><span class="badge badge-checkedin"><span class="badge-dot"></span><span data-i18n="stCheckedIn">Checked In</span></span></td>
+                      <td><span class="pay-badge pay-unpaid">৳ Unpaid</span></td>
+                      <td><button class="btn btn-secondary btn-sm" onclick="openPaymentModal('#016')">Collect ৳</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="token-id">#017</span></td>
+                      <td>Female, 26y</td>
+                      <td>05:45 PM</td>
+                      <td><span class="badge badge-scheduled">Slotted</span></td>
+                      <td><span class="badge badge-waiting"><span class="badge-dot"></span><span data-i18n="stWaiting">Waiting (#3)</span></span></td>
+                      <td><span class="pay-badge pay-adv">৳ Adv Paid</span></td>
+                      <td><button class="btn btn-outline btn-sm" onclick="openCancelModal('#017')">Cancel</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="token-id">#018</span></td>
+                      <td>Child (M), 7y</td>
+                      <td>06:00 PM</td>
+                      <td><span class="badge badge-scheduled">Slotted</span></td>
+                      <td><span class="badge badge-waiting"><span class="badge-dot"></span><span data-i18n="stWaiting">Waiting (#4)</span></span></td>
+                      <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                      <td><button class="btn btn-ghost btn-sm" onclick="alert('Token #018 Priority marked')">Priority</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Quick Reception Station Panel -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title" data-i18n="deskActions">Desk Actions</h2>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <button class="btn btn-primary" style="justify-content:flex-start;" onclick="openDrawer('add-appointment-drawer')">
+                  <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <span data-i18n="actBook">Book New Appointment</span>
+                </button>
+                <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openModal('walkin-modal')">
+                  <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                  <span data-i18n="actWalkin">Register Walk-in Serial</span>
+                </button>
+                <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="alert('Thermal Print: Token Slip #016 sent to 80mm printer')">
+                  <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                  <span data-i18n="actSlip">Print Token Slip (QR)</span>
+                </button>
+                <button class="btn btn-outline" style="justify-content:flex-start;" onclick="openModal('schedule-block-modal')">
+                  <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                  <span data-i18n="actBlock">Block Chamber Window</span>
+                </button>
+              </div>
+
+              <div style="margin-top:20px; padding:12px; background:var(--bg-subtle); border-radius:var(--radius-sm); border:1px solid var(--border-default);">
+                <div style="font-size:12px; font-weight:700; color:var(--text-secondary); margin-bottom:4px;" data-i18n="privacyNoticeTitle">🔒 Privacy Notice: Token-First Standard</div>
+                <div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;" data-i18n="privacyNoticeBody">Patient PII (names, phone numbers) is withheld from operational boards and public TV displays to ensure medical confidentiality and prevent queue congestion.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+             PAGE 2: APPOINTMENT & CALENDAR WORKSPACE (4 Alternative Layouts)
+             ==================================================================== -->
+        <section id="view-calendar" class="page-view" style="display:none;">
+          <div class="cal-toolbar">
+            <div class="cal-nav-group">
+              <button class="btn btn-secondary btn-sm" onclick="alert('Previous period')">&lt;</button>
+              <button class="btn btn-secondary btn-sm" onclick="alert('Go to Today')"><span data-i18n="today">Today</span></button>
+              <button class="btn btn-secondary btn-sm" onclick="alert('Next period')">&gt;</button>
+              <strong style="font-size: 15px; margin-left: 6px;" data-i18n="calDateRange">Saturday, 19 Dec 2026</strong>
+            </div>
+
+            <!-- Calendar Layout Mode Switcher -->
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:12px; font-weight:700; color:var(--text-muted);" data-i18n="calModeLabel">Calendar Layout:</span>
+              <div class="cal-view-selector">
+                <button class="cal-view-btn active" onclick="setCalLayout('A')" id="btn-cal-A">Grid (Week)</button>
+                <button class="cal-view-btn" onclick="setCalLayout('B')" id="btn-cal-B">Timeline (Day)</button>
+                <button class="cal-view-btn" onclick="setCalLayout('C')" id="btn-cal-C">Serial Board</button>
+                <button class="cal-view-btn" onclick="setCalLayout('D')" id="btn-cal-D">Hybrid View</button>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-sm" onclick="openDrawer('add-appointment-drawer')">
+              <span>+</span> <span data-i18n="bookSlot">Book Slot</span>
+            </button>
+          </div>
+
+          <!-- CALENDAR LAYOUT A: Traditional Week Grid -->
+          <div id="cal-layout-A" class="cal-subview">
+            <div class="card" style="padding:0; overflow:hidden;">
+              <div class="week-grid-container">
+                <div class="grid-cell-header">Time</div>
+                <div class="grid-cell-header today">Sat 19 (আজ)</div>
+                <div class="grid-cell-header">Sun 20</div>
+                <div class="grid-cell-header">Mon 21</div>
+                <div class="grid-cell-header">Tue 22</div>
+                <div class="grid-cell-header">Wed 23</div>
+                <div class="grid-cell-header">Thu 24</div>
+
+                <!-- 05:00 PM Row -->
+                <div class="time-gutter-cell">05:00 PM</div>
+                <div class="grid-slot-cell" style="background:var(--primary-subtle);">
+                  <div class="cal-chip" onclick="alert('Viewing Token #014')">
+                    <strong>Token #014</strong>
+                    <span>Male, 48y · Slotted</span>
+                    <span class="badge badge-consulting" style="font-size:10px;">In Consult</span>
+                  </div>
+                </div>
+                <div class="grid-slot-cell">
+                  <div class="cal-chip">
+                    <strong>Token #101</strong>
+                    <span>Female, 29y</span>
+                    <span class="badge badge-confirmed" style="font-size:10px;">Confirmed</span>
+                  </div>
+                </div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+
+                <!-- 05:30 PM Row -->
+                <div class="time-gutter-cell">05:30 PM</div>
+                <div class="grid-slot-cell" style="background:var(--primary-subtle);">
+                  <div class="cal-chip" onclick="alert('Viewing Token #016')">
+                    <strong>Token #016</strong>
+                    <span>Male, 62y · Walk-in</span>
+                    <span class="badge badge-checkedin" style="font-size:10px;">Checked In</span>
+                  </div>
+                </div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+
+                <!-- 06:00 PM Row -->
+                <div class="time-gutter-cell">06:00 PM</div>
+                <div class="grid-slot-cell" style="background:var(--primary-subtle);">
+                  <div class="cal-chip">
+                    <strong>Token #018</strong>
+                    <span>Child (M), 7y</span>
+                    <span class="badge badge-waiting" style="font-size:10px;">Waiting</span>
+                  </div>
+                </div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(3 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+                <div class="grid-slot-cell"><span style="color:var(--text-muted); font-size:11px;">(4 Available)</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CALENDAR LAYOUT B: Daily Timeline View -->
+          <div id="cal-layout-B" class="cal-subview" style="display:none;">
+            <div class="timeline-container">
+              <div class="timeline-row">
+                <div class="timeline-time">05:00 PM</div>
+                <div class="timeline-card" style="border-left-color: #8b5cf6;">
+                  <div>
+                    <span class="token-id">Token #014</span>
+                    <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                    <span>Male, 48y · Chest discomfort (2d)</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <span class="badge badge-consulting">In Consultation</span>
+                    <span class="pay-badge pay-paid">৳ Paid</span>
+                    <button class="btn btn-secondary btn-sm" onclick="alert('Completing Consultation #014')">Complete</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="timeline-row">
+                <div class="timeline-time">05:20 PM</div>
+                <div class="timeline-card" style="border-left-color: #3730a3;">
+                  <div>
+                    <span class="token-id">Token #015</span>
+                    <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                    <span>Female, 32y · Follow-up ECG</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <span class="badge badge-called">Called (Chamber Door)</span>
+                    <span class="pay-badge pay-paid">৳ Paid</span>
+                    <button class="btn btn-primary btn-sm" onclick="alert('Token #015 inside chamber')">Start</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="timeline-row">
+                <div class="timeline-time">05:40 PM</div>
+                <div class="timeline-card" style="border-left-color: #0f766e;">
+                  <div>
+                    <span class="token-id">Token #016</span>
+                    <span class="badge badge-waiting" style="font-size:10px; margin-left:4px;">Walk-in</span>
+                    <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                    <span>Male, 62y · Acute shortness of breath</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <span class="badge badge-checkedin">Waiting in Hall</span>
+                    <span class="pay-badge pay-unpaid">৳ Unpaid</span>
+                    <button class="btn btn-secondary btn-sm" onclick="openPaymentModal('#016')">Collect Fee</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="timeline-row">
+                <div class="timeline-time">06:00 PM</div>
+                <div class="timeline-break">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span>15-Minute Maghrib Prayer & Chamber Sterilization Interval</span>
+                </div>
+              </div>
+
+              <div class="timeline-row">
+                <div class="timeline-time">06:15 PM</div>
+                <div class="timeline-card">
+                  <div>
+                    <span class="token-id">Token #017</span>
+                    <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                    <span>Female, 26y · Routine Cardiac Review</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <span class="badge badge-waiting">In Queue</span>
+                    <span class="pay-badge pay-adv">৳ Advance</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CALENDAR LAYOUT C: Serial / Token Queue Board (40-80 High Volume) -->
+          <div id="cal-layout-C" class="cal-subview" style="display:none;">
+            <div style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:13px; color:var(--text-muted); font-weight:600;" data-i18n="serialCapacityNote">Evening Chamber: 38 of 45 Serial Numbers Booked</span>
+              <button class="btn btn-secondary btn-sm" onclick="openModal('walkin-modal')">+ Issue Next Serial</button>
+            </div>
+
+            <div class="serial-board-grid">
+              <div class="serial-card is-consulting">
+                <div class="serial-card-top">
+                  <span class="serial-number">SL #014</span>
+                  <span class="badge badge-consulting">In Chamber</span>
+                </div>
+                <div class="serial-meta">
+                  <span><strong>Demographics:</strong> Male, 48y</span>
+                  <span><strong>Slot Time:</strong> 05:00 PM</span>
+                  <span><strong>Arrival:</strong> 04:52 PM</span>
+                </div>
+                <div class="serial-actions">
+                  <span class="pay-badge pay-paid">৳ Paid</span>
+                  <button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="alert('Done with #014')">Complete</button>
+                </div>
+              </div>
+
+              <div class="serial-card">
+                <div class="serial-card-top">
+                  <span class="serial-number">SL #015</span>
+                  <span class="badge badge-called">Called</span>
+                </div>
+                <div class="serial-meta">
+                  <span><strong>Demographics:</strong> Female, 32y</span>
+                  <span><strong>Slot Time:</strong> 05:15 PM</span>
+                  <span><strong>Arrival:</strong> 05:08 PM</span>
+                </div>
+                <div class="serial-actions">
+                  <span class="pay-badge pay-paid">৳ Paid</span>
+                  <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="alert('Recalling #015')">Recall Speaker</button>
+                </div>
+              </div>
+
+              <div class="serial-card">
+                <div class="serial-card-top">
+                  <span class="serial-number">SL #016</span>
+                  <span class="badge badge-checkedin">Waiting</span>
+                </div>
+                <div class="serial-meta">
+                  <span><strong>Demographics:</strong> Male, 62y (Walk-in)</span>
+                  <span><strong>Arrival:</strong> 05:18 PM</span>
+                  <span><strong>Position:</strong> Next in Line</span>
+                </div>
+                <div class="serial-actions">
+                  <span class="pay-badge pay-unpaid">৳ Unpaid</span>
+                  <button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="alert('Calling #016')">Call Next</button>
+                </div>
+              </div>
+
+              <div class="serial-card">
+                <div class="serial-card-top">
+                  <span class="serial-number">SL #017</span>
+                  <span class="badge badge-waiting">In Queue</span>
+                </div>
+                <div class="serial-meta">
+                  <span><strong>Demographics:</strong> Female, 26y</span>
+                  <span><strong>Slot Time:</strong> 05:45 PM</span>
+                  <span><strong>Arrival:</strong> Pending</span>
+                </div>
+                <div class="serial-actions">
+                  <span class="pay-badge pay-adv">৳ Adv Paid</span>
+                  <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="openCancelModal('#017')">Cancel</button>
+                </div>
+              </div>
+
+              <div class="serial-card">
+                <div class="serial-card-top">
+                  <span class="serial-number">SL #018</span>
+                  <span class="badge badge-waiting">In Queue</span>
+                </div>
+                <div class="serial-meta">
+                  <span><strong>Demographics:</strong> Child (M), 7y</span>
+                  <span><strong>Slot Time:</strong> 06:00 PM</span>
+                  <span><strong>Arrival:</strong> Pending</span>
+                </div>
+                <div class="serial-actions">
+                  <span class="pay-badge pay-paid">৳ Paid</span>
+                  <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="alert('Priority assigned')">Priority</button>
+                </div>
+              </div>
+
+              <div class="serial-card" style="border: 2px dashed var(--border-default); background:transparent; justify-content:center; align-items:center; min-height:120px;">
+                <button class="btn btn-ghost" onclick="openDrawer('add-appointment-drawer')">
+                  + Book Serial #019
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CALENDAR LAYOUT D: Hybrid Operational View -->
+          <div id="cal-layout-D" class="cal-subview" style="display:none;">
+            <div class="hybrid-container">
+              <!-- Left Pane: Chamber Planning & Serving Hero -->
+              <div class="hybrid-left-pane">
+                <div class="serving-hero-card">
+                  <div style="font-size:12px; font-weight:700; opacity:0.85; text-transform:uppercase;">Chamber 302 Active Call</div>
+                  <div class="serving-hero-token">TOKEN #014</div>
+                  <div style="font-size:13px; opacity:0.9;">Male, 48y · Chest discomfort · Fee Paid</div>
+                  <div style="display:flex; gap:8px; margin-top:14px;">
+                    <button class="btn btn-secondary btn-sm" style="background:#fff; color:var(--text-primary);" onclick="alert('Completed')">Discharge / Next</button>
+                    <button class="btn btn-outline btn-sm" style="color:#fff; border-color:#fff;" onclick="alert('Recalled')">Recall Audio</button>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <h3 class="card-title" style="font-size:14px;">Session Capacity Gauge</h3>
+                  </div>
+                  <div style="font-size:13px; color:var(--text-secondary); margin-bottom:8px;">
+                    Visiting Hours: <strong>05:00 PM – 09:00 PM</strong>
+                  </div>
+                  <div style="background:var(--border-subtle); height:8px; border-radius:4px; overflow:hidden; margin-bottom:8px;">
+                    <div style="background:var(--primary); width:84%; height:100%;"></div>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted);">
+                    <span>38 Serials Booked</span>
+                    <span>7 Slots Remaining</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Pane: Real-time Serial Operations List -->
+              <div class="card" style="margin:0;">
+                <div class="card-header">
+                  <h3 class="card-title">Real-Time Serial Sequence (Queue Order)</h3>
+                  <button class="btn btn-secondary btn-sm" onclick="openModal('walkin-modal')">+ Add Walk-in</button>
+                </div>
+                <div class="table-container">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Serial</th>
+                        <th>Demographics</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Payment</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr style="background:var(--primary-subtle); font-weight:600;">
+                        <td><span class="token-id">#014</span></td>
+                        <td>Male, 48y</td>
+                        <td>05:00 PM</td>
+                        <td><span class="badge badge-consulting">Now Serving</span></td>
+                        <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                        <td><button class="btn btn-primary btn-sm" onclick="alert('Completed')">Discharge</button></td>
+                      </tr>
+                      <tr>
+                        <td><span class="token-id">#015</span></td>
+                        <td>Female, 32y</td>
+                        <td>05:15 PM</td>
+                        <td><span class="badge badge-called">Called</span></td>
+                        <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                        <td><button class="btn btn-secondary btn-sm" onclick="alert('Called')">Call Again</button></td>
+                      </tr>
+                      <tr>
+                        <td><span class="token-id">#016</span></td>
+                        <td>Male, 62y (WI)</td>
+                        <td>05:30 PM</td>
+                        <td><span class="badge badge-checkedin">Waiting (Pos 1)</span></td>
+                        <td><span class="pay-badge pay-unpaid">৳ Unpaid</span></td>
+                        <td><button class="btn btn-outline btn-sm" onclick="openPaymentModal('#016')">Collect ৳</button></td>
+                      </tr>
+                      <tr>
+                        <td><span class="token-id">#017</span></td>
+                        <td>Female, 26y</td>
+                        <td>05:45 PM</td>
+                        <td><span class="badge badge-waiting">In Queue (Pos 2)</span></td>
+                        <td><span class="pay-badge pay-adv">৳ Advance</span></td>
+                        <td><button class="btn btn-ghost btn-sm" onclick="openCancelModal('#017')">Cancel</button></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+             PAGE 3: ASSISTANT QUEUE WORKSPACE (Dedicated Operational Cockpit)
+             ==================================================================== -->
+        <section id="view-queue" class="page-view" style="display:none;">
+          <!-- Queue Cockpit Status -->
+          <div class="queue-cockpit">
+            <div class="cockpit-card">
+              <div class="cockpit-title" data-i18n="nowServing">Now Serving</div>
+              <div class="cockpit-number" style="color: #6b21a8;">#014</div>
+              <span class="badge badge-consulting" style="margin-top:6px;">Chamber 302</span>
+            </div>
+            <div class="cockpit-card">
+              <div class="cockpit-title" data-i18n="nextUp">Next in Line</div>
+              <div class="cockpit-number" style="color: #3730a3;">#015</div>
+              <span class="badge badge-called" style="margin-top:6px;">Called at Door</span>
+            </div>
+            <div class="cockpit-card">
+              <div class="cockpit-title" data-i18n="waitingHall">Waiting in Hall</div>
+              <div class="cockpit-number">12</div>
+              <span class="badge badge-waiting" style="margin-top:6px;">All Checked In</span>
+            </div>
+            <div class="cockpit-card">
+              <div class="cockpit-title" data-i18n="missedPool">Missed Turn Pool</div>
+              <div class="cockpit-number" style="color: #b45309;">2</div>
+              <button class="btn btn-ghost btn-sm" style="margin-top:4px; font-size:11px;" onclick="alert('Recovery pool: #007, #011')">Recover</button>
+            </div>
+          </div>
+
+          <!-- Assistant Control Bar -->
+          <div class="queue-control-strip">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <button class="btn btn-primary btn-lg" onclick="alert('Loudspeaker: Calling Next Token #016 to Room 302')">
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+                <span data-i18n="btnAnnounceNext">Call Next Patient</span>
+              </button>
+              <button class="btn btn-secondary" onclick="openModal('walkin-modal')">
+                + <span data-i18n="btnWalkin">Add Walk-in</span>
+              </button>
+              <button class="btn btn-secondary" onclick="alert('Token slip printer test: Ok')">
+                🖨️ <span data-i18n="btnPrintSlip">Print Thermal Slip</span>
+              </button>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:12px; color:var(--text-secondary); font-weight:600;" data-i18n="voiceAnnounceLabel">Voice Announcements:</span>
+              <span class="badge badge-confirmed">বাংলা (মহিলা কণ্ঠ) ON</span>
+            </div>
+          </div>
+
+          <!-- Queue Operational Table -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title" data-i18n="queueSequenceTitle">Queue Sequence & Patient Dispatch</h2>
+              <span style="font-size:12px; color:var(--text-muted);">Strict Privacy: Zero Patient Names Displayed</span>
+            </div>
+
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Queue Pos</th>
+                    <th>Token #</th>
+                    <th>Demographics</th>
+                    <th>Visiting Time</th>
+                    <th>State</th>
+                    <th>Fee Ledger</th>
+                    <th>Operational Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background:#faf5ff;">
+                    <td><strong>01 (Current)</strong></td>
+                    <td><span class="token-id" style="font-size:16px;">#014</span></td>
+                    <td>Male, 48y</td>
+                    <td>05:00 PM</td>
+                    <td><span class="badge badge-consulting">In Consultation</span></td>
+                    <td><span class="pay-badge pay-paid">৳ Paid (1,200)</span></td>
+                    <td><button class="btn btn-secondary btn-sm" onclick="alert('Discharged #014')">Complete Consult</button></td>
+                  </tr>
+                  <tr style="background:#f0fdf4;">
+                    <td><strong>02 (Called)</strong></td>
+                    <td><span class="token-id" style="font-size:16px;">#015</span></td>
+                    <td>Female, 32y</td>
+                    <td>05:15 PM</td>
+                    <td><span class="badge badge-called">Called to Door</span></td>
+                    <td><span class="pay-badge pay-paid">৳ Paid (1,200)</span></td>
+                    <td>
+                      <button class="btn btn-primary btn-sm" onclick="alert('Admitted #015')">Admit to Chamber</button>
+                      <button class="btn btn-ghost btn-sm" onclick="alert('Marked #015 as missed turn')">Missed Turn</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>03</strong></td>
+                    <td><span class="token-id">#016</span></td>
+                    <td>Male, 62y <span class="badge badge-waiting" style="font-size:10px;">Priority</span></td>
+                    <td>05:30 PM</td>
+                    <td><span class="badge badge-checkedin">Waiting in Hall</span></td>
+                    <td><span class="pay-badge pay-unpaid">৳ Unpaid</span></td>
+                    <td>
+                      <button class="btn btn-primary btn-sm" onclick="alert('Calling #016')">Call Now</button>
+                      <button class="btn btn-secondary btn-sm" onclick="openPaymentModal('#016')">Collect ৳</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>04</strong></td>
+                    <td><span class="token-id">#017</span></td>
+                    <td>Female, 26y</td>
+                    <td>05:45 PM</td>
+                    <td><span class="badge badge-waiting">In Queue</span></td>
+                    <td><span class="pay-badge pay-adv">৳ Adv (500)</span></td>
+                    <td>
+                      <button class="btn btn-ghost btn-sm" onclick="openCancelModal('#017')">Cancel</button>
+                    </td>
+                  </tr>
+                  <tr style="background:#fefce8;">
+                    <td><span style="color:#b45309;">Missed Pool</span></td>
+                    <td><span class="token-id" style="color:#b45309;">#007</span></td>
+                    <td>Male, 54y</td>
+                    <td>04:30 PM</td>
+                    <td><span class="badge badge-missed">Awaiting Recovery</span></td>
+                    <td><span class="pay-badge pay-paid">৳ Paid</span></td>
+                    <td>
+                      <button class="btn btn-secondary btn-sm" onclick="alert('Recovered #007: moved to end of active queue')">Recover to Queue</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+             PAGE 4: REDESIGNED SCHEDULING WORKSPACE (http://192.168.68.108:3100/scheduling)
+             ==================================================================== -->
+        <section id="view-scheduling" class="page-view" style="display:none;">
+          <div class="card-header" style="border:none; padding:0 0 12px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <h1 class="card-title" style="font-size: 22px;" data-i18n="schedTitle">Chamber Scheduling Studio</h1>
+                <span class="proto-badge-tag" style="background:#dcfce7; color:#15803d; font-size:11px;">PROPOSED REDESIGN</span>
+              </div>
+              <p style="margin: 3px 0 0; color: var(--text-muted); font-size: 13px;" data-i18n="schedSubtitle">
+                Author multi-shift chamber rosters, preview conflicting bookings in real-time, and publish audited session matrices.
+              </p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-outline btn-sm" onclick="resetRosterDemo()">Reset Demo</button>
+              <button class="btn btn-secondary btn-sm" onclick="setPage('calendar')">View Live Calendar</button>
+            </div>
+          </div>
+
+          <!-- 3-Step Workflow Stepper -->
+          <div class="sched-stepper">
+            <div class="stepper-step active" id="sched-step-1">
+              <div class="step-circle">1</div>
+              <span data-i18n="step1Config">Configure Doctor Shifts</span>
+            </div>
+            <div class="stepper-divider"></div>
+            <div class="stepper-step" id="sched-step-2">
+              <div class="step-circle">2</div>
+              <span data-i18n="step2Preview">Conflict Check (Preview)</span>
+            </div>
+            <div class="stepper-divider"></div>
+            <div class="stepper-step" id="sched-step-3">
+              <div class="step-circle">3</div>
+              <span data-i18n="step3Publish">Publish to Database</span>
+            </div>
+          </div>
+
+          <!-- Configuration Form Cards (Multi-Dimensional Roster Builder) -->
+          <div class="card" id="sched-builder-card">
+            <div class="card-header">
+              <h2 class="card-title" style="font-size:15px;">
+                <span data-i18n="activeMatrixTitle">Doctor Roster & Chamber Assignment</span>
+                <span class="badge badge-scheduled" id="sched-row-count-badge">2 Doctors Configured</span>
+              </h2>
+              <button class="btn btn-secondary btn-sm" onclick="addRosterRow()">+ Add Doctor Shift</button>
+            </div>
+
+            <!-- Doctor Configuration Row 1 -->
+            <div class="card" style="border: 1px solid var(--border-default); background: var(--bg-subtle); margin-bottom: 14px;" id="row-prof-rahman">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid var(--border-default); padding-bottom:8px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="user-avatar" style="width:26px; height:26px;">MR</span>
+                  <strong>Prof. Dr. M. Rahman</strong>
+                  <span class="badge badge-confirmed">Cardiology · Assigned Active</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn btn-ghost btn-sm" onclick="alert('Duplicated shift row')">Duplicate</button>
+                  <button class="btn btn-ghost btn-sm" style="color:#b91c1c;" onclick="alert('Cannot remove primary demo doctor')">Remove</button>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+                <div>
+                  <label class="form-label">Consultation Chamber</label>
+                  <select class="form-select">
+                    <option selected>Room 302 (Floor 3) · Max 4 / Slot</option>
+                    <option>Room 304 (Floor 3) · Max 4 / Slot</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label">Appointment Capacity Model</label>
+                  <div style="display:flex; gap:10px;">
+                    <input type="text" class="form-input" value="15 min slots" readonly style="flex:1;">
+                    <input type="text" class="form-input" value="4 patients / slot" style="flex:1;">
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top:14px;">
+                <label class="form-label" data-i18n="schedDaysLabel">Consultation Days (Click to Toggle)</label>
+                <div class="day-pill-group">
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Sat (শনি)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Sun (রবি)</button>
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Mon (সোম)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Tue (মঙ্গল)</button>
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Wed (বুধ)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Thu (বৃহস্পতি)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Fri (শুক্র - বন্ধ)</button>
+                </div>
+              </div>
+
+              <div style="margin-top:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label class="form-label" style="margin:0;">Shift Times & Visiting Windows</label>
+                  <div class="preset-pill-group">
+                    <span class="preset-pill" onclick="alert('Preset: Morning added')">+ Morning (09-13)</span>
+                    <span class="preset-pill" onclick="alert('Preset: Evening applied')">+ Evening (17-21)</span>
+                  </div>
+                </div>
+                <div style="display:flex; gap:12px; align-items:center;">
+                  <span class="badge badge-waiting">Shift 1 (Evening)</span>
+                  <input type="time" class="form-input" value="17:00" style="width:130px;">
+                  <span>to</span>
+                  <input type="time" class="form-input" value="21:00" style="width:130px;">
+                  <span style="font-size:12px; color:var(--text-muted); font-weight:600;">(4 Hours · 16 Slots · Max 64 Patients)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Doctor Configuration Row 2 (With Conflicting Chamber Shift to show Conflict Detection) -->
+            <div class="card" style="border: 1px solid var(--border-default); background: var(--bg-subtle); margin-bottom: 14px;" id="row-dr-yasmin">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid var(--border-default); padding-bottom:8px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="user-avatar" style="width:26px; height:26px; background:#fef3c7; color:#92400e;">FY</span>
+                  <strong>Dr. Farhana Yasmin</strong>
+                  <span class="badge badge-confirmed">Gynecology · Assigned Active</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn btn-ghost btn-sm" onclick="alert('Duplicated shift row')">Duplicate</button>
+                  <button class="btn btn-ghost btn-sm" style="color:#b91c1c;" onclick="alert('Removed')">Remove</button>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+                <div>
+                  <label class="form-label">Consultation Chamber</label>
+                  <select class="form-select" id="yasmin-chamber-select">
+                    <option value="304" selected>Room 304 (Floor 3) · Available</option>
+                    <option value="302">Room 302 (Floor 3) — (Will Cause Conflict on Mon)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label">Appointment Capacity Model</label>
+                  <div style="display:flex; gap:10px;">
+                    <input type="text" class="form-input" value="15 min slots" readonly style="flex:1;">
+                    <input type="text" class="form-input" value="4 patients / slot" style="flex:1;">
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top:14px;">
+                <label class="form-label" data-i18n="schedDaysLabel">Consultation Days (Click to Toggle)</label>
+                <div class="day-pill-group">
+                  <button class="day-pill" onclick="toggleDayPill(this)">Sat (শনি)</button>
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Sun (রবি)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Mon (সোম)</button>
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Tue (মঙ্গল)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Wed (বুধ)</button>
+                  <button class="day-pill active" onclick="toggleDayPill(this)">Thu (বৃহস্পতি)</button>
+                  <button class="day-pill" onclick="toggleDayPill(this)">Fri (শুক্র - বন্ধ)</button>
+                </div>
+              </div>
+
+              <div style="margin-top:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label class="form-label" style="margin:0;">Shift Times & Visiting Windows</label>
+                </div>
+                <div style="display:flex; gap:12px; align-items:center;">
+                  <span class="badge badge-waiting">Shift 1 (Evening)</span>
+                  <input type="time" class="form-input" value="17:30" style="width:130px;">
+                  <span>to</span>
+                  <input type="time" class="form-input" value="20:30" style="width:130px;">
+                  <span style="font-size:12px; color:var(--text-muted); font-weight:600;">(3 Hours · 12 Slots · Max 48 Patients)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pre-Publish Actions Bar -->
+            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-default); padding-top:16px; margin-top:16px; flex-wrap:wrap; gap:10px;">
+              <div style="font-size:12.5px; color:var(--text-muted);" id="sched-plan-count">
+                Ready: <strong>6 Weekly Shifts</strong> planned (Total 84 Bookable Slots across Uttara Branch).
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-secondary" onclick="simulateConflictCheck()">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span data-i18n="btnPreviewConflict">Run Conflict Pre-Check</span>
+                </button>
+                <button class="btn btn-primary" id="btn-publish-sessions" onclick="publishScheduleSessions()">
+                  <span data-i18n="btnPublishRoster">Publish Roster to Live System</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Time Conflict Preview Table (Appears after Pre-Check) -->
+          <div class="card" id="sched-preview-card" style="display:none; border-left:4px solid var(--primary);">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" style="font-size:15px;" data-i18n="conflictPreviewTitle">Pre-Publish Roster Verification Report</h3>
+                <span style="font-size:12px; color:var(--text-muted);" id="preview-summary-text">5 Approved · 1 Conflict Detected</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="autoResolveClash()">Auto-Resolve Clashes</button>
+            </div>
+
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Doctor</th>
+                    <th>Weekday</th>
+                    <th>Hours Window</th>
+                    <th>Chamber</th>
+                    <th>Capacity</th>
+                    <th>Verification Verdict</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-tbody">
+                  <tr>
+                    <td><strong>Prof. Dr. M. Rahman</strong></td>
+                    <td>Saturday</td>
+                    <td>05:00 PM – 09:00 PM</td>
+                    <td>Room 302</td>
+                    <td>64 Seats</td>
+                    <td><span class="badge badge-confirmed">✓ APPROVED (No Clash)</span></td>
+                    <td><span style="color:var(--text-muted); font-size:11px;">Ready</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Prof. Dr. M. Rahman</strong></td>
+                    <td>Monday</td>
+                    <td>05:00 PM – 09:00 PM</td>
+                    <td>Room 302</td>
+                    <td>64 Seats</td>
+                    <td><span class="badge badge-confirmed">✓ APPROVED (No Clash)</span></td>
+                    <td><span style="color:var(--text-muted); font-size:11px;">Ready</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Prof. Dr. M. Rahman</strong></td>
+                    <td>Wednesday</td>
+                    <td>05:00 PM – 09:00 PM</td>
+                    <td>Room 302</td>
+                    <td>64 Seats</td>
+                    <td><span class="badge badge-confirmed">✓ APPROVED (No Clash)</span></td>
+                    <td><span style="color:var(--text-muted); font-size:11px;">Ready</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Dr. Farhana Yasmin</strong></td>
+                    <td>Sunday</td>
+                    <td>05:30 PM – 08:30 PM</td>
+                    <td>Room 304</td>
+                    <td>48 Seats</td>
+                    <td><span class="badge badge-confirmed">✓ APPROVED (No Clash)</span></td>
+                    <td><span style="color:var(--text-muted); font-size:11px;">Ready</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Dr. Farhana Yasmin</strong></td>
+                    <td>Tuesday</td>
+                    <td>05:30 PM – 08:30 PM</td>
+                    <td>Room 304</td>
+                    <td>48 Seats</td>
+                    <td><span class="badge badge-confirmed">✓ APPROVED (No Clash)</span></td>
+                    <td><span style="color:var(--text-muted); font-size:11px;">Ready</span></td>
+                  </tr>
+                  <tr style="background:#fef2f2;" id="clash-row">
+                    <td><strong>Dr. Farhana Yasmin</strong></td>
+                    <td>Thursday</td>
+                    <td>05:30 PM – 08:30 PM</td>
+                    <td>Room 302</td>
+                    <td>48 Seats</td>
+                    <td>
+                      <span class="badge badge-cancelled" style="text-decoration:none; background:#fee2e2; color:#991b1b;">
+                        ⚠️ CHAMBER CLASH: Room 302 holds existing orthopedic block
+                      </span>
+                    </td>
+                    <td><button class="btn btn-danger btn-sm" onclick="reassignChamber304()">Shift to Room 304</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Weekly Visual Chamber Occupancy Matrix (Visual Heatmap) -->
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title" style="font-size:15px;">Branch Chamber Occupancy Matrix (Heatmap)</h3>
+              <div style="display:flex; gap:10px; font-size:12px;">
+                <span style="display:flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; background:var(--primary); border-radius:2px;"></span> Dr. Rahman (Cardio)</span>
+                <span style="display:flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; background:#8b5cf6; border-radius:2px;"></span> Dr. Yasmin (Gynae)</span>
+                <span style="display:flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; background:#b91c1c; border-radius:2px;"></span> Conflict Clash</span>
+              </div>
+            </div>
+
+            <div class="heatmap-grid">
+              <div class="heatmap-header">Chamber</div>
+              <div class="heatmap-header">Sat</div>
+              <div class="heatmap-header">Sun</div>
+              <div class="heatmap-header">Mon</div>
+              <div class="heatmap-header">Tue</div>
+              <div class="heatmap-header">Wed</div>
+              <div class="heatmap-header">Thu</div>
+              <div class="heatmap-header">Fri (Off)</div>
+
+              <!-- Room 302 Row -->
+              <div class="heatmap-header" style="text-align:left; font-size:11px; background:var(--bg-subtle);">Room 302<br><small style="color:var(--text-muted);">Cardio</small></div>
+              <div class="heatmap-slot"><div class="heat-occupied">17-21: Dr. Rahman</div></div>
+              <div class="heatmap-slot"><span style="color:var(--text-muted); font-size:10px;">Free</span></div>
+              <div class="heatmap-slot"><div class="heat-occupied">17-21: Dr. Rahman</div></div>
+              <div class="heatmap-slot"><span style="color:var(--text-muted); font-size:10px;">Free</span></div>
+              <div class="heatmap-slot"><div class="heat-occupied">17-21: Dr. Rahman</div></div>
+              <div class="heatmap-slot"><div class="heat-conflict">17:30 Clash!</div></div>
+              <div class="heatmap-slot" style="background:var(--bg-subtle);"><span style="color:var(--text-muted); font-size:10px;">Closed</span></div>
+
+              <!-- Room 304 Row -->
+              <div class="heatmap-header" style="text-align:left; font-size:11px; background:var(--bg-subtle);">Room 304<br><small style="color:var(--text-muted);">Gynae</small></div>
+              <div class="heatmap-slot"><span style="color:var(--text-muted); font-size:10px;">Free</span></div>
+              <div class="heatmap-slot"><div class="heat-occupied" style="background:#f3e8ff; border-color:#8b5cf6; color:#6b21a8;">17-20: Dr. Yasmin</div></div>
+              <div class="heatmap-slot"><span style="color:var(--text-muted); font-size:10px;">Free</span></div>
+              <div class="heatmap-slot"><div class="heat-occupied" style="background:#f3e8ff; border-color:#8b5cf6; color:#6b21a8;">17-20: Dr. Yasmin</div></div>
+              <div class="heatmap-slot"><span style="color:var(--text-muted); font-size:10px;">Free</span></div>
+              <div class="heatmap-slot"><div class="heat-occupied" style="background:#f3e8ff; border-color:#8b5cf6; color:#6b21a8;">17-20: Dr. Yasmin</div></div>
+              <div class="heatmap-slot" style="background:var(--bg-subtle);"><span style="color:var(--text-muted); font-size:10px;">Closed</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+             PAGE 5: FORMS, DIALOGS & COMPONENT LAB
+             ==================================================================== -->
+        <section id="view-modals" class="page-view" style="display:none;">
+          <div class="card-header" style="border:none; padding:0 0 14px;">
+            <div>
+              <h1 class="card-title" style="font-size: 22px;">Forms, Dialogs & Component Design System</h1>
+              <p style="margin: 2px 0 0; color: var(--text-muted); font-size: 13px;">Test interactive drawers, confirmation dialogs, focus trapping, and button state hierarchies.</p>
+            </div>
+          </div>
+
+          <!-- Component Test Matrix -->
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:12px;">1. Button Hierarchy & Interaction States</h2>
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+              <button class="btn btn-primary">Primary Action</button>
+              <button class="btn btn-secondary">Secondary Action</button>
+              <button class="btn btn-outline">Outline Action</button>
+              <button class="btn btn-ghost">Ghost Action</button>
+              <button class="btn btn-danger">Destructive Action</button>
+              <button class="btn btn-primary" disabled>Disabled State</button>
+              <button class="btn btn-primary btn-sm">Small (xs/sm)</button>
+              <button class="btn btn-primary btn-lg">Large (Touch 48px)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:12px;">2. Interactive Overlays & Workflows (Click to Trigger)</h2>
+            <div style="display:flex; flex-wrap:wrap; gap:12px;">
+              <button class="btn btn-primary" onclick="openDrawer('add-appointment-drawer')">
+                Open: Add Appointment Drawer (Slide-Over)
+              </button>
+              <button class="btn btn-secondary" onclick="openModal('walkin-modal')">
+                Open: Walk-in Registration Modal
+              </button>
+              <button class="btn btn-secondary" onclick="openPaymentModal('#021')">
+                Open: Cash Payment Recording Modal
+              </button>
+              <button class="btn btn-danger" onclick="openCancelModal('#022')">
+                Open: Destructive Cancellation Confirmation
+              </button>
+              <button class="btn btn-outline" onclick="openModal('schedule-block-modal')">
+                Open: Schedule-Blocking Dialog
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-bottom:12px;">3. Status Badges Comparison (Calm, Distinct, Accessible)</h2>
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div>
+                <strong style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:6px;">Appointment Lifecycle Statuses:</strong>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  <span class="badge badge-scheduled"><span class="badge-dot"></span>Scheduled</span>
+                  <span class="badge badge-awaiting"><span class="badge-dot"></span>Awaiting Confirmation</span>
+                  <span class="badge badge-confirmed"><span class="badge-dot"></span>Confirmed</span>
+                  <span class="badge badge-checkedin"><span class="badge-dot"></span>Checked In</span>
+                  <span class="badge badge-waiting"><span class="badge-dot"></span>In Queue</span>
+                  <span class="badge badge-called"><span class="badge-dot"></span>Called</span>
+                  <span class="badge badge-consulting"><span class="badge-dot"></span>In Consultation</span>
+                  <span class="badge badge-completed"><span class="badge-dot"></span>Completed</span>
+                  <span class="badge badge-missed"><span class="badge-dot"></span>Missed Turn</span>
+                  <span class="badge badge-cancelled"><span class="badge-dot"></span>Cancelled</span>
+                </div>
+              </div>
+
+              <div>
+                <strong style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:6px;">Payment Ledger Statuses (Strictly Separate Dimension):</strong>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                  <span class="pay-badge pay-paid">৳ Paid</span>
+                  <span class="pay-badge pay-adv">৳ Advance Paid</span>
+                  <span class="pay-badge pay-unpaid">৳ Unpaid</span>
+                  <span class="pay-badge pay-due">৳ Partially Paid (Due: 500)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 1: Walk-in Quick Registration
+       ======================================================================== -->
+  <div class="modal-overlay" id="walkin-modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-walkin-title">
+      <div class="modal-header">
+        <h3 id="modal-walkin-title" style="margin:0; font-size:17px; font-weight:700;" data-i18n="walkinModalTitle">Issue Walk-in Serial Token</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('walkin-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" data-i18n="walkinModalDesc">Generates the next sequential serial token for an arrived patient.</p>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblDoctor">Assigned Doctor & Chamber</label>
+          <select class="form-select">
+            <option>Prof. Dr. M. Rahman — Room 302 (Cardiology)</option>
+            <option>Dr. Farhana Yasmin — Room 304 (Gynecology)</option>
+          </select>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label class="form-label" data-i18n="lblGender">Gender</label>
+            <select class="form-select">
+              <option data-i18n="male">Male</option>
+              <option data-i18n="female">Female</option>
+              <option data-i18n="child">Child / Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="lblAge">Age (Years)</label>
+            <input type="number" class="form-input" placeholder="e.g. 45" value="45">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblPriority">Queue Placement Mode</label>
+          <select class="form-select">
+            <option data-i18n="queueEnd">Append to End of Queue (Standard)</option>
+            <option data-i18n="queuePriority">Priority Urgent Placement (Elderly / Acute)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('walkin-modal')" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" onclick="alert('Generated Token #019 and sent to thermal printer!'); closeModal('walkin-modal');" data-i18n="btnIssueToken">Issue Token & Print Slip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 2: Record Cash Payment Ledger Modal
+       ======================================================================== -->
+  <div class="modal-overlay" id="payment-modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title">
+      <div class="modal-header">
+        <h3 id="modal-payment-title" style="margin:0; font-size:17px; font-weight:700;" data-i18n="payModalTitle">Record Consultation Fee Collection</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('payment-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-sm); margin-bottom:14px; border:1px solid var(--border-default);">
+          <div style="display:flex; justify-content:space-between; font-size:13px;">
+            <span>Token: <strong id="pay-modal-token">#016</strong></span>
+            <span>Fee: <strong style="font-size:16px; color:var(--primary);">৳ 1,200</strong></span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblPayMethod">Payment Channel / Method</label>
+          <select class="form-select">
+            <option data-i18n="cashDirect">Cash Received at Reception Desk</option>
+            <option data-i18n="mfsManual">bKash / Nagad MFS (Verified via Reception Phone)</option>
+            <option data-i18n="posCard">Clinic POS Terminal (Card)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblAmountCollected">Amount Collected (BDT ৳)</label>
+          <input type="text" class="form-input" value="1,200">
+        </div>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblReceipt">Clinic Cash Receipt # / Note (Optional)</label>
+          <input type="text" class="form-input" placeholder="e.g. RCPT-2026-9812">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('payment-modal')" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" onclick="alert('Payment recorded in local clinic cash ledger!'); closeModal('payment-modal');" data-i18n="btnConfirmPayment">Confirm Collection (৳ 1,200)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 3: Destructive Cancellation Confirmation
+       ======================================================================== -->
+  <div class="modal-overlay" id="cancel-modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-cancel-title">
+      <div class="modal-header">
+        <h3 id="modal-cancel-title" style="margin:0; font-size:17px; font-weight:700; color:#b91c1c;" data-i18n="cancelModalTitle">Cancel Appointment</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('cancel-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13.5px; color:var(--text-primary); margin:0 0 12px;">
+          Are you sure you want to cancel appointment <strong id="cancel-modal-token">#017</strong>? The reserved time slot and queue serial will be released.
+        </p>
+        <div class="form-group">
+          <label class="form-label" data-i18n="lblMandatoryReason">Mandatory Cancellation Reason (Audited)</label>
+          <select class="form-select">
+            <option>Patient called to cancel (Personal reason)</option>
+            <option>Patient did not arrive (No-Show confirmation)</option>
+            <option>Doctor emergency delay / Chamber rescheduled</option>
+            <option>Other administrative reason</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('cancel-modal')" data-i18n="keepAppointment">Keep Appointment</button>
+        <button class="btn btn-danger" onclick="alert('Appointment #017 has been formally cancelled and logged to audit trail.'); closeModal('cancel-modal');" data-i18n="btnConfirmCancel">Confirm Cancellation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL 4: Schedule Blocking / Doctor Leave Dialog
+       ======================================================================== -->
+  <div class="modal-overlay" id="schedule-block-modal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-block-title">
+      <div class="modal-header">
+        <h3 id="modal-block-title" style="margin:0; font-size:17px; font-weight:700;" data-i18n="blockModalTitle">Block Doctor Schedule / Visiting Hours</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('schedule-block-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 14px;" data-i18n="blockModalDesc">Prevents new appointments from being booked into this chamber window.</p>
+        <div class="form-group">
+          <label class="form-label">Doctor & Chamber</label>
+          <select class="form-select">
+            <option>Prof. Dr. M. Rahman — Room 302 (Cardiology)</option>
+          </select>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label class="form-label">Start Date & Time</label>
+            <input type="datetime-local" class="form-input" value="2026-12-20T17:00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">End Date & Time</label>
+            <input type="datetime-local" class="form-input" value="2026-12-20T19:00">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Reason for Block</label>
+          <input type="text" class="form-input" placeholder="e.g. Hospital Medical Board Meeting / Emergency Leave" value="Medical Conference">
+        </div>
+        <div style="background:#fffbeb; padding:10px; border-radius:var(--radius-sm); border:1px solid #fde68a; font-size:12px; color:#92400e;">
+          ⚠️ <strong>Conflict Warning:</strong> There are 4 existing appointments in this window. Saving this block will place them in the rescheduling review queue.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('schedule-block-modal')" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-danger" onclick="alert('Chamber window blocked.'); closeModal('schedule-block-modal');">Apply Schedule Block</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       DRAWER: Add Appointment Booking (Slide-Over Panel)
+       ======================================================================== -->
+  <div class="drawer-overlay" id="add-appointment-drawer-overlay" onclick="closeDrawer('add-appointment-drawer')"></div>
+  <aside class="drawer-panel" id="add-appointment-drawer" aria-label="Add Appointment Drawer">
+    <div class="modal-header">
+      <h3 style="margin:0; font-size:17px; font-weight:700;" data-i18n="drawerBookTitle">Book Patient Appointment</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeDrawer('add-appointment-drawer')">✕</button>
+    </div>
+    <div class="modal-body" style="flex:1;">
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblDoctor">Doctor & Chamber</label>
+        <select class="form-select">
+          <option>Prof. Dr. M. Rahman — Room 302 (Cardiology)</option>
+          <option>Dr. Farhana Yasmin — Room 304 (Gynecology)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblDate">Appointment Date</label>
+        <input type="date" class="form-input" value="2026-12-19">
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblSlot">Select Available Time Slot</label>
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
+          <button class="btn btn-outline btn-sm" style="font-size:11px;">05:00 PM (Full)</button>
+          <button class="btn btn-outline btn-sm" style="font-size:11px;">05:15 PM (Full)</button>
+          <button class="btn btn-primary btn-sm" style="font-size:11px;">05:30 PM (1 Left)</button>
+          <button class="btn btn-outline btn-sm" style="font-size:11px;">05:45 PM (3 Left)</button>
+          <button class="btn btn-outline btn-sm" style="font-size:11px;">06:00 PM (4 Left)</button>
+          <button class="btn btn-outline btn-sm" style="font-size:11px;">06:15 PM (4 Left)</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblDemographics">Patient Age & Gender</label>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <input type="number" class="form-input" placeholder="Age (e.g. 35)" value="35">
+          <select class="form-select">
+            <option>Female</option>
+            <option>Male</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblSymptoms">Symptoms / Chief Complaints (Bilingual)</label>
+        <input type="text" class="form-input" placeholder="Search: জ্বর, কাশি, Chest pain..." value="Chest tightness (2 days)">
+      </div>
+      <div class="form-group">
+        <label class="form-label" data-i18n="lblAdvFee">Advance Booking Deposit</label>
+        <select class="form-select">
+          <option>No Advance Required (Full fee at clinic)</option>
+          <option>Advance Deposit Verified (৳ 500 via bKash/Nagad)</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeDrawer('add-appointment-drawer')" data-i18n="cancel">Cancel</button>
+      <button class="btn btn-primary" onclick="alert('Appointment created! Token #021 assigned.'); closeDrawer('add-appointment-drawer');" data-i18n="btnConfirmBooking">Confirm & Issue Token</button>
+    </div>
+  </aside>
+
+  <!-- ========================================================================
+       INTERACTIVE CONTROLLER JAVASCRIPT (Zero Dependencies)
+       ======================================================================== -->
+  <script>
+    // State Store
+    const state = {
+      theme: 'A',
+      page: 'dashboard',
+      calLayout: 'A',
+      lang: 'bn'
+    };
+
+    // Bilingual Dictionary
+    const i18n = {
+      en: {
+        navOps: "Operations",
+        navClinical: "Clinical & Practice",
+        navAdmin: "Administration",
+        dash: "Dashboard",
+        appointments: "Calendar & Booking",
+        queue: "Live Queue Cockpit",
+        doctors: "Doctors & Chambers",
+        schedules: "Visiting Schedules",
+        componentsLab: "Modals & Component Lab",
+        schedulingWorkspace: "Scheduling Studio",
+        branchLabel: "Branch:",
+        branchName: "Uttara Women's Clinic",
+        chamberLabel: "Chamber:",
+        chamberName: "Room 302 (Cardiology)",
+        quickBook: "New Booking",
+        dashTitle: "Today's Clinic Operations",
+        dashSubtitle: "Real-time patient throughput, token queue metrics and session status.",
+        addBlock: "Emergency Block",
+        openQueue: "Open Live Queue",
+        totalBooked: "Total Booked",
+        capBadge: "Cap: 45 Serials",
+        checkedIn: "Arrived & Waiting",
+        avgWait: "Avg Wait: ~18 mins",
+        inConsult: "In Consultation",
+        consultDuration: "Duration: 8 mins",
+        completed: "Completed",
+        shiftPace: "On Schedule (Pace +2)",
+        activeQueueTitle: "Active Token Queue",
+        liveBadge: "LIVE",
+        btnWalkin: "+ Add Walk-in",
+        colToken: "Token",
+        colPatient: "Demographics",
+        colTime: "Slot / Visited",
+        colType: "Type",
+        colStatus: "Status",
+        colPayment: "Payment",
+        colAction: "Action",
+        stConsulting: "In Consultation",
+        stCalled: "Called (Announced)",
+        stCheckedIn: "Checked In",
+        stWaiting: "Waiting",
+        deskActions: "Desk Actions",
+        actBook: "Book New Appointment",
+        actWalkin: "Register Walk-in Serial",
+        actSlip: "Print Token Slip (QR)",
+        actBlock: "Block Chamber Window",
+        privacyNoticeTitle: "🔒 Privacy Notice: Token-First Standard",
+        privacyNoticeBody: "Patient PII (names, phone numbers) is withheld from operational boards and public TV displays to ensure medical confidentiality and prevent queue congestion.",
+        today: "Today",
+        calDateRange: "Saturday, 19 Dec 2026",
+        calModeLabel: "Calendar Layout:",
+        bookSlot: "Book Slot",
+        nowServing: "Now Serving",
+        nextUp: "Next in Line",
+        waitingHall: "Waiting in Hall",
+        missedPool: "Missed Turn Pool",
+        btnAnnounceNext: "Call Next Patient",
+        btnPrintSlip: "Print Thermal Slip",
+        voiceAnnounceLabel: "Voice Announcements:",
+        queueSequenceTitle: "Queue Sequence & Patient Dispatch",
+        walkinModalTitle: "Issue Walk-in Serial Token",
+        walkinModalDesc: "Generates the next sequential serial token for an arrived patient.",
+        lblDoctor: "Assigned Doctor & Chamber",
+        lblGender: "Gender",
+        male: "Male",
+        female: "Female",
+        child: "Child / Other",
+        lblAge: "Age (Years)",
+        lblPriority: "Queue Placement Mode",
+        queueEnd: "Append to End of Queue (Standard)",
+        queuePriority: "Priority Urgent Placement (Elderly / Acute)",
+        cancel: "Cancel",
+        btnIssueToken: "Issue Token & Print Slip",
+        payModalTitle: "Record Consultation Fee Collection",
+        lblPayMethod: "Payment Channel / Method",
+        cashDirect: "Cash Received at Reception Desk",
+        mfsManual: "bKash / Nagad MFS (Verified via Reception Phone)",
+        posCard: "Clinic POS Terminal (Card)",
+        lblAmountCollected: "Amount Collected (BDT ৳)",
+        lblReceipt: "Clinic Cash Receipt # / Note (Optional)",
+        btnConfirmPayment: "Confirm Collection (৳ 1,200)",
+        cancelModalTitle: "Cancel Appointment",
+        lblMandatoryReason: "Mandatory Cancellation Reason (Audited)",
+        keepAppointment: "Keep Appointment",
+        btnConfirmCancel: "Confirm Cancellation",
+        blockModalTitle: "Block Doctor Schedule / Visiting Hours",
+        blockModalDesc: "Prevents new appointments from being booked into this chamber window.",
+        drawerBookTitle: "Book Patient Appointment",
+        lblDate: "Appointment Date",
+        lblSlot: "Select Available Time Slot",
+        lblDemographics: "Patient Age & Gender",
+        lblSymptoms: "Symptoms / Chief Complaints (Bilingual)",
+        lblAdvFee: "Advance Booking Deposit",
+        btnConfirmBooking: "Confirm & Issue Token",
+        schedTitle: "Chamber Scheduling Studio",
+        schedSubtitle: "Author multi-shift chamber rosters, preview conflicting bookings in real-time, and publish audited session matrices.",
+        step1Config: "Configure Shifts",
+        step2Preview: "Conflict Pre-Check",
+        step3Publish: "Publish Live",
+        activeMatrixTitle: "Doctor Roster & Chamber Assignment",
+        schedDaysLabel: "Consultation Days (Click to Toggle)",
+        btnPreviewConflict: "Run Conflict Pre-Check",
+        btnPublishRoster: "Publish Roster to Live System",
+        conflictPreviewTitle: "Pre-Publish Roster Verification Report"
+      },
+      bn: {
+        navOps: "দৈনিক কার্যক্রম",
+        navClinical: "ক্লিনিক্যাল ও চেম্বার",
+        navAdmin: "প্রশাসন ও সেটিংস",
+        dash: "ড্যাশবোর্ড",
+        appointments: "ক্যালেন্ডার ও বুকিং",
+        queue: "লাইভ কিউ কন্ট্রোল",
+        doctors: "ডাক্তার ও চেম্বার",
+        schedules: "সময়সূচি ও রোস্টার",
+        componentsLab: "মডাল ও কম্পোনেন্ট ল্যাব",
+        schedulingWorkspace: "শিডিউলিং স্টুডিও",
+        branchLabel: "শাখা:",
+        branchName: "উত্তরা উইমেন্স ক্লিনিক",
+        chamberLabel: "চেম্বার:",
+        chamberName: "রুম ৩০২ (কার্ডিওলজি)",
+        quickBook: "নতুন বুকিং",
+        dashTitle: "আজকের ক্লিনিক্যাল কার্যক্রম",
+        dashSubtitle: "রিয়েল-টাইম রোগী প্রবাহ, টোকেন কিউ মেট্রিক্স এবং চেম্বারের অবস্থা।",
+        addBlock: "জরুরি বিরতি",
+        openQueue: "লাইভ কিউ খুলুন",
+        totalBooked: "মোট বুকিং",
+        capBadge: "ধারণক্ষমতা: ৪৫ সিরিয়াল",
+        checkedIn: "উপস্থিত ও অপেক্ষমাণ",
+        avgWait: "গড় অপেক্ষা: ~১৮ মিনিট",
+        inConsult: "পরামর্শ চলছে",
+        consultDuration: "সময়: ৮ মিনিট",
+        completed: "সম্পন্ন",
+        shiftPace: "সময়মতো চলছে (+২)",
+        activeQueueTitle: "সক্রিয় টোকেন কিউ",
+        liveBadge: "সরাসরি",
+        btnWalkin: "+ ওয়াক-ইন যোগ",
+        colToken: "টোকেন",
+        colPatient: "বয়স ও লিঙ্গ",
+        colTime: "সময় / পরিদর্শন",
+        colType: "ধরন",
+        colStatus: "অবস্থা",
+        colPayment: "পেমেন্ট",
+        colAction: "পদক্ষেপ",
+        stConsulting: "পরামর্শ চলছে",
+        stCalled: "ডাকা হয়েছে",
+        stCheckedIn: "উপস্থিত",
+        stWaiting: "অপেক্ষমাণ",
+        deskActions: "ডেস্ক অ্যাকশন",
+        actBook: "নতুন অ্যাপয়েন্টমেন্ট বুকিং",
+        actWalkin: "ওয়াক-ইন সিরিয়াল এন্ট্রি",
+        actSlip: "টোকেন স্লিপ প্রিন্ট (QR)",
+        actBlock: "চেম্বার বিরতি নির্ধারণ",
+        privacyNoticeTitle: "🔒 গোপনীয়তা নীতি: টোকেন-ফার্স্ট মানদণ্ড",
+        privacyNoticeBody: "অপারেশনাল বোর্ড ও পাবলিক টিভি ডিসপ্লেতে রোগীর নাম ও ব্যক্তিগত তথ্য গোপন রাখা হয় যাতে রোগীর গোপনীয়তা রক্ষা পায়।",
+        today: "আজ",
+        calDateRange: "শনিবার, ১৯ ডিসেম্বর ২০২৬",
+        calModeLabel: "ক্যালেন্ডার লেআউট:",
+        bookSlot: "স্লট বুক করুন",
+        nowServing: "বর্তমানে পরামর্শরত",
+        nextUp: "পরবর্তী রোগী",
+        waitingHall: "ওয়েটিং হলে অপেক্ষমাণ",
+        missedPool: "মিসড-টার্ন পুল",
+        btnAnnounceNext: "পরবর্তী রোগীকে ডাকুন",
+        btnPrintSlip: "থার্মাল স্লিপ প্রিন্ট",
+        voiceAnnounceLabel: "ভয়েস অ্যানাউন্সমেন্ট:",
+        queueSequenceTitle: "কিউ ক্রম ও রোগী নিয়ন্ত্রণ",
+        walkinModalTitle: "ওয়াক-ইন সিরিয়াল টোকেন ইস্যু",
+        walkinModalDesc: "উপস্থিত রোগীর জন্য পরবর্তী ক্রমিক সিরিয়াল টোকেন তৈরি করুন।",
+        lblDoctor: "নির্ধারিত ডাক্তার ও চেম্বার",
+        lblGender: "লিঙ্গ",
+        male: "পুরুষ",
+        female: "নারী",
+        child: "শিশু / অন্যান্য",
+        lblAge: "বয়স (বছর)",
+        lblPriority: "কিউ প্লেসমেন্ট মোড",
+        queueEnd: "কিউয়ের শেষে যোগ করুন (সাধারণ)",
+        queuePriority: "জরুরি অগ্রাধিকার (বয়োজ্যেষ্ঠ / অসুস্থ)",
+        cancel: "বাতিল",
+        btnIssueToken: "টোকেন ইস্যু ও স্লিপ প্রিন্ট",
+        payModalTitle: "কনসালটেশন ফি গ্রহণ রেকর্ড",
+        lblPayMethod: "পেমেন্ট মাধ্যম",
+        cashDirect: "রিসেপশনে নগদ টাকা প্রাপ্তি",
+        mfsManual: "বিকাশ / নগদ এমএফএস (রিসেপশন ফোনে যাচাইকৃত)",
+        posCard: "ক্লিনিক পিওএস টার্মিনাল (কার্ড)",
+        lblAmountCollected: "প্রাপ্ত টাকার পরিমাণ (৳)",
+        lblReceipt: "ক্লিনিক ক্যাশ রসিদ নম্বর / নোট",
+        btnConfirmPayment: "টাকা গ্রহণ নিশ্চিত করুন (৳ ১,২০০)",
+        cancelModalTitle: "অ্যাপয়েন্টমেন্ট বাতিল",
+        lblMandatoryReason: "বাতিলের কারণ (অডিট রেকর্ডের জন্য বাধ্যতামূলক)",
+        keepAppointment: "অ্যাপয়েন্টমেন্ট রাখুন",
+        btnConfirmCancel: "বাতিল নিশ্চিত করুন",
+        blockModalTitle: "ডাক্তার শিডিউল / চেম্বার বিরতি নির্ধারণ",
+        blockModalDesc: "এই সময়ে নতুন কোনো অ্যাপয়েন্টমেন্ট বুকিং গ্রহণ করা হবে না।",
+        drawerBookTitle: "রোগী অ্যাপয়েন্টমেন্ট বুকিং",
+        lblDate: "অ্যাপয়েন্টমেন্টের তারিখ",
+        lblSlot: "উপলব্ধ সময় স্লট নির্বাচন করুন",
+        lblDemographics: "রোগীর বয়স ও লিঙ্গ",
+        lblSymptoms: "উপসর্গ / প্রধান সমস্যা (দ্বিভাষিক)",
+        lblAdvFee: "অগ্রিম বুকিং ডিপোজিট",
+        btnConfirmBooking: "নিশ্চিত করুন ও টোকেন ইস্যু করুন",
+        schedTitle: "চেম্বার শিডিউলিং স্টুডিও",
+        schedSubtitle: "মাল্টি-শিফট ডাক্তার রোস্টার নির্ধারণ, রিয়েল-টাইমে চেম্বার সংঘাত যাচাই এবং সেশন ম্যাট্রিক্স প্রকাশ করুন।",
+        step1Config: "শিফট নির্ধারণ",
+        step2Preview: "সংঘাত প্রি-চেক",
+        step3Publish: "সিস্টেমে প্রকাশ",
+        activeMatrixTitle: "ডাক্তার রোস্টার ও চেম্বার বরাদ্দ",
+        schedDaysLabel: "পরামর্শের দিনসমূহ (ক্লিক করে নির্বাচন করুন)",
+        btnPreviewConflict: "সংঘাত প্রি-চেক চালান",
+        btnPublishRoster: "লাইভ সিস্টেমে রোস্টার প্রকাশ",
+        conflictPreviewTitle: "রোস্টার যাচাই ও সংঘাত প্রতিবেদন"
+      }
+    };
+
+    // Controller Functions
+    function setTheme(themeId) {
+      state.theme = themeId;
+      document.documentElement.setAttribute('data-theme', themeId);
+      document.querySelectorAll('[id^="btn-theme-"]').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById('btn-theme-' + themeId);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const themeNames = {
+        A: "Theme A — Modern Healthcare Teal",
+        B: "Theme B — Contemporary Blue",
+        C: "Theme C — Calm Clinical Green",
+        D: "Theme D — Premium Indigo / Slate",
+        E: "Theme E — Warm Rose / Health Crimson",
+        F: "Theme F — Modern Slate / Nordic Cyan"
+      };
+      const tag = document.getElementById('current-theme-tag');
+      if (tag) tag.textContent = themeNames[themeId];
+    }
+
+    function setPage(pageId) {
+      state.page = pageId;
+      document.querySelectorAll('.page-view').forEach(p => p.style.display = 'none');
+      const target = document.getElementById('view-' + pageId);
+      if (target) target.style.display = 'block';
+
+      document.querySelectorAll('[id^="btn-page-"]').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById('btn-page-' + pageId);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+      const navItem = document.getElementById('nav-' + pageId);
+      if (navItem) navItem.classList.add('active');
+    }
+
+    function setCalLayout(layoutId) {
+      state.calLayout = layoutId;
+      document.querySelectorAll('.cal-subview').forEach(el => el.style.display = 'none');
+      const target = document.getElementById('cal-layout-' + layoutId);
+      if (target) target.style.display = 'block';
+
+      document.querySelectorAll('[id^="btn-cal-"]').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById('btn-cal-' + layoutId);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === 'bn' ? 'en' : 'bn';
+      document.documentElement.setAttribute('data-lang', state.lang);
+      const indicator = document.getElementById('lang-indicator');
+      if (indicator) indicator.textContent = state.lang === 'bn' ? 'English' : 'বাংলা';
+
+      // Update all translated strings
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (i18n[state.lang] && i18n[state.lang][key]) {
+          el.textContent = i18n[state.lang][key];
+        }
+      });
+    }
+
+    function toggleDayPill(btn) {
+      btn.classList.toggle('active');
+    }
+
+    // Scheduling Studio Simulation Functions
+    function simulateConflictCheck() {
+      const previewCard = document.getElementById('sched-preview-card');
+      const step2 = document.getElementById('sched-step-2');
+      if (previewCard) previewCard.style.display = 'block';
+      if (step2) step2.classList.add('active');
+      previewCard.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function reassignChamber304() {
+      const clashRow = document.getElementById('clash-row');
+      if (clashRow) {
+        clashRow.style.background = '#f0fdf4';
+        clashRow.innerHTML = `
+          <td><strong>Dr. Farhana Yasmin</strong></td>
+          <td>Thursday</td>
+          <td>05:30 PM – 08:30 PM</td>
+          <td>Room 304 (Reassigned)</td>
+          <td>48 Seats</td>
+          <td><span class="badge badge-confirmed">✓ RESOLVED: Room 304 Verified Clean</span></td>
+          <td><span style="color:#15803d; font-weight:700; font-size:12px;">Resolved ✓</span></td>
+        `;
+      }
+      const summaryText = document.getElementById('preview-summary-text');
+      if (summaryText) {
+        summaryText.textContent = "6 Approved Sessions · 0 Clashes (100% Verified Ready)";
+        summaryText.style.color = "#15803d";
+        summaryText.style.fontWeight = "bold";
+      }
+      alert('Clash resolved! Dr. Yasmin moved to Room 304. All 6 sessions verified.');
+    }
+
+    function autoResolveClash() {
+      reassignChamber304();
+    }
+
+    function publishScheduleSessions() {
+      const step3 = document.getElementById('sched-step-3');
+      if (step3) step3.classList.add('active');
+      alert('Success! Published 6 clinic session series to live database. Generated 84 bookable slots at Uttara Women\'s Clinic.');
+    }
+
+    function resetRosterDemo() {
+      const previewCard = document.getElementById('sched-preview-card');
+      if (previewCard) previewCard.style.display = 'none';
+      const step2 = document.getElementById('sched-step-2');
+      const step3 = document.getElementById('sched-step-3');
+      if (step2) step2.classList.remove('active');
+      if (step3) step3.classList.remove('active');
+      alert('Scheduling Studio demo reset.');
+    }
+
+    function addRosterRow() {
+      alert('Prototype Action: Added new Doctor Roster card below.');
+    }
+
+    // Modal Helpers
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.classList.add('active');
+    }
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) modal.classList.remove('active');
+    }
+    function openDrawer(id) {
+      const drawer = document.getElementById(id);
+      const overlay = document.getElementById(id + '-overlay');
+      if (drawer) drawer.classList.add('open');
+      if (overlay) overlay.classList.add('active');
+    }
+    function closeDrawer(id) {
+      const drawer = document.getElementById(id);
+      const overlay = document.getElementById(id + '-overlay');
+      if (drawer) drawer.classList.remove('open');
+      if (overlay) overlay.classList.remove('active');
+    }
+
+    function openPaymentModal(token) {
+      const el = document.getElementById('pay-modal-token');
+      if (el) el.textContent = token;
+      openModal('payment-modal');
+    }
+
+    function openCancelModal(token) {
+      const el = document.getElementById('cancel-modal-token');
+      if (el) el.textContent = token;
+      openModal('cancel-modal');
+    }
+
+    // Initialize Default State
+    window.addEventListener('DOMContentLoaded', () => {
+      setTheme('A');
+      setPage('dashboard');
+      setCalLayout('A');
+    });
+  </script>
+</body>
+</html>

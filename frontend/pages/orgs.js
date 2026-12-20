@@ -1,5 +1,6 @@
 import React from 'react';
 import AppShell from '../components/AppShell';
+import Modal from '../components/ui/Modal';
 import { RequireLogin } from '../components/ui/Alert';
 import { can } from '../lib/auth';
 import { getLocale, t } from '../lib/i18n';
@@ -46,33 +47,51 @@ export default function Orgs(){
       {canCreate&&<button className='btn' onClick={()=>{setF(BLANK);setShowForm(true)}}>{t('orgCr')}</button>}</div>
     {err&&<div className='error'>{err}</div>}
     {items.length===0?<div className='empty'>{t('orgNa')}</div>:
-    <table><thead><tr><th>{t('orgN')}</th><th>{t('orgC')}</th><th>{t('orgTy')}</th><th>{t('orgS')}</th><th>{t('orgA')}</th>{canEdit&&<th>{t('actions')}</th>}</tr></thead><tbody>
+    <div className='table-wrap'><table><thead><tr><th>{t('orgN')}</th><th>{t('orgC')}</th><th>{t('orgTy')}</th><th>{t('orgS')}</th><th>{t('orgA')}</th>{canEdit&&<th>{t('actions')}</th>}</tr></thead><tbody>
       {items.map(o=><tr key={o.id}><td>{o.name}</td><td>{o.code}</td><td data-testid="org-type">{orgTypeLabel(o.facility_type,locale)}</td><td><span className={'badge '+(o.status==='active'?'badge-active':'badge-inactive')}>{o.status==='active'?t('orgStatusActive'):t('orgStatusInactive')}</span></td><td>{o.address}</td>{canEdit&&<td><button className='btn-outline' onClick={()=>openEdit(o)}>{t('orgE')}</button></td>}</tr>)}
-    </tbody></table>}
-    {showForm&&<div className='modal-overlay' onClick={()=>setShowForm(false)}><div className='modal' onClick={e=>e.stopPropagation()}>
-      <h3>{t('orgCr')}</h3>
-      <div className='form-group'><label>{t('orgN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
-      <div className='form-group'><label>{t('orgC')}</label><input value={f.code} onChange={e=>setF({...f,code:e.target.value})}/></div>
-      <div className='form-group'><label>{t('orgTy')}</label>
-        <select value={f.facility_type} onChange={e=>setF({...f,facility_type:e.target.value})}>
-          {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        </select></div>
-      <div className='form-group'><label>{t('orgA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
-      <div className='form-actions'><button className='btn-outline' onClick={()=>setShowForm(false)}>{t('cancel')}</button><button className='btn' onClick={create}>{t('save')}</button></div>
-    </div></div>}
-    {edit&&<div className='modal-overlay' onClick={()=>setEdit(null)}><div className='modal' onClick={e=>e.stopPropagation()}>
-      <h3>{t('orgE')}</h3>
-      <div className='form-group'><label>{t('orgN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
-      <div className='form-group'><label>{t('orgTy')}</label>
-        <select value={f.facility_type} onChange={e=>setF({...f,facility_type:e.target.value})}>
-          {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        </select></div>
-      <div className='form-group'><label>{t('orgS')}</label>
-        <select value={f.status} onChange={e=>setF({...f,status:e.target.value})}>
-          <option value='active'>{t('orgStatusActive')}</option><option value='inactive'>{t('orgStatusInactive')}</option>
-        </select></div>
-      <div className='form-group'><label>{t('orgA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
-      <div className='form-actions'><button className='btn-outline' onClick={()=>setEdit(null)}>{t('cancel')}</button><button className='btn' onClick={save}>{t('save')}</button></div>
-    </div></div>}
+    </tbody></table></div>}
+    {showForm && (
+      <Modal
+        title={t('orgCr')}
+        onClose={() => setShowForm(false)}
+        footer={
+          <div className='form-actions'>
+            <button type='button' className='btn-outline' onClick={() => setShowForm(false)}>{t('cancel')}</button>
+            <button type='button' className='btn' onClick={create}>{t('save')}</button>
+          </div>
+        }
+      >
+        <div className='form-group'><label>{t('orgN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
+        <div className='form-group'><label>{t('orgC')}</label><input value={f.code} onChange={e=>setF({...f,code:e.target.value})}/></div>
+        <div className='form-group'><label>{t('orgTy')}</label>
+          <select value={f.facility_type} onChange={e=>setF({...f,facility_type:e.target.value})}>
+            {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+          </select></div>
+        <div className='form-group'><label>{t('orgA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
+      </Modal>
+    )}
+    {edit && (
+      <Modal
+        title={t('orgE')}
+        onClose={() => setEdit(null)}
+        footer={
+          <div className='form-actions'>
+            <button type='button' className='btn-outline' onClick={() => setEdit(null)}>{t('cancel')}</button>
+            <button type='button' className='btn' onClick={save}>{t('save')}</button>
+          </div>
+        }
+      >
+        <div className='form-group'><label>{t('orgN')}</label><input value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></div>
+        <div className='form-group'><label>{t('orgTy')}</label>
+          <select value={f.facility_type} onChange={e=>setF({...f,facility_type:e.target.value})}>
+            {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+          </select></div>
+        <div className='form-group'><label>{t('orgS')}</label>
+          <select value={f.status} onChange={e=>setF({...f,status:e.target.value})}>
+            <option value='active'>{t('orgStatusActive')}</option><option value='inactive'>{t('orgStatusInactive')}</option>
+          </select></div>
+        <div className='form-group'><label>{t('orgA')}</label><input value={f.address} onChange={e=>setF({...f,address:e.target.value})}/></div>
+      </Modal>
+    )}
   </div></AppShell></RequireLogin>);
 }
