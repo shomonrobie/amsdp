@@ -686,18 +686,36 @@
     color: hsl(var(--primary));
   }
 
-  :root[data-theme] .app-sidebar a {
-    color: #e2e8f0;
+  :root[data-theme] .app-sidebar a,
+  :root[data-theme] .app-sidebar .nav-item {
+    color: #e2e8f0 !important;
   }
 
-  :root[data-theme] .app-sidebar a.active {
-    color: #ffffff;
-    border-left-color: hsl(var(--primary));
+  :root[data-theme] .app-sidebar a:hover,
+  :root[data-theme] .app-sidebar .nav-item:hover {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  :root[data-theme] .app-sidebar a.active,
+  :root[data-theme] .app-sidebar .nav-item.active {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.2);
+    border-left: 3px solid #ffffff !important;
+  }
+
+  :root[data-theme] .app-sidebar .nav-section-title {
+    color: #cbd5e1 !important;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.5rem 1rem 0.15rem;
   }
 
   :root[data-appearance="light"] .app-sidebar a.active,
   :root[data-appearance="system"] .app-sidebar a.active {
-    border-left-color: #ffffff;
+    border-left-color: #ffffff !important;
   }
 
   :root[data-theme] .sidebar-desktop,
@@ -756,10 +774,26 @@
     border-right: 1px solid #1e293b;
   }
 
-  :root[data-appearance="dark"] .app-sidebar a.active {
-    background: rgba(255, 255, 255, 0.09);
-    border-left: 3px solid hsl(var(--primary));
-    color: #f8fafc;
+  :root[data-appearance="dark"] .app-sidebar a,
+  :root[data-appearance="dark"] .app-sidebar .nav-item {
+    color: #cbd5e1 !important;
+  }
+
+  :root[data-appearance="dark"] .app-sidebar a:hover,
+  :root[data-appearance="dark"] .app-sidebar .nav-item:hover {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  :root[data-appearance="dark"] .app-sidebar a.active,
+  :root[data-appearance="dark"] .app-sidebar .nav-item.active {
+    background: rgba(255, 255, 255, 0.14);
+    border-left: 3px solid #38bdf8 !important;
+    color: #ffffff !important;
+  }
+
+  :root[data-appearance="dark"] .app-sidebar .nav-section-title {
+    color: #94a3b8 !important;
   }
 
   :root[data-appearance="dark"] .card,
