@@ -203,7 +203,7 @@ export default function Dashboard() {
               {today.facility_today && today.date !== today.facility_today
                 ? ' (' + t('facilityToday') + ': ' + today.facility_today + ')' : ''}
             </p>
-            <div className="flex flex-wrap">
+            <div className="metric-grid">
               {/* DR-WORK-01: each tile is now the entry point to the list behind
                   its figure — a bucket tile opens that bucket for the same day,
                   and the Waiting tile (a queue figure, not an appointment bucket)
@@ -212,153 +212,188 @@ export default function Dashboard() {
                 const action = tileActionAt(index);
                 const selected = Boolean(action && action.kind === 'bucket'
                   && openBucket === action.bucket);
+                const borderColors = ['#1a5c7a', '#0f766e', '#c2410c', '#15803d', '#b91c1c', '#64748b'];
                 return (
-                  <button key={c.label} type="button" className="card"
+                  <button key={c.label} type="button" className="metric-card"
                     onClick={() => activateTile(index)}
                     aria-pressed={action && action.kind === 'bucket' ? selected : undefined}
                     style={{
-                      minWidth: 140, marginRight: 8, textAlign: 'center',
+                      borderLeftColor: borderColors[index % borderColors.length],
+                      background: selected ? 'var(--primary-subtle, #e6f2f7)' : undefined,
                       cursor: action ? 'pointer' : 'default',
-                      background: selected ? '#e6f2f7' : undefined,
+                      textAlign: 'left',
                     }}>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#1a5c7a' }}>{c.value}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#666' }}>{c.label}</div>
+                    <span className="metric-label">{c.label}</span>
+                    <span className="metric-value">{c.value}</span>
+                    {action && action.kind === 'bucket' && (
+                      <span className="metric-sub"><span className="badge badge-active">{selected ? 'Active' : 'View'}</span></span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <section className="card" style={{ marginTop: 16 }}>
-              <h2 style={{ fontSize: '1rem' }}>{t('queueToday')}</h2>
-              {/* DR-SCOPE-02: every queue status by name, from one server-side
-                  breakdown. "Waiting" is the waiting status only; the live total
-                  is labelled active, so neither figure stands in for another. */}
-              <p role="status">
-                {t('waitingKey')}: {queue.waiting}
-                {' · '}{t('calledKey')}: {queue.called}
-                {' · '}{t('inConsultationKey')}: {queue.inConsultation}
-                {queue.skipped > 0 ? ' · ' + t('skippedKey') + ': ' + queue.skipped : ''}
-                {' · '}{t('queueActive')}: {queue.active}
-                {' · '}{t('inQueueRecords')}: {today.in_queue == null ? 0 : today.in_queue}
-                {' · '}{t('walkIns')}: {today.walk_ins || 0}
-              </p>
-              <p style={{ fontSize: '0.78rem', color: '#666' }}>{t('queueCountsHint')}</p>
-              {/* DR-SCOPE-01: the roster is the *server's* scoped answer.  For a
-                  doctor it holds their own row only (BR §7.4), so the panel can no
-                  longer imply it is showing every doctor's bookings. */}
-              {doctors.length === 0
-                ? <EmptyState msg={t('noBookings')} />
-                : (
-                  <table>
-                    <thead><tr><th>{t('doctor')}</th><th>{t('booked')}</th></tr></thead>
-                    <tbody>
-                      {doctors.map((d) => (
-                        <tr key={d.doctorId}><td>{d.name}</td><td>{d.count}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-            </section>
-
-            {openBucket && (
-              <section className="card" style={{ marginTop: 16 }}>
-                <h2 style={{ fontSize: '1rem' }}>
-                  {t('dayList')} · {bucketLabelKey(openBucket) ? t(bucketLabelKey(openBucket)) : openBucket}
-                </h2>
-                {!day ? <LoadingState /> : (
-                  <>
-                    <p role="status" style={{ fontSize: '0.85rem', color: '#555' }}>
-                      {day.date} · {day.total} / {day.day_total}
-                    </p>
-                    {dayRows(day).length === 0
-                      ? <EmptyState msg={t('noBookings')} />
-                      : (
+            <div className="two-col-grid">
+              <div>
+                <section className="card">
+                  <h2 className="card-title" style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>{t('queueToday')}</h2>
+                  {/* DR-SCOPE-02: every queue status by name, from one server-side
+                      breakdown. "Waiting" is the waiting status only; the live total
+                      is labelled active, so neither figure stands in for another. */}
+                  <p role="status">
+                    {t('waitingKey')}: {queue.waiting}
+                    {' · '}{t('calledKey')}: {queue.called}
+                    {' · '}{t('inConsultationKey')}: {queue.inConsultation}
+                    {queue.skipped > 0 ? ' · ' + t('skippedKey') + ': ' + queue.skipped : ''}
+                    {' · '}{t('queueActive')}: {queue.active}
+                    {' · '}{t('inQueueRecords')}: {today.in_queue == null ? 0 : today.in_queue}
+                    {' · '}{t('walkIns')}: {today.walk_ins || 0}
+                  </p>
+                  <p style={{ fontSize: '0.78rem', color: '#666' }}>{t('queueCountsHint')}</p>
+                  {/* DR-SCOPE-01: the roster is the *server's* scoped answer.  For a
+                      doctor it holds their own row only (BR §7.4), so the panel can no
+                      longer imply it is showing every doctor's bookings. */}
+                  {doctors.length === 0
+                    ? <EmptyState msg={t('noBookings')} />
+                    : (
+                      <div className="table-wrap">
                         <table>
-                          <thead>
-                            <tr>
-                              <th>{t('time')}</th><th>{t('patient')}</th><th>{t('mobile')}</th>
-                              <th>{t('reason')}</th><th>{t('branch')}</th>
-                              <th>{t('status')}</th><th>{t('queue')}</th>
-                            </tr>
-                          </thead>
+                          <thead><tr><th>{t('doctor')}</th><th>{t('booked')}</th></tr></thead>
                           <tbody>
-                            {dayRows(day).map((row) => (
-                              <tr key={row.appointmentId}>
-                                <td>{row.time || '-'}</td>
-                                <td>
-                                  <button type="button" onClick={() => openHistory(row.patientId)}
-                                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600 }}>
-                                    {row.patientName || row.patientId}
-                                  </button>
-                                </td>
-                                <td>{row.patientMobile || '-'}</td>
-                                <td>{row.reason || '-'}</td>
-                                <td>{row.branchName || '-'}</td>
-                                <td>{bucketLabelKey(row.bucket) ? t(bucketLabelKey(row.bucket)) : row.status}</td>
-                                <td>{queueStatusKey(row.queueStatus) ? t(queueStatusKey(row.queueStatus)) : '-'}</td>
-                              </tr>
+                            {doctors.map((d) => (
+                              <tr key={d.doctorId}><td>{d.name}</td><td>{d.count}</td></tr>
                             ))}
                           </tbody>
                         </table>
-                      )}
-                  </>
+                      </div>
+                    )}
+                </section>
+
+                {openBucket && (
+                  <section className="card">
+                    <h2 className="card-title" style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>
+                      {t('dayList')} · {bucketLabelKey(openBucket) ? t(bucketLabelKey(openBucket)) : openBucket}
+                    </h2>
+                    {!day ? <LoadingState /> : (
+                      <>
+                        <p role="status" style={{ fontSize: '0.85rem', color: '#555' }}>
+                          {day.date} · {day.total} / {day.day_total}
+                        </p>
+                        {dayRows(day).length === 0
+                          ? <EmptyState msg={t('noBookings')} />
+                          : (
+                            <div className="table-wrap">
+                              <table>
+                                <thead>
+                                  <tr>
+                                    <th>{t('time')}</th><th>{t('token')}</th><th>{t('reason')}</th>
+                                    <th>{t('branch')}</th><th>{t('status')}</th><th>{t('queue')}</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {dayRows(day).map((row) => (
+                                    <tr key={row.appointmentId}>
+                                      <td>{row.time || '-'}</td>
+                                      <td>
+                                        <button type="button" onClick={() => openHistory(row.patientId)}
+                                          style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600, color: 'var(--primary, #1a5c7a)' }}>
+                                          #{String(row.appointmentId || row.patientId || '').slice(0, 6)}
+                                        </button>
+                                      </td>
+                                      <td>{row.reason || '-'}</td>
+                                      <td>{row.branchName || '-'}</td>
+                                      <td>{bucketLabelKey(row.bucket) ? t(bucketLabelKey(row.bucket)) : row.status}</td>
+                                      <td>{queueStatusKey(row.queueStatus) ? t(queueStatusKey(row.queueStatus)) : '-'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                      </>
+                    )}
+                  </section>
                 )}
-              </section>
-            )}
 
-            {upcoming && (
-              <section className="card" style={{ marginTop: 16 }}>
-                <h2 style={{ fontSize: '1rem' }}>{t('upcomingAppts')}</h2>
-                <p role="status">
-                  {upcomingWindows(upcoming).map((w) => (
-                    <span key={w.days}>
-                      {t('nextDays')} {w.days}: <strong>{w.count}</strong>{' · '}
-                    </span>
-                  ))}
-                </p>
-                <h3 style={{ fontSize: '0.9rem' }}>{t('pendingByBranch')}</h3>
-                {pendingByBranch(upcoming).length === 0
-                  ? <EmptyState msg={t('noPending')} />
-                  : (
-                    <table>
-                      <thead><tr><th>{t('branch')}</th><th>{t('booked')}</th></tr></thead>
-                      <tbody>
-                        {pendingByBranch(upcoming).map((branch) => (
-                          <tr key={branch.branchId}><td>{branch.name}</td><td>{branch.count}</td></tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-              </section>
-            )}
-
-            <section className="card" style={{ marginTop: 16 }}>
-              <h2 style={{ fontSize: '1rem' }}>{t('quickActions')}</h2>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {actions.map((a) => (
-                  <Link key={a.href} href={a.href} className="btn-outline">{t(a.key)}</Link>
-                ))}
-              </div>
-            </section>
-
-            {mayReadAudit && (
-              <section className="card" style={{ marginTop: 16 }}>
-                <h2 style={{ fontSize: '1rem' }}>{t('recentActivity')}</h2>
-                {activity.length === 0
-                  ? <EmptyState msg={t('noActivity')} />
-                  : (
-                    <ul>
-                      {activity.map((row, i) => (
-                        <li key={row.action + ':' + i}>
-                          {row.labelKey ? t(row.labelKey) : row.action}
-                          {row.role ? ' · ' + row.role : ''}
-                          {row.when ? ' · ' + row.when : ''}
-                        </li>
+                {upcoming && (
+                  <section className="card">
+                    <h2 className="card-title" style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>{t('upcomingAppts')}</h2>
+                    <p role="status">
+                      {upcomingWindows(upcoming).map((w) => (
+                        <span key={w.days}>
+                          {t('nextDays')} {w.days}: <strong>{w.count}</strong>{' · '}
+                        </span>
                       ))}
-                    </ul>
-                  )}
-              </section>
-            )}
+                    </p>
+                    <h3 style={{ fontSize: '0.9rem', marginBottom: '0.4rem' }}>{t('pendingByBranch')}</h3>
+                    {pendingByBranch(upcoming).length === 0
+                      ? <EmptyState msg={t('noPending')} />
+                      : (
+                        <div className="table-wrap">
+                          <table>
+                            <thead><tr><th>{t('branch')}</th><th>{t('booked')}</th></tr></thead>
+                            <tbody>
+                              {pendingByBranch(upcoming).map((branch) => (
+                                <tr key={branch.branchId}><td>{branch.name}</td><td>{branch.count}</td></tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                  </section>
+                )}
+              </div>
+
+              <div>
+                <section className="card">
+                  <h2 className="card-title" style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>{t('quickActions')}</h2>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Link href="/appointments" className="btn btn-primary" style={{ justifyContent: 'flex-start' }}>
+                      + {t('newAppointment')}
+                    </Link>
+                    <Link href="/queue" className="btn btn-secondary" style={{ justifyContent: 'flex-start' }}>
+                      👥 {t('queue')}
+                    </Link>
+                    <Link href="/scheduling" className="btn btn-secondary" style={{ justifyContent: 'flex-start' }}>
+                      📅 {t('scheduling')}
+                    </Link>
+                    {actions.filter((a) => !['/appointments', '/queue', '/scheduling'].includes(a.href)).map((a) => (
+                      <Link key={a.href} href={a.href} className="btn-outline" style={{ justifyContent: 'flex-start' }}>
+                        {t(a.key)}
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+
+                <div className="card" style={{ background: 'var(--bg-subtle, #f8fafc)', border: '1px solid var(--border-default, #cbdbe2)' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary, #334155)', marginBottom: 4 }}>
+                    🔒 {t('app')} {t('privacyStandard')}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted, #64748b)', lineHeight: 1.45 }}>
+                    {t('privacyNoticeText')}
+                  </div>
+                </div>
+
+                {mayReadAudit && (
+                  <section className="card">
+                    <h2 className="card-title" style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>{t('recentActivity')}</h2>
+                    {activity.length === 0
+                      ? <EmptyState msg={t('noActivity')} />
+                      : (
+                        <ul style={{ paddingLeft: '1.2rem', margin: 0, fontSize: '0.82rem' }}>
+                          {activity.map((row, i) => (
+                            <li key={row.action + ':' + i} style={{ marginBottom: '0.35rem' }}>
+                              <strong>{row.labelKey ? t(row.labelKey) : row.action}</strong>
+                              {row.role ? ' · ' + row.role : ''}
+                              {row.when ? ' · ' + row.when : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                  </section>
+                )}
+              </div>
+            </div>
           </>
         )}
         {today && !loading && today.queue_length == null && <EmptyState msg={t('welcome') + ', ' + (user.display_name || user.username || '')} />}

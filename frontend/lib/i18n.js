@@ -1130,6 +1130,8 @@ announcePackHint: 'রেকর্ড করা ভয়েস ক্যাট�
     servingNow: 'বর্তমানে পরামর্শরত',
     nextPatient: 'পরবর্তী রোগী',
     inHallWaiting: 'অপেক্ষমাণ',
+    privacyStandard: 'গোপনীয়তা মানদণ্ড',
+    privacyNoticeText: 'রোগীর গোপনীয়তা রক্ষায় অপারেশনাল বোর্ডে নাম প্রকাশ করা হয় না।',
   },
   en: {
     /* VS-03 — self-service onboarding. Every key the onboarding page asks for
@@ -2259,6 +2261,8 @@ announcePackHint: 'Without an installed voice catalogue announcements stay off �
     servingNow: 'Now Serving',
     nextPatient: 'Next in Line',
     inHallWaiting: 'Waiting in Hall',
+    privacyStandard: 'Privacy Standard',
+    privacyNoticeText: 'Zero patient names are displayed on operational boards to protect privacy.',
   },
 };
 

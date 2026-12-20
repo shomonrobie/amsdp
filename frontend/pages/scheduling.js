@@ -474,19 +474,19 @@ export default function Scheduling() {
           <h1 className="page-title">{t('scheduling')}</h1>
           <p className="org-ctx">{t('schedulingIntro')}</p>
 
-          <div className="card" style={{ padding: '0.6rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', margin: '0.75rem 0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: !previewed && !results ? 700 : 500, color: !previewed && !results ? 'hsl(var(--primary))' : 'inherit' }}>
-              <span className="badge" style={{ background: !previewed && !results ? 'hsl(var(--primary))' : '#eef4f8', color: !previewed && !results ? '#fff' : '#1a5c7a' }}>1</span>
+          <div className="sched-stepper">
+            <div className={`stepper-step ${!previewed && !results ? 'active' : ''}`}>
+              <div className="step-circle">1</div>
               <span>{t('schedStepConfig')}</span>
             </div>
-            <span className="muted">→</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: previewed && !results ? 700 : 500, color: previewed && !results ? 'hsl(var(--primary))' : 'inherit' }}>
-              <span className="badge" style={{ background: previewed && !results ? 'hsl(var(--primary))' : '#eef4f8', color: previewed && !results ? '#fff' : '#1a5c7a' }}>2</span>
+            <div className="stepper-divider"></div>
+            <div className={`stepper-step ${previewed && !results ? 'active' : ''}`}>
+              <div className="step-circle">2</div>
               <span>{t('schedStepPreview')}</span>
             </div>
-            <span className="muted">→</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: results ? 700 : 500, color: results ? 'hsl(var(--primary))' : 'inherit' }}>
-              <span className="badge" style={{ background: results ? 'hsl(var(--primary))' : '#eef4f8', color: results ? '#fff' : '#1a5c7a' }}>3</span>
+            <div className="stepper-divider"></div>
+            <div className={`stepper-step ${results ? 'active' : ''}`}>
+              <div className="step-circle">3</div>
               <span>{t('schedStepPublish')}</span>
             </div>
           </div>
@@ -580,13 +580,12 @@ export default function Scheduling() {
                         already uses for its weekday ticks. */}
                     <fieldset className="day-group">
                       <legend>{t('daysMulti')}</legend>
-                      <div className="flex flex-wrap gap-1 mb-2" role="group" aria-label={t('daysMulti')}>
+                      <div className="day-pill-group mb-2" role="group" aria-label={t('daysMulti')}>
                         {WEEKDAYS.map((d) => (
                           <button
                             type="button"
                             key={d.value}
-                            className={'btn btn-sm ' + (chosenDays.includes(d.value) ? 'btn-primary' : 'btn-outline')}
-                            style={{ minWidth: 42, padding: '0.2rem 0.5rem', fontSize: '0.8rem' }}
+                            className={'day-pill ' + (chosenDays.includes(d.value) ? 'active' : '')}
                             onClick={() => toggleRowDay(index, d.value)}
                           >
                             {dayName(d.value, locale)}
@@ -609,10 +608,10 @@ export default function Scheduling() {
                       <legend>{t('timePeriods')}</legend>
                       {(row.periods || []).map((period, pIndex) => (
                         <div key={pIndex} style={{ borderBottom: (row.periods || []).length > 1 ? '1px dashed #eee' : 'none', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
-                          <div className="flex flex-wrap gap-1 mb-2" role="group" aria-label={periodLabel(pIndex)}>
-                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '09:00', '13:00')}>{t('schedPresetMorning')}</button>
-                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '17:00', '21:00')}>{t('schedPresetEvening')}</button>
-                            <button type="button" className="btn btn-sm btn-outline" style={{ fontSize: '0.75rem', padding: '0.15rem 0.45rem' }} onClick={() => applyPreset(index, pIndex, '14:00', '17:00')}>{t('schedPresetAfternoon')}</button>
+                          <div className="preset-pill-group" role="group" aria-label={periodLabel(pIndex)}>
+                            <span className="preset-pill" onClick={() => applyPreset(index, pIndex, '09:00', '13:00')}>{t('schedPresetMorning')}</span>
+                            <span className="preset-pill" onClick={() => applyPreset(index, pIndex, '17:00', '21:00')}>{t('schedPresetEvening')}</span>
+                            <span className="preset-pill" onClick={() => applyPreset(index, pIndex, '14:00', '17:00')}>{t('schedPresetAfternoon')}</span>
                           </div>
                           <div className="grid-2">
                             <div className="form-group">

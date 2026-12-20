@@ -513,6 +513,11 @@ export default function Queue(){
   // server-side computation — so "2 waiting" can never again sit beside a table
   // holding one waiting and one called row.
   const summary = queueSummary(counts);
+  const nowServingEntry = entries.find((e) => e.status === 'in_consultation');
+  const calledEntry = entries.find((e) => e.status === 'called') || entries.find((e) => e.status === 'waiting');
+  const waitingCount = entries.filter((e) => e.status === 'waiting' || e.status === 'checked_in').length;
+  const missedCount = entries.filter((e) => e.status === 'skipped').length;
+  const nextCallable = entries.find((e) => isCallable(e));
 
 return (
     <RequireLogin>
@@ -525,6 +530,62 @@ return (
               <button className="btn" onClick={openWalkIn}>{t('walkIn')}</button>
             </div>
           )}
+        </div>
+
+        <div className="queue-cockpit">
+          <div className="cockpit-card">
+            <div className="cockpit-title">{t('servingNow')}</div>
+            <div className="cockpit-number" style={{ color: '#6b21a8' }}>
+              {nowServingEntry ? ('#' + nowServingEntry.token) : '—'}
+            </div>
+            <span className="badge badge-consulting" style={{ marginTop: 4 }}>
+              {nowServingEntry ? t('inConsultationKey') : t('empty')}
+            </span>
+          </div>
+          <div className="cockpit-card">
+            <div className="cockpit-title">{t('nextPatient')}</div>
+            <div className="cockpit-number" style={{ color: '#3730a3' }}>
+              {calledEntry ? ('#' + calledEntry.token) : '—'}
+            </div>
+            <span className="badge badge-called" style={{ marginTop: 4 }}>
+              {calledEntry ? (calledEntry.status === 'called' ? t('calledKey') : t('waitingKey')) : t('empty')}
+            </span>
+          </div>
+          <div className="cockpit-card">
+            <div className="cockpit-title">{t('inHallWaiting')}</div>
+            <div className="cockpit-number">{waitingCount}</div>
+            <span className="badge badge-waiting" style={{ marginTop: 4 }}>{t('queueActive')}</span>
+          </div>
+          <div className="cockpit-card">
+            <div className="cockpit-title">{t('missedTurn')}</div>
+            <div className="cockpit-number" style={{ color: '#b45309' }}>{missedCount}</div>
+            <span className="badge badge-warn" style={{ marginTop: 4 }}>{t('awaitingRecovery')}</span>
+          </div>
+        </div>
+
+        <div className="queue-control-strip">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            {canCall && nextCallable && (
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                disabled={!!busy || !!calling}
+                onClick={() => callEntry(nextCallable)}
+              >
+                {calling === nextCallable.id ? t('pleaseWait') : t('callNext')}
+              </button>
+            )}
+            {canManage && (
+              <>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCi(true)}>+ {t('checkIn')}</button>
+                <button type="button" className="btn btn-secondary" onClick={openWalkIn}>+ {t('walkIn')}</button>
+              </>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span className="muted" style={{ fontSize: '0.75rem', fontWeight: 600 }}>{t('notificationSettings')}:</span>
+            <span className="badge badge-active">{t('active')}</span>
+          </div>
         </div>
         <div className="flex mb-2 flex-wrap">
           <select value={docId} onChange={(e) => setDocId(e.target.value)} style={{ width: 220 }}>
